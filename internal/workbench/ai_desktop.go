@@ -1,0 +1,573 @@
+// Copyright 2026 pshell contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package workbench
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"pshell/internal/ai/gate"
+	"pshell/internal/ai/llm"
+	"pshell/internal/ai/tools"
+	"pshell/internal/desktop"
+)
+
+var (
+	errNoDesktopSession = errors.New("this session is not a connected graphical remote desktop")
+	errDesktopNotShell  = errors.New("this session is a graphical remote desktop (no shell terminal); use desktop_screenshot, desktop_mouse and desktop_keyboard instead")
+)
+
+var _ gate.DesktopBackend = (*aiBackend)(nil)
+
+// aiDesktopScale 记录某次远程桌面截图时的图像尺寸与最近一次鼠标位置，供后续点击精确换算坐标。
+type aiDesktopScale struct {
+	imageWidth    int
+	imageHeight   int
+	desktopWidth  int
+	desktopHeight int
+	lastX         int
+	lastY         int
+	hasLastPoint  bool
+}
+
+// DesktopScreenshot 截取目标远程桌面的最新完整画面并编码为视觉模型可读的 JPEG。
+func (b *aiBackend) DesktopScreenshot(ctx context.Context, args tools.DesktopScreenshotArgs) (gate.DesktopShot, error) {
+	if args.WaitMS > 0 {
+		if err := sleepWithContext(ctx, time.Duration(args.WaitMS)*time.Millisecond); err != nil {
+			return gate.DesktopShot{}, err
+		}
+	}
+	return b.captureDesktopShot(ctx, args.Session, args.MaxEdge)
+}
+
+func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEdge int) (gate.DesktopShot, error) {
+	type rawTarget struct {
+		id       uint32
+		protocol string
+		remote   desktop.Session
+		width    int
+		height   int
+		bgra     []byte
+	}
+	target, err := aiCall(b.state, ctx, func() (rawTarget, error) {
+		session, err := b.session(handle)
+		if err != nil {
+			return rawTarget{}, err
+		}
+		if session.desk == nil || session.desk.session == nil || session.desk.ended {
+			return rawTarget{}, errNoDesktopSession
+		}
+		view := session.desk
+		if !view.active {
+			view.session.SetActive(true)
+		}
+		view.present()
+		proto := view.session.Info().Protocol
+		if proto == "" {
+			proto = strings.ToUpper(string(session.host.Protocol))
+		}
+		if _, ok := view.session.(desktop.ScreenCapturer); ok {
+			return rawTarget{id: session.ID, protocol: proto, remote: view.session}, nil
+		}
+		// 对未实现 ScreenCapturer 的自定义或测试桌面会话，回退从 UI surface 读取像素。
+		w, h := view.surface.Size()
+		if w <= 0 || h <= 0 {
+			return rawTarget{}, desktop.ErrNoScreen
+		}
+		bgra := make([]byte, w*h*4)
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				blue, green, red, alpha, ok := view.surface.Pixel(x, y)
+				if !ok {
+					continue
+				}
+				at := (y*w + x) * 4
+				bgra[at], bgra[at+1], bgra[at+2], bgra[at+3] = blue, green, red, alpha
+			}
+		}
+		return rawTarget{id: session.ID, protocol: proto, width: w, height: h, bgra: bgra}, nil
+	})
+	if err != nil {
+		return gate.DesktopShot{}, err
+	}
+	width, height, bgra := target.width, target.height, target.bgra
+	if target.remote != nil {
+		capturer := target.remote.(desktop.ScreenCapturer)
+		width, height, bgra, err = capturer.CaptureScreen()
+		if err != nil {
+			return gate.DesktopShot{}, err
+		}
+	}
+	encoded, err := desktop.EncodeScreenshotJPEG(width, height, bgra, maxEdge, desktop.DefaultScreenshotJPEGQuality)
+	if err != nil {
+		return gate.DesktopShot{}, err
+	}
+	b.mu.Lock()
+	if b.desktopScales == nil {
+		b.desktopScales = make(map[uint32]aiDesktopScale)
+	}
+	prev := b.desktopScales[target.id]
+	prev.imageWidth = encoded.ImageWidth
+	prev.imageHeight = encoded.ImageHeight
+	prev.desktopWidth = encoded.DesktopWidth
+	prev.desktopHeight = encoded.DesktopHeight
+	b.desktopScales[target.id] = prev
+	b.mu.Unlock()
+
+	return gate.DesktopShot{
+		Image:         llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG},
+		ImageWidth:    encoded.ImageWidth,
+		ImageHeight:   encoded.ImageHeight,
+		DesktopWidth:  encoded.DesktopWidth,
+		DesktopHeight: encoded.DesktopHeight,
+		Protocol:      target.protocol,
+	}, nil
+}
+
+// DesktopMouse 在目标远程桌面上执行指针移动、点击、双击、右键、拖拽或滚轮操作。
+func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArgs) (gate.DesktopActionResult, error) {
+	type mouseTarget struct {
+		id      uint32
+		remote  desktop.Session
+		width   int
+		height  int
+		buttons desktop.Buttons
+	}
+	target, err := aiCall(b.state, ctx, func() (mouseTarget, error) {
+		session, err := b.session(args.Session)
+		if err != nil {
+			return mouseTarget{}, err
+		}
+		if session.desk == nil || session.desk.session == nil || session.desk.ended {
+			return mouseTarget{}, errNoDesktopSession
+		}
+		view := session.desk
+		if !view.active {
+			view.session.SetActive(true)
+		}
+		view.present()
+		w, h := view.session.Size()
+		if w <= 0 || h <= 0 {
+			w, h = view.width, view.height
+		}
+		if w <= 0 || h <= 0 {
+			return mouseTarget{}, desktop.ErrNoScreen
+		}
+		return mouseTarget{
+			id:      session.ID,
+			remote:  view.session,
+			width:   w,
+			height:  h,
+			buttons: view.buttons,
+		}, nil
+	})
+	if err != nil {
+		return gate.DesktopActionResult{}, err
+	}
+
+	b.mu.Lock()
+	scaleInfo := b.desktopScales[target.id]
+	b.mu.Unlock()
+
+	imgW, imgH := scaleInfo.imageWidth, scaleInfo.imageHeight
+	if args.ImageWidth > 0 && args.ImageHeight > 0 {
+		imgW, imgH = args.ImageWidth, args.ImageHeight
+	}
+	if imgW <= 0 || imgH <= 0 {
+		// 若调用方尚未执行截屏，默认按标准截图长边缩放比例或原生尺寸换算。
+		imgW, imgH = target.width, target.height
+	}
+
+	resolvePoint := func(x, y int) (int, int) {
+		return desktop.ScalePointToDesktop(x, y, imgW, imgH, target.width, target.height)
+	}
+
+	rx, ry := target.width/2, target.height/2
+	if scaleInfo.hasLastPoint {
+		rx = min(max(scaleInfo.lastX, 0), target.width-1)
+		ry = min(max(scaleInfo.lastY, 0), target.height-1)
+	}
+	if args.HasTarget {
+		rx, ry = resolvePoint(args.X, args.Y)
+	}
+
+	btn := desktopButtonFor(args.Button)
+	buttons := target.buttons
+	var summary string
+
+	switch args.Action {
+	case tools.MouseMove:
+		if err := target.remote.SendPointer(rx, ry, buttons); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("moved pointer to desktop (%d, %d)", rx, ry)
+
+	case tools.MouseClick, tools.MouseRightClick, tools.MouseMiddleClick:
+		clickBtn := desktop.ButtonLeft
+		switch args.Action {
+		case tools.MouseRightClick:
+			clickBtn = desktop.ButtonRight
+		case tools.MouseMiddleClick:
+			clickBtn = desktop.ButtonMiddle
+		}
+		buttons = 0
+		if err := clickOnce(ctx, target.remote, rx, ry, clickBtn); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("%s at desktop (%d, %d)", args.Action, rx, ry)
+
+	case tools.MouseDoubleClick:
+		buttons = 0
+		if err := clickOnce(ctx, target.remote, rx, ry, desktop.ButtonLeft); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		if err := sleepWithContext(ctx, 45*time.Millisecond); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		if err := clickOnce(ctx, target.remote, rx, ry, desktop.ButtonLeft); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("double_click at desktop (%d, %d)", rx, ry)
+
+	case tools.MouseDown:
+		buttons |= btn
+		if err := target.remote.SendPointer(rx, ry, buttons); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("mouse_down (%s) at desktop (%d, %d)", args.Button, rx, ry)
+
+	case tools.MouseUp:
+		buttons &^= btn
+		if err := target.remote.SendPointer(rx, ry, buttons); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("mouse_up (%s) at desktop (%d, %d)", args.Button, rx, ry)
+
+	case tools.MouseDrag:
+		fx, fy := rx, ry
+		if args.HasFrom {
+			fx, fy = resolvePoint(args.FromX, args.FromY)
+		} else if scaleInfo.hasLastPoint {
+			fx = min(max(scaleInfo.lastX, 0), target.width-1)
+			fy = min(max(scaleInfo.lastY, 0), target.height-1)
+		}
+		buttons = 0
+		if err := performDrag(ctx, target.remote, fx, fy, rx, ry, btn); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("dragged (%s) from desktop (%d, %d) to (%d, %d)", args.Button, fx, fy, rx, ry)
+
+	case tools.MouseScroll:
+		if err := target.remote.SendWheel(rx, ry, desktop.Wheel{X: args.ScrollX, Y: args.ScrollY}, buttons); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("scrolled (%d, %d) at desktop (%d, %d)", args.ScrollX, args.ScrollY, rx, ry)
+	}
+
+	b.mu.Lock()
+	if b.desktopScales == nil {
+		b.desktopScales = make(map[uint32]aiDesktopScale)
+	}
+	updated := b.desktopScales[target.id]
+	updated.lastX, updated.lastY, updated.hasLastPoint = rx, ry, true
+	b.desktopScales[target.id] = updated
+	b.mu.Unlock()
+
+	_, _ = aiCall(b.state, ctx, func() (struct{}, error) {
+		if session, err := b.session(args.Session); err == nil && session.desk != nil {
+			session.desk.buttons = buttons
+		}
+		if b.state.options.Invalidate != nil {
+			b.state.options.Invalidate()
+		}
+		return struct{}{}, nil
+	})
+
+	out := gate.DesktopActionResult{Summary: summary}
+	if args.Screenshot {
+		if args.SettleMS > 0 {
+			if err := sleepWithContext(ctx, time.Duration(args.SettleMS)*time.Millisecond); err != nil {
+				return out, err
+			}
+		}
+		shot, err := b.captureDesktopShot(ctx, args.Session, tools.DefaultScreenshotEdge)
+		if err != nil {
+			return out, err
+		}
+		out.Shot = &shot
+	}
+	return out, nil
+}
+
+// DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。
+func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeyboardArgs) (gate.DesktopActionResult, error) {
+	type keyboardTarget struct {
+		remote    desktop.Session
+		clipboard bool
+		isRDP     bool
+	}
+	target, err := aiCall(b.state, ctx, func() (keyboardTarget, error) {
+		session, err := b.session(args.Session)
+		if err != nil {
+			return keyboardTarget{}, err
+		}
+		if session.desk == nil || session.desk.session == nil || session.desk.ended {
+			return keyboardTarget{}, errNoDesktopSession
+		}
+		view := session.desk
+		if !view.active {
+			view.session.SetActive(true)
+		}
+		view.releaseInput()
+		return keyboardTarget{
+			remote:    view.session,
+			clipboard: view.clipboard,
+			isRDP:     view.isRDP(),
+		}, nil
+	})
+	if err != nil {
+		return gate.DesktopActionResult{}, err
+	}
+
+	var summary string
+	switch args.Action {
+	case tools.KeyboardType:
+		normalized := strings.ReplaceAll(args.Text, "\r\n", "\n")
+		if err := target.remote.SendText(normalized); err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		summary = fmt.Sprintf("typed %d bytes", len(normalized))
+
+	case tools.KeyboardPaste:
+		normalized := strings.ReplaceAll(args.Text, "\r\n", "\n")
+		clipboardOK := false
+		if target.clipboard {
+			if synced, ok := target.remote.(desktop.SyncedClipboard); ok {
+				clipboardOK = synced.SyncClipboardText(normalized, 150*time.Millisecond) == nil
+			} else if target.remote.SetClipboard(normalized) == nil {
+				if err := sleepWithContext(ctx, 40*time.Millisecond); err != nil {
+					return gate.DesktopActionResult{}, err
+				}
+				clipboardOK = true
+			}
+		}
+		if clipboardOK {
+			if err := tapDesktopChord(ctx, target.remote, tools.DesktopKeyChord{Modifiers: []string{"ctrl"}, Rune: 'v'}); err != nil {
+				return gate.DesktopActionResult{}, err
+			}
+			summary = fmt.Sprintf("pasted %d bytes via remote clipboard", len(normalized))
+		} else {
+			if err := target.remote.SendText(normalized); err != nil {
+				return gate.DesktopActionResult{}, err
+			}
+			summary = fmt.Sprintf("typed %d bytes (clipboard unavailable)", len(normalized))
+		}
+
+	case tools.KeyboardKey:
+		chord, err := tools.ParseDesktopKeyChord(args.Key)
+		if err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		for i := 0; i < args.Repeat; i++ {
+			if i > 0 {
+				if err := sleepWithContext(ctx, 35*time.Millisecond); err != nil {
+					return gate.DesktopActionResult{}, err
+				}
+			}
+			if err := tapDesktopChord(ctx, target.remote, chord); err != nil {
+				return gate.DesktopActionResult{}, err
+			}
+		}
+		if args.Repeat > 1 {
+			summary = fmt.Sprintf("pressed %s (%d times)", args.Key, args.Repeat)
+		} else {
+			summary = "pressed " + args.Key
+		}
+	}
+
+	_, _ = aiCall(b.state, ctx, func() (struct{}, error) {
+		if b.state.options.Invalidate != nil {
+			b.state.options.Invalidate()
+		}
+		return struct{}{}, nil
+	})
+
+	out := gate.DesktopActionResult{Summary: summary}
+	if args.Screenshot {
+		if args.SettleMS > 0 {
+			if err := sleepWithContext(ctx, time.Duration(args.SettleMS)*time.Millisecond); err != nil {
+				return out, err
+			}
+		}
+		shot, err := b.captureDesktopShot(ctx, args.Session, tools.DefaultScreenshotEdge)
+		if err != nil {
+			return out, err
+		}
+		out.Shot = &shot
+	}
+	return out, nil
+}
+
+func desktopButtonFor(name string) desktop.Buttons {
+	switch name {
+	case tools.MouseButtonRight:
+		return desktop.ButtonRight
+	case tools.MouseButtonMiddle:
+		return desktop.ButtonMiddle
+	default:
+		return desktop.ButtonLeft
+	}
+}
+
+func clickOnce(ctx context.Context, remote desktop.Session, x, y int, button desktop.Buttons) error {
+	if err := remote.SendPointer(x, y, 0); err != nil {
+		return err
+	}
+	if err := remote.SendPointer(x, y, button); err != nil {
+		return err
+	}
+	if err := sleepWithContext(ctx, 20*time.Millisecond); err != nil {
+		_ = remote.SendPointer(x, y, 0)
+		return err
+	}
+	return remote.SendPointer(x, y, 0)
+}
+
+func performDrag(ctx context.Context, remote desktop.Session, fromX, fromY, toX, toY int, button desktop.Buttons) error {
+	if err := remote.SendPointer(fromX, fromY, 0); err != nil {
+		return err
+	}
+	if err := remote.SendPointer(fromX, fromY, button); err != nil {
+		return err
+	}
+	const steps = 6
+	for step := 1; step <= steps; step++ {
+		if err := sleepWithContext(ctx, 12*time.Millisecond); err != nil {
+			_ = remote.SendPointer(toX, toY, 0)
+			return err
+		}
+		cx := fromX + (toX-fromX)*step/steps
+		cy := fromY + (toY-fromY)*step/steps
+		if err := remote.SendPointer(cx, cy, button); err != nil {
+			_ = remote.SendPointer(cx, cy, 0)
+			return err
+		}
+	}
+	return remote.SendPointer(toX, toY, 0)
+}
+
+func tapDesktopChord(ctx context.Context, remote desktop.Session, chord tools.DesktopKeyChord) error {
+	mods := make([]desktop.Key, 0, len(chord.Modifiers))
+	for _, m := range chord.Modifiers {
+		if key, ok := desktopModifierKey(m); ok {
+			mods = append(mods, key)
+		}
+	}
+	mainEvent, err := desktopMainKeyEvent(chord)
+	if err != nil {
+		return err
+	}
+	for _, mod := range mods {
+		if err := remote.SendKey(desktop.KeyEvent{Key: mod, Down: true}); err != nil {
+			return err
+		}
+	}
+	mainEvent.Down = true
+	if err := remote.SendKey(mainEvent); err != nil {
+		for i := len(mods) - 1; i >= 0; i-- {
+			_ = remote.SendKey(desktop.KeyEvent{Key: mods[i], Down: false})
+		}
+		return err
+	}
+	_ = sleepWithContext(ctx, 12*time.Millisecond)
+	mainEvent.Down = false
+	firstErr := remote.SendKey(mainEvent)
+	for i := len(mods) - 1; i >= 0; i-- {
+		if err := remote.SendKey(desktop.KeyEvent{Key: mods[i], Down: false}); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func desktopModifierKey(mod string) (desktop.Key, bool) {
+	switch mod {
+	case "ctrl":
+		return desktop.KeyControl, true
+	case "alt":
+		return desktop.KeyAlt, true
+	case "shift":
+		return desktop.KeyShift, true
+	case "win":
+		return desktop.KeyMeta, true
+	}
+	return desktop.KeyNone, false
+}
+
+func desktopMainKeyEvent(chord tools.DesktopKeyChord) (desktop.KeyEvent, error) {
+	if chord.Rune != 0 {
+		return desktop.KeyEvent{Rune: chord.Rune}, nil
+	}
+	switch chord.Key {
+	case "enter":
+		return desktop.KeyEvent{Key: desktop.KeyEnter}, nil
+	case "tab":
+		return desktop.KeyEvent{Key: desktop.KeyTab}, nil
+	case "backspace":
+		return desktop.KeyEvent{Key: desktop.KeyBackspace}, nil
+	case "escape":
+		return desktop.KeyEvent{Key: desktop.KeyEscape}, nil
+	case "delete":
+		return desktop.KeyEvent{Key: desktop.KeyDelete}, nil
+	case "insert":
+		return desktop.KeyEvent{Key: desktop.KeyInsert}, nil
+	case "home":
+		return desktop.KeyEvent{Key: desktop.KeyHome}, nil
+	case "end":
+		return desktop.KeyEvent{Key: desktop.KeyEnd}, nil
+	case "pageup":
+		return desktop.KeyEvent{Key: desktop.KeyPageUp}, nil
+	case "pagedown":
+		return desktop.KeyEvent{Key: desktop.KeyPageDown}, nil
+	case "left":
+		return desktop.KeyEvent{Key: desktop.KeyLeft}, nil
+	case "right":
+		return desktop.KeyEvent{Key: desktop.KeyRight}, nil
+	case "up":
+		return desktop.KeyEvent{Key: desktop.KeyUp}, nil
+	case "down":
+		return desktop.KeyEvent{Key: desktop.KeyDown}, nil
+	case "space":
+		return desktop.KeyEvent{Rune: ' '}, nil
+	case "capslock":
+		return desktop.KeyEvent{Key: desktop.KeyCapsLock}, nil
+	case "menu":
+		return desktop.KeyEvent{Key: desktop.KeyMenu}, nil
+	case "ctrl", "alt", "shift", "win":
+		key, _ := desktopModifierKey(chord.Key)
+		return desktop.KeyEvent{Key: key}, nil
+	case "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12":
+		var index int
+		_, _ = fmt.Sscanf(chord.Key, "f%d", &index)
+		return desktop.KeyEvent{Key: desktop.KeyF1 + desktop.Key(index-1)}, nil
+	}
+	return desktop.KeyEvent{}, fmt.Errorf("unsupported desktop key %q", chord.Key)
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}

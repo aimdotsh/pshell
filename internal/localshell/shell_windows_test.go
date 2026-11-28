@@ -1,0 +1,245 @@
+//go:build windows
+
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
+package localshell
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/vivaui/viva/gfx"
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"pshell/internal/term"
+)
+
+// Run the test binary inside ConPTY as a raw VT reader, like a Node TTY.
+func TestConPTYRawReader(t *testing.T) {
+	if os.Getenv("PSHELL_TEST_RAW_READER") != "1" {
+		t.Skip("ConPTY child only")
+	}
+	input := windows.Handle(os.Stdin.Fd())
+	var mode uint32
+	if err := windows.GetConsoleMode(input, &mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.SetConsoleMode(input, windows.ENABLE_VIRTUAL_TERMINAL_INPUT|windows.ENABLE_EXTENDED_FLAGS); err != nil {
+		t.Fatal(err)
+	}
+	defer windows.SetConsoleMode(input, mode)
+	fmt.Println("RAW-READER-READY")
+	var received []byte
+	for len(received) < 2 {
+		var buffer [32]byte
+		n, err := os.Stdin.Read(buffer[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		received = append(received, buffer[:n]...)
+	}
+	fmt.Printf("RAW-READER-BYTES:%x\n", received)
+}
+
+func TestConPTYWin32ControlCharactersReachRawReader(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell, wakes := startWindows(t, Config{Env: []string{"PSHELL_TEST_RAW_READER=1"}})
+	command := windows.ComposeCommandLine([]string{executable, "-test.run=^TestConPTYRawReader$"})
+	shell.Write([]byte(command + "\r"))
+	untilWindows(t, shell, wakes, "RAW-READER-READY")
+	for _, record := range []gfx.Win32Key{
+		{VirtualKey: 13, ScanCode: 28, Unicode: 13},
+		{VirtualKey: 'D', ScanCode: 32, Unicode: 4, ControlState: 8},
+	} {
+		for _, release := range []bool{false, true} {
+			if !shell.Write(term.EncodeWin32Key(gfx.KeyEvent{Win32: record, Release: release})) {
+				t.Fatal("Write refused")
+			}
+		}
+	}
+	untilWindows(t, shell, wakes, "RAW-READER-BYTES:0d04")
+}
+
+func startWindows(t *testing.T, config Config) (*Shell, chan struct{}) {
+	t.Helper()
+	wakes := make(chan struct{}, 1)
+	config.Notify = func() {
+		select {
+		case wakes <- struct{}{}:
+		default:
+		}
+	}
+	if config.Shell == "" {
+		config.Shell = "cmd.exe" // present on every Windows, unlike PowerShell 7
+	}
+	if config.Cols == 0 {
+		config.Cols, config.Rows = 80, 24
+	}
+	shell, err := Start(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(shell.Close)
+	return shell, wakes
+}
+
+func untilWindows(t *testing.T, shell *Shell, wakes chan struct{}, want string) string {
+	t.Helper()
+	var output []byte
+	deadline := time.After(15 * time.Second)
+	for {
+		output = shell.Drain(output)
+		if strings.Contains(string(output), want) {
+			return string(output)
+		}
+		select {
+		case <-wakes:
+		case <-deadline:
+			t.Fatalf("waiting for %q; output so far %q", want, output)
+		}
+	}
+}
+
+func TestConPTYRunsCommandsAndEchoesTheirOutput(t *testing.T) {
+	shell, wakes := startWindows(t, Config{})
+	if !shell.Write([]byte("echo conpty-%OS%\r\n")) {
+		t.Fatal("Write refused")
+	}
+	untilWindows(t, shell, wakes, "conpty-Windows_NT")
+}
+
+func TestConPTYExitEndsTheShellWithItsStatus(t *testing.T) {
+	shell, _ := startWindows(t, Config{})
+	shell.Write([]byte("exit 3\r\n"))
+	select {
+	case <-shell.Done():
+	case <-time.After(15 * time.Second):
+		t.Fatal("the shell did not end")
+	}
+	if shell.ExitStatus() != 3 {
+		t.Fatalf("status = %d (%v), want 3", shell.ExitStatus(), shell.Err())
+	}
+	if shell.Write([]byte("x")) {
+		t.Fatal("Write succeeded after the shell ended")
+	}
+}
+
+func TestConPTYCloseEndsARunningProgram(t *testing.T) {
+	shell, wakes := startWindows(t, Config{})
+	shell.Write([]byte("ping -n 60 127.0.0.1\r\n"))
+	untilWindows(t, shell, wakes, "TTL=")
+	shell.Close()
+	select {
+	case <-shell.Done():
+	case <-time.After(15 * time.Second):
+		t.Fatal("closing did not end the shell")
+	}
+}
+
+// A process created with CREATE_NEW_PROCESS_GROUP, or by one that ignores
+// Ctrl+C, passes that state on to its children. A terminal started that way
+// must still let Ctrl+C reach the program on the pseudo console: the update
+// helper used to restart the application like that (issue 804).
+func TestConPTYCtrlCInterruptsAProgramInAnInheritedCtrlCDisabledGroup(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(executable, "-test.run=^TestConPTYCtrlCChild$")
+	command.Env = append(os.Environ(), "PSHELL_TEST_CTRL_C_CHILD=1")
+	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the child failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "CTRL-C-CHILD-OK") {
+		t.Fatalf("the child did not finish its check:\n%s", output)
+	}
+}
+
+func TestConPTYCtrlCChild(t *testing.T) {
+	if os.Getenv("PSHELL_TEST_CTRL_C_CHILD") != "1" {
+		t.Skip("ConPTY child only")
+	}
+	shell, wakes := startWindows(t, Config{})
+	shell.Write([]byte("ping -n 60 127.0.0.1\r\n"))
+	untilWindows(t, shell, wakes, "TTL=")
+	// The child test only proves the point if the program keeps running until
+	// the interrupt arrives; 60 pings outlast the waits below.
+	shell.Write([]byte{3})
+	shell.Write([]byte("echo ctrlc-%OS%\r\n"))
+	untilWindows(t, shell, wakes, "ctrlc-Windows_NT")
+	fmt.Println("CTRL-C-CHILD-OK")
+}
+
+// A variable the user sets after the application started, as an installer does
+// when it adds its folder to Path, reaches the next local shell the way it
+// reaches a terminal opened from the desktop (issue #1702).
+func TestConPTYShellSeesUserVariablesSetAfterTheApplicationStarted(t *testing.T) {
+	key, err := registry.OpenKey(registry.CURRENT_USER, "Environment", registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("PSHELL_TEST_RELOAD_%d", os.Getpid())
+	value := "reloaded-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if err := key.SetStringValue(name, value); err != nil {
+		key.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = key.DeleteValue(name)
+		key.Close()
+	})
+	if _, inherited := os.LookupEnv(name); inherited {
+		t.Fatal("the test process already has the variable")
+	}
+	shell, wakes := startWindows(t, Config{})
+	// The echoed command line holds the name, never the value.
+	shell.Write([]byte("echo [%" + name + "%]\r\n"))
+	untilWindows(t, shell, wakes, "["+value+"]")
+}
+
+func TestConPTYStartsInTheRequestedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	shell, wakes := startWindows(t, Config{Dir: dir})
+	shell.Write([]byte("cd\r\n"))
+	untilWindows(t, shell, wakes, dir)
+}
+
+func TestForegroundArgsNamesTheRunningCommand(t *testing.T) {
+	shell, _ := startWindows(t, Config{})
+	if !shell.Write([]byte("ping -n 30 127.0.0.1\r\n")) {
+		t.Fatal("Write refused")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		args, ok := shell.ForegroundArgs()
+		for _, arg := range args {
+			if ok && strings.Contains(strings.ToLower(arg), "ping") {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	args, ok := shell.ForegroundArgs()
+	t.Fatalf("foreground = %q (ok %v), want ping", args, ok)
+}
+
+func TestForegroundArgsIsTheShellAtItsPrompt(t *testing.T) {
+	shell, wakes := startWindows(t, Config{})
+	shell.Write([]byte("echo ready\r\n"))
+	untilWindows(t, shell, wakes, "ready")
+	args, ok := shell.ForegroundArgs()
+	if !ok || len(args) == 0 || !strings.Contains(strings.ToLower(args[0]), "cmd") {
+		t.Fatalf("foreground = %q (ok %v), want cmd", args, ok)
+	}
+}

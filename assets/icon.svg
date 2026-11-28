@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1000 1000" role="img" aria-label="pshell icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#101622"/>
+      <stop offset="1" stop-color="#0a0e17"/>
+    </linearGradient>
+    <linearGradient id="bowl" x1="0" y1="155" x2="0" y2="615" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8cfdae"/>
+      <stop offset="0.48" stop-color="#40e8a8"/>
+      <stop offset="1" stop-color="#0cb692"/>
+    </linearGradient>
+    <linearGradient id="stem" x1="0" y1="155" x2="0" y2="845" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#76f69e"/>
+      <stop offset="0.48" stop-color="#2cd89c"/>
+      <stop offset="1" stop-color="#06a284"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="1000" fill="url(#bg)"/>
+  <path fill="url(#bowl)" fill-rule="evenodd" d="M255,155 H535 A230,230 0 0,1 765,385 A230,230 0 0,1 535,615 H255 Z M358,289 H535 A96,96 0 0,1 631,385 A96,96 0 0,1 535,481 H358 Z"/>
+  <rect x="195" y="155" width="163" height="690" rx="81.5" fill="url(#stem)"/>
+  <g fill="none" stroke="#f2f6fc" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="452,664 560,746 452,828"/>
+    <line x1="632" y1="828" x2="790" y2="828"/>
+  </g>
+</svg>

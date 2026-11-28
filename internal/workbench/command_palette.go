@@ -1,0 +1,603 @@
+package workbench
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
+)
+
+// commandPaletteHits is the place of the controls this file paints.
+var commandPaletteHits = tree.Feature("command-palette")
+
+var (
+	// hitCommandPalette is the toolbar action that opens the palette.
+	hitCommandPalette        = tree.ID(commandPaletteHits, "command-palette")
+	hitCommandPaletteDismiss = tree.ID(commandPaletteHits, "command-palette-dismiss")
+	hitCommandPaletteClose   = tree.ID(commandPaletteHits, "command-palette-close")
+	hitCommandPaletteSearch  = tree.ID(commandPaletteHits, "command-palette-search")
+	hitCommandPaletteItems   = tree.Sub(commandPaletteHits, tree.Name("command-palette-items"))
+	// The group headings of the new-tab picker are places too: the pointer over
+	// one shows no choice lit, and a press on one chooses nothing.
+	hitCommandPaletteHeaders = tree.Sub(commandPaletteHits, tree.Name("command-palette-group"))
+)
+
+type commandPaletteEntry struct {
+	label       string
+	recency     string
+	recencyHint string
+	detail      string // shown after the label, muted (a host's address)
+	search      string
+	target      gfx.ID
+	// searchOnly rows answer the search without appearing in the unfiltered
+	// list. The shells behind the Local Terminal row use this: one line until
+	// the user expands it, but typing "bash" still finds the shell.
+	searchOnly bool
+	// header marks a group of the new-tab picker, not a choice in it. Putting
+	// the cursor on one shows nothing selected, and the keyboard steps over it.
+	header bool
+	// foldKey makes a header a row that folds its group: a choice of its own,
+	// which opens or closes the rows under it. foldKey names the group and
+	// expanded says which way it is now. depth indents nested groups and their
+	// rows in the unfiltered tree. Headers without foldKey only label.
+	foldKey  string
+	expanded bool
+	depth    uint8
+	// checkable rows are choices that tick on and off without closing the
+	// palette: the terminals a command is sent to.
+	checkable bool
+	checked   bool
+}
+
+// folds reports whether the entry is a header that opens and closes a group.
+func (entry *commandPaletteEntry) folds() bool { return entry.header && entry.foldKey != "" }
+
+// isLabel reports whether the entry only names a group: the pointer and the
+// keyboard pass over it.
+func (entry *commandPaletteEntry) isLabel() bool { return entry.header && !entry.folds() }
+
+type commandPalette struct {
+	search   text.Editor
+	rawQuery string
+	query    string
+	filtered bool
+	// entries is everything the palette offers and visible the indexes of those
+	// the search keeps. They are kept only while the palette is open: a list as
+	// long as the saved snippets or hosts costs nothing once it is closed.
+	entries []commandPaletteEntry
+	visible []int
+	// selected is a logical row in visible; scroll is the pixel offset the
+	// rows are shown at, and scrollState the page scroll area that holds it.
+	selected    int
+	scroll      float32
+	scrollState *ui.ScrollState
+	listRect    gfx.Rect
+	// connect makes the list a picker of where a new tab connects, instead of
+	// the palette of commands.
+	connect    bool
+	workspaces bool
+	// localShells expands the Local Terminal row into the shells this computer
+	// can run, inside the same searchable new-tab list. It is opened from the
+	// saved preference and written back through setLocalShellsExpanded.
+	localShells bool
+	// snippets makes the list a picker of the saved snippets to send to the
+	// active terminal, opened from the terminal toolbar.
+	snippets bool
+	// expandedGroups are the snippet groups the picker shows open, by fold key.
+	// It starts empty, so every group begins closed and a search is what looks
+	// inside them.
+	expandedGroups []string
+	// ctx is the workbench page's declaration context of the last paint; body
+	// declares the dialog into it, kept so a paint makes no closure.
+	ctx  ui.C
+	body func()
+	// listOver records the list's rectangle and chromeOver paints the send
+	// form after the page laid the boxes they use out. They are kept so a paint
+	// makes no closure.
+	listOver, chromeOver func(*ui.DrawContext)
+	// sort is the switch's value, derived from workspaces and recentConnectSort
+	// before every paint and written back by its choice.
+	sort connectSortChoice
+	// The boxes the declaration laid out, painted after the page ends: the list
+	// window the scroll area shows and the send form's controls. The search field
+	// is a page field, bound to the editor the palette keeps.
+	searchField  ui.Field
+	searchBound  bool
+	searchLabel  string
+	searchPlace  string
+	sendInputBox ui.Box
+	emptyText    string
+	bodyWidth    float32
+	// sortLeft, sortTop and sortHeight place the new-tab picker's
+	// default/workspaces/recent switch in the dialog's title row, relative to
+	// the dialog body the page declares.
+	sortLeft, sortTop, sortHeight float32
+}
+
+func (state *State) openCommandPalette() {
+	state.commandPalette.connect, state.commandPalette.snippets, state.commandPalette.workspaces, state.commandPalette.localShells = false, false, false, false
+	state.modal = modalCommandPalette
+	state.commandPalette.search = text.Editor{}
+	state.commandPalette.query = ""
+	state.commandPalette.rawQuery = ""
+	state.commandPalette.filtered = false
+	state.rebuildCommandPalette()
+}
+
+func (state *State) closeCommandPalette() {
+	state.commandPalette.connect, state.commandPalette.snippets, state.commandPalette.workspaces, state.commandPalette.localShells = false, false, false, false
+	state.modal = modalNone
+	state.commandPalette.search = text.Editor{}
+	state.commandPalette.query = ""
+	state.commandPalette.rawQuery = ""
+	state.commandPalette.filtered = false
+	state.commandPalette.entries = nil
+	state.commandPalette.visible = nil
+	state.commandPalette.selected = 0
+	state.commandPalette.scroll = 0
+}
+
+// dismissCommandPalette closes the palette on cancellation and returns keyboard
+// focus to the terminal when cancelling from a terminal page rather than
+// leaving focus on the toolbar button that opened the picker.
+func (state *State) dismissCommandPalette() {
+	state.closeCommandPalette()
+	if state.terminalPage() {
+		state.returnKeyboardToTerminal()
+	}
+}
+
+func (state *State) rebuildCommandPalette() {
+	state.ensureWorkspaceDeck()
+	palette := &state.commandPalette
+	palette.entries = palette.entries[:0]
+	palette.selected, palette.scroll = 0, 0
+	messages := state.messages
+	if palette.connect {
+		state.rebuildConnectPicker()
+		return
+	}
+	if palette.snippets {
+		state.rebuildSnippetPicker()
+		return
+	}
+	// The sidebar's pages are the palette's navigation: the table that orders the
+	// sidebar also names each page here, and each page's label is the one the
+	// sidebar shows. A page added there is reachable from the palette without
+	// being added a second time, which is how the monitor page went missing.
+	for _, page := range sidebarPages {
+		palette.add(state.navPageLabel(page.page), page.id)
+	}
+	palette.add(messages.NavSettings, hitSettings)
+	state.devAddPaletteCommands(palette)
+	if state.options.NewWindow != nil {
+		palette.add(messages.NewWindow, hitNewWindow)
+	}
+	palette.add(messages.LocalTerminal, hitLocalTerminal)
+	palette.add(messages.NewHost, hitAddHost)
+	palette.add(messages.SSHConfigImport, hitImportSSHConfig)
+	palette.add(messages.Tools.ImportSessions, hitImportSessions)
+	if state.deck.ActiveWorkspace() != 0 {
+		palette.add(messages.HostsPanel.Toggle, hitHostsPanel)
+		palette.add(messages.AIPanel.Toggle, hitAIToggle)
+	}
+	if _, ok := state.sessionByIDPointer(state.activeSessionID); ok {
+		palette.add(messages.PanePrevious, hitPanePrevious)
+		palette.add(messages.PaneNext, hitPaneNext)
+		palette.add(messages.PaneSplitHorizontal, hitPaneSplitHorizontal)
+		palette.add(messages.PaneSplitVertical, hitPaneSplitVertical)
+		palette.add(messages.PaneClose, hitPaneClose)
+		// Maximizing needs a split: with one pane the command would silently do
+		// nothing, so the palette does not offer it.
+		if layout, ok := state.deck.Layout(state.deck.ActiveWorkspace()); ok && layout.Len() > 1 {
+			palette.add(messages.PaneMaximizeToggle, hitPaneMaximize)
+		}
+		palette.add(messages.MenuRenameTerminal, hitPaneRename)
+		palette.add(messages.SFTPOpen, hitSFTPOpen)
+		if session, _ := state.sessionByIDPointer(state.activeSessionID); session != nil {
+			if session.canViewRemoteLogs() {
+				palette.add(messages.RemoteLogs.Title, hitServerLogs)
+			}
+			if _, ok := state.localProxyTarget(session); ok && !session.host.isDesktop() {
+				palette.addDetailed(messages.LocalProxy.Title, state.sessionAddress(session.host), hitLocalProxyOpen)
+			}
+		}
+		if session, _ := state.sessionByIDPointer(state.activeSessionID); session != nil && state.remoteToolsOffered(session) {
+			palette.add(messages.Tools.RemoteMenu, hitRemoteToolsOpen)
+		}
+		palette.add(messages.History.Title, hitHistoryOpen)
+		palette.add(messages.Completion.Title, hitCompletionOpen)
+		palette.add(messages.ConnRetry, hitConnRetry)
+		palette.add(messages.ConnExportLog, hitConnExport)
+		if state.broadcastOn() {
+			palette.add(messages.Tools.BroadcastStop, hitBroadcastTab)
+		} else {
+			if state.paneInSplit(state.activeSessionID) {
+				palette.add(messages.Tools.BroadcastStart, hitBroadcastTab)
+			}
+			palette.add(messages.Tools.BroadcastAllStart, hitBroadcastAll)
+		}
+		for index, entry := range state.snippets.list {
+			palette.addDetailed(fmt.Sprintf(messages.Tools.SnippetPaletteFmt, entry.Name), snippetDetail(&entry), hitSnippetSendList.At(index))
+		}
+	}
+	for index := range state.sessions {
+		session := &state.sessions[index]
+		palette.add(fmt.Sprintf(messages.CommandSwitchSessionFmt, session.Title), hitCommandSessionList.At(int(session.ID)))
+	}
+	palette.rawQuery = ""
+	palette.query = ""
+	palette.filtered = false
+	state.refreshCommandPalette()
+}
+
+func (palette *commandPalette) add(label string, target gfx.ID) {
+	palette.addDetailed(label, "", target)
+}
+
+func (palette *commandPalette) addDetailed(label, detail string, target gfx.ID) {
+	palette.entries = append(palette.entries, commandPaletteEntry{
+		label: label, detail: detail, search: strings.ToLower(label + " " + detail), target: target,
+	})
+}
+
+// addCandidate adds a row of the new-tab picker, keeping whether a search is
+// the only way it reaches the list.
+func (palette *commandPalette) addCandidate(item connectPickerCandidate) {
+	palette.entries = append(palette.entries, commandPaletteEntry{
+		label: item.label, detail: item.detail, search: strings.ToLower(item.label + " " + item.detail),
+		target: item.target, searchOnly: item.searchOnly,
+	})
+}
+
+// addHeader names a group in the new-tab picker: a row to read, not to choose.
+func (palette *commandPalette) addHeader(label, detail string) {
+	palette.entries = append(palette.entries, commandPaletteEntry{label: label, detail: detail, header: true})
+}
+
+func (state *State) refreshCommandPalette() {
+	palette := &state.commandPalette
+	rawQuery := strings.TrimSpace(palette.search.String())
+	if palette.filtered && rawQuery == palette.rawQuery {
+		return
+	}
+	if palette.connect && !palette.workspaces && state.recentConnectSort {
+		state.rebuildRecentConnectPicker(rawQuery)
+		return
+	}
+	query := strings.ToLower(rawQuery)
+	var keywords []string
+	if palette.connect {
+		keywords = strings.Fields(query)
+	}
+	palette.rawQuery = rawQuery
+	palette.query = query
+	palette.filtered = true
+	palette.visible = palette.visible[:0]
+	for index := range palette.entries {
+		entry := &palette.entries[index]
+		if entry.header {
+			// Group names only head the unfiltered list: a search shows what
+			// matches, not the folders the matches came from.
+			if query == "" {
+				palette.visible = append(palette.visible, index)
+			}
+			continue
+		}
+		if entry.searchOnly && query == "" && !palette.localShells {
+			continue
+		}
+		if query != "" {
+			search := entry.search
+			if palette.connect {
+				if !matchesSearchWords(search, keywords) {
+					continue
+				}
+			} else if !strings.Contains(search, query) {
+				continue
+			}
+		}
+		palette.visible = append(palette.visible, index)
+	}
+	palette.selected = max(palette.choiceAt(0, 1), 0)
+	palette.scroll = 0
+	if palette.scrollState != nil {
+		palette.scrollState.ScrollTo(0)
+	}
+}
+
+// choiceAt returns the first choice from index and in direction, stepping over
+// headings. It returns -1 when the direction runs out of choices.
+func (palette *commandPalette) choiceAt(index, direction int) int {
+	for index >= 0 && index < len(palette.visible) {
+		if entry := &palette.entries[palette.visible[index]]; !entry.header || entry.folds() {
+			return index
+		}
+		index += direction
+	}
+	return -1
+}
+
+const commandPaletteRowStep float32 = commandPaletteRowPitch
+const commandPaletteListHeight float32 = commandPaletteVisibleRows*commandPaletteRowStep - 4
+
+func (palette *commandPalette) contentHeight() float32 {
+	return max(0, float32(len(palette.visible))*commandPaletteRowStep-4)
+}
+
+func (palette *commandPalette) maxScroll() float32 {
+	return max(0, palette.contentHeight()-commandPaletteListHeight)
+}
+
+// follow reveals the selected row only when keyboard navigation asks for it.
+func (palette *commandPalette) follow() {
+	top := float32(palette.selected) * commandPaletteRowStep
+	palette.scroll = min(max(palette.scroll, top+30-commandPaletteListHeight), top)
+	palette.scroll = min(max(palette.scroll, 0), palette.maxScroll())
+	if palette.scrollState != nil {
+		palette.scrollState.ScrollTo(palette.scroll)
+	}
+}
+
+func (state *State) scrollCommandPalette(event gfx.ScrollEvent) gfx.EventResult {
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	before, selected := palette.scroll, palette.selected
+	step := event.StepY(commandPaletteRowStep)
+	if event.Pages != 0 {
+		step = event.StepYIn(commandPaletteRowStep, palette.listRect.Height)
+	}
+	palette.scroll = min(max(palette.scroll+step, 0), palette.maxScroll())
+	if palette.scrollState != nil {
+		palette.scrollState.ScrollTo(palette.scroll)
+	}
+	// The new-tab picker keeps its selection while scrolling, like the font picker.
+	// Other palettes resolve the row at the pointer after moving content.
+	if !palette.connect && event.DeltaY != 0 && pointInRect(event.X, event.Y, palette.listRect) {
+		row := int((event.Y - palette.listRect.Y + palette.scroll + 2) / commandPaletteRowStep)
+		if row >= 0 && row < len(palette.visible) && !palette.entries[palette.visible[row]].isLabel() {
+			palette.selected = row
+		}
+	}
+	return gfx.EventResult{Handled: true, Repaint: before != palette.scroll || selected != palette.selected}
+}
+
+func (state *State) clickCommandPalette(id gfx.ID) {
+	switch id {
+	case hitCommandPaletteDismiss, hitCommandPaletteClose:
+		state.dismissCommandPalette()
+	case hitCommandsBarToggle:
+		// The bar's checkbox is a control of the picker's chrome, not a row of
+		// its searchable list. It switches in place without closing the dialog.
+		state.toggleCommandBarFromPicker()
+		return
+	case hitCommandPaletteSearch:
+		return
+	default:
+		if state.clickSnippetSend(id) {
+			return
+		}
+		if id == hitConnectPickShellPicker {
+			state.setLocalShellsExpanded(!state.commandPalette.localShells)
+			state.rebuildCommandPalette()
+			return
+		}
+		// The pencil of a host row opens the host for editing instead of
+		// connecting: the palette closes and the edit dialog takes over.
+		if id.Scope() == hitConnectPickEdit {
+			state.openEditHostID(uint32(item(id)))
+			return
+		}
+		visible, ok := id.In(hitCommandPaletteItems)
+		if !ok {
+			return
+		}
+		state.refreshCommandPalette()
+		if visible >= len(state.commandPalette.visible) {
+			return
+		}
+		state.executeCommandPalette(visible)
+	}
+}
+
+func (state *State) executeCommandPalette(visible int) {
+	palette := &state.commandPalette
+	if visible >= len(palette.visible) {
+		return
+	}
+	if entry := &palette.entries[palette.visible[visible]]; entry.folds() {
+		state.foldSnippetGroup(entry.foldKey, !entry.expanded)
+		return
+	} else if entry.checkable {
+		state.toggleSendSession(uint32(item(entry.target)))
+		return
+	}
+	target := palette.entries[palette.visible[visible]].target
+	if target.IsZero() {
+		return
+	}
+	state.closeCommandPalette()
+	// The entry stands for the row rather than being it, so the row's icon stays
+	// still: only a click on the row itself plays its motion.
+	state.click(target, false)
+	if state.modal == modalNone && state.terminalPage() && state.pendingFocus.IsZero() {
+		state.returnKeyboardToTerminal()
+	}
+}
+
+func (state *State) commandPalettePointer(event gfx.PointerEvent) (gfx.EventResult, bool) {
+	if state.modal != modalCommandPalette {
+		return gfx.EventResult{}, false
+	}
+	palette := &state.commandPalette
+	// WindowConfig gives the page's controls, the sort switch, the list's own
+	// scrollbar and the dialog's backdrop and close button their presses first.
+	// The identities this file names by hand are the rows, so those presses
+	// reach the gesture below.
+	visible, ok := event.Target.In(hitCommandPaletteItems)
+	if !ok {
+		return gfx.EventResult{}, false
+	}
+	row := visible
+	if row >= len(palette.visible) {
+		return gfx.EventResult{}, false
+	}
+	if palette.entries[palette.visible[row]].isLabel() {
+		return gfx.EventResult{}, false
+	}
+	if event.Kind == gfx.PointerMove && palette.selected != row {
+		palette.selected = row
+		return gfx.EventResult{Handled: true, Repaint: true}, true
+	}
+	return gfx.EventResult{}, false
+}
+
+// palettePageOwns reports whether target is declared by the workbench page:
+// one of its own elements, or the body of the palette's Dialog, which ui.Dialog
+// names in the application's dialog scope rather than the page root.
+func palettePageOwns(target gfx.ID) bool {
+	return windowPageOwns(target) || tree.Within(target.Scope(), dialogScope.Scope())
+}
+
+func (state *State) commandPaletteKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+	if state.modal != modalCommandPalette {
+		return gfx.EventResult{}, false
+	}
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if event.Key == gfx.KeyEscape {
+		state.dismissCommandPalette()
+		return gfx.EventResult{Handled: true, Repaint: true, Focus: state.modalReturnFocus()}, true
+	}
+	// WindowConfig gives the controls the workbench page declares their own keys:
+	// the sort switch's arrows are the page's roving, and the rest of its keys
+	// are the page's. Enter or Space puts the keyboard back in the search field
+	// so typing filters the list.
+	if palette.connect {
+		if palettePageOwns(event.Target) {
+			if event.Key == gfx.KeyEnter || event.Key == gfx.KeySpace {
+				return gfx.EventResult{Handled: true, Focus: hitCommandPaletteSearch}, true
+			}
+		}
+	}
+	if palette.snippets {
+		// The send target is a page Choice in the body: its arrows are the
+		// page's. The other keys of the form stay the palette's.
+		if event.Target == hitSnippetSendInput {
+			if event.Key == gfx.KeyEnter && !event.Repeat {
+				state.submitSend()
+				return gfx.EventResult{Handled: true, Repaint: true}, true
+			}
+		}
+	}
+	inSearch := event.Target == hitCommandPaletteSearch
+	_, inItems := event.Target.In(hitCommandPaletteItems)
+	if !inSearch && !inItems {
+		return gfx.EventResult{}, false
+	}
+	if inSearch && event.Key == gfx.KeyEnter && !event.Repeat {
+		state.executeCommandPalette(palette.selected)
+		return gfx.EventResult{Handled: true, Repaint: true, Focus: state.modalReturnFocus()}, true
+	}
+	if inItems && (event.Key == gfx.KeyEnter || event.Key == gfx.KeySpace) && !event.Repeat {
+		state.executeCommandPalette(palette.selected)
+		return gfx.EventResult{Handled: true, Repaint: true, Focus: state.modalReturnFocus()}, true
+	}
+	row := palette.selected
+	if palette.snippets && !event.Repeat && row >= 0 && row < len(palette.visible) {
+		// A group row opens with Right and closes with Left, like a tree.
+		if entry := &palette.entries[palette.visible[row]]; entry.folds() && (inItems || inSearch && palette.search.String() == "") {
+			switch {
+			case event.Key == gfx.KeyRight && !entry.expanded, event.Key == gfx.KeyLeft && entry.expanded:
+				state.foldSnippetGroup(entry.foldKey, event.Key == gfx.KeyRight)
+				return gfx.EventResult{Handled: true, Repaint: true}, true
+			}
+		}
+	}
+	if inItems && palette.connect && !event.Repeat {
+		toggleShells := func(expand bool) (gfx.EventResult, bool) {
+			if palette.localShells == expand {
+				return gfx.EventResult{}, false
+			}
+			state.setLocalShellsExpanded(expand)
+			state.rebuildCommandPalette()
+			first := palette.choiceAt(0, 1)
+			if first < 0 {
+				return gfx.EventResult{Handled: true, Repaint: true}, true
+			}
+			return gfx.EventResult{Handled: true, Repaint: true, Focus: hitCommandPaletteItems.At(first), FocusVisible: true}, true
+		}
+		switch event.Key {
+		case gfx.KeyRight:
+			if row >= 0 && row < len(palette.visible) {
+				entry := palette.entries[palette.visible[row]]
+				if entry.target == hitConnectPickLocal && localShellSettingVisible() && state.visibleShellCount() > 1 {
+					return toggleShells(true)
+				}
+			}
+		case gfx.KeyLeft:
+			return toggleShells(false)
+		}
+	}
+	move := func(selected, direction int) (gfx.EventResult, bool) {
+		if len(palette.visible) == 0 {
+			return gfx.EventResult{Handled: true}, true
+		}
+		selected = min(max(selected, 0), len(palette.visible)-1)
+		selected = palette.choiceAt(selected, direction)
+		if selected < 0 {
+			// The move ran past the end of the list: it lands on the last
+			// choice there is, not on nothing.
+			if direction > 0 {
+				selected = palette.choiceAt(len(palette.visible)-1, -1)
+			} else {
+				selected = palette.choiceAt(0, 1)
+			}
+		}
+		if selected < 0 {
+			return gfx.EventResult{Handled: true}, true
+		}
+		palette.selected = selected
+		palette.follow()
+		if inSearch {
+			return gfx.EventResult{Handled: true, Repaint: true, Focus: hitCommandPaletteSearch}, true
+		}
+		return gfx.EventResult{
+			Handled: true, Repaint: true,
+			Focus: hitCommandPaletteItems.At(palette.selected), FocusVisible: true,
+		}, true
+	}
+	switch event.Key {
+	case gfx.KeyUp:
+		return move(row-1, -1)
+	case gfx.KeyDown:
+		return move(row+1, 1)
+	case gfx.KeyPageUp:
+		return move(row-commandPaletteVisibleRows, -1)
+	case gfx.KeyPageDown:
+		return move(row+commandPaletteVisibleRows, 1)
+	}
+	if inItems {
+		switch event.Key {
+		case gfx.KeyHome:
+			return move(0, 1)
+		case gfx.KeyEnd:
+			return move(len(palette.visible)-1, -1)
+		}
+	}
+	return gfx.EventResult{}, false
+}
+
+// modalReturnFocus resolves where keyboard focus should land once a command
+// palette action or dismissal finishes.
+func (state *State) modalReturnFocus() gfx.ID {
+	if state.modal == modalHistory {
+		return hitHistorySearch
+	}
+	if state.modal == modalNone && state.terminalPage() {
+		return state.pendingFocus
+	}
+	return gfx.ID{}
+}

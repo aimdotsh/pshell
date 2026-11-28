@@ -1,0 +1,729 @@
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
+package workbench
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/vivaui/viva/app"
+	"pshell/internal/ai/gate"
+	"pshell/internal/ai/mcp"
+	"pshell/internal/ai/risk"
+	"pshell/internal/ai/store"
+	"pshell/internal/ai/tools"
+	"pshell/internal/buildinfo"
+)
+
+// mcpDefaultPort is the loopback port the HTTP server prefers while the
+// settings remember no port of their own. A client's configuration names the
+// address once and is never asked for it again, so a copy that starts without a
+// remembered port — a new or emptied data directory, a second copy of the
+// application, a profile of its own — has to land on the same address as every
+// other one instead of on whatever the system offers that day. The port sits
+// above the privileged range so the server can open it, and below the system's
+// ephemeral range (from 32768) so an outgoing connection cannot take it.
+const mcpDefaultPort = 17890
+
+// AIHub serves the assistant's tools to external agents (MCP clients such as
+// Claude Code) for every window of the application. It is off until the user
+// turns it on in Settings, listens only on the loopback interface, and every
+// call goes through the same gate as the in-app assistant.
+//
+// Add, Remove and Reconfigure are for the event-loop thread; the server's
+// requests arrive on other goroutines and reach a window only by posting to its
+// inbox.
+type AIHub struct {
+	path    string // the AI database
+	outputs gate.OutputStore
+	// lifetime ends when the hub closes. A watch callback that asks a window
+	// for data must stop waiting then: Close waits for the watch to stop, and
+	// the window thread may be the goroutine doing the closing.
+	lifetime context.Context
+	cancel   context.CancelFunc
+
+	mu      sync.Mutex
+	windows []*hubWindow
+	nextID  int
+	server  *mcp.Server
+	done    chan struct{}
+	addr    string
+	token   string
+	mode    gate.Mode
+
+	// The standalone server can edit the note library only with full access.
+	// Once that has been enabled the process watches the configuration
+	// directory so a running window reloads what another process wrote. The
+	// watch is latched: a client started under full access keeps that mode, so
+	// following the setting off could miss its writes.
+	notesExternal    bool
+	notesWatch       *app.DirectoryWatch
+	notesVersion     int64
+	notesVersionSeen bool
+}
+
+type hubWindow struct {
+	id    int
+	state *State
+	show  func() // brings the window forward, for a question that needs the user
+}
+
+// NewAIHub returns a hub whose settings live in the AI database at path (empty
+// means ai.db next to the default state file). It opens nothing until
+// Reconfigure finds the database exists.
+func NewAIHub(path string) *AIHub {
+	if path == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			dir = os.TempDir()
+		}
+		path = filepath.Join(dir, buildinfo.DataName, "ai.db")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &AIHub{path: path, lifetime: ctx, cancel: cancel}
+}
+
+// Add lists a window's sessions to external agents. show brings the window
+// forward when a tool call needs the user's answer.
+func (hub *AIHub) Add(state *State, show func()) {
+	hub.mu.Lock()
+	hub.nextID++
+	hub.windows = append(hub.windows, &hubWindow{id: hub.nextID, state: state, show: show})
+	addr, token := hub.addr, hub.token
+	hub.mu.Unlock()
+	state.setMCPEndpoint(addr, token)
+	hub.maybeStartNotesWatch()
+}
+
+// Remove stops listing a window.
+func (hub *AIHub) Remove(state *State) {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	for index, window := range hub.windows {
+		if window.state == state {
+			hub.windows = slices.Delete(hub.windows, index, index+1)
+			return
+		}
+	}
+}
+
+// Address is where the server listens, or "" while it is off.
+func (hub *AIHub) Address() string {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return hub.addr
+}
+
+// Reconfigure reads the settings and starts, restarts or stops the server to
+// match. Call it at startup and whenever an assistant setting changed.
+func (hub *AIHub) Reconfigure() error {
+	enabled, mode, token, port, stdio, err := hub.readSettings()
+	if err != nil {
+		return err
+	}
+	defer hub.publishEndpoint()
+	hub.setExternalNotes(stdio == gate.ModeAllowAll)
+	hub.mu.Lock()
+	running := hub.server != nil
+	same := running && hub.token == token && hub.mode == mode
+	hub.mu.Unlock()
+	if !enabled {
+		hub.stop()
+		return nil
+	}
+	if same {
+		return nil
+	}
+	hub.stop()
+	return hub.start(token, mode, port)
+}
+
+// readSettings opens the database only if it already exists, so a user who
+// never used the assistant pays nothing.
+func (hub *AIHub) readSettings() (enabled bool, mode gate.Mode, token string, port int, stdio gate.Mode, err error) {
+	if _, statErr := os.Stat(hub.path); statErr != nil {
+		return false, gate.ModeObserve, "", 0, gate.ModeObserve, nil
+	}
+	db, err := store.Open(hub.path)
+	if err != nil {
+		return false, gate.ModeObserve, "", 0, gate.ModeObserve, err
+	}
+	defer db.Close()
+	read := func(key string) string {
+		value, _, _ := db.Setting(key)
+		return value
+	}
+	enabled = read("ai.mcp.enabled") == "on"
+	mode = mcpModeFromSetting(read("ai.mcp.mode"))
+	stdio = mcpModeFromSetting(read(agentModeSetting))
+	port, _ = strconv.Atoi(read("ai.mcp.port"))
+	token = read("ai.mcp.token")
+	if enabled && len(token) < mcp.MinTokenLen {
+		token = mcp.GenerateToken()
+		if err := db.SetSetting("ai.mcp.token", token); err != nil {
+			return false, mode, "", 0, stdio, err
+		}
+	}
+	return enabled, mode, token, port, stdio, nil
+}
+
+func mcpModeFromSetting(value string) gate.Mode {
+	switch value {
+	case "ask":
+		return gate.ModeAsk
+	case "allow-all":
+		return gate.ModeAllowAll
+	default:
+		return gate.ModeObserve
+	}
+}
+
+func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
+	catalog := tools.All()
+	catalog = append(catalog, tools.ExternalNotes(mode == gate.ModeAllowAll)...)
+	server, err := mcp.New(mcp.Config{
+		Token: token, Dispatch: hub.dispatch, ServerName: "motty", Version: "1",
+		CallTimeout: mcpCallTimeout, Tools: catalog,
+	})
+	if err != nil {
+		return err
+	}
+	listener, err := listenMCP(port)
+	if err != nil {
+		return err
+	}
+	address := "http://" + listener.Addr().String() + mcp.Path
+	done := make(chan struct{})
+	hub.mu.Lock()
+	hub.server, hub.done, hub.addr, hub.token, hub.mode = server, done, address, token, mode
+	hub.mu.Unlock()
+	if db, openErr := store.Open(hub.path); openErr == nil {
+		_ = db.SetSetting("ai.mcp.port", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
+		_ = db.Close()
+	}
+	go func() {
+		defer close(done)
+		_ = server.Serve(listener)
+	}()
+	return nil
+}
+
+// listenMCP opens the loopback listener on the first of mcpHTTPPorts that the
+// system gives up. A port another program holds is the reason to try the next
+// one, so only the last error is worth reporting.
+func listenMCP(remembered int) (net.Listener, error) {
+	var err error
+	for _, port := range mcpHTTPPorts(remembered) {
+		var listener net.Listener
+		listener, err = mcp.Listen(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err == nil {
+			return listener, nil
+		}
+	}
+	return nil, err
+}
+
+// mcpHTTPPorts lists the ports to try in order: the remembered one when it is a
+// usable port, the default every copy of the application shares, and 0 for
+// whatever the system offers. The default stays ahead of 0 so a port another
+// program took moves the address to the shared one rather than away from it.
+func mcpHTTPPorts(remembered int) []int {
+	ports := make([]int, 0, 3)
+	if remembered > 0 && remembered < 65536 {
+		ports = append(ports, remembered)
+	}
+	if len(ports) == 0 || ports[0] != mcpDefaultPort {
+		ports = append(ports, mcpDefaultPort)
+	}
+	return append(ports, 0)
+}
+
+func (hub *AIHub) stop() {
+	hub.mu.Lock()
+	server, done := hub.server, hub.done
+	hub.server, hub.done, hub.addr, hub.token = nil, nil, "", ""
+	hub.mu.Unlock()
+	if server == nil {
+		hub.outputs.Clear()
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = server.Shutdown(ctx)
+	<-done
+	hub.outputs.Clear()
+}
+
+// Close stops the server.
+func (hub *AIHub) Close() {
+	hub.cancel()
+	hub.stop()
+	hub.mu.Lock()
+	watch := hub.notesWatch
+	hub.notesWatch = nil
+	hub.mu.Unlock()
+	if watch != nil {
+		watch.Close()
+	}
+	hub.publishEndpoint()
+}
+
+// setExternalNotes turns on the configuration-directory watch once full access
+// to the standalone server has been enabled. It never turns it off: a child
+// started under full access keeps that mode after the setting changes.
+func (hub *AIHub) setExternalNotes(on bool) {
+	if !on {
+		return
+	}
+	hub.mu.Lock()
+	hub.notesExternal = true
+	hub.mu.Unlock()
+	hub.maybeStartNotesWatch()
+}
+
+func (hub *AIHub) maybeStartNotesWatch() {
+	hub.mu.Lock()
+	if !hub.notesExternal || hub.notesWatch != nil || len(hub.windows) == 0 {
+		hub.mu.Unlock()
+		return
+	}
+	statePath := hub.windows[0].state.options.StatePath
+	hub.mu.Unlock()
+	if statePath == "" {
+		return
+	}
+	// Do not hold the hub lock while opening the system watch: a change may
+	// call notesWake from another goroutine as soon as it is registered.
+	watch, err := app.WatchDirectory(filepath.Dir(statePath), hub.notesWake)
+	if err != nil {
+		return
+	}
+	hub.mu.Lock()
+	if hub.notesWatch != nil {
+		hub.mu.Unlock()
+		watch.Close()
+		return
+	}
+	hub.notesWatch = watch
+	hub.mu.Unlock()
+}
+
+// notesWake runs on the directory watch's goroutine. data_version changes only
+// for a commit by another connection, so the app's own writes do not reload
+// anything; a new value means another process (mcp-serve) wrote the library.
+func (hub *AIHub) notesWake() {
+	hub.mu.Lock()
+	state := (*State)(nil)
+	if len(hub.windows) > 0 {
+		state = hub.windows[0].state
+	}
+	hub.mu.Unlock()
+	if state == nil {
+		return
+	}
+	version, err := aiCall(state, hub.lifetime, func() (int64, error) {
+		if state.config == nil {
+			return 0, errAIClosed
+		}
+		return state.config.DataVersion()
+	})
+	if err != nil {
+		return
+	}
+	hub.mu.Lock()
+	// The first event after the watch opened is not compared with a baseline:
+	// a writer may already have committed between opening the watch and reading
+	// the first version. Reloading once is harmless; missing a write is not.
+	changed := !hub.notesVersionSeen || version != hub.notesVersion
+	hub.notesVersion, hub.notesVersionSeen = version, true
+	hub.mu.Unlock()
+	if changed {
+		hub.reloadWindows()
+	}
+}
+
+// reloadWindows applies the store's records to every window. It posts to each
+// window's inbox because settings and drafts belong to the event-loop thread.
+func (hub *AIHub) reloadWindows() {
+	hub.mu.Lock()
+	windows := append([]*hubWindow(nil), hub.windows...)
+	hub.mu.Unlock()
+	for _, window := range windows {
+		window.state.aiPost(func(s *State) {
+			if s.config == nil || s.callbacksClosed.Load() {
+				return
+			}
+			if err := s.reloadSettings(); err != nil {
+				if s.options.Log != nil {
+					fmt.Fprintf(s.options.Log, "settings reload: %v\n", err)
+				}
+			}
+			s.invalidateWindow()
+		})
+	}
+}
+
+func (hub *AIHub) publishEndpoint() {
+	hub.mu.Lock()
+	addr, token := hub.addr, hub.token
+	windows := append([]*hubWindow(nil), hub.windows...)
+	hub.mu.Unlock()
+	for _, window := range windows {
+		window.state.setMCPEndpoint(addr, token)
+	}
+}
+
+// dispatch checks the profile before serving even cached tool outputs.
+func (hub *AIHub) dispatch(ctx context.Context, name string, raw []byte) gate.Result {
+	hub.mu.Lock()
+	locked := len(hub.windows) == 0 || hub.windows[0].state.appAccessBlocked()
+	hub.mu.Unlock()
+	if locked {
+		return gate.Result{Text: errAppLocked.Error(), IsError: true, Denied: true}
+	}
+	return hub.gate().Run(ctx, name, raw)
+}
+
+// gate is the Gate for the next request: the hub's backend over all windows, an
+// external caller's limits, and questions shown in a window.
+func (hub *AIHub) gate() gate.Gate {
+	hub.mu.Lock()
+	mode := hub.mode
+	hub.mu.Unlock()
+	return gate.Gate{
+		Backend:              hubBackend{hub},
+		Outputs:              &hub.outputs,
+		Policy:               risk.Policy{Enabled: true, AutoUpTo: risk.Low},
+		Mode:                 mode,
+		Approver:             hub.approve,
+		NotesEnabled:         true,
+		NotesWriteFullAccess: true,
+	}
+}
+
+// approve shows a question in the window the call is about.
+func (hub *AIHub) approve(ctx context.Context, request gate.Request) (bool, string, error) {
+	window, _, err := hub.resolve(ctx, request.Session)
+	if err != nil {
+		return false, "", err
+	}
+	if window.show != nil {
+		window.state.aiPost(func(*State) { window.show() })
+	}
+	return window.state.aiApprover(ctx, request)
+}
+
+// handle names a session across windows: "w2:5" is session 5 of window 2.
+func hubHandle(window int, local string) string { return fmt.Sprintf("w%d:%s", window, local) }
+
+// resolve finds the window and window-local handle a hub handle refers to. ""
+// is the window with the active ready session, else the first window.
+func (hub *AIHub) resolve(ctx context.Context, handle string) (*hubWindow, string, error) {
+	hub.mu.Lock()
+	windows := append([]*hubWindow(nil), hub.windows...)
+	hub.mu.Unlock()
+	if len(windows) == 0 {
+		return nil, "", errNoSession
+	}
+	if handle == "" {
+		if window := hub.readyWindow(ctx, windows); window != nil {
+			return window, "", nil
+		}
+		return windows[0], "", nil
+	}
+	rest, ok := strings.CutPrefix(handle, "w")
+	prefix, local, found := strings.Cut(rest, ":")
+	if !ok || !found {
+		return nil, "", errNoSession
+	}
+	id, err := strconv.Atoi(prefix)
+	if err != nil {
+		return nil, "", errNoSession
+	}
+	for _, window := range windows {
+		if window.id == id {
+			return window, local, nil
+		}
+	}
+	return nil, "", errNoSession
+}
+
+// readyWindow is the window whose active session has an open shell, or else
+// the first with any ready session.
+func (hub *AIHub) readyWindow(ctx context.Context, windows []*hubWindow) *hubWindow {
+	var fallback *hubWindow
+	for _, window := range windows {
+		sessions, err := window.state.ai.backend.Sessions(ctx)
+		if err != nil {
+			continue
+		}
+		for _, session := range sessions {
+			if session.Ready && session.Active {
+				return window
+			}
+			if session.Ready && fallback == nil {
+				fallback = window
+			}
+		}
+	}
+	return fallback
+}
+
+// hubBackend is gate.Backend over every window.
+type hubBackend struct{ hub *AIHub }
+
+var _ gate.Backend = hubBackend{}
+
+func (b hubBackend) Sessions(ctx context.Context) ([]gate.SessionInfo, error) {
+	b.hub.mu.Lock()
+	windows := append([]*hubWindow(nil), b.hub.windows...)
+	b.hub.mu.Unlock()
+	var all []gate.SessionInfo
+	for _, window := range windows {
+		sessions, err := window.state.ai.backend.Sessions(ctx)
+		if err != nil {
+			continue
+		}
+		for _, session := range sessions {
+			session.ID = hubHandle(window.id, session.ID)
+			all = append(all, session)
+		}
+	}
+	return all, nil
+}
+
+func (b hubBackend) Hosts(ctx context.Context) ([]gate.HostInfo, error) {
+	b.hub.mu.Lock()
+	windows := append([]*hubWindow(nil), b.hub.windows...)
+	b.hub.mu.Unlock()
+	var hosts []gate.HostInfo
+	seen := make(map[string]bool)
+	for _, window := range windows {
+		listed, err := aiCall(window.state, ctx, func() ([]gate.HostInfo, error) {
+			var result []gate.HostInfo
+			for _, host := range window.state.agentHostList() {
+				result = append(result, gate.HostInfo{
+					ID: host.CatalogID, Title: host.Label,
+					Address: window.state.login(host) + "@" + host.Address + ":" + strconv.Itoa(int(host.Port)),
+				})
+			}
+			return result, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, host := range listed {
+			if !seen[host.ID] {
+				hosts = append(hosts, host)
+				seen[host.ID] = true
+			}
+		}
+	}
+	return hosts, nil
+}
+
+// QueryNote and EditNote serve the note library through one of the windows, so
+// an open editor's drafts and conflicts are respected. Notes are library-wide;
+// the window only decides which thread performs the call.
+func (b hubBackend) QueryNote(ctx context.Context, a tools.NoteQueryArgs) (string, error) {
+	window, _, err := b.hub.resolve(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	return aiCall(window.state, ctx, func() (string, error) { return window.state.aiQueryNote(a) })
+}
+
+func (b hubBackend) EditNote(ctx context.Context, a tools.NoteEditArgs) (string, error) {
+	window, _, err := b.hub.resolve(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	var label string
+	value, callErr := aiCall(window.state, ctx, func() (string, error) {
+		label = window.state.noteText("Notes", "笔记")
+		return window.state.aiEditNote(a)
+	})
+	b.hub.auditNoteEdit(a, label, callErr)
+	return value, callErr
+}
+
+// auditNoteEdit records an external edit in the same activity log the
+// standalone server uses; the note body is never part of the summary.
+func (hub *AIHub) auditNoteEdit(a tools.NoteEditArgs, label string, err error) {
+	db, openErr := store.Open(hub.path)
+	if openErr != nil {
+		return
+	}
+	defer db.Close()
+	outcome := store.AuditOK
+	if err != nil {
+		outcome = store.AuditFailed
+	}
+	summary := a.Action
+	if a.ID != "" {
+		summary += " " + a.ID
+	}
+	if a.Title != nil {
+		summary += " " + *a.Title
+	}
+	if a.Name != nil {
+		summary += " " + *a.Name
+	}
+	if label == "" {
+		label = "notes"
+	}
+	_ = db.RecordAudit(store.AuditEntry{Tool: tools.NameNoteEdit, HostLabel: label, Summary: summary, Outcome: outcome})
+}
+
+// target resolves a handle to a window's backend and the local handle.
+func (b hubBackend) target(ctx context.Context, handle string) (*aiBackend, string, error) {
+	window, local, err := b.hub.resolve(ctx, handle)
+	if err != nil {
+		return nil, "", err
+	}
+	return window.state.ai.backend, local, nil
+}
+
+func (b hubBackend) ReadTerminal(ctx context.Context, args tools.TerminalReadArgs) (string, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return "", err
+	}
+	args.Session = local
+	return backend.ReadTerminal(ctx, args)
+}
+
+func (b hubBackend) Exec(ctx context.Context, args tools.TerminalExecArgs) (gate.ExecResult, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return gate.ExecResult{}, err
+	}
+	args.Session = local
+	return backend.Exec(ctx, args)
+}
+
+func (b hubBackend) JobStart(ctx context.Context, args tools.TerminalStartArgs) (gate.JobStatus, error) {
+	window, local, err := b.hub.resolve(ctx, args.Session)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	args.Session = local
+	status, err := window.state.ai.backend.JobStart(ctx, args)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	return hubJob(window.id, status), nil
+}
+
+// hubJob names a job and its session across windows, like hubHandle.
+func hubJob(window int, status gate.JobStatus) gate.JobStatus {
+	status.ID = hubHandle(window, status.ID)
+	status.Session = hubHandle(window, status.Session)
+	return status
+}
+
+// jobWindow finds the window a hub job id ("w2:<id>") belongs to.
+func (b hubBackend) jobWindow(ctx context.Context, id string) (*hubWindow, string, error) {
+	window, local, err := b.hub.resolve(ctx, id)
+	if err != nil || local == "" {
+		return nil, "", gate.ErrNoJob
+	}
+	return window, local, nil
+}
+
+func (b hubBackend) JobPoll(ctx context.Context, args tools.TerminalPollArgs) (gate.JobStatus, error) {
+	window, local, err := b.jobWindow(ctx, args.JobID)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	args.JobID = local
+	status, err := window.state.ai.backend.JobPoll(ctx, args)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	return hubJob(window.id, status), nil
+}
+
+func (b hubBackend) JobStop(ctx context.Context, args tools.TerminalStopArgs) (gate.JobStatus, error) {
+	window, local, err := b.jobWindow(ctx, args.JobID)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	args.JobID = local
+	status, err := window.state.ai.backend.JobStop(ctx, args)
+	if err != nil {
+		return gate.JobStatus{}, err
+	}
+	return hubJob(window.id, status), nil
+}
+
+func (b hubBackend) ListDir(ctx context.Context, args tools.SFTPListArgs) ([]gate.FileEntry, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return nil, err
+	}
+	args.Session = local
+	return backend.ListDir(ctx, args)
+}
+
+func (b hubBackend) ReadFile(ctx context.Context, args tools.SFTPReadArgs) (string, bool, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return "", false, err
+	}
+	args.Session = local
+	return backend.ReadFile(ctx, args)
+}
+
+func (b hubBackend) WriteFile(ctx context.Context, args tools.SFTPWriteArgs) error {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return err
+	}
+	args.Session = local
+	return backend.WriteFile(ctx, args)
+}
+
+func (b hubBackend) Remove(ctx context.Context, args tools.SFTPRemoveArgs) error {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return err
+	}
+	args.Session = local
+	return backend.Remove(ctx, args)
+}
+
+func (b hubBackend) DesktopScreenshot(ctx context.Context, args tools.DesktopScreenshotArgs) (gate.DesktopShot, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return gate.DesktopShot{}, err
+	}
+	args.Session = local
+	return backend.DesktopScreenshot(ctx, args)
+}
+
+func (b hubBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArgs) (gate.DesktopActionResult, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return gate.DesktopActionResult{}, err
+	}
+	args.Session = local
+	return backend.DesktopMouse(ctx, args)
+}
+
+func (b hubBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeyboardArgs) (gate.DesktopActionResult, error) {
+	backend, local, err := b.target(ctx, args.Session)
+	if err != nil {
+		return gate.DesktopActionResult{}, err
+	}
+	args.Session = local
+	return backend.DesktopKeyboard(ctx, args)
+}

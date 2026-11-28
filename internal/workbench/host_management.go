@@ -1,0 +1,1179 @@
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
+package workbench
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
+
+	"pshell/internal/configstore"
+	"pshell/internal/sshconn"
+	"pshell/internal/vault"
+	layoutcore "pshell/internal/workspace"
+)
+
+type hostDialogMode uint8
+
+const (
+	hostDialogAdd hostDialogMode = iota
+	hostDialogEdit
+	hostDialogCopy
+)
+
+func (state *State) clickHostManagement(id gfx.ID) bool {
+	if state.clickHostPrivacy(id) {
+		return true
+	}
+	if state.hostFilterMenu {
+		switch {
+		case id == hitHostFilterMenuDismiss || id == hitHostFilterMore:
+			state.hostFilterMenu = false
+		case id.Scope() == hitHostFilterMenuList:
+			state.setHostFilter(true, state.hostGroups[uint32(item(id))].Name)
+		default:
+			state.hostFilterMenu = false
+		}
+		return true
+	}
+	if state.hostGroupMenu {
+		switch {
+		case id == hitHostGroupDismiss || id == hitMoveHostGroup:
+			state.hostGroupMenu = false
+			state.hostGroupCopy = false
+		case id == hitHostGroupNone:
+			state.hostGroupMenu = false
+			state.applyHostGroup("")
+		case id == hitHostGroupNew:
+			state.hostGroupMenu = false
+			state.hostGroupCopy = false
+			state.hostGroupEditor = text.Editor{}
+			state.groupActions.op = hostGroupMoveHosts
+			state.dialogError = ""
+			state.modal = modalMoveHostGroup
+		case id.Scope() == hitHostGroupItemList:
+			if menu := state.moveGroupTree(); menu != nil {
+				if group, chosen := menu.Choose(item(id)); chosen {
+					state.hostGroupMenu = false
+					state.applyHostGroup(group)
+				}
+			} else if index := item(id); index >= 0 && index < len(state.hostGroups) {
+				state.hostGroupMenu = false
+				state.applyHostGroup(state.hostGroups[index].Name)
+			}
+		default:
+			state.hostGroupMenu = false
+			state.hostGroupCopy = false
+		}
+		return true
+	}
+	if state.activeSection != sectionHosts || state.modal != modalNone {
+		return false
+	}
+	if state.clickHostScopeSelection(id) {
+		return true
+	}
+	if hostID, ok := state.hostIDForSelectionHit(id); ok {
+		state.selectedHostID = hostID
+		state.toggleHostSelection(hostID)
+		return true
+	}
+	if id.Scope() == hitHostGroupOpenList {
+		state.toggleHostGroup(item(id))
+		return true
+	}
+	if state.clickHostChipMenu(id) {
+		return true
+	}
+	if id.Scope() == hitHostFilterList {
+		if index := int(item(id)); index < len(state.hostGroups) {
+			state.setHostFilter(true, state.hostGroups[index].Name)
+		}
+		return true
+	}
+	switch id {
+	case hitHostFilterAll:
+		state.setHostFilter(false, "")
+	case hitHostFilterMore:
+		state.hostFilterMenu = true
+	case hitHostGroupsExpandAll:
+		if state.hostGroupControlsOffered() {
+			state.setHostGroupsExpanded(true)
+		}
+	case hitHostGroupsCollapseAll:
+		if state.hostGroupControlsOffered() {
+			state.setHostGroupsExpanded(false)
+		}
+	case hitEditHost:
+		state.openEditHost()
+	case hitConnectSelectedHosts:
+		state.openSelectedHostsWorkspace()
+	case hitCopyHost:
+		state.openCopyHost()
+	case hitDeleteHost:
+		state.openDeleteHosts()
+	case hitMoveHostGroup:
+		state.captureHostActionIDs()
+		state.groupMenu.menu = false
+		state.openMoveHostGroupMenu()
+	case hitImportMenu:
+		state.importMenu = true
+		state.hostPrivacy.menu = false
+	case hitExportHosts:
+		state.exportHostCatalog()
+	case hitImportHostCatalog:
+		state.importHostCatalog()
+	default:
+		return false
+	}
+	return true
+}
+
+func (state *State) openSelectedHostsWorkspace() {
+	if !state.selectedHostsWorkspaceEligible() {
+		return
+	}
+	state.openWorkspaceDraft(workspaceDraftTemporary)
+	for _, id := range state.hostSelections {
+		if host, ok := state.hostByID(id); ok {
+			state.workspaceDraft.selected[host.CatalogID] = true
+		}
+	}
+	state.workspaceDraft.layout = DefaultWorkspaceLayout(state.workspaceDraftSelectionCount())
+}
+
+func (state *State) selectedHostsWorkspaceEligible() bool {
+	if len(state.hostSelections) == 0 || len(state.hostSelections) > layoutcore.MaxPanes {
+		return false
+	}
+	for _, id := range state.hostSelections {
+		host, ok := state.hostByID(id)
+		if !ok || !workspaceHostEligible(host) {
+			return false
+		}
+	}
+	return true
+}
+
+func (state *State) hostIDForSelectionHit(id gfx.ID) (uint32, bool) {
+	if id.Scope() != hitHostCheckList {
+		return 0, false
+	}
+	hostID := uint32(item(id))
+	_, ok := state.hostByID(hostID)
+	return hostID, ok
+}
+
+func (state *State) toggleHostSelection(id uint32) {
+	for index, selected := range state.hostSelections {
+		if selected != id {
+			continue
+		}
+		copy(state.hostSelections[index:], state.hostSelections[index+1:])
+		state.hostSelections = state.hostSelections[:len(state.hostSelections)-1]
+		state.refreshHostSelection()
+		return
+	}
+	state.hostSelections = append(state.hostSelections, id)
+	state.refreshHostSelection()
+}
+
+func (state *State) hostSelected(id uint32) bool {
+	for _, selected := range state.hostSelections {
+		if selected == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (state *State) refreshHostSelection() {
+	state.hostSelectionText = fmt.Sprintf(state.messages.HostSelectionFmt, len(state.hostSelections))
+	state.refreshHostScopeSelection()
+}
+
+func (state *State) captureHostActionIDs() {
+	state.hostActionIDs = state.hostActionIDs[:0]
+	for _, id := range state.hostSelections {
+		if _, ok := state.hostByID(id); ok {
+			state.hostActionIDs = append(state.hostActionIDs, id)
+		}
+	}
+	if len(state.hostActionIDs) == 0 {
+		if _, ok := state.hostByID(state.selectedHostID); ok {
+			state.hostActionIDs = append(state.hostActionIDs, state.selectedHostID)
+		}
+	}
+}
+
+func (state *State) openEditHost() {
+	host, ok := state.singleHostAction()
+	if !ok {
+		return
+	}
+	state.openEditHostID(host.ID)
+}
+
+func (state *State) openEditHostID(id uint32) {
+	host, ok := state.hostByID(id)
+	if !ok {
+		return
+	}
+	state.selectedHostID = host.ID
+	state.cancelHostTest()
+	state.editor.load(host)
+	if host.isWSL() {
+		state.listWSLDistros()
+	}
+	state.editor.agentAccess = host.isSSH() && state.agentHosts[host.CatalogID]
+	state.prepareOTPState(host)
+	state.editor.advancedOpen = state.editor.advancedOpen || state.editor.otpSaved || state.editor.agentAccess
+	state.hostDialogMode = hostDialogEdit
+	state.hostDialogID = host.ID
+	state.dialogError = ""
+	state.modal = modalNewHost
+	state.prefillHostSecrets()
+}
+
+func (state *State) openCopyHost() {
+	host, ok := state.singleHostAction()
+	if !ok {
+		return
+	}
+	state.openCopyHostID(host.ID)
+}
+
+func (state *State) openCopyHostID(id uint32) {
+	host, ok := state.hostByID(id)
+	if !ok {
+		return
+	}
+	state.selectedHostID = host.ID
+	state.cancelHostTest()
+	state.editor.load(host)
+	if host.isWSL() {
+		state.listWSLDistros()
+	}
+	state.editor.agentAccess = state.effectiveAgentHostMode() == agentHostModeAll
+	state.editor.label = text.Editor{}
+	state.editor.label.Insert(fmt.Sprintf(state.messages.HostCopyLabelFmt, host.Label))
+	state.hostDialogMode = hostDialogCopy
+	state.hostDialogID = host.ID
+	state.dialogError = ""
+	state.modal = modalNewHost
+	state.prefillHostSecrets()
+}
+
+func (state *State) singleHostAction() (Host, bool) {
+	if len(state.hostSelections) > 1 {
+		return Host{}, false
+	}
+	if len(state.hostSelections) == 1 {
+		return state.hostByID(state.hostSelections[0])
+	}
+	return state.selectedHost()
+}
+
+func (state *State) submitHostDialog() {
+	if !state.commitHostGroupQuery() {
+		return
+	}
+	if !state.commitHostTagQuery() {
+		return
+	}
+	ignoreID := uint32(0)
+	if state.hostDialogMode == hostDialogEdit {
+		ignoreID = state.hostDialogID
+	}
+	if message := state.editor.validate(state.hosts, ignoreID, state.messages); message != "" {
+		state.dialogError = message
+		return
+	}
+	var previous, source *Host
+	if state.hostDialogMode == hostDialogEdit {
+		if index := state.hostIndex(state.hostDialogID); index >= 0 {
+			old := state.hosts[index]
+			previous, source = &old, &old
+		}
+	} else if state.hostDialogMode == hostDialogCopy {
+		if index := state.hostIndex(state.hostDialogID); index >= 0 {
+			original := state.hosts[index]
+			source = &original
+		}
+	}
+	if state.hostDialogMode == hostDialogEdit && previous == nil {
+		state.modal = modalNone
+		return
+	}
+	if message := state.otpPrecheck(); message != "" {
+		state.dialogError = message
+		state.editor.advancedOpen = true
+		return
+	}
+	if message := state.hostProxyPrecheck(); message != "" {
+		state.dialogError = message
+		return
+	}
+	candidateID := state.nextHostID
+	if previous != nil {
+		candidateID = previous.ID
+	}
+	candidate := state.editor.host(candidateID)
+	if previous != nil {
+		candidate.CatalogID = previous.CatalogID
+		if !candidate.isWSL() && !previous.isWSL() {
+			candidate.System = previous.System
+		}
+	} else {
+		used := make(map[string]struct{}, len(state.hosts))
+		for _, host := range state.hosts {
+			if host.CatalogID != "" {
+				used[host.CatalogID] = struct{}{}
+			}
+		}
+		// The form fills in the ID that the address would give; a host that is
+		// being created takes one of its own instead.
+		candidate.CatalogID = freshCatalogID(used)
+	}
+	passwordChanges, failure := state.hostDialogPasswordChanges(candidate, source)
+	if failure != "" {
+		state.dialogError = failure
+		return
+	}
+	proxyNote, proxyChanges, failure := state.hostProxyChanges(candidate, previous, source)
+	if failure != "" {
+		state.dialogError = failure
+		return
+	}
+	passphraseChanges, failure := state.hostPassphraseChanges()
+	if failure != "" {
+		state.dialogError = failure
+		return
+	}
+	otpChanges, failure := state.hostDialogOTPChanges(candidate)
+	if failure != "" {
+		state.dialogError = failure
+		return
+	}
+	changes := append(passwordChanges, proxyChanges...)
+	changes = append(changes, passphraseChanges...)
+	changes = append(changes, otpChanges...)
+	if state.hostDialogMode == hostDialogEdit {
+		previousAgentMode := state.agentHostMode
+		previousAgentAccess, hadAgentAccess := state.agentHosts[candidate.CatalogID]
+		if state.editor.agentAccessChanged {
+			state.agentHostMode = agentHostModeFollow
+		}
+		// Editing may open or close the host's existing entry to agents.
+		state.setAgentAccess(candidate, state.editor.agentAccess)
+		rollbackAgentAccess := func() {
+			state.agentHostMode = previousAgentMode
+			if hadAgentAccess {
+				state.agentHosts[candidate.CatalogID] = previousAgentAccess
+				return
+			}
+			delete(state.agentHosts, candidate.CatalogID)
+		}
+		var commitErr error
+		if len(changes) == 0 {
+			commitErr = state.saveEditedHost(candidate, *previous, true)
+		} else {
+			vaultFile := state.secrets.vault
+			if vaultFile == nil {
+				rollbackAgentAccess()
+				state.dialogError = state.messages.Tools.ProxyErrorNoVault
+				return
+			}
+			// The secrets and the host are written under one lock: a host the
+			// store refuses must not leave the new password behind.
+			commitErr = vaultFile.ApplyWithCommit(changes, func() error {
+				return state.saveEditedHost(candidate, *previous, false)
+			})
+			if commitErr != nil && errors.Is(commitErr, configstore.ErrConflict) {
+				if refreshErr := state.refreshShared(); refreshErr != nil {
+					commitErr = errors.Join(commitErr, fmt.Errorf("reload configuration after conflict: %w", refreshErr))
+				}
+			}
+		}
+		if commitErr != nil {
+			rollbackAgentAccess()
+			var saveErr *hostConfigCommitError
+			switch {
+			case errors.As(commitErr, &saveErr):
+				state.dialogError = fmt.Sprintf(state.messages.HostEditSaveFailedFmt, commitErr)
+				state.showActionFailure(state.messages.EditHostTitle, commitErr, state.messages.ActionFeedback.ChangeSaveFailed)
+			case errors.Is(commitErr, vault.ErrNeedsConversion) && len(proxyChanges) > 0:
+				state.dialogError = state.messages.Tools.ProxyPasswordLocked
+			default:
+				state.dialogError = state.hostPasswordSaveError(commitErr)
+			}
+			state.noteKeyLostError(commitErr)
+			return
+		}
+		state.editor.keyLostError = ""
+		// The secret is already in the vault transaction. Say so only after
+		// that call has released the lock, and in the same order as a new host.
+		state.noteOTPCommit(candidate)
+		state.appendStatusNote(proxyNote)
+		state.editor.password, state.editor.passphrase = text.Editor{}, text.Editor{}
+		state.editor.proxyPassword = ""
+		state.cancelHostTest()
+		state.dialogError = ""
+		state.restoreAfterHostDialog()
+		return
+	}
+	commit := func() error {
+		return state.saveNewHostFromDialog(candidate, true)
+	}
+	var commitErr error
+	if len(changes) == 0 {
+		commitErr = commit()
+	} else {
+		vaultFile := state.secrets.vault
+		if vaultFile == nil {
+			state.dialogError = state.messages.Tools.ProxyErrorNoVault
+			return
+		}
+		// ApplyWithCommit holds the vault lock while writing the configuration.
+		// A conflict must be reloaded only after that call releases the lock, or
+		// host repairs may try to read the vault recursively.
+		commit = func() error {
+			return state.saveNewHostFromDialog(candidate, false)
+		}
+		commitErr = vaultFile.ApplyWithCommit(changes, commit)
+		if commitErr != nil && errors.Is(commitErr, configstore.ErrConflict) {
+			if refreshErr := state.refreshShared(); refreshErr != nil {
+				commitErr = errors.Join(commitErr, fmt.Errorf("reload configuration after conflict: %w", refreshErr))
+			}
+		}
+	}
+	if commitErr != nil {
+		var saveErr *hostConfigCommitError
+		if errors.As(commitErr, &saveErr) {
+			state.dialogError = fmt.Sprintf(state.messages.HostSaveFailedFmt, commitErr)
+		} else if errors.Is(commitErr, vault.ErrNeedsConversion) && len(proxyChanges) > 0 {
+			state.dialogError = state.messages.Tools.ProxyPasswordLocked
+		} else {
+			state.dialogError = state.hostPasswordSaveError(commitErr)
+		}
+		state.noteKeyLostError(commitErr)
+		return
+	}
+	state.editor.keyLostError = ""
+	host := candidate
+	state.editor.password, state.editor.passphrase = text.Editor{}, text.Editor{}
+	state.editor.proxyPassword = ""
+	state.cancelHostTest()
+	state.dialogError = ""
+	if state.hostDialogMode == hostDialogCopy {
+		state.status = state.messages.HostCopied + host.Label
+	} else {
+		state.status = state.messages.StatusHostAdded + host.Label
+	}
+	state.noteOTPCommit(host)
+	state.appendStatusNote(proxyNote)
+	state.hostDataChanged()
+	state.restoreAfterHostDialog()
+}
+
+type hostConfigCommitError struct {
+	err error
+}
+
+func (err *hostConfigCommitError) Error() string { return err.err.Error() }
+func (err *hostConfigCommitError) Unwrap() error { return err.err }
+
+// saveNewHostFromDialog stages a new host, writes it, and removes the staged
+// UI state again if the store refuses it. The caller only closes the dialog
+// after this returns nil, so the list cannot claim a host that will disappear
+// at restart.
+func (state *State) saveNewHostFromDialog(candidate Host, refreshConflict bool) error {
+	previousNextHostID, previousSelection := state.nextHostID, state.selectedHostID
+	previousAgentMode := state.agentHostMode
+	previousAgentAccess, hadAgentAccess := state.agentHosts[candidate.CatalogID]
+	agentAccess := state.editor.agentAccess
+	if state.editor.agentAccessChanged {
+		state.agentHostMode = agentHostModeFollow
+	}
+	state.setAgentAccess(candidate, agentAccess)
+	state.nextHostID++
+	state.hosts = append(state.hosts, candidate)
+	state.selectedHostID = candidate.ID
+	rollback := func() {
+		state.agentHostMode = previousAgentMode
+		index := state.hostDialogCandidateIndex(candidate)
+		if index >= 0 {
+			state.hosts = append(state.hosts[:index], state.hosts[index+1:]...)
+			if state.nextHostID == previousNextHostID+1 {
+				state.nextHostID = previousNextHostID
+			}
+			if hadAgentAccess {
+				state.agentHosts[candidate.CatalogID] = previousAgentAccess
+			} else {
+				delete(state.agentHosts, candidate.CatalogID)
+			}
+		}
+		// A conflict refresh may already have replaced this window with what
+		// reached the store first. Its host records and agent permissions are the
+		// newer values, but the staged selection still has to be repaired.
+		if state.selectedHostID == candidate.ID {
+			state.selectedHostID = previousSelection
+		}
+		if _, ok := state.hostByID(state.selectedHostID); state.selectedHostID != 0 && !ok {
+			state.selectedHostID = 0
+		}
+	}
+	save := state.saveWithResult
+	if !refreshConflict {
+		save = state.saveWithResultWithoutRefresh
+	}
+	if err := save(); err != nil {
+		rollback()
+		return &hostConfigCommitError{err: err}
+	}
+	if state.hostDialogCandidateIndex(candidate) < 0 {
+		rollback()
+		return &hostConfigCommitError{err: errors.New(state.messages.HostSaveMissing)}
+	}
+	return nil
+}
+
+func (state *State) hostDialogCandidateIndex(candidate Host) int {
+	for index, host := range state.hosts {
+		if host.ID == candidate.ID && host.CatalogID == candidate.CatalogID && sameHost(host, candidate) {
+			return index
+		}
+	}
+	return -1
+}
+
+// saveEditedHost puts updated in the place of previous and writes it. A store
+// that refuses the write puts the host and everything that followed it back, so
+// that the dialog can stay open rather than claim an edit the next start would
+// not have.
+func (state *State) saveEditedHost(updated, previous Host, refreshConflict bool) error {
+	index := state.hostIndex(state.hostDialogID)
+	if index < 0 || state.hosts[index].CatalogID != previous.CatalogID {
+		return &hostConfigCommitError{err: errors.New(state.messages.HostSaveMissing)}
+	}
+	state.replaceHost(index, previous, updated)
+	save := state.saveWithResult
+	if !refreshConflict {
+		save = state.saveWithResultWithoutRefresh
+	}
+	if err := save(); err != nil {
+		// A conflict recovery may already have replaced this window with what
+		// reached the store first; only the staged host is put back.
+		if at := state.hostIndex(state.hostDialogID); at >= 0 && state.hosts[at].CatalogID == updated.CatalogID && sameHost(state.hosts[at], updated) {
+			state.replaceHost(at, updated, previous)
+		}
+		return &hostConfigCommitError{err: err}
+	}
+	state.status = state.messages.HostUpdated + updated.Label
+	state.hostDataChanged()
+	return nil
+}
+
+// replaceHost puts updated in the place of previous, the host at index, and
+// brings what kept a copy of it in step: the tabs open on it, its forwards and
+// the lists that show it.
+func (state *State) replaceHost(index int, previous, updated Host) {
+	state.hosts[index] = updated
+	for index := range state.sessions {
+		session := &state.sessions[index]
+		if session.HostID != updated.ID {
+			continue
+		}
+		session.host = updated
+		if previous.Label != updated.Label {
+			state.renameSession(session, updated.Label)
+		}
+		if session.conn == nil {
+			session.Address = state.sessionAddress(updated)
+		}
+	}
+	// A forward belongs to a destination, not to one host: while another host
+	// still connects where this one did, the forward stays with it.
+	forwardsFollow := !state.endpointShared(previous, previous.ID)
+	for index := range state.forwards {
+		forward := &state.forwards[index]
+		if !forwardsFollow || !forward.matchesHost(previous) {
+			continue
+		}
+		forward.HostLabel = updated.Label
+		forward.HostAddress = updated.Address
+		forward.HostUser = updated.User
+		forward.HostPort = updated.Port
+	}
+	// A background tunnel follows its host like a tab does: a live transport
+	// stays, and a retry dials where the host now points.
+	for _, tunnel := range state.forwardTunnels {
+		if tunnel.host.ID != updated.ID {
+			continue
+		}
+		tunnel.host = updated
+		tunnel.session.host = updated
+		if tunnel.session.conn == nil {
+			tunnel.session.Address = state.sessionAddress(updated)
+		}
+	}
+	state.rebuildTabOptions()
+	state.refreshForwards()
+	state.refreshProxies()
+}
+
+// hostPasswordSecretName is where the password of a host is kept, and false for a
+// host that signs in without one. It is kept under the host, not its address:
+// editing the address or the login moves nothing, deleting the host deletes it,
+// and a copy of the host has a password of its own.
+func hostPasswordSecretName(host Host) (string, bool) {
+	switch host.Protocol {
+	case protocolSSH:
+		if !host.Auth.usesPassword() {
+			return "", false
+		}
+	case protocolVNC, protocolRDP:
+	default:
+		return "", false
+	}
+	return hostSecretName(host.CatalogID, hostPasswordPartFor(host)), true
+}
+
+// hostPasswordPartFor identifies the authentication account independently of
+// the catalog identity assigned to an edited or copied host.
+func hostPasswordPartFor(host Host) string {
+	if host.Protocol == protocolVNC && !host.tunneled() && host.User != "" {
+		return vncSystemPasswordPart(host.User)
+	}
+	return hostPasswordPart
+}
+
+// hostDialogPasswordChanges plans what the form's password field does to the
+// vault: the text in it is the host's password. A field that held the saved
+// password and was emptied removes it; a field that never showed it (the vault
+// could not be read) leaves it alone. The secret never becomes part of Host; the
+// caller applies these changes atomically with the proxy login.
+func (state *State) hostDialogPasswordChanges(host Host, source *Host) (changes []vault.Change, failure string) {
+	name, hasPassword := hostPasswordSecretName(host)
+	typed := state.editor.password.String()
+	editing := state.hostDialogMode == hostDialogEdit && source != nil
+	if state.hostTakesCredential() {
+		// The password is the saved one's. What the host kept of its own is left
+		// as it is, for the day the host goes back to it.
+		return nil, ""
+	}
+	if source != nil && source.Protocol == protocolVNC && host.Protocol == protocolVNC && state.editor.passwordSaved &&
+		hostPasswordPartFor(*source) != hostPasswordPartFor(host) {
+		previous, _ := hostPasswordSecretName(*source)
+		if typed == "" {
+			return nil, "" // changing the account must not delete another account's secret
+		}
+		if state.secrets.vault != nil {
+			value, found, err := state.secrets.vault.Get(previous)
+			if err != nil {
+				return nil, state.hostPasswordSaveError(err)
+			}
+			if found && typed == value {
+				return nil, state.messages.Desktop.VNCAccountPasswordChanged
+			}
+		}
+	}
+	switch {
+	case hasPassword && typed != "":
+		if state.secrets.vault == nil {
+			return nil, state.hostPasswordSaveError(vault.ErrUnavailable)
+		}
+		changes = append(changes, vault.Change{Name: name, Value: typed})
+	case editing && state.editor.passwordSaved && state.secrets.vault != nil:
+		// Emptied by the user, or no longer a host that has a password.
+		if previous, had := hostPasswordSecretName(*source); had {
+			changes = append(changes, vault.Change{Name: previous, Delete: true})
+		}
+	}
+	if editing && source.Protocol != host.Protocol && state.secrets.vault != nil {
+		if previous, had := hostPasswordSecretName(*source); had && previous != name {
+			changes = append(changes, vault.Change{Name: previous, Delete: true})
+		}
+		if source.Protocol == protocolVNC && state.secrets.vault.Len() > 0 {
+			names, err := state.secrets.vault.Names()
+			if err != nil {
+				return nil, state.hostPasswordSaveError(err)
+			}
+			prefix := hostSecretName(source.CatalogID, "vnc-system-password:")
+			for _, saved := range names {
+				if strings.HasPrefix(saved, prefix) {
+					changes = append(changes, vault.Change{Name: saved, Delete: true})
+				}
+			}
+		}
+	}
+	return changes, ""
+}
+
+// hostPassphraseChanges plans the passphrase typed for the key the host is
+// pinned to. It is kept under the key, as the Keychain page keeps it, so every
+// host that uses the key and the page itself see the same one. A passphrase that
+// does not open the key is refused here, as there: it would only fail at the
+// next connection.
+func (state *State) hostPassphraseChanges() (changes []vault.Change, failure string) {
+	typed := state.editor.passphrase.String()
+	if typed == "" || !state.hostAsksKeyPassphrase() {
+		return nil, ""
+	}
+	identity, ok := state.identityForFingerprint(state.editor.identity)
+	if !ok {
+		return nil, ""
+	}
+	if state.secrets.vault == nil {
+		return nil, state.messages.VaultUnavailable
+	}
+	secret := []byte(typed)
+	err := state.keyPassphraseOpens(identity, secret)
+	clear(secret)
+	if err != nil {
+		return nil, state.messages.KeyPassphraseWrong
+	}
+	return []vault.Change{{Name: passphraseSecretName(identity.Path), Value: typed}}, ""
+}
+
+func (state *State) appendStatusNote(note string) {
+	if note != "" {
+		state.status += " · " + note
+	}
+}
+
+func (state *State) hostPasswordSaveError(err error) string {
+	return fmt.Sprintf(state.messages.VaultSaveFailedFmt, state.vaultErrorText(err))
+}
+
+// noteKeyLostError remembers the error the dialog now shows when the save failed
+// because the vault's key is gone.
+func (state *State) noteKeyLostError(err error) {
+	state.editor.keyLostError = ""
+	if errors.Is(err, vault.ErrKeyLost) {
+		state.editor.keyLostError = state.dialogError
+	}
+}
+
+// isHostDialogKeyLost reports whether the error on screen is the key-lost one,
+// the only one the vault's "forget all" way out answers.
+func (state *State) isHostDialogKeyLost() bool {
+	return state.dialogError != "" && (state.dialogError == state.editor.keyLostError || state.dialogError == state.hostPasswordSaveError(vault.ErrKeyLost))
+}
+
+func (state *State) hostIndex(id uint32) int {
+	for index := range state.hosts {
+		if state.hosts[index].ID == id {
+			return index
+		}
+	}
+	return -1
+}
+
+func (state *State) openDeleteHosts() {
+	state.captureHostActionIDs()
+	state.openDeleteCapturedHosts()
+}
+
+func (state *State) openDeleteCapturedHosts() {
+	if len(state.hostActionIDs) == 0 {
+		return
+	}
+	if message := state.hostReferenceError(state.hostActionIDs); message != "" {
+		state.showActionWarning(state.messages.DeleteHostTitle, message)
+		return
+	}
+	state.dialogError = ""
+	state.hostDialogText = fmt.Sprintf(state.messages.DeleteHostDescriptionFmt, len(state.hostActionIDs))
+	state.modal = modalDeleteHost
+}
+
+func (state *State) hostReferenceError(ids []uint32) string {
+	for _, id := range ids {
+		host, ok := state.hostByID(id)
+		if !ok {
+			continue
+		}
+		for _, route := range state.proxies {
+			if route.TargetID == id || route.JumpID == id {
+				return fmt.Sprintf(state.messages.HostDeleteBlockedProxyFmt, host.Label)
+			}
+		}
+		for _, forward := range state.forwards {
+			if forward.matchesHost(host) && !state.endpointShared(host, ids...) {
+				return fmt.Sprintf(state.messages.HostDeleteBlockedForwardFmt, host.Label)
+			}
+		}
+		for _, session := range state.sessions {
+			if session.HostID == id {
+				return fmt.Sprintf(state.messages.HostDeleteBlockedSessionFmt, host.Label)
+			}
+		}
+	}
+	return ""
+}
+
+func (state *State) clickDeleteHostDialog(id gfx.ID) {
+	switch id {
+	case hitHostDeleteDismiss, hitHostDeleteClose, hitHostDeleteCancel:
+		state.modal = modalNone
+		state.dialogError = ""
+	case hitHostDeleteConfirm:
+		state.confirmDeleteHosts()
+	}
+}
+
+func (state *State) confirmDeleteHosts() {
+	if !state.flushNoteDraft() {
+		return
+	}
+	if message := state.hostReferenceError(state.hostActionIDs); message != "" {
+		state.dialogError = message
+		return
+	}
+	// The host's secrets go with it: its password, its one-time code secret and
+	// the password of its proxy.
+	vaultFile := state.secrets.vault
+	var changes []vault.Change
+	if vaultFile != nil && vaultFile.Len() > 0 {
+		var names []string
+		if !vaultFile.NeedsConversion() {
+			var err error
+			names, err = vaultFile.Names()
+			if err != nil {
+				state.dialogError = state.hostPasswordSaveError(err)
+				return
+			}
+		}
+		for _, host := range state.hosts {
+			if !containsHostID(state.hostActionIDs, host.ID) {
+				continue
+			}
+			changes = append(changes,
+				vault.Change{Name: hostSecretName(host.CatalogID, hostPasswordPart), Delete: true},
+				vault.Change{Name: hostSecretName(host.CatalogID, hostOTPPart), Delete: true})
+			prefix := hostSecretName(host.CatalogID, "vnc-system-password:")
+			for _, name := range names {
+				if strings.HasPrefix(name, prefix) {
+					changes = append(changes, vault.Change{Name: name, Delete: true})
+				}
+			}
+			if host.Proxy != nil && host.Proxy.kind != sshconn.ProxyNone && host.Proxy.user != "" {
+				changes = append(changes, vault.Change{Name: hostProxyPasswordSecret(host.CatalogID, host.Proxy), Delete: true})
+			}
+		}
+	}
+	if len(changes) > 0 {
+		if vaultFile.NeedsConversion() {
+			state.dialogError = state.messages.VaultNeedsConversion
+			return
+		}
+		if err := vaultFile.Apply(changes); err != nil {
+			state.dialogError = state.hostPasswordSaveError(err)
+			return
+		}
+	}
+	for _, host := range state.hosts {
+		if containsHostID(state.hostActionIDs, host.ID) {
+			state.unlinkNoteHost(host.CatalogID)
+		}
+	}
+	// The folders were the hosts' homes, not the hosts: deleting a host must
+	// leave the folder behind so the next host can be put in it. Mark every
+	// path the deleted hosts named, and its ancestors, as a folder the catalog
+	// keeps even while it holds no host.
+	state.retainHostGroups(state.hostActionIDs)
+	count := len(state.hostActionIDs)
+	kept := state.hosts[:0]
+	for _, host := range state.hosts {
+		if !containsHostID(state.hostActionIDs, host.ID) {
+			kept = append(kept, host)
+		}
+	}
+	clear(state.hosts[len(kept):])
+	state.hosts = kept
+	state.hostSelections = state.hostSelections[:0]
+	state.hostActionIDs = state.hostActionIDs[:0]
+	state.modal = modalNone
+	state.dialogError = ""
+	state.hostDataChanged()
+	state.status = fmt.Sprintf(state.messages.HostDeletedFmt, count)
+	state.save()
+}
+
+// retainHostGroups makes the folders named by the given hosts part of the
+// catalog before the hosts leave it: a folder the user named by putting a host
+// in it stays after the host is deleted, as an empty folder, until the user
+// deletes the folder itself.
+func (state *State) retainHostGroups(ids []uint32) {
+	for _, id := range ids {
+		host, ok := state.hostByID(id)
+		if !ok {
+			continue
+		}
+		for path := strings.TrimSpace(host.Group); path != ""; path = hostGroupParent(path) {
+			if index := state.hostGroupIndex(path); index >= 0 {
+				state.hostGroups[index].Explicit = true
+			}
+		}
+	}
+}
+
+func containsHostID(ids []uint32, id uint32) bool {
+	for _, candidate := range ids {
+		if candidate == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (state *State) clickMoveHostGroupDialog(id gfx.ID) {
+	if state.groupActions.op == hostGroupRelocate {
+		switch {
+		case id == hitMoveGroupField:
+			state.groupActions.parentOpen = !state.groupActions.parentOpen
+			return
+		case id == hitGroupParentDismiss:
+			state.groupActions.parentOpen = false
+			return
+		case id == hitGroupParentRoot:
+			state.hostGroupEditor = text.Editor{}
+			state.groupActions.parentOpen = false
+			return
+		case id.Scope() == hitGroupParentItems:
+			index := item(id)
+			if index >= 0 && index < len(state.hostGroups) {
+				state.hostGroupEditor = text.Editor{}
+				state.hostGroupEditor.Insert(state.hostGroups[index].Name)
+			}
+			state.groupActions.parentOpen = false
+			return
+		}
+	}
+	switch id {
+	case hitMoveGroupDismiss, hitMoveGroupClose, hitMoveGroupCancel:
+		state.modal = modalNone
+		state.dialogError = ""
+	case hitGroupDeleteParent, hitGroupDeleteUngroup:
+		// The two choices move the hosts to different groups, so a reason that
+		// named one of them no longer applies to the other: drop it on the switch.
+		state.dialogError = ""
+	case hitMoveGroupSubmit:
+		group := strings.TrimSpace(state.hostGroupEditor.String())
+		switch state.groupActions.op {
+		case hostGroupRelocate:
+			if !state.moveHostGroup(state.groupActions.path, group) {
+				return
+			}
+		case hostGroupDelete:
+			if !state.deleteHostGroup(state.groupActions.path, state.groupActions.ungroup) {
+				return
+			}
+		case hostGroupRename:
+			if !state.renameHostGroup(state.groupActions.path, group) {
+				return
+			}
+		case hostGroupCreateChild:
+			if !state.createHostChildGroup(state.groupActions.path, group) {
+				return
+			}
+		case hostGroupCreateRoot:
+			if !state.createHostRootGroup(group) {
+				return
+			}
+		default:
+			if group == "" {
+				state.dialogError = state.messages.ErrGroupRequired
+				return
+			}
+			if !validHostGroup(group) {
+				state.dialogError = state.messages.ErrHostGroupInvalid
+				return
+			}
+			copying := state.hostGroupCopy
+			if !state.applyHostGroup(group) {
+				if copying {
+					// A copy takes a fresh name, so a refusal is not the address
+					// the move would repeat: close as a copy that made nothing.
+					state.modal = modalNone
+					state.dialogError = ""
+					return
+				}
+				state.dialogError = state.messages.ErrAddressTaken
+				return
+			}
+		}
+		state.modal = modalNone
+		state.dialogError = ""
+	}
+}
+
+// applyHostGroup files the selected hosts under group and reports whether it did:
+// a refusal leaves every one of them where it was.
+func (state *State) applyHostGroup(group string) bool {
+	// Store the group the way a reload will read it back, so a name typed with
+	// spaces around the separators does not move to a second group on restart.
+	group = normalizeHostGroupPath(group)
+	if state.hostGroupCopy {
+		state.hostGroupCopy = false
+		return state.copyHostsToGroup(state.hostActionIDs, group)
+	}
+	// The hosts move together, so the move is checked before any of it is made:
+	// a host the group already holds, or one that repeats another host on its way
+	// in, would be folded away on the next start. Checking first also keeps the
+	// result the same whichever order the hosts were selected in.
+	var moving, incoming []int
+	for index := range state.hosts {
+		if !containsHostID(state.hostActionIDs, state.hosts[index].ID) {
+			continue
+		}
+		moving = append(moving, index)
+		if !sameHostGroupPath(state.hosts[index], group) {
+			incoming = append(incoming, index)
+		}
+	}
+	if _, repeat := groupMoveRepeat(state.hosts, incoming, group); repeat {
+		state.status = state.messages.ErrAddressTaken
+		return false
+	}
+	if len(moving) == 0 {
+		return true
+	}
+	for _, index := range moving {
+		state.hosts[index].Group = group
+	}
+	state.hostDataChanged()
+	label := group
+	if label == "" {
+		label = state.messages.HostGroupDefault
+	}
+	state.status = fmt.Sprintf(state.messages.HostMovedFmt, len(moving), label)
+	state.save()
+	return true
+}
+
+func (state *State) hostDataChanged() {
+	state.reconcileDashboard()
+	state.sshSyncMark()
+	state.visible = nil
+	state.workspaceViewCacheID = 0
+	state.refreshHostGroups()
+	state.pruneHostSelections()
+	selected, ok := state.hostByID(state.selectedHostID)
+	if !ok {
+		state.selectedHostID = 0
+	} else if !state.inHostFilter(selected) {
+		// The host just made or moved is not in the group on show: show them all
+		// rather than have it vanish.
+		state.hostFilterOn = false
+		state.rebuildHostTreeRows()
+	}
+	state.syncVisible()
+}
+
+func (state *State) pruneHostSelections() {
+	kept := state.hostSelections[:0]
+	for _, id := range state.hostSelections {
+		if host, ok := state.hostByID(id); ok && state.inHostFilter(host) {
+			kept = append(kept, id)
+		}
+	}
+	state.hostSelections = kept
+	state.refreshHostSelection()
+}
+
+func (state *State) hostManagementKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
+	handled := gfx.EventResult{Handled: true, Repaint: true}
+	if state.hostSort.enabled && state.activeSection == sectionHosts && state.modal == modalNone {
+		move, result := state.hostSort.grid.Key(event)
+		if result.Handled {
+			if move.Valid() && state.applyHostSortMove(move) {
+				state.hostRevealID = uint32(item(move.ID))
+				state.save()
+			}
+			return result, true
+		}
+		if event.Key == gfx.KeyEscape && event.Modifiers == 0 && !event.Release && !event.Repeat {
+			state.endHostSort()
+			return handled, true
+		}
+	}
+	if result, handled := state.hostRowReorderKey(event); handled {
+		return result, true
+	}
+	if state.groupActions.open && event.Key == gfx.KeyEscape {
+		state.groupActions.open = false
+		return handled, true
+	}
+	if state.hostBlankMenu.open && event.Key == gfx.KeyEscape {
+		state.hostBlankMenu.open = false
+		return handled, true
+	}
+	if state.modal == modalDeleteHost {
+		if event.Key == gfx.KeyEnter && event.Target == hitHostDeleteConfirm && !event.Repeat {
+			state.confirmDeleteHosts()
+			return handled, true
+		}
+		return gfx.EventResult{}, false
+	}
+	if state.modal == modalMoveHostGroup {
+		if state.groupActions.parentOpen && event.Key == gfx.KeyEscape {
+			state.groupActions.parentOpen = false
+			return handled, true
+		}
+		editable := state.groupActions.op == hostGroupMoveHosts || state.groupActions.op == hostGroupRename || state.groupActions.op == hostGroupCreateChild
+		if event.Key == gfx.KeyEnter && event.Modifiers == 0 && !event.Release && (editable && event.Target == hitMoveGroupField || event.Target == hitMoveGroupSubmit) {
+			if _, composing := state.hostGroupEditor.Composition(); event.Repeat || editable && composing {
+				return handled, true
+			}
+			state.clickMoveHostGroupDialog(hitMoveGroupSubmit)
+			return handled, true
+		}
+		return gfx.EventResult{}, false
+	}
+	if result, ok := state.hostChipMenuKey(event); ok {
+		return result, true
+	}
+	if state.hostFilterMenu && event.Key == gfx.KeyEscape {
+		state.hostFilterMenu = false
+		return handled, true
+	}
+	if state.activeSection != sectionHosts || state.modal != modalNone || event.Repeat {
+		return gfx.EventResult{}, false
+	}
+	if event.Target == hitHostSideWidth {
+		if result := state.hostSide.split.Key(event); result.Handled {
+			if state.hostSide.split.Pos > 0 {
+				state.hostSide.width = state.hostSide.split.Pos
+			}
+			state.save()
+			return handled, true
+		}
+	}
+	if event.Key == gfx.KeySpace && !event.Release && state.clickHostScopeSelection(event.Target) {
+		return handled, true
+	}
+	hostID, checkbox := state.hostIDForSelectionHit(event.Target)
+	if !checkbox {
+		if host, ok := state.hostForRow(event.Target); ok {
+			hostID = host.ID
+		}
+	}
+	if hostID != 0 && event.Key == gfx.KeySpace {
+		state.selectedHostID = hostID
+		state.toggleHostSelection(hostID)
+		return handled, true
+	}
+	if event.Key == gfx.KeyDelete && (hostID != 0 || len(state.hostSelections) > 0) {
+		if hostID != 0 {
+			state.selectedHostID = hostID
+		}
+		state.openDeleteHosts()
+		return handled, true
+	}
+	return gfx.EventResult{}, false
+}

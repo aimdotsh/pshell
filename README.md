@@ -1,0 +1,56 @@
+<div align="center">
+  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
+  <p>
+    <img src="assets/readme-hero.svg" width="100%" alt="pshell — GPU-Native SSH, SFTP, Tunneling, Remote Desktop &amp; Multimodal AI Workbench" />
+  </p>
+</div>
+
+**pshell** is a GPU-native, offline-first desktop terminal and remote access workbench for macOS, Windows, and Linux. SSH/Mosh terminals, SFTP file management, port forwarding, VNC/RDP remote desktops, and a multimodal AI assistant share a single lightweight native window without bundling a browser engine or Electron runtime.
+
+## Highlights
+
+- **Native Terminal & Host Vault**: Full PTY terminal with 24-bit color, ligatures, kitty keyboard protocol, Mosh roaming support, SSH jump-host routing, and AES-256-GCM encrypted credential storage backed by the OS keychain.
+- **SFTP & Visual Port Forwarding**: Side-by-side SFTP browser, transfer queue, and local/remote/SOCKS5/HTTP CONNECT tunnel manager.
+- **RDP & VNC Remote Desktop**: Built-in pure-Go RDP and VNC clients with SSH tunneling, dynamic display scaling, bidirectional clipboard synchronization with automatic keyboard-typing fallback on restricted servers, and real-time client-side **Display Levels** (`0–255` Full, `10–242` Soft, `16–235` Studio Video, `28–218` High Contrast).
+- **Multimodal AI & Computer Use Agent**: Integrated AI panel and MCP server supporting terminal assistance as well as visual **Computer Use** (`desktop_screenshot`, `desktop_mouse`, `desktop_keyboard`) across Anthropic, OpenAI, Gemini, and compatible vision-language models, guarded by tiered risk approvals.
+- **Strict Offline Privacy**: Self-update and background telemetry endpoints are disabled at the source level; no connections are made except to the hosts and AI endpoints you explicitly configure.
+
+## Build from Source
+
+Requirements:
+- Go `1.26+`
+- Platform native SDK (Xcode Command Line Tools on macOS; Win32/D3D11 on Windows; XCB/Vulkan/Pango/Cairo headers on Linux)
+- [`viva`](https://github.com/vivaui/viva) CLI for packaging native bundles
+
+```sh
+# Clone pshell and the Viva sibling repository
+git clone https://github.com/aimdotsh/pshell.git
+git clone https://github.com/vivaui/viva.git
+cd pshell
+
+# Run unit tests
+go test ./...
+
+# Build release binary
+viva build .
+
+# Package native bundle / installer (e.g. pshell.app and .dmg on macOS)
+viva package --format app,dmg
+```
+
+## Importing Sessions
+
+Click **Import** in the Hosts sidebar to migrate saved host profiles from OpenSSH (`~/.ssh/config`), Xshell, SecureCRT, FinalShell, Termius, Royal TSX, WindTerm, Tabby, MobaXterm, or standard `.rdp` files directly on your local machine—no cloud account is required.
+
+## Safety & Disclaimer
+
+pshell is provided on an **"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND** under the Apache License 2.0. When enabling the AI assistant or visual remote-desktop automation (`Computer Use`), review risk-gate permissions carefully—automated pointer and keyboard actions execute directly against the connected remote session.
+
+## License & Attribution
+
+pshell is licensed under the [Apache License, Version 2.0](LICENSE).
+
+- Derived from [t8y2/motty](https://github.com/t8y2/motty) (Apache License 2.0). The original Motty name and logo are not used by this project and remain the property of their respective owners.
+- Built on the [Viva](https://github.com/vivaui/viva) GPU-native desktop framework (Apache License 2.0).
+- The RDP protocol core in `internal/rdpcore/` is a modified fork of [gopher-rdp](https://github.com/bouncyball-git/gopher-rdp) (MIT License).
+- See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete copyright and third-party license notices.

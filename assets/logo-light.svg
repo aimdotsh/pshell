@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="552" height="144" viewBox="0 0 552 144" role="img" aria-label="pshell">
+  <defs>
+    <linearGradient id="bowl" x1="0" y1="18" x2="0" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8cfdae"/>
+      <stop offset="0.48" stop-color="#40e8a8"/>
+      <stop offset="1" stop-color="#0cb692"/>
+    </linearGradient>
+    <linearGradient id="stem" x1="0" y1="18" x2="0" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#76f69e"/>
+      <stop offset="0.48" stop-color="#2cd89c"/>
+      <stop offset="1" stop-color="#06a284"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(4, 6) scale(0.132)">
+    <path fill="url(#bowl)" fill-rule="evenodd" d="M255,155 H535 A230,230 0 0,1 765,385 A230,230 0 0,1 535,615 H255 Z M358,289 H535 A96,96 0 0,1 631,385 A96,96 0 0,1 535,481 H358 Z"/>
+    <rect x="195" y="155" width="163" height="690" rx="81.5" fill="url(#stem)"/>
+    <g fill="none" stroke="#111622" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="452,664 560,746 452,828"/>
+      <line x1="632" y1="828" x2="790" y2="828"/>
+    </g>
+  </g>
+  <text x="148" y="101" fill="#111622" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Helvetica Neue', Arial, sans-serif" font-size="88" font-weight="700" letter-spacing="-1.5">pshell</text>
+</svg>

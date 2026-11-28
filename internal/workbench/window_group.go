@@ -1,0 +1,610 @@
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
+package workbench
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/vivaui/viva/gfx"
+	"pshell/internal/completion"
+	layoutcore "pshell/internal/workspace"
+)
+
+// Windows of one process that let a tab move between them. A Group is created
+// once and given to every window's Options; each window joins it when it is made
+// and leaves when it closes. All windows run on one event-loop thread, so a
+// window may call another's methods from its own pointer handler.
+
+// Group is the windows of a process.
+type Group struct {
+	protection       *applicationProtection
+	mu               sync.Mutex
+	members          []*State
+	completionStores map[string]*completion.CatalogStore
+	historyClears    map[string]*historyClearJob
+	shareOnce        sync.Once
+	shares           *localProxyManager
+	// remoteClip is the server files the user copied, from any window. The
+	// system clipboard cannot name a server path, so the process keeps them.
+	remoteClip sftpClipboard
+	// reportProgress is what the desktop is told about the work the windows are
+	// doing, and progressStep is the hundredth of the whole it was last told,
+	// with -1 for no bar; progressReported says it was told anything at all.
+	reportProgress   func(active int, fraction float32)
+	progressStep     int
+	progressReported bool
+}
+
+// NewGroup returns an empty group.
+func NewGroup() *Group { return &Group{} }
+
+// remoteClipboard returns the server files the user copied last.
+func (group *Group) remoteClipboard() sftpClipboard {
+	group.mu.Lock()
+	defer group.mu.Unlock()
+	return group.remoteClip
+}
+
+// setRemoteClipboard replaces the copied server files and repaints every window
+// whose paste would now do something different.
+func (group *Group) setRemoteClipboard(clip sftpClipboard) {
+	group.mu.Lock()
+	group.remoteClip = clip
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		member.invalidateSFTPWindows()
+	}
+}
+
+// clearRemoteClipboardFrom drops the clipboard when view copied it.
+func (group *Group) clearRemoteClipboardFrom(view *sftpView) {
+	group.mu.Lock()
+	if group.remoteClip.view != view {
+		group.mu.Unlock()
+		return
+	}
+	group.remoteClip = sftpClipboard{}
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		member.invalidateSFTPWindows()
+	}
+}
+
+// ClipboardChanged tells every window the system clipboard changed. The
+// watcher callback runs on an unspecified thread, so each State's own flag
+// does the cross-thread handoff and its Invalidate moves the work to the
+// window's thread.
+func (group *Group) ClipboardChanged() {
+	group.mu.Lock()
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		member.ClipboardChanged()
+	}
+}
+
+// LocalProxyChanged wakes every live window that may show a shared tunnel. The
+// operation belongs to the process rather than to the window which started it.
+func (group *Group) LocalProxyChanged() {
+	group.mu.Lock()
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		if !member.callbacksClosed.Load() && member.options.Invalidate != nil {
+			member.options.Invalidate()
+		}
+	}
+}
+
+// settingsChanged tells every other window that origin changed configuration
+// they show too. The windows of one process share one store, so each of them
+// reads the change back rather than keeping what it read when it started; what
+// each window has open of its own is left alone.
+func (group *Group) settingsChanged(origin *State) {
+	group.mu.Lock()
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		if member == origin || member.closed || member.config == nil || member.callbacksClosed.Load() {
+			continue
+		}
+		if err := member.reloadSettings(); err != nil {
+			// The window keeps what it has; its own next save reports the store
+			// it cannot read.
+			if member.options.Log != nil {
+				fmt.Fprintf(member.options.Log, "settings reload: %v\n", err)
+			}
+		}
+		member.invalidateWindow()
+	}
+}
+
+// assistantChoicesChanged tells every other window that origin changed a
+// database-backed assistant choice that does not reconfigure the MCP servers,
+// such as which client configuration the page shows. A window that has not
+// opened the assistant keeps its store closed and reads the choice when it does.
+func (group *Group) assistantChoicesChanged(origin *State) {
+	group.mu.Lock()
+	members := make([]*State, len(group.members))
+	copy(members, group.members)
+	group.mu.Unlock()
+	for _, member := range members {
+		if member == origin || member.closed || member.callbacksClosed.Load() || member.ai.store == nil {
+			continue
+		}
+		member.reloadAISettings()
+		member.invalidateWindow()
+	}
+}
+
+// liveSessionCount is how many sessions in all the windows still hold a
+// connection a restart would end. A tab whose connection already ended is not
+// one: it is restored after the restart and has nothing left to disconnect.
+func (group *Group) liveSessionCount() int {
+	group.mu.Lock()
+	defer group.mu.Unlock()
+	count := 0
+	for _, member := range group.members {
+		count += member.liveSessionCount()
+	}
+	return count
+}
+
+// liveSessionCount is how many of this window's sessions a restart would end:
+// one that is connecting or connected, or one whose shell ended but whose file
+// panel still uses the connection. An ended connection leaves only a tab to
+// restore, so it is not counted.
+func (state *State) liveSessionCount() int {
+	count := 0
+	for index := range state.sessions {
+		session := &state.sessions[index]
+		switch workspaceSessionState(session) {
+		case workspacePanePending, workspacePaneConnected:
+			count++
+		case workspacePaneSettled:
+			// The shell ended, but a file panel may still be transferring over
+			// the same connection; a restart ends that work too.
+			if session.keptAfterShell {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func (group *Group) join(state *State) {
+	group.mu.Lock()
+	group.members = append(group.members, state)
+	job := group.historyClears[state.historyPath()]
+	group.mu.Unlock()
+	if job != nil {
+		// Only a clear still running concerns a window that opens now.
+		select {
+		case <-job.done:
+			job = nil
+		default:
+		}
+	}
+	state.history.clear = job
+	if job != nil {
+		job.subscribe(state.options.Invalidate)
+	}
+}
+
+func (group *Group) leave(state *State) {
+	group.mu.Lock()
+	left := false
+	for index, member := range group.members {
+		if member == state {
+			group.members = slices.Delete(group.members, index, index+1)
+			left = true
+			break
+		}
+	}
+	group.mu.Unlock()
+	if left {
+		// The work the window was doing left with it: the icon stands for the
+		// windows that remain.
+		group.reportTransferProgress()
+	}
+}
+
+// windowAt is the window other than state whose content area holds the screen
+// point, if any. Hidden and closed windows hold nothing.
+func (group *Group) windowAt(state *State, at gfx.Point) *State {
+	group.mu.Lock()
+	members := append([]*State(nil), group.members...)
+	group.mu.Unlock()
+	for _, member := range members {
+		if member == state || member.closed || member.frame == nil || (member.windowVisible != nil && !member.windowVisible()) {
+			continue
+		}
+		if frame, ok := member.frame(); ok && pointInRect(at.X, at.Y, frame) {
+			return member
+		}
+	}
+	return nil
+}
+
+// SetWindow tells the state where its window is: frame is the content area in
+// screen coordinates (app.Window.Frame) and visible says the window is on
+// screen. Without it the window cannot be a drop target for another window's
+// tab. Call it once the window exists.
+func (state *State) SetWindow(frame func() (gfx.Rect, bool), visible func() bool) {
+	state.frame, state.windowVisible = frame, visible
+}
+
+// dropStates are this window and the group's other windows, this one first.
+func (state *State) dropStates() []*State {
+	states := []*State{state}
+	group := state.options.Group
+	if group == nil {
+		return states
+	}
+	group.mu.Lock()
+	members := append([]*State(nil), group.members...)
+	group.mu.Unlock()
+	for _, member := range members {
+		if member != state {
+			states = append(states, member)
+		}
+	}
+	return states
+}
+
+// fileDropWindowAt is the server window under a screen point, other than the
+// drag's source. Only a window of its own can be found this way; a file tab is
+// found through the tab strip.
+func (state *State) fileDropWindowAt(at gfx.Point, exclude *sftpWindow) *sftpWindow {
+	for _, member := range state.dropStates() {
+		for _, w := range member.sftpWindows {
+			if w == nil || w == exclude || w.closed || w.window == nil || w.frame == nil {
+				continue
+			}
+			if w.visible != nil && !w.visible() {
+				continue
+			}
+			if frame, ok := w.frame(); ok && pointInRect(at.X, at.Y, frame) {
+				return w
+			}
+		}
+	}
+	return nil
+}
+
+// fileDragTabAt is the file tab under a screen point, other than the drag's
+// source: any main window of the process, including this one.
+func (state *State) fileDragTabAt(at gfx.Point, exclude *sftpWindow) (*State, uint32, bool) {
+	for _, member := range state.dropStates() {
+		if member.closed || member.frame == nil || (member.windowVisible != nil && !member.windowVisible()) {
+			continue
+		}
+		frame, ok := member.frame()
+		if !ok || !pointInRect(at.X, at.Y, frame) {
+			continue
+		}
+		if id, ok := member.fileTabAtWindowPoint(at.X-frame.X, at.Y-frame.Y); ok {
+			if w := member.sftpWindows[id]; w != nil && w != exclude {
+				return member, id, true
+			}
+		}
+	}
+	return nil, 0, false
+}
+
+// SetShortcutCapture gives the state the window's way of taking the system's shortcuts (the
+// Windows key and its chords, Alt+Tab, Ctrl+Esc) for itself while it has the keyboard focus. The
+// state asks for them only while a remote desktop holds the keyboard.
+func (state *State) SetShortcutCapture(capture func(bool) error) {
+	state.systemKeys.take = capture
+}
+
+// tabPayload is a tab on its way from one window to another: its panes' layout
+// and the live sessions in them. Nothing in it is closed or copied; the sessions
+// are the ones the user was working in.
+type tabPayload struct {
+	title           string
+	dto             layoutcore.WorkspaceDTO
+	sessions        []Session
+	transfers       []transferEntry
+	managed         bool
+	managedLayout   layoutcore.LayoutSpec
+	temporaryLayout layoutcore.LayoutSpec
+	temporary       bool
+}
+
+// detachWorkspace takes a tab out of this window without ending its sessions.
+func (state *State) detachWorkspace(id layoutcore.WorkspaceID) (*tabPayload, bool) {
+	// Sessions may leave this window with the tab; the watcher follows what is
+	// left here.
+	defer state.syncLinkWatch()
+	dto, ok := state.deck.ExportWorkspace(id)
+	if !ok {
+		return nil, false
+	}
+	// A transfer in progress owns that terminal's stream and cannot follow the tab.
+	for _, pane := range dto.Panes {
+		session, ok := state.sessionByIDPointer(uint32(pane.SessionID))
+		if ok && session.transferBusy() {
+			state.status = state.messages.Tools.TabMoveBusy
+			return nil, false
+		}
+	}
+	payload := &tabPayload{title: dto.Title, dto: dto}
+	payload.managedLayout, payload.managed = state.managedWorkspaceLayouts[id]
+	payload.temporaryLayout, payload.temporary = state.temporaryWorkspaceLayouts[id]
+	for _, pane := range dto.Panes {
+		if pane.SessionID == 0 {
+			continue
+		}
+		for index := range state.sessions {
+			if state.sessions[index].ID == uint32(pane.SessionID) {
+				payload.sessions = append(payload.sessions, state.sessions[index])
+			}
+		}
+	}
+	for index := range payload.sessions {
+		session := &payload.sessions[index]
+		payload.transfers = state.detachTransfers(session.files, payload.transfers)
+		// What belongs to this window rather than to the session ends here: the
+		// reconnect timer, the port forwards that were opened through it, the
+		// files open in an outside editor, and a dialog about it.
+		state.cancelReconnect(session)
+		state.stopSessionForwards(session.ID, false)
+		state.dropExternalEdits(session.ID)
+		if state.modalSession == session.ID {
+			state.closeModal()
+		}
+		// A file panel's own connection is not a tab, but its prompt is just as
+		// much this window's while the tab is here.
+		if files := session.files; files != nil && files.dedicated != nil && state.modalSession == files.dedicated.session.ID {
+			state.closeModal()
+		}
+		state.clearWorkspaceBroadcast(id)
+	}
+	if state.sessionLogs.queue != nil {
+		fence := state.sessionLogs.queue.Fence()
+		for i := range payload.sessions {
+			payload.sessions[i].logBarrier = combineLogBarriers(payload.sessions[i].logBarrier, fence)
+		}
+	}
+	_, _ = state.deck.RemoveWorkspace(id, nil)
+	delete(state.temporaryWorkspaceLayouts, id)
+	delete(state.managedWorkspaceLayouts, id)
+	kept := state.sessions[:0]
+	for _, session := range state.sessions {
+		if !payloadHolds(payload, session.ID) {
+			kept = append(kept, session)
+		}
+	}
+	for index := len(kept); index < len(state.sessions); index++ {
+		state.sessions[index] = Session{}
+	}
+	state.sessions = kept
+	state.syncActiveSession()
+	if state.deck.ActiveWorkspace() == 0 {
+		state.setActiveSection(sectionHosts)
+		state.activeSessionID = 0
+	}
+	state.rebuildTabOptions()
+	state.refreshWorkspaceViews()
+	state.fitTerminals()
+	state.fitSFTP(state.viewport)
+	state.save()
+	return payload, true
+}
+
+func payloadHolds(payload *tabPayload, id uint32) bool {
+	for _, session := range payload.sessions {
+		if session.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// attachPayload puts a tab from another window here: as a tab at drop's place
+// among the tabs, or docked beside a pane. It reports whether it did; on false
+// nothing here changed.
+func (state *State) attachPayload(payload *tabPayload, drop tabDrop) bool {
+	// Live sessions may arrive with the tab; the watcher has to start here even
+	// if no connection status wakes the window afterwards.
+	defer state.syncLinkWatch()
+	if payload == nil || len(payload.sessions) == 0 && len(payload.dto.Panes) == 0 {
+		return false
+	}
+	dockInto := state.deck.ActiveWorkspace()
+	docking := drop.kind == dropDock && dockInto != 0
+	if docking && len(state.deck.Panes(dockInto, nil))+len(payload.dto.Panes) > layoutcore.MaxPanes {
+		return false
+	}
+	// The sessions get this window's identifiers.
+	renamed := make(map[layoutcore.SessionID]layoutcore.SessionID, len(payload.sessions))
+	added := make([]uint32, 0, len(payload.sessions))
+	for _, session := range payload.sessions {
+		old := session.ID
+		session.ID = state.nextSessionID
+		state.nextSessionID++
+		renamed[layoutcore.SessionID(old)] = layoutcore.SessionID(session.ID)
+		session.paneSlot = 0
+		if session.relay == nil {
+			session.relay = newNotifyRelay(state.options.Invalidate)
+		} else {
+			session.relay.set(state.options.Invalidate)
+		}
+		if session.HostID != localHostID {
+			session.HostID = 0
+			if host, ok := state.hostByCatalogID(session.host.CatalogID); ok && session.host.CatalogID != "" {
+				session.HostID = host.ID
+			}
+		}
+		session.Title = cleanSessionTitle(session.Title)
+		session.Mention = state.uniqueMentionName(session.Title, session.ID)
+		state.sessions = append(state.sessions, session)
+		moved := &state.sessions[len(state.sessions)-1]
+		moved.paneSlot = state.claimPaneSlot()
+		if files := moved.files; files != nil && files.dedicated != nil {
+			// The hidden prompt session takes this window's numbering, so its
+			// number cannot collide with a tab that arrives later.
+			files.dedicated.session.ID = state.nextSessionID
+			state.nextSessionID++
+		}
+		if moved.term != nil {
+			// What the terminal kept of the window it left: its row cache is made
+			// for that window's look, and its callbacks and text handlers name
+			// that window and the session's old number.
+			moved.term.cache = rowCache{}
+			moved.term.input.OnEvent = nil
+			moved.term.find.input.OnEvent = nil
+			state.configureTerminal(moved)
+		}
+		added = append(added, session.ID)
+	}
+	index := len(state.workspaceTabs)
+	if drop.kind == dropReorder {
+		index = drop.boundary
+	}
+	id, err := state.deck.Import(payload.dto, renamed, index)
+	if err != nil {
+		keep := len(state.sessions) - len(added)
+		clear(state.sessions[keep:])
+		state.sessions = state.sessions[:keep]
+		state.nextSessionID -= uint32(len(added))
+		return false
+	}
+	if docking {
+		destinationIdentity := state.workspaceIdentity(dockInto)
+		sourceIdentity := workspaceIdentity{
+			managed:         payload.managed,
+			managedLayout:   payload.managedLayout,
+			temporary:       payload.temporary,
+			temporaryLayout: payload.temporaryLayout,
+		}
+		if _, err := state.deck.Dock(dockInto, id, drop.pane, drop.edge.axis(), drop.edge.placement()); err != nil {
+			_, _ = state.deck.RemoveWorkspace(id, nil)
+			state.deck.ActivateWorkspace(dockInto)
+			delete(state.temporaryWorkspaceLayouts, id)
+			delete(state.managedWorkspaceLayouts, id)
+			keep := len(state.sessions) - len(added)
+			clear(state.sessions[keep:])
+			state.sessions = state.sessions[:keep]
+			state.nextSessionID -= uint32(len(added))
+			return false
+		}
+		state.restoreWorkspaceIdentity(dockInto, mergeWorkspaceIdentities(destinationIdentity, sourceIdentity))
+		id = dockInto
+	} else {
+		state.restoreWorkspaceIdentity(id, workspaceIdentity{
+			managed:         payload.managed,
+			managedLayout:   payload.managedLayout,
+			temporary:       payload.temporary,
+			temporaryLayout: payload.temporaryLayout,
+		})
+	}
+	for _, sessionID := range added {
+		if moved, ok := state.sessionByIDPointer(sessionID); ok {
+			state.renameSession(moved, moved.Title)
+		}
+	}
+	state.adoptTransfers(payload.transfers)
+	state.syncActiveSession()
+	state.setActiveSection(sectionTerminal)
+	state.rebuildTabOptions()
+	state.refreshWorkspaceViews()
+	state.fitWorkspaceTerminals(id)
+	state.fitSFTP(state.viewport)
+	state.save()
+	if state.options.Invalidate != nil {
+		state.options.Invalidate()
+	}
+	return true
+}
+
+// workspaceIdentity is the in-memory metadata attached to one workspace tab.
+type workspaceIdentity struct {
+	managed         bool
+	managedLayout   layoutcore.LayoutSpec
+	temporary       bool
+	temporaryLayout layoutcore.LayoutSpec
+}
+
+func (state *State) workspaceIdentity(id layoutcore.WorkspaceID) workspaceIdentity {
+	layout, managed := state.managedWorkspaceLayouts[id]
+	temporaryLayout, temporary := state.temporaryWorkspaceLayouts[id]
+	return workspaceIdentity{
+		managed: managed, managedLayout: layout,
+		temporary: temporary, temporaryLayout: temporaryLayout,
+	}
+}
+
+func (state *State) restoreWorkspaceIdentity(id layoutcore.WorkspaceID, identity workspaceIdentity) {
+	delete(state.managedWorkspaceLayouts, id)
+	delete(state.temporaryWorkspaceLayouts, id)
+	if identity.managed {
+		state.managedWorkspaceLayouts[id] = identity.managedLayout
+	}
+	if identity.temporary {
+		state.temporaryWorkspaceLayouts[id] = identity.temporaryLayout
+	}
+}
+
+// mergeWorkspaceIdentities keeps the destination's managed layout when it has
+// one. A temporary source keeps the saved-template action after the dock.
+func mergeWorkspaceIdentities(destination, source workspaceIdentity) workspaceIdentity {
+	result := destination
+	if !result.managed && source.managed {
+		result.managed, result.managedLayout = true, source.managedLayout
+	}
+	if source.temporary || destination.temporary {
+		result.temporary = true
+		if !result.managed {
+			result.managed = true
+			switch {
+			case destination.temporary && destination.temporaryLayout.Kind != 0:
+				result.managedLayout = destination.temporaryLayout
+			case source.temporary && source.temporaryLayout.Kind != 0:
+				result.managedLayout = source.temporaryLayout
+			}
+		}
+		result.temporaryLayout = result.managedLayout
+	}
+	return result
+}
+
+func combineLogBarriers(previous, current <-chan struct{}) <-chan struct{} {
+	if previous == nil {
+		return current
+	}
+	if current == nil {
+		return previous
+	}
+	done := make(chan struct{})
+	go func() {
+		<-previous
+		<-current
+		close(done)
+	}()
+	return done
+}
+
+// hostByCatalogID finds a saved host by its stable identifier.
+func (state *State) hostByCatalogID(catalogID string) (Host, bool) {
+	if catalogID == "" {
+		return Host{}, false
+	}
+	for _, host := range state.hosts {
+		if host.CatalogID == catalogID {
+			return host, true
+		}
+	}
+	return Host{}, false
+}
