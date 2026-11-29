@@ -45,8 +45,8 @@ const (
 	// allow-all. Unknown values remain read-only.
 	agentModeSetting = "ai.mcp.stdio.mode"
 	// agentTransferRootsSetting is the JSON list of absolute local directories
-	// the user allowed file transfers within, set on the settings page. It adds
-	// to --transfer-root and has effect only under full access.
+	// the user allowed file transfers within, set on the settings page. It also
+	// adds to --transfer-root for the standalone stdio server in full access.
 	agentTransferRootsSetting = "ai.mcp.stdio.transfer_roots"
 	// AgentModeCommands is the value of that setting that allows commands.
 	AgentModeCommands = "ask"

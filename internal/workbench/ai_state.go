@@ -230,8 +230,7 @@ type aiState struct {
 	mcpAddr, mcpToken string
 	// agentAudit is the latest calls agents made without the window.
 	agentAudit []store.AuditEntry
-	// agentTransferRoots are the local directories the stdio server may
-	// transfer files within.
+	// agentTransferRoots are local directories allowed for external MCP transfers.
 	agentTransferRoots []string
 	// agentSummary caches what the page shows about them.
 	agentSummary agentSummary

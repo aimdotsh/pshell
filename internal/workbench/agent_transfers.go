@@ -82,11 +82,15 @@ func (b *agentBackend) transferPath(local string, upload, recursive bool) (strin
 	if b.transferRootError != nil {
 		return "", b.transferRootError
 	}
+	return transferPath(b.transferRoots, local, upload, recursive)
+}
+
+func transferPath(roots []agentTransferRoot, local string, upload, recursive bool) (string, error) {
 	if !filepath.IsAbs(local) {
 		return "", errors.New("local_path must be absolute")
 	}
 	local = filepath.Clean(local)
-	for _, allowed := range b.transferRoots {
+	for _, allowed := range roots {
 		relative, err := filepath.Rel(allowed.configured, local)
 		if err != nil || relative != "." && !filepath.IsLocal(relative) {
 			relative, err = filepath.Rel(allowed.resolved, local)
@@ -123,7 +127,7 @@ func (b *agentBackend) transferPath(local string, upload, recursive bool) (strin
 		}
 		return local, nil
 	}
-	return "", errors.New("local_path is outside the configured --transfer-root directories")
+	return "", errors.New("local path is outside the permitted transfer folders")
 }
 
 func (b *agentBackend) StartTransfer(ctx context.Context, args tools.TransferArgs, upload bool) (gate.Transfer, error) {

@@ -83,6 +83,43 @@ func TestAnExternalAgentSeesTheSessionsAndRunsAReadOnlyCommandWhenAllowedToAsk(t
 	}
 }
 
+func TestHTTPMCPRZSZRequiresAnApprovedLocalFolder(t *testing.T) {
+	var shell *fakeShell
+	state, _, address, token := hubFixtureWith(t, "allow-all", func(_ *State, fake *fakeShell) {
+		shell = fake
+	})
+	before := shell.typed()
+	args, err := json.Marshal(map[string]any{
+		"name":      "rzsz_download",
+		"arguments": map[string]any{"local_dir": t.TempDir(), "remote_path": "sample.txt"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func() (string, bool) { return toolText(t, rpc(t, state, address, token, "tools/call", string(args))) }
+	if message, failed := call(); !failed || !strings.Contains(message, "configure local folders") {
+		t.Fatalf("download without a permitted folder = %q (error %t)", message, failed)
+	}
+	db, err := state.aiStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders, err := json.Marshal([]string{t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSetting(agentTransferRootsSetting, string(folders)); err != nil {
+		t.Fatal(err)
+	}
+	state.reloadAISettings()
+	if message, failed := call(); !failed || !strings.Contains(message, "outside the permitted transfer folders") {
+		t.Fatalf("download outside a permitted folder = %q (error %t)", message, failed)
+	}
+	if shell.typed() != before {
+		t.Fatal("rejecting the destination wrote to the fake terminal")
+	}
+}
+
 func TestHTTPMCPListsOnlyAuthorizedSavedHostsWithoutSessions(t *testing.T) {
 	state, _, address, token := hubFixture(t, "observe")
 	state.closeSession(state.sessions[0].ID)

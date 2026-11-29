@@ -66,10 +66,27 @@ var _ gate.RZSZObserver = (*aiBackend)(nil)
 var _ gate.RZSZObserver = hubBackend{}
 
 func (b *aiBackend) TransferRZSZ(ctx context.Context, req tools.RZSZRequest) (gate.RZSZStatus, error) {
+	return b.transferRZSZ(ctx, req, false)
+}
+
+func (b *aiBackend) transferRZSZ(ctx context.Context, req tools.RZSZRequest, external bool) (gate.RZSZStatus, error) {
 	job, err := aiCall(b.state, ctx, func() (*rzszJob, error) {
 		session, err := b.session(req.Session)
 		if err != nil {
 			return nil, err
+		}
+		if external {
+			roots, err := validateTransferRoots(b.state.ai.agentTransferRoots)
+			if err != nil {
+				return nil, err
+			}
+			if len(roots) == 0 {
+				return nil, errors.New("configure local folders for file transfer in AI settings first")
+			}
+			req.LocalPath, err = transferPath(roots, req.LocalPath, req.Upload, false)
+			if err != nil {
+				return nil, err
+			}
 		}
 		return b.state.beginRZSZ(session, req)
 	})
@@ -200,7 +217,7 @@ func (b hubBackend) TransferRZSZ(ctx context.Context, req tools.RZSZRequest) (ga
 		return gate.RZSZStatus{}, err
 	}
 	req.Session = local
-	return backend.TransferRZSZ(ctx, req)
+	return backend.transferRZSZ(ctx, req, true)
 }
 
 func (state *State) abortRZSZWait(job *rzszJob, reason error) (gate.RZSZStatus, error) {
