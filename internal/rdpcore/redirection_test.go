@@ -1195,10 +1195,15 @@ func TestServerRedirectionBeforeActivationToAnotherHost(t *testing.T) {
 	options := DefaultOptions()
 	options.Host, options.Port = host, port
 	options.Username, options.Password = rigUser, rigSecret
-	var certificateChecks atomic.Int32
-	options.VerifyCertificate = rigVerifyOnce(t, cert, &certificateChecks)
 	var mu sync.Mutex
-	var dialed []string
+	var dialed, verified []string
+	verify := rigVerifyCertificate(cert)
+	options.VerifyCertificate = func(address string, der []byte) error {
+		mu.Lock()
+		verified = append(verified, address)
+		mu.Unlock()
+		return verify(address, der)
+	}
 	options.Dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		mu.Lock()
 		dialed = append(dialed, addr)
@@ -1242,10 +1247,10 @@ func TestServerRedirectionBeforeActivationToAnotherHost(t *testing.T) {
 			break
 		}
 	}
-	mu.Unlock()
-	if certificateChecks.Load() != 1 {
-		t.Errorf("the caller was asked about the certificate %d times, want the one of the first connection", certificateChecks.Load())
+	if len(verified) < 2 || verified[0] != listener || verified[1] != session {
+		t.Errorf("certificate verification targets: %q, want %q and %q", verified, listener, session)
 	}
+	mu.Unlock()
 }
 
 // A server that keeps redirecting must not keep the client reconnecting.
@@ -1313,16 +1318,12 @@ func rigOptions(t *testing.T, server *rigServer, cert tls.Certificate) *Options 
 	host, port := server.addr()
 	options.Host, options.Port = host, port
 	options.Username, options.Password = rigUser, rigSecret
-	options.VerifyCertificate = rigVerifyOnce(t, cert, new(atomic.Int32))
+	options.VerifyCertificate = rigVerifyCertificate(cert)
 	return options
 }
 
-// rigVerifyOnce accepts the server's certificate and counts the times the
-// client asks about it.
-func rigVerifyOnce(t *testing.T, cert tls.Certificate, checks *atomic.Int32) func([]byte) error {
-	t.Helper()
-	return func(der []byte) error {
-		checks.Add(1)
+func rigVerifyCertificate(cert tls.Certificate) func(string, []byte) error {
+	return func(_ string, der []byte) error {
 		if !bytes.Equal(der, cert.Certificate[0]) {
 			return errors.New("not the test server's certificate")
 		}

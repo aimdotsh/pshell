@@ -27,7 +27,6 @@
 package rdp
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -902,35 +901,23 @@ func legacyTLSCipherSuites() []uint16 {
 // upgradeTLS upgrades the connection to TLS
 func (c *Client) upgradeTLS() error {
 	c.log.LogAttrs(context.Background(), slog.LevelInfo, "upgrading to TLS")
+	c.certErr = nil
 
 	tlsConfig := &tls.Config{
-		// RDP servers use self-signed certificates, so the chain is not checked;
-		// the caller pins the certificate itself through Options.VerifyCertificate
-		// (Motty divergence: upstream accepted anything).
-		InsecureSkipVerify: true,
-		ServerName:         c.targetHost(),
-		MinVersion:         tls.VersionTLS10, // Some RDP servers only support TLS 1.0
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			if c.opts.VerifyCertificate == nil {
-				return nil
-			}
+		ServerName: c.targetHost(),
+		MinVersion: tls.VersionTLS10, // Some RDP servers only support TLS 1.0
+	}
+	if verify := c.opts.VerifyCertificate; verify != nil {
+		// Callers that use certificate pins replace the system CA check.
+		tlsConfig.InsecureSkipVerify = true
+		tlsConfig.VerifyConnection = func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {
-				return errors.New("server presented no certificate")
+				c.certErr = errors.New("server presented no certificate")
+				return c.certErr
 			}
-			// A redirection names the certificate its target presents inside a
-			// connection the caller already accepted (LB_TARGET_CERTIFICATE):
-			// it is the server the redirection leads to, not one to ask about.
-			if c.redirection != nil && len(c.redirection.TargetCertificate) > 0 &&
-				bytes.Equal(cs.PeerCertificates[0].Raw, c.redirection.TargetCertificate) {
-				c.log.LogAttrs(context.Background(), slog.LevelInfo, "server certificate is the target of the redirection")
-				return nil
-			}
-			if err := c.opts.VerifyCertificate(cs.PeerCertificates[0].Raw); err != nil {
-				c.certErr = err
-				return err
-			}
-			return nil
-		},
+			c.certErr = verify(c.targetAddr(), cs.PeerCertificates[0].Raw)
+			return c.certErr
+		}
 	}
 
 	// Apply version overrides from TLS probing, or cap at 1.2 for RDP.
@@ -954,6 +941,10 @@ func (c *Client) upgradeTLS() error {
 			// Motty divergence: a certificate the caller refused ends the attempt;
 			// it is not a reason to try another protocol version.
 			return fmt.Errorf("%w: %w", ErrCertificateRejected, c.certErr)
+		}
+		var verificationErr *tls.CertificateVerificationError
+		if errors.As(err, &verificationErr) {
+			return fmt.Errorf("%w: %w", ErrCertificateRejected, err)
 		}
 		return fmt.Errorf("%w: %v", ErrTLSFailed, err)
 	}

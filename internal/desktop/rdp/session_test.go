@@ -20,6 +20,28 @@ func TestSendTextRejectsOversizedInputBeforeSending(t *testing.T) {
 	}
 }
 
+func TestProtectedDesktopRequiresACertificateVerifierBeforeDialing(t *testing.T) {
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		t.Fatal("dialed without a certificate verifier")
+		return nil, nil
+	}
+	options := desktop.Options{Username: "alice", Password: "test password"}
+	if _, err := Open(context.Background(), dial, "127.0.0.1:3389", options); err == nil {
+		t.Fatal("a protected desktop connection opened without a verifier")
+	}
+}
+
+func TestSessionTransportRejectsAChangeOfEndpoint(t *testing.T) {
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		t.Fatal("dialed after the target changed")
+		return nil, nil
+	}
+	transport := newSessionTransport(dial, "desktop.example.test:3389")
+	if _, err := transport.dialConn(context.Background(), "tcp", "other.example.test:3389"); err == nil {
+		t.Fatal("allowed redirect outside the selected transport")
+	}
+}
+
 // Standard RDP security has no certificate step to ask the password at, so the
 // question is asked before the connection is opened. A cancelled question must
 // not dial.

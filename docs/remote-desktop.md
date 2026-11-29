@@ -412,8 +412,8 @@ untyped RDP entries remain readable. **Forget this server** is available in the
 changed-certificate prompt and on the failure page after rejection; it removes
 the pin without granting trust. For a host reached through SSH the pin is
 kept under the name typed in the host, not the loopback address that is dialed.
-Nothing is trusted silently: `InsecureSkipVerify` stays on only because Go's chain
-check cannot succeed, and `VerifyConnection` does the real check.
+The core uses system roots and checks the target name when no custom verifier
+is supplied. The workbench supplies a pin verifier for its connections.
 
 ### Accounts
 
@@ -445,11 +445,10 @@ connection in its system daemon and, once the user session is up, hands the clie
 to that session's daemon with a Server Redirection PDU — a routing token, an
 account and that daemon's certificate, naming no other host. The client follows
 it as FreeRDP-based clients do (`internal/rdpcore/client.go`, `Connect`): it
-reconnects with the routing token as `routingToken`, authenticates the
-redirected session, accepts the redirection's certificate without asking again (it
-came over a connection already accepted), and the session continues there; a
-redirection may end any phase of the connection sequence. A redirection that names
-another host reconnects there on the same port, at most eight in a row. A password
+reconnects with the routing token as `routingToken` and verifies the target's
+certificate before authenticating. A redirection may end any phase of the
+connection sequence. The workbench keeps the selected transport scoped to its
+original endpoint and refuses a redirect to another address. A password
 flagged `LB_PASSWORD_IS_PK_ENCRYPTED` is a cookie, and the client presents it over
 MS-RDSTLS (`internal/rdpcore/protocol/rdstls`) as mstsc and FreeRDP do. This is
 what GNOME Remote Desktop needs: it takes a client that announces Windows for

@@ -212,7 +212,7 @@ func TestCredSSPFallbackDoesNotRetryCredentials(t *testing.T) {
 			options := DefaultOptions()
 			options.Host, options.Port = host, mustTestPort(t, port)
 			options.Username, options.Domain, options.Password = "User", "Domain", "Password"
-			options.VerifyCertificate = func(der []byte) error {
+			options.VerifyCertificate = func(_ string, der []byte) error {
 				count := certificateChecks.Add(1)
 				if !bytes.Equal(der, certificate.Certificate[0]) || test.rejectRawCert && count == 2 {
 					return errors.New("certificate refused")
@@ -354,6 +354,7 @@ func TestCredSSPVersionProbeRetriesSPNEGOOnLegacyTLS(t *testing.T) {
 	options.Host, options.Port = host, mustTestPort(t, port)
 	options.Username, options.Domain, options.Password = "User", "Domain", "Password"
 	options.LegacyTLS = true
+	options.VerifyCertificate = rigVerifyCertificate(certificate)
 	client, err := NewClient(options)
 	if err != nil {
 		t.Fatal(err)

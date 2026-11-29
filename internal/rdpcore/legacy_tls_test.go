@@ -20,7 +20,7 @@ import (
 // one suite across the requested TLS versions, as a Windows server whose cipher
 // policy leaves only that suite does. The handshake error, if any, says whether
 // the client offered it.
-func legacyTLSServerVersion(t *testing.T, minVer, maxVer uint16, suite uint16) (string, <-chan error) {
+func legacyTLSServerVersion(t *testing.T, minVer, maxVer uint16, suite uint16) (string, <-chan error, tls.Certificate) {
 	t.Helper()
 	certificateServer := httptest.NewTLSServer(nil)
 	certificate := certificateServer.TLS.Certificates[0]
@@ -64,12 +64,13 @@ func legacyTLSServerVersion(t *testing.T, minVer, maxVer uint16, suite uint16) (
 		}
 		done <- nil
 	}()
-	return listener.Addr().String(), done
+	return listener.Addr().String(), done, certificate
 }
 
 // legacyTLSServer is legacyTLSServerVersion pinned to TLS 1.2.
 func legacyTLSServer(t *testing.T, suite uint16) (string, <-chan error) {
-	return legacyTLSServerVersion(t, tls.VersionTLS12, tls.VersionTLS12, suite)
+	address, done, _ := legacyTLSServerVersion(t, tls.VersionTLS12, tls.VersionTLS12, suite)
+	return address, done
 }
 
 // A server that leaves only an RSA key exchange suite reachable is refused by
@@ -103,9 +104,10 @@ func TestLegacyTLSControlsTheRSAKeyExchangeOffer(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			address, serverDone := legacyTLSServerVersion(t, test.minVer, test.maxVer, test.serverSuite)
+			address, serverDone, certificate := legacyTLSServerVersion(t, test.minVer, test.maxVer, test.serverSuite)
 			client := clientAt(t, address, SecurityNegotiate)
 			client.opts.LegacyTLS = test.legacy
+			client.opts.VerifyCertificate = rigVerifyCertificate(certificate)
 			if err := client.negotiateX224(x224.ProtocolSSL); err != nil {
 				t.Fatalf("negotiation: %v", err)
 			}
@@ -182,6 +184,33 @@ func startStandardTLSServer(t *testing.T, cert tls.Certificate, configForClient 
 	return listener.Addr().String(), &connections, &negotiatedVersion, cleanup
 }
 
+func TestStandardTLSRejectsUntrustedCertificateByDefault(t *testing.T) {
+	certificateServer := httptest.NewTLSServer(nil)
+	certificate := certificateServer.TLS.Certificates[0]
+	certificateServer.Close()
+	address, connections, _, cleanup := startStandardTLSServer(t, certificate, func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		return &tls.Config{Certificates: []tls.Certificate{certificate}}, nil
+	})
+	defer cleanup()
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := DefaultOptions()
+	options.Host, options.Port, options.Username = host, mustTestPort(t, port), "alice"
+	client, err := NewClient(options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := client.Connect(); !errors.Is(err, ErrCertificateRejected) {
+		t.Fatalf("Connect() error = %v, want ErrCertificateRejected", err)
+	}
+	if got := connections.Load(); got != 1 {
+		t.Fatalf("server received %d connections, want 1", got)
+	}
+}
+
 // When LegacyTLS is disabled, a server that rejects TLS versions higher than
 // 1.0 is rejected immediately with ErrTLSFailed without probing.
 func TestStandardTLSRefusesTLS10WithoutProbingWhenLegacyDisabled(t *testing.T) {
@@ -254,6 +283,7 @@ func TestStandardTLSProbesDownToTLS10(t *testing.T) {
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, port, "alice"
 	options.LegacyTLS = true
+	options.VerifyCertificate = rigVerifyCertificate(certificate)
 	client, err := NewClient(options)
 	if err != nil {
 		t.Fatal(err)
@@ -300,6 +330,7 @@ func TestStandardTLSAllowsTLS13WhenLegacyEnabled(t *testing.T) {
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, port, "alice"
 	options.LegacyTLS = true
+	options.VerifyCertificate = rigVerifyCertificate(certificate)
 	client, err := NewClient(options)
 	if err != nil {
 		t.Fatal(err)

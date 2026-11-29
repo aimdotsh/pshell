@@ -54,11 +54,10 @@ type Options struct {
 	// client calls it again if the server needs a second connection (TLS
 	// version fallback).
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
-	// VerifyCertificate is called with the DER of the server's certificate
-	// after every TLS handshake, before any credential is sent. Returning an
-	// error aborts the connection. Nil accepts any certificate: callers must
-	// set it.
-	VerifyCertificate func(der []byte) error
+	// VerifyCertificate authenticates the target address and leaf certificate
+	// before credentials are sent. It is called again after a redirection.
+	// Nil uses the system root certificates and checks the target host name.
+	VerifyCertificate func(address string, der []byte) error
 
 	// Security selects the protocol the client may negotiate. The zero value
 	// refuses Standard RDP Security, whose keys are not authenticated.

@@ -66,7 +66,7 @@ func TestLiveAudio(t *testing.T) {
 	config.Username = os.Getenv("PSHELL_RDP_USER")
 	config.Domain = os.Getenv("PSHELL_RDP_DOMAIN")
 	config.Password = os.Getenv("PSHELL_RDP_PASSWORD")
-	config.VerifyCertificate = func([]byte) error { return nil }
+	config.VerifyCertificate = func(string, []byte) error { return nil }
 	config.Sound = func(rate uint32, channels uint16) (io.WriteCloser, error) {
 		t.Logf("sound: server asked for %d Hz, %d channels", rate, channels)
 		negotiated.Lock()

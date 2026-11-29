@@ -217,6 +217,9 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	if opts.Password == "" && opts.AskPassword == nil {
 		return nil, ErrAuthRequired
 	}
+	if !opts.StandardSecurity && opts.VerifyCertificate == nil {
+		return nil, errors.New("rdp: the desktop connection requires a certificate verifier")
+	}
 	width, height := opts.Width, opts.Height
 	if width <= 0 || height <= 0 {
 		width, height = DefaultWidth, DefaultHeight
@@ -260,20 +263,20 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 		resume()
 		return err
 	}
-	config.VerifyCertificate = func(der []byte) error {
-		if opts.VerifyCertificate != nil {
-			if err := asking(func() error { return opts.VerifyCertificate(address, der) }); err != nil {
+	if verify := opts.VerifyCertificate; verify != nil {
+		config.VerifyCertificate = func(target string, der []byte) error {
+			if err := asking(func() error { return verify(target, der) }); err != nil {
 				return err
 			}
+			if config.Password != "" {
+				return nil
+			}
+			return asking(func() error {
+				password, err := opts.AskPassword()
+				config.Password = password
+				return err
+			})
 		}
-		if config.Password != "" {
-			return nil
-		}
-		return asking(func() error {
-			password, err := opts.AskPassword()
-			config.Password = password
-			return err
-		})
 	}
 	// Standard RDP security sends the account in the first client information
 	// PDU, with no certificate to check first and therefore no handshake step
@@ -392,10 +395,12 @@ func newSessionTransport(dial desktop.Dialer, address string) *sessionTransport 
 	return &sessionTransport{dial: dial, address: address, deadline: time.Now().Add(handshakeTimeout)}
 }
 
-func (t *sessionTransport) dialConn(ctx context.Context, network, _ string) (net.Conn, error) {
-	// The address the library asks for is the host's own name; the caller says
-	// where the bytes really go (the SSH server's loopback, a proxy).
-	conn, err := t.dial(ctx, network, t.address)
+func (t *sessionTransport) dialConn(ctx context.Context, network, address string) (net.Conn, error) {
+	// A session's selected transport is scoped to its original endpoint.
+	if address != t.address {
+		return nil, fmt.Errorf("rdp: the selected transport cannot connect to the redirect target %q", address)
+	}
+	conn, err := t.dial(ctx, network, address)
 	if err != nil {
 		return nil, err
 	}

@@ -123,7 +123,12 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 		options.Width, options.Height, options.Scale = request.Width, request.Height, request.Scale
 		if request.Verify != nil {
 			typedAddress := net.JoinHostPort(host.Address, strconv.Itoa(int(host.Port)))
-			options.VerifyCertificate = func(_ string, der []byte) error { return request.Verify(typedAddress, der) }
+			options.VerifyCertificate = func(target string, der []byte) error {
+				if target == address {
+					target = typedAddress
+				}
+				return request.Verify(target, der)
+			}
 		}
 		// The certificate is pinned under the name the user typed, not the
 		// loopback address a tunneled connection dials.
