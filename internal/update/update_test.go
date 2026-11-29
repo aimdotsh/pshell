@@ -39,12 +39,12 @@ func TestStableName(t *testing.T) {
 	for _, test := range []struct {
 		goos, goarch, want string
 	}{
-		{"darwin", "arm64", "motty-darwin-arm64.zip"},
-		{"darwin", "amd64", "motty-darwin-amd64.zip"},
-		{"linux", "arm64", "motty-linux-arm64.tar.gz"},
-		{"linux", "amd64", "motty-linux-amd64.tar.gz"},
-		{"windows", "amd64", "motty-windows-amd64-setup.exe"},
-		{"windows", "arm64", "motty-windows-arm64-setup.exe"},
+		{"darwin", "arm64", "pshell-darwin-arm64.zip"},
+		{"darwin", "amd64", "pshell-darwin-amd64.zip"},
+		{"linux", "arm64", "pshell-linux-arm64.tar.gz"},
+		{"linux", "amd64", "pshell-linux-amd64.tar.gz"},
+		{"windows", "amd64", "pshell-windows-amd64-setup.exe"},
+		{"windows", "arm64", "pshell-windows-arm64-setup.exe"},
 		{"darwin", "386", ""},
 		{"freebsd", "amd64", ""},
 	} {
@@ -56,13 +56,13 @@ func TestStableName(t *testing.T) {
 
 func TestDebPackageSelection(t *testing.T) {
 	for _, architecture := range []string{"amd64", "arm64"} {
-		if got := StableNamePackage("linux", architecture, PackageDeb); got != "motty_"+architecture+".deb" {
+		if got := StableNamePackage("linux", architecture, PackageDeb); got != "pshell_"+architecture+".deb" {
 			t.Fatalf("DEB %s: %s", architecture, got)
 		}
-		server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/t8y2/motty/releases/tag/v1.2.3","files":[{"name":"motty_`+architecture+`.deb","size":100,"sha256":"`+strings.Repeat("a", 64)+`","signature":"c2ln"}]}`)
+		server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/aimdotsh/pshell/releases/tag/v1.2.3","files":[{"name":"pshell_`+architecture+`.deb","size":100,"sha256":"`+strings.Repeat("a", 64)+`","signature":"c2ln"}]}`)
 		release, err := latestMirrorPackage(context.Background(), server.Client(), server.URL, "linux", architecture, PackageDeb)
 		server.Close()
-		if err != nil || release.Asset.Name != "motty_1.2.3_"+architecture+".deb" || !strings.HasSuffix(release.Asset.URL, "/releases/v1.2.3/"+release.Asset.Name) {
+		if err != nil || release.Asset.Name != "pshell_1.2.3_"+architecture+".deb" || !strings.HasSuffix(release.Asset.URL, "/releases/v1.2.3/"+release.Asset.Name) {
 			t.Fatalf("DEB %s: %+v, %v", architecture, release.Asset, err)
 		}
 	}
@@ -73,14 +73,14 @@ func TestDebPackageSelection(t *testing.T) {
 
 func TestPortableWindowsUsesTheSignedZipInsteadOfTheInstaller(t *testing.T) {
 	for _, architecture := range []string{"amd64", "arm64"} {
-		stable := "motty-windows-" + architecture + ".zip"
+		stable := "pshell-windows-" + architecture + ".zip"
 		if got := StableNamePackage("windows", architecture, PackagePortable); got != stable {
 			t.Fatalf("%s: %s", architecture, got)
 		}
-		server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/t8y2/motty/releases/tag/v1.2.3","files":[{"name":"`+stable+`","size":100,"sha256":"`+goodHash+`","signature":"c2ln"},{"name":"motty-windows-`+architecture+`-setup.exe","size":100,"sha256":"`+goodHash+`"}]}`)
+		server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/aimdotsh/pshell/releases/tag/v1.2.3","files":[{"name":"`+stable+`","size":100,"sha256":"`+goodHash+`","signature":"c2ln"},{"name":"pshell-windows-`+architecture+`-setup.exe","size":100,"sha256":"`+goodHash+`"}]}`)
 		release, err := latestMirrorPackage(context.Background(), server.Client(), server.URL, "windows", architecture, PackagePortable)
 		server.Close()
-		if err != nil || release.Asset.Name != "motty-1.2.3-windows-"+architecture+".zip" || release.Asset.Signature == "" {
+		if err != nil || release.Asset.Name != "pshell-1.2.3-windows-"+architecture+".zip" || release.Asset.Signature == "" {
 			t.Fatalf("%s: %+v, %v", architecture, release.Asset, err)
 		}
 	}
@@ -114,10 +114,10 @@ func serve(body string, status int) *httptest.Server {
 }
 
 func TestLatestReadsTheFeed(t *testing.T) {
-	server := serve(`{"tag_name":"v0.3.0","html_url":"https://github.com/t8y2/motty/releases/tag/v0.3.0"}`, 200)
+	server := serve(`{"tag_name":"v0.3.0","html_url":"https://github.com/aimdotsh/pshell/releases/tag/v0.3.0"}`, 200)
 	defer server.Close()
 	release, err := Latest(context.Background(), server.Client(), server.URL)
-	if err != nil || release.Version != "0.3.0" || release.URL != "https://github.com/t8y2/motty/releases/tag/v0.3.0" {
+	if err != nil || release.Version != "0.3.0" || release.URL != "https://github.com/aimdotsh/pshell/releases/tag/v0.3.0" {
 		t.Fatalf("%+v %v", release, err)
 	}
 }
@@ -171,12 +171,12 @@ const goodHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
 
 func TestTheMirrorNamesThePackageOfThePlatformAndWhereToGetIt(t *testing.T) {
 	server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/o/r/releases/tag/v1.2.3","mirror":"https://evil.example","notes":"## Fixed",
-	  "files":[{"name":"motty-darwin-arm64.zip","size":100,"sha256":"`+goodHash+`","url":"https://evil.example/x"},{"name":"motty-linux-amd64.tar.gz","size":5,"sha256":"`+goodHash+`"}]}`)
+	  "files":[{"name":"pshell-darwin-arm64.zip","size":100,"sha256":"`+goodHash+`","url":"https://evil.example/x"},{"name":"pshell-linux-amd64.tar.gz","size":5,"sha256":"`+goodHash+`"}]}`)
 	release, err := LatestMirror(context.Background(), server.Client(), server.URL+"/latest.json", "darwin", "arm64")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := server.URL + "/releases/v1.2.3/motty-1.2.3-darwin-arm64.zip"
+	want := server.URL + "/releases/v1.2.3/pshell-1.2.3-darwin-arm64.zip"
 	if release.Version != "1.2.3" || release.Notes != "## Fixed" || !release.PlatformPackageChecked ||
 		release.Asset.URL != want || release.Asset.SHA256 != goodHash || release.Asset.Size != 100 {
 		t.Fatalf("release %+v, want asset at %s", release, want)
@@ -195,7 +195,7 @@ func TestGitHubFallbackDoesNotClaimThePackageListWasChecked(t *testing.T) {
 		case "/mirror":
 			http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 		case "/github":
-			w.Write([]byte(`{"tag_name":"v1.2.3","html_url":"https://github.com/t8y2/motty/releases/tag/v1.2.3"}`))
+			w.Write([]byte(`{"tag_name":"v1.2.3","html_url":"https://github.com/aimdotsh/pshell/releases/tag/v1.2.3"}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -221,7 +221,7 @@ func TestAStalledMirrorLeavesTheFallbackItsOwnTime(t *testing.T) {
 			<-unblock
 			return
 		}
-		w.Write([]byte(`{"tag_name":"v1.2.3","html_url":"https://github.com/t8y2/motty/releases/tag/v1.2.3"}`))
+		w.Write([]byte(`{"tag_name":"v1.2.3","html_url":"https://github.com/aimdotsh/pshell/releases/tag/v1.2.3"}`))
 	}))
 	defer server.Close()
 	defer close(unblock)
@@ -242,7 +242,7 @@ func TestAStalledMirrorLeavesTheFallbackItsOwnTime(t *testing.T) {
 func TestTheMirrorCarriesTheReleaseSignature(t *testing.T) {
 	signature := base64.StdEncoding.EncodeToString([]byte("minisign armour"))
 	files := func(sig string) string {
-		return `"files":[{"name":"motty-darwin-arm64.zip","size":100,"sha256":"` + goodHash + `","signature":"` + sig + `"}]`
+		return `"files":[{"name":"pshell-darwin-arm64.zip","size":100,"sha256":"` + goodHash + `","signature":"` + sig + `"}]`
 	}
 	server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/o/r",`+files(signature)+`}`)
 	release, err := LatestMirror(context.Background(), server.Client(), server.URL, "darwin", "arm64")
@@ -265,9 +265,9 @@ func TestTheMirrorCarriesTheReleaseSignature(t *testing.T) {
 
 func TestAMirrorAnswerThatCannotBeTrustedGivesNoPackage(t *testing.T) {
 	for name, files := range map[string]string{
-		"short hash": `[{"name":"motty-darwin-arm64.zip","size":100,"sha256":"abc"}]`,
-		"no size":    `[{"name":"motty-darwin-arm64.zip","size":0,"sha256":"` + goodHash + `"}]`,
-		"huge":       `[{"name":"motty-darwin-arm64.zip","size":99999999999,"sha256":"` + goodHash + `"}]`,
+		"short hash": `[{"name":"pshell-darwin-arm64.zip","size":100,"sha256":"abc"}]`,
+		"no size":    `[{"name":"pshell-darwin-arm64.zip","size":0,"sha256":"` + goodHash + `"}]`,
+		"huge":       `[{"name":"pshell-darwin-arm64.zip","size":99999999999,"sha256":"` + goodHash + `"}]`,
 	} {
 		server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/o/r","files":`+files+`}`)
 		release, err := LatestMirror(context.Background(), server.Client(), server.URL, "darwin", "arm64")
@@ -291,7 +291,7 @@ func TestAMirrorAnswerThatCannotBeTrustedGivesNoPackage(t *testing.T) {
 }
 
 func TestAMirrorThatNamesNoPackageForThisPlatformWasChecked(t *testing.T) {
-	server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/o/r","files":[{"name":"motty-darwin-arm64.zip","size":100,"sha256":"`+goodHash+`"}]}`)
+	server := mirrorServer(t, `{"version":"1.2.3","tag":"v1.2.3","source":"https://github.com/o/r","files":[{"name":"pshell-darwin-arm64.zip","size":100,"sha256":"`+goodHash+`"}]}`)
 	release, err := LatestMirror(context.Background(), server.Client(), server.URL, "linux", "amd64")
 	if err != nil || release.Asset.Has() || !release.PlatformPackageChecked {
 		t.Fatalf("release %+v, err %v", release, err)
@@ -304,13 +304,13 @@ func TestCheckVivaFeedMapsTheReleaseAndTrustsTheSignedFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	feed := vivaupdate.Feed{
-		Schema: vivaupdate.SchemaVersion, App: "dev.motty.app",
+		Schema: vivaupdate.SchemaVersion, App: "io.github.aimdotsh.pshell",
 		Latest: vivaupdate.Release{
 			Version: "99.0.0", Date: time.Now().UTC(),
 			Assets: []vivaupdate.Asset{
-				{OS: "darwin", Arch: "arm64", Format: vivaupdate.FormatZIP, URL: "https://example.com/motty-99.0.0-darwin-arm64.zip", Size: 10, SHA256: strings.Repeat("a", 64), Patches: []vivaupdate.Patch{{FromVersion: "0.4.7", URL: "https://example.com/motty-darwin-arm64.patch", Size: 5, SHA256: strings.Repeat("d", 64)}}},
-				{OS: "windows", Arch: "amd64", Format: vivaupdate.FormatNSIS, URL: "https://example.com/motty-99.0.0-windows-amd64-setup.exe", Size: 20, SHA256: strings.Repeat("b", 64)},
-				{OS: "windows", Arch: "amd64", Format: vivaupdate.FormatZIP, URL: "https://example.com/motty-99.0.0-windows-amd64.zip", Size: 30, SHA256: strings.Repeat("c", 64), Patches: []vivaupdate.Patch{{FromVersion: "0.4.7", URL: "https://example.com/motty-windows-amd64.patch", Size: 6, SHA256: strings.Repeat("e", 64)}}},
+				{OS: "darwin", Arch: "arm64", Format: vivaupdate.FormatZIP, URL: "https://example.com/pshell-99.0.0-darwin-arm64.zip", Size: 10, SHA256: strings.Repeat("a", 64), Patches: []vivaupdate.Patch{{FromVersion: "0.4.7", URL: "https://example.com/pshell-darwin-arm64.patch", Size: 5, SHA256: strings.Repeat("d", 64)}}},
+				{OS: "windows", Arch: "amd64", Format: vivaupdate.FormatNSIS, URL: "https://example.com/pshell-99.0.0-windows-amd64-setup.exe", Size: 20, SHA256: strings.Repeat("b", 64)},
+				{OS: "windows", Arch: "amd64", Format: vivaupdate.FormatZIP, URL: "https://example.com/pshell-99.0.0-windows-amd64.zip", Size: 30, SHA256: strings.Repeat("c", 64), Patches: []vivaupdate.Patch{{FromVersion: "0.4.7", URL: "https://example.com/pshell-windows-amd64.patch", Size: 6, SHA256: strings.Repeat("e", 64)}}},
 			},
 		},
 	}
@@ -344,10 +344,10 @@ func TestCheckVivaFeedMapsTheReleaseAndTrustsTheSignedFeed(t *testing.T) {
 	if release.Version != "99.0.0" || release.Notes != "notes" || !release.Asset.FeedVerified || !release.Asset.Signed() {
 		t.Fatalf("release = %+v", release)
 	}
-	if release.Asset.URL != "https://example.com/motty-99.0.0-darwin-arm64.zip" || release.Asset.Size != 10 {
+	if release.Asset.URL != "https://example.com/pshell-99.0.0-darwin-arm64.zip" || release.Asset.Size != 10 {
 		t.Fatalf("asset = %+v", release.Asset)
 	}
-	if patch, ok := release.Asset.PatchFrom("0.4.7"); !ok || patch.URL != "https://example.com/motty-darwin-arm64.patch" {
+	if patch, ok := release.Asset.PatchFrom("0.4.7"); !ok || patch.URL != "https://example.com/pshell-darwin-arm64.patch" {
 		t.Fatalf("darwin patch = %+v, %v", patch, ok)
 	}
 	setup, err := checkVivaPackageAt(context.Background(), server.Client(), server.URL+"/latest.json",
@@ -364,7 +364,7 @@ func TestCheckVivaFeedMapsTheReleaseAndTrustsTheSignedFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if portable.Asset.URL != "https://example.com/motty-99.0.0-windows-amd64.zip" || portable.Asset.Name != "motty-windows-amd64.zip" {
+	if portable.Asset.URL != "https://example.com/pshell-99.0.0-windows-amd64.zip" || portable.Asset.Name != "pshell-windows-amd64.zip" {
 		t.Fatalf("portable asset = %+v", portable.Asset)
 	}
 }

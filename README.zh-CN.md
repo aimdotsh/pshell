@@ -38,6 +38,8 @@ viva build .
 viva package --format app,dmg
 ```
 
+构建带版本号的安装包和核对校验清单，见[发布指南](docs/release.md)。
+
 ## 导入会话
 
 在左侧「主机」栏点击 **导入**，即可在纯本地离线环境下直接解析并迁移来自 OpenSSH (`~/.ssh/config`)、Xshell、SecureCRT、FinalShell、Termius、Royal TSX、WindTerm、Tabby、MobaXterm 或标准 `.rdp` 配置文件的主机连接配置。

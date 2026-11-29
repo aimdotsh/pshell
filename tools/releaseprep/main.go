@@ -1,4 +1,4 @@
-// Command releaseprep prepares a Motty release without changing history: it
+// Command releaseprep prepares a pshell release without changing history: it
 // checks the checkout, the last release, the tag and the exact-head tests, then
 // bumps the two version files. It never commits, tags, pushes, or edits a
 // GitHub release; the tag and the draft stay deliberate steps.
@@ -41,7 +41,7 @@ func main() {
 func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("releaseprep", flag.ContinueOnError)
 	version := flags.String("version", "", "target version without the v, for example 0.1.7")
-	root := flags.String("root", ".", "Motty checkout")
+	root := flags.String("root", ".", "pshell checkout")
 	allowCI := flags.Bool("allow-ci-pending", false, "prepare while the exact-head tests are queued or running (a failure still blocks)")
 	dryRun := flags.Bool("dry-run", false, "run the checks and show the version change without writing")
 	if err := flags.Parse(args); err != nil {

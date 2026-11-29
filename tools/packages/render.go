@@ -13,14 +13,14 @@ import (
 // ticket of its own. auto_updates is true because an installed copy replaces
 // itself through the in-app updater; without it Homebrew would think the cask is
 // outdated the moment the app updates.
-var caskTemplate = template.Must(template.New("cask").Parse(`cask "motty" do
+var caskTemplate = template.Must(template.New("cask").Parse(`cask "pshell" do
   arch arm: "arm64", intel: "amd64"
 
   version "{{.Version}}"
   sha256 arm:   "{{.ARM64}}",
          intel: "{{.AMD64}}"
 
-  url "https://github.com/{{.Repository}}/releases/download/v#{version}/motty-#{version}-darwin-#{arch}.dmg"
+  url "https://github.com/{{.Repository}}/releases/download/v#{version}/pshell-#{version}-darwin-#{arch}.dmg"
   name "{{.Name}}"
   desc "{{.Description}}"
   homepage "{{.Homepage}}"
@@ -28,9 +28,9 @@ var caskTemplate = template.Must(template.New("cask").Parse(`cask "motty" do
   auto_updates true
   depends_on macos: {{.MacOS}}
 
-  app "Motty.app"
+  app "pshell.app"
 
-  zap trash: "~/Library/Application Support/motty"
+  zap trash: "~/Library/Application Support/pshell"
 end
 `))
 
@@ -45,7 +45,7 @@ type caskData struct {
 	AMD64       string
 }
 
-// renderCask is the Casks/motty.rb the tap serves.
+// renderCask is the Casks/pshell.rb the tap serves.
 func renderCask(version string, files downloads) string {
 	var buffer bytes.Buffer
 	// The template is a compile-time constant with every field present, so a
@@ -61,7 +61,7 @@ func renderCask(version string, files downloads) string {
 }
 
 // scoopManifest is the scoop-bucket manifest: the portable zip, because a
-// portable copy keeps everything in motty-data (which Scoop persists across
+// portable copy keeps everything in pshell-data (which Scoop persists across
 // versions) and does not update itself, leaving that to scoop.
 type scoopManifest struct {
 	Version      string                  `json:"version"`
@@ -108,7 +108,7 @@ func download(version, file string) string {
 	return "https://github.com/" + repository + "/releases/download/v" + version + "/" + file
 }
 
-// renderManifest is the motty.json the bucket serves.
+// renderManifest is the pshell.json the bucket serves.
 func renderManifest(version string, files downloads) ([]byte, error) {
 	manifest := scoopManifest{
 		Version:     version,
@@ -119,13 +119,13 @@ func renderManifest(version string, files downloads) ([]byte, error) {
 			"64bit": {URL: download(version, files.zipAMD64.name), Hash: files.zipAMD64.sum},
 			"arm64": {URL: download(version, files.zipARM64.name), Hash: files.zipARM64.sum},
 		},
-		Shortcuts: [][]string{{"motty.exe", name}},
-		Persist:   "motty-data",
+		Shortcuts: [][]string{{"pshell.exe", name}},
+		Persist:   "pshell-data",
 		Checkver:  scoopCheckver{GitHub: "https://github.com/" + repository},
 		Autoupdate: scoopAutoupdate{
 			Architecture: map[string]scoopUpdate{
-				"64bit": {URL: "https://github.com/" + repository + "/releases/download/v$version/motty-$version-windows-amd64.zip"},
-				"arm64": {URL: "https://github.com/" + repository + "/releases/download/v$version/motty-$version-windows-arm64.zip"},
+				"64bit": {URL: "https://github.com/" + repository + "/releases/download/v$version/pshell-$version-windows-amd64.zip"},
+				"arm64": {URL: "https://github.com/" + repository + "/releases/download/v$version/pshell-$version-windows-arm64.zip"},
 			},
 			Hash: scoopHash{
 				URL:  "https://github.com/" + repository + "/releases/download/v$version/SHA256SUMS",

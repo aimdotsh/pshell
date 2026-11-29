@@ -123,6 +123,9 @@ jobs:
       - name: Check formatting
         working-directory: pshell
         run: test -z "$(gofmt -l $(git ls-files '*.go'))"
+      - name: Check release package names and checksums
+        working-directory: pshell
+        run: bash tools/release_test.sh
       - name: Vet release build
         working-directory: pshell
         run: go vet ./...

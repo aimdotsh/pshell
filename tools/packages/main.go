@@ -19,11 +19,11 @@ import (
 const (
 	// repository is where the packages the manifests name are published. A
 	// release tag is v<version>, and every asset carries the version too.
-	repository = "t8y2/motty"
+	repository = "aimdotsh/pshell"
 	// homepage is what the package managers show for the project.
-	homepage = "https://motty.page/"
+	homepage = "https://github.com/aimdotsh/pshell/"
 	// name and description are what both package managers show.
-	name        = "Motty"
+	name        = "pshell"
 	description = "SSH client with terminal, SFTP, port forwarding and an AI assistant"
 	license     = "Apache-2.0"
 
@@ -33,8 +33,8 @@ const (
 	macOSMinimum = "12.0"
 	macOSSymbol  = ":monterey"
 
-	caskFile     = "Casks/motty.rb"
-	manifestFile = "motty.json"
+	caskFile     = "Casks/pshell.rb"
+	manifestFile = "pshell.json"
 )
 
 var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -50,7 +50,7 @@ func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("packages", flag.ContinueOnError)
 	version := flags.String("version", "", "release version, with or without a leading v, for example 0.2.9")
 	sumsPath := flags.String("sums", "", "SHA256SUMS file of the release")
-	outDir := flags.String("out", "", "directory to write Casks/motty.rb and motty.json into")
+	outDir := flags.String("out", "", "directory to write Casks/pshell.rb and pshell.json into")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -144,10 +144,10 @@ func (files downloads) all() []asset {
 // carry.
 func packagesOf(version string, sums map[string]string) (downloads, error) {
 	files := downloads{
-		dmgARM64: asset{"motty-" + version + "-darwin-arm64.dmg", sums["motty-"+version+"-darwin-arm64.dmg"]},
-		dmgAMD64: asset{"motty-" + version + "-darwin-amd64.dmg", sums["motty-"+version+"-darwin-amd64.dmg"]},
-		zipARM64: asset{"motty-" + version + "-windows-arm64.zip", sums["motty-"+version+"-windows-arm64.zip"]},
-		zipAMD64: asset{"motty-" + version + "-windows-amd64.zip", sums["motty-"+version+"-windows-amd64.zip"]},
+		dmgARM64: asset{"pshell-" + version + "-darwin-arm64.dmg", sums["pshell-"+version+"-darwin-arm64.dmg"]},
+		dmgAMD64: asset{"pshell-" + version + "-darwin-amd64.dmg", sums["pshell-"+version+"-darwin-amd64.dmg"]},
+		zipARM64: asset{"pshell-" + version + "-windows-arm64.zip", sums["pshell-"+version+"-windows-arm64.zip"]},
+		zipAMD64: asset{"pshell-" + version + "-windows-amd64.zip", sums["pshell-"+version+"-windows-amd64.zip"]},
 	}
 	var missing []string
 	for _, file := range files.all() {

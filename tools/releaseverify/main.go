@@ -1,8 +1,7 @@
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
-// Command releaseverify checks a published Motty release against its own
-// manifests, the update feed and the mirror, and on macOS against the signature
-// of the installed app. It only reads; the release itself is never changed.
+// Command releaseverify checks the assets and checksums of a published pshell
+// release. A feed and mirror can be checked when explicitly configured.
 package main
 
 import (
@@ -27,8 +26,7 @@ import (
 )
 
 const (
-	defaultRepo  = "t8y2/motty"
-	defaultFeed  = "https://dl.motty.page/latest.json"
+	defaultRepo  = "aimdotsh/pshell"
 	builtAgainst = "Built against vivaui/viva "
 )
 
@@ -65,10 +63,10 @@ func run(args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("releaseverify", flag.ContinueOnError)
 	tag := flags.String("tag", "", "release tag, for example v0.1.6")
 	repo := flags.String("repo", defaultRepo, "GitHub repository")
-	feed := flags.String("feed", defaultFeed, "update feed URL")
+	feed := flags.String("feed", "", "optional update feed URL")
 	mirror := flags.String("mirror", "", "mirror base URL; defaults to the feed's mirror field")
 	team := flags.String("team", "", "expected macOS team identifier; defaults to the installed app's")
-	installed := flags.String("installed", "/Applications/Motty.app", "installed app whose signature the release is compared with")
+	installed := flags.String("installed", "/Applications/pshell.app", "installed app whose signature the release is compared with")
 	sample := flags.Bool("sample", true, "download one package from the mirror and hash it (set -sample=false to skip)")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -110,7 +108,7 @@ func newDeps(repo string) deps {
 				if err != nil {
 					return nil, err
 				}
-				request.Header.Set("User-Agent", "motty-release-verify")
+				request.Header.Set("User-Agent", "pshell-release-verify")
 				response, err := client.Do(request)
 				if err != nil {
 					last = err
@@ -151,7 +149,7 @@ func newDeps(repo string) deps {
 			return "", errors.New("the archive holds no .app bundle")
 		},
 		codesign: func(app string) (string, error) { return command("codesign", "-dv", "--verbose=2", app) },
-		tempDir:  func() (string, error) { return os.MkdirTemp("", "motty-release-verify-") },
+		tempDir:  func() (string, error) { return os.MkdirTemp("", "pshell-release-verify-") },
 		read:     os.ReadFile,
 	}
 }
@@ -177,13 +175,23 @@ func verify(o options, d deps, out io.Writer) error {
 	}
 	releaseProblems := checkRelease(o, release)
 	failed(releaseProblems)
-	passed(releaseProblems, "public, named Motty %s, notes name one Viva commit", o.tag)
+	passed(releaseProblems, "public, named pshell %s, notes name one Viva commit", o.tag)
 	if release.Draft {
 		return fmt.Errorf("%s is still a draft; nothing else can be checked", o.tag)
 	}
 
 	version := strings.TrimPrefix(o.tag, "v")
 	expected := expectedAssets(version)
+	signed := false
+	for _, asset := range release.Assets {
+		if asset.Name == "SIGNATURES" {
+			signed = true
+			break
+		}
+	}
+	if !signed {
+		expected = expected[:len(expected)-1]
+	}
 
 	dir, err := d.tempDir()
 	if err != nil {
@@ -197,9 +205,12 @@ func verify(o options, d deps, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	signaturesBytes, err := d.read(filepath.Join(dir, "SIGNATURES"))
-	if err != nil {
-		return err
+	var signaturesBytes []byte
+	if signed {
+		signaturesBytes, err = d.read(filepath.Join(dir, "SIGNATURES"))
+		if err != nil {
+			return err
+		}
 	}
 	checksums, err := parseChecksums(checksumsBytes)
 	if err != nil {
@@ -209,32 +220,34 @@ func verify(o options, d deps, out io.Writer) error {
 	failed(assetProblems)
 	passed(assetProblems, "the release holds the %d assets of the matrix and every digest matches SHA256SUMS", len(expected))
 
-	fmt.Fprintf(out, "== update feed %s\n", o.feed)
-	feedBytes, err := d.get(o.feed)
-	if err != nil {
-		return fmt.Errorf("read the update feed: %w", err)
-	}
-	var feed updateFeed
-	if err := json.Unmarshal(feedBytes, &feed); err != nil {
-		return fmt.Errorf("parse the update feed: %w", err)
-	}
-	feedProblems := checkFeed(o, version, release.Body, feed, checksums)
-	failed(feedProblems)
-	passed(feedProblems, "the feed names %s with a signature for every updatable package", o.tag)
+	if o.feed != "" {
+		fmt.Fprintf(out, "== update feed %s\n", o.feed)
+		feedBytes, err := d.get(o.feed)
+		if err != nil {
+			return fmt.Errorf("read the update feed: %w", err)
+		}
+		var feed updateFeed
+		if err := json.Unmarshal(feedBytes, &feed); err != nil {
+			return fmt.Errorf("parse the update feed: %w", err)
+		}
+		feedProblems := checkFeed(o, version, release.Body, feed, checksums)
+		failed(feedProblems)
+		passed(feedProblems, "the feed names %s with a signature for every updatable package", o.tag)
 
-	mirror := o.mirror
-	if mirror == "" {
-		mirror = feed.Mirror
-	}
-	mirrorProblems := checkMirror(mirror, o.tag, checksumsBytes, signaturesBytes, d.get)
-	failed(mirrorProblems)
-	passed(mirrorProblems, "the mirror serves the same SHA256SUMS and SIGNATURES as the release")
+		mirror := o.mirror
+		if mirror == "" {
+			mirror = feed.Mirror
+		}
+		mirrorProblems := checkMirror(mirror, o.tag, checksumsBytes, signaturesBytes, d.get)
+		failed(mirrorProblems)
+		passed(mirrorProblems, "the mirror serves the same SHA256SUMS and SIGNATURES as the release")
 
-	if o.sample {
-		fmt.Fprintf(out, "== sample package from the mirror\n")
-		sampleProblems := checkSample(o, version, mirror, checksums, d)
-		failed(sampleProblems)
-		passed(sampleProblems, "a package downloaded from the mirror matches SHA256SUMS and the app signature")
+		if o.sample {
+			fmt.Fprintf(out, "== sample package from the mirror\n")
+			sampleProblems := checkSample(o, version, mirror, checksums, d)
+			failed(sampleProblems)
+			passed(sampleProblems, "a package downloaded from the mirror matches SHA256SUMS and the app signature")
+		}
 	}
 
 	if len(problems) != 0 {
@@ -292,8 +305,8 @@ func checkRelease(o options, release githubRelease) []string {
 	if release.Draft {
 		problems = append(problems, "the release is still a draft")
 	}
-	if release.Name != "Motty "+o.tag {
-		problems = append(problems, fmt.Sprintf("the release is named %q, not \"Motty %s\"", release.Name, o.tag))
+	if release.Name != "pshell "+o.tag {
+		problems = append(problems, fmt.Sprintf("the release is named %q, not \"pshell %s\"", release.Name, o.tag))
 	}
 	if release.TagName != o.tag {
 		problems = append(problems, fmt.Sprintf("the release names tag %q, not %q", release.TagName, o.tag))
@@ -317,22 +330,22 @@ func checkRelease(o options, release githubRelease) []string {
 // tools/release.sh.
 func expectedAssets(version string) []string {
 	assets := []string{
-		"motty-" + version + "-darwin-arm64.dmg",
-		"motty-" + version + "-darwin-amd64.dmg",
-		"motty-" + version + "-darwin-arm64.zip",
-		"motty-" + version + "-darwin-amd64.zip",
-		"motty-" + version + "-linux-arm64.tar.gz",
-		"motty-" + version + "-linux-amd64.tar.gz",
-		"motty-" + version + "-windows-arm64-setup.exe",
-		"motty-" + version + "-windows-amd64-setup.exe",
-		"motty-" + version + "-windows-arm64.zip",
-		"motty-" + version + "-windows-amd64.zip",
-		"motty_" + version + "_arm64.deb",
-		"motty_" + version + "_amd64.deb",
-		"motty-" + version + "-linux-arm64.PKGBUILD",
-		"motty-" + version + "-linux-amd64.PKGBUILD",
-		"motty-" + version + "-linux-arm64.SRCINFO",
-		"motty-" + version + "-linux-amd64.SRCINFO",
+		"pshell-" + version + "-darwin-arm64.dmg",
+		"pshell-" + version + "-darwin-amd64.dmg",
+		"pshell-" + version + "-darwin-arm64.zip",
+		"pshell-" + version + "-darwin-amd64.zip",
+		"pshell-" + version + "-linux-arm64.tar.gz",
+		"pshell-" + version + "-linux-amd64.tar.gz",
+		"pshell-" + version + "-windows-arm64-setup.exe",
+		"pshell-" + version + "-windows-amd64-setup.exe",
+		"pshell-" + version + "-windows-arm64.zip",
+		"pshell-" + version + "-windows-amd64.zip",
+		"pshell_" + version + "_arm64.deb",
+		"pshell_" + version + "_amd64.deb",
+		"pshell-" + version + "-linux-arm64.PKGBUILD",
+		"pshell-" + version + "-linux-amd64.PKGBUILD",
+		"pshell-" + version + "-linux-arm64.SRCINFO",
+		"pshell-" + version + "-linux-amd64.SRCINFO",
 	}
 	return append(assets, "SHA256SUMS", "SIGNATURES")
 }
@@ -387,11 +400,13 @@ func checkAssets(expected []string, assets []githubAsset, checksums map[string]s
 			problems = append(problems, fmt.Sprintf("unexpected asset %s", name))
 		}
 	}
-	sum := sha256.Sum256(signatures)
-	if want, ok := checksums["SIGNATURES"]; !ok {
-		problems = append(problems, "SHA256SUMS does not list SIGNATURES")
-	} else if hex.EncodeToString(sum[:]) != want {
-		problems = append(problems, "SIGNATURES does not match its SHA256SUMS entry")
+	if wanted["SIGNATURES"] {
+		sum := sha256.Sum256(signatures)
+		if want, ok := checksums["SIGNATURES"]; !ok {
+			problems = append(problems, "SHA256SUMS does not list SIGNATURES")
+		} else if hex.EncodeToString(sum[:]) != want {
+			problems = append(problems, "SIGNATURES does not match its SHA256SUMS entry")
+		}
 	}
 	// SHA256SUMS lists every asset of the matrix but itself.
 	if len(checksums) != len(expected)-1 {
@@ -443,7 +458,7 @@ func checkFeed(o options, version, body string, feed updateFeed, checksums map[s
 	return problems
 }
 
-// stableNames are the download names an installed Motty asks for; keep them in
+// stableNames are the download names an installed pshell asks for; keep them in
 // step with update.StableName.
 func stableNames() []string {
 	var names []string
@@ -458,9 +473,9 @@ func stableNames() []string {
 }
 
 // assetForStable maps a stable download name back to the release asset it came
-// from, for example motty-darwin-arm64.zip to motty-0.1.6-darwin-arm64.zip.
+// from, for example pshell-darwin-arm64.zip to pshell-0.1.6-darwin-arm64.zip.
 func assetForStable(version, stable string) string {
-	return "motty-" + version + "-" + strings.TrimPrefix(stable, "motty-")
+	return "pshell-" + version + "-" + strings.TrimPrefix(stable, "pshell-")
 }
 
 func checkMirror(mirror, tag string, checksums, signatures []byte, get func(string) ([]byte, error)) []string {

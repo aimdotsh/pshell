@@ -174,7 +174,7 @@ func Latest(ctx context.Context, client *http.Client, feed string) (Release, err
 		return Release{}, err
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
-	request.Header.Set("User-Agent", "motty/"+Current)
+	request.Header.Set("User-Agent", "pshell/"+Current)
 	response, err := client.Do(request)
 	if err != nil {
 		return Release{}, err
@@ -355,7 +355,7 @@ func mapVivaPatches(patches []vivaupdate.Patch) []Patch {
 }
 
 // AppID is the application identifier the update feed names.
-const AppID = "dev.motty.app"
+const AppID = "io.github.aimdotsh.pshell"
 
 func DownloadPatch(ctx context.Context, client *http.Client, asset Asset, patch Patch, dir string, progress func(done, total int64)) (string, error) {
 	// 离线安全定制版已禁用差分更新包下载
@@ -408,7 +408,7 @@ func mirrorNotes(ctx context.Context, client *http.Client, feedURL, version stri
 	if err != nil {
 		return ""
 	}
-	request.Header.Set("User-Agent", "motty/"+Current)
+	request.Header.Set("User-Agent", "pshell/"+Current)
 	response, err := client.Do(request)
 	if err != nil {
 		return ""
@@ -439,7 +439,7 @@ func githubNotes(ctx context.Context, client *http.Client, url string) string {
 		return ""
 	}
 	request.Header.Set("Accept", "application/vnd.github+json")
-	request.Header.Set("User-Agent", "motty/"+Current)
+	request.Header.Set("User-Agent", "pshell/"+Current)
 	response, err := client.Do(request)
 	if err != nil {
 		return ""
@@ -485,11 +485,11 @@ func checkFeedsPackage(ctx context.Context, client *http.Client, mirrorFeed, git
 func StableName(goos, goarch string) string {
 	switch {
 	case goos == "darwin" && (goarch == "arm64" || goarch == "amd64"):
-		return "motty-darwin-" + goarch + ".zip"
+		return "pshell-darwin-" + goarch + ".zip"
 	case goos == "linux" && (goarch == "arm64" || goarch == "amd64"):
-		return "motty-linux-" + goarch + ".tar.gz"
+		return "pshell-linux-" + goarch + ".tar.gz"
 	case goos == "windows" && (goarch == "arm64" || goarch == "amd64"):
-		return "motty-windows-" + goarch + "-setup.exe"
+		return "pshell-windows-" + goarch + "-setup.exe"
 	}
 	return ""
 }
@@ -498,13 +498,13 @@ func StableName(goos, goarch string) string {
 func StableNamePackage(goos, goarch string, pkg Package) string {
 	if pkg == PackagePortable {
 		if goos == "windows" && (goarch == "arm64" || goarch == "amd64") {
-			return "motty-windows-" + goarch + ".zip"
+			return "pshell-windows-" + goarch + ".zip"
 		}
 		return ""
 	}
 	if pkg == PackageDeb {
 		if goos == "linux" && (goarch == "arm64" || goarch == "amd64") {
-			return "motty_" + goarch + ".deb"
+			return "pshell_" + goarch + ".deb"
 		}
 		return ""
 	}
@@ -538,7 +538,7 @@ func latestMirrorPackage(ctx context.Context, client *http.Client, feed, goos, g
 	if err != nil {
 		return Release{}, err
 	}
-	request.Header.Set("User-Agent", "motty/"+Current)
+	request.Header.Set("User-Agent", "pshell/"+Current)
 	response, err := client.Do(request)
 	if err != nil {
 		return Release{}, err
@@ -585,9 +585,9 @@ func latestMirrorPackage(ctx context.Context, client *http.Client, feed, goos, g
 			release.PlatformPackageChecked = false
 			break
 		}
-		name := strings.Replace(stable, "motty-", "motty-"+body.Version+"-", 1)
+		name := strings.Replace(stable, "pshell-", "pshell-"+body.Version+"-", 1)
 		if pkg == PackageDeb {
-			name = "motty_" + body.Version + "_" + goarch + ".deb"
+			name = "pshell_" + body.Version + "_" + goarch + ".deb"
 		}
 		pinned := url.URL{Scheme: "https", Host: base.Host, Path: "/releases/" + body.Tag + "/" + name}
 		release.Asset = Asset{Name: name, URL: pinned.String(), SHA256: file.SHA256, Size: file.Size, Signature: validSignature(file.Signature)}

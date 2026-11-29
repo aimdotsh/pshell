@@ -38,6 +38,8 @@ viva build .
 viva package --format app,dmg
 ```
 
+See the [release guide](docs/release.md) for versioned packages and checksum verification.
+
 ## Importing Sessions
 
 Click **Import** in the Hosts sidebar to migrate saved host profiles from OpenSSH (`~/.ssh/config`), Xshell, SecureCRT, FinalShell, Termius, Royal TSX, WindTerm, Tabby, MobaXterm, or standard `.rdp` files directly on your local machine—no cloud account is required.

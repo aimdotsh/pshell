@@ -4,7 +4,7 @@
 // checks, and writes the SIGNATURES manifest that tools/mirror-release.sh copies
 // into latest.json.
 //
-//	updatesign generate -out ~/.motty/updater-signing.key
+//	updatesign generate -out ~/.pshell/updater-signing.key
 //	updatesign sign -key KEY -version 0.1.2 -dir build/release-0.1.2
 //	updatesign verify -version 0.1.2 -dir build/release-0.1.2
 //
@@ -81,7 +81,7 @@ func packageNames(dir string) ([]string, error) {
 	}
 	var names []string
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "motty") {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "pshell") {
 			continue
 		}
 		names = append(names, entry.Name())

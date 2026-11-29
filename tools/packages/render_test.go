@@ -11,10 +11,10 @@ import (
 
 func testPackages() downloads {
 	return downloads{
-		dmgARM64: asset{"motty-0.2.9-darwin-arm64.dmg", strings.Repeat("a", 64)},
-		dmgAMD64: asset{"motty-0.2.9-darwin-amd64.dmg", strings.Repeat("b", 64)},
-		zipARM64: asset{"motty-0.2.9-windows-arm64.zip", strings.Repeat("c", 64)},
-		zipAMD64: asset{"motty-0.2.9-windows-amd64.zip", strings.Repeat("d", 64)},
+		dmgARM64: asset{"pshell-0.2.9-darwin-arm64.dmg", strings.Repeat("a", 64)},
+		dmgAMD64: asset{"pshell-0.2.9-darwin-amd64.dmg", strings.Repeat("b", 64)},
+		zipARM64: asset{"pshell-0.2.9-windows-arm64.zip", strings.Repeat("c", 64)},
+		zipAMD64: asset{"pshell-0.2.9-windows-amd64.zip", strings.Repeat("d", 64)},
 	}
 }
 
@@ -26,8 +26,8 @@ func TestRenderCaskInstallsTheNotarizedImage(t *testing.T) {
 		`intel: "` + strings.Repeat("b", 64) + `"`,
 		"auto_updates true",
 		"depends_on macos: :monterey",
-		`app "Motty.app"`,
-		"/releases/download/v#{version}/motty-#{version}-darwin-#{arch}.dmg",
+		`app "pshell.app"`,
+		"/releases/download/v#{version}/pshell-#{version}-darwin-#{arch}.dmg",
 	} {
 		if !strings.Contains(cask, want) {
 			t.Errorf("the cask has no %q:\n%s", want, cask)
@@ -83,12 +83,12 @@ func TestRenderManifestInstallsThePortableCopy(t *testing.T) {
 			t.Errorf("%s hash is %q, want %q", architecture, got.Hash, want.sum)
 		}
 	}
-	// The portable copy keeps its data in motty-data; Scoop persists that folder
+	// The portable copy keeps its data in pshell-data; Scoop persists that folder
 	// across versions, which is what makes an upgrade keep the hosts.
-	if manifest.Persist != "motty-data" {
-		t.Errorf("persist is %q, want motty-data", manifest.Persist)
+	if manifest.Persist != "pshell-data" {
+		t.Errorf("persist is %q, want pshell-data", manifest.Persist)
 	}
-	if len(manifest.Shortcuts) != 1 || len(manifest.Shortcuts[0]) != 2 || manifest.Shortcuts[0][0] != "motty.exe" {
+	if len(manifest.Shortcuts) != 1 || len(manifest.Shortcuts[0]) != 2 || manifest.Shortcuts[0][0] != "pshell.exe" {
 		t.Errorf("shortcuts are %v", manifest.Shortcuts)
 	}
 	if !strings.Contains(manifest.Autoupdate.Hash.URL, "v$version/SHA256SUMS") {
@@ -97,21 +97,21 @@ func TestRenderManifestInstallsThePortableCopy(t *testing.T) {
 	if manifest.Autoupdate.Hash.Find != "$basename" {
 		t.Errorf("autoupdate looks for %q", manifest.Autoupdate.Hash.Find)
 	}
-	if got := manifest.Autoupdate.Architecture["64bit"].URL; !strings.Contains(got, "motty-$version-windows-amd64.zip") {
+	if got := manifest.Autoupdate.Architecture["64bit"].URL; !strings.Contains(got, "pshell-$version-windows-amd64.zip") {
 		t.Errorf("64bit autoupdate points at %q", got)
 	}
 }
 
 func TestPackagesOfRequiresEveryDownload(t *testing.T) {
 	sums := map[string]string{
-		"motty-0.2.9-darwin-arm64.dmg": strings.Repeat("a", 64),
-		"motty-0.2.9-darwin-amd64.dmg": strings.Repeat("b", 64),
+		"pshell-0.2.9-darwin-arm64.dmg": strings.Repeat("a", 64),
+		"pshell-0.2.9-darwin-amd64.dmg": strings.Repeat("b", 64),
 	}
 	_, err := packagesOf("0.2.9", sums)
 	if err == nil {
 		t.Fatal("a release without the Windows packages was accepted")
 	}
-	for _, want := range []string{"motty-0.2.9-windows-arm64.zip", "motty-0.2.9-windows-amd64.zip"} {
+	for _, want := range []string{"pshell-0.2.9-windows-arm64.zip", "pshell-0.2.9-windows-amd64.zip"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error does not name %s: %v", want, err)
 		}
@@ -121,8 +121,8 @@ func TestPackagesOfRequiresEveryDownload(t *testing.T) {
 func TestReadSums(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "SHA256SUMS")
-	body := strings.Repeat("a", 64) + "  motty-0.2.9-darwin-arm64.dmg\n" +
-		strings.Repeat("b", 64) + " *motty-0.2.9-windows-amd64.zip\n"
+	body := strings.Repeat("a", 64) + "  pshell-0.2.9-darwin-arm64.dmg\n" +
+		strings.Repeat("b", 64) + " *pshell-0.2.9-windows-amd64.zip\n"
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +131,8 @@ func TestReadSums(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"motty-0.2.9-darwin-arm64.dmg":  strings.Repeat("a", 64),
-		"motty-0.2.9-windows-amd64.zip": strings.Repeat("b", 64),
+		"pshell-0.2.9-darwin-arm64.dmg":  strings.Repeat("a", 64),
+		"pshell-0.2.9-windows-amd64.zip": strings.Repeat("b", 64),
 	} {
 		if sums[name] != want {
 			t.Errorf("%s is %q, want %q", name, sums[name], want)

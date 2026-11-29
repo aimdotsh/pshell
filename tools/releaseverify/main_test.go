@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -15,22 +16,22 @@ func checksumsFor(t *testing.T, signatures []byte) (map[string]string, []byte) {
 	t.Helper()
 	sum := sha256.Sum256(signatures)
 	lines := []string{
-		strings.Repeat("a", 64) + "  motty-0.1.6-darwin-arm64.dmg",
-		strings.Repeat("b", 64) + "  motty-0.1.6-darwin-amd64.dmg",
-		strings.Repeat("c", 64) + "  motty-0.1.6-darwin-arm64.zip",
-		strings.Repeat("d", 64) + "  motty-0.1.6-darwin-amd64.zip",
-		strings.Repeat("e", 64) + "  motty-0.1.6-linux-arm64.tar.gz",
-		strings.Repeat("f", 64) + "  motty-0.1.6-linux-amd64.tar.gz",
-		strings.Repeat("1", 64) + "  motty-0.1.6-windows-arm64-setup.exe",
-		strings.Repeat("2", 64) + "  motty-0.1.6-windows-amd64-setup.exe",
-		strings.Repeat("5", 64) + "  motty-0.1.6-windows-arm64.zip",
-		strings.Repeat("6", 64) + "  motty-0.1.6-windows-amd64.zip",
-		strings.Repeat("3", 64) + "  motty_0.1.6_arm64.deb",
-		strings.Repeat("4", 64) + "  motty_0.1.6_amd64.deb",
-		strings.Repeat("7", 64) + "  motty-0.1.6-linux-arm64.PKGBUILD",
-		strings.Repeat("8", 64) + "  motty-0.1.6-linux-amd64.PKGBUILD",
-		strings.Repeat("9", 64) + "  motty-0.1.6-linux-arm64.SRCINFO",
-		strings.Repeat("a", 64) + "  motty-0.1.6-linux-amd64.SRCINFO",
+		strings.Repeat("a", 64) + "  pshell-0.1.6-darwin-arm64.dmg",
+		strings.Repeat("b", 64) + "  pshell-0.1.6-darwin-amd64.dmg",
+		strings.Repeat("c", 64) + "  pshell-0.1.6-darwin-arm64.zip",
+		strings.Repeat("d", 64) + "  pshell-0.1.6-darwin-amd64.zip",
+		strings.Repeat("e", 64) + "  pshell-0.1.6-linux-arm64.tar.gz",
+		strings.Repeat("f", 64) + "  pshell-0.1.6-linux-amd64.tar.gz",
+		strings.Repeat("1", 64) + "  pshell-0.1.6-windows-arm64-setup.exe",
+		strings.Repeat("2", 64) + "  pshell-0.1.6-windows-amd64-setup.exe",
+		strings.Repeat("5", 64) + "  pshell-0.1.6-windows-arm64.zip",
+		strings.Repeat("6", 64) + "  pshell-0.1.6-windows-amd64.zip",
+		strings.Repeat("3", 64) + "  pshell_0.1.6_arm64.deb",
+		strings.Repeat("4", 64) + "  pshell_0.1.6_amd64.deb",
+		strings.Repeat("7", 64) + "  pshell-0.1.6-linux-arm64.PKGBUILD",
+		strings.Repeat("8", 64) + "  pshell-0.1.6-linux-amd64.PKGBUILD",
+		strings.Repeat("9", 64) + "  pshell-0.1.6-linux-arm64.SRCINFO",
+		strings.Repeat("a", 64) + "  pshell-0.1.6-linux-amd64.SRCINFO",
 		hex.EncodeToString(sum[:]) + "  SIGNATURES",
 	}
 	body := []byte(strings.Join(lines, "\n") + "\n")
@@ -60,7 +61,7 @@ func TestExpectedAssetsCoversTheMatrix(t *testing.T) {
 	if len(assets) != 18 {
 		t.Fatalf("expected 18 assets, got %d", len(assets))
 	}
-	for _, asset := range []string{"motty-0.1.6-linux-amd64.tar.gz", "motty_0.1.6_arm64.deb", "motty-0.1.6-windows-amd64.zip", "SHA256SUMS", "SIGNATURES"} {
+	for _, asset := range []string{"pshell-0.1.6-linux-amd64.tar.gz", "pshell_0.1.6_arm64.deb", "pshell-0.1.6-windows-amd64.zip", "SHA256SUMS", "SIGNATURES"} {
 		found := false
 		for _, want := range assets {
 			if asset == want {
@@ -101,7 +102,7 @@ func TestCheckAssets(t *testing.T) {
 		t.Fatal("a missing asset should be refused")
 	}
 	if problems := build(func(list *[]githubAsset) {
-		*list = append(*list, githubAsset{Name: "motty-0.1.6-extra.pkg"})
+		*list = append(*list, githubAsset{Name: "pshell-0.1.6-extra.pkg"})
 	}); len(problems) == 0 {
 		t.Fatal("an unexpected asset should be refused")
 	}
@@ -113,12 +114,12 @@ func TestCheckAssets(t *testing.T) {
 func TestCheckFeed(t *testing.T) {
 	signatures := []byte("one signature line\n")
 	checksums, _ := checksumsFor(t, signatures)
-	body := "Motty 0.1.6：notes\n\n## 新功能\n\n- something\n"
+	body := "pshell 0.1.6：notes\n\n## 新功能\n\n- something\n"
 	feed := updateFeed{
 		Version:     testVersion,
 		Tag:         "v" + testVersion,
 		PublishedAt: "2026-10-28T14:47:54Z",
-		Mirror:      "https://dl.motty.page",
+		Mirror:      "https://mirror.example.invalid",
 		Notes:       body + "\nBuilt against vivaui/viva `0123456789abcdef0123456789abcdef01234567`.\n",
 	}
 	for _, stable := range stableNames() {
@@ -164,12 +165,12 @@ func TestCheckMirror(t *testing.T) {
 			return nil, nil
 		}
 	}
-	if problems := checkMirror("https://dl.motty.page", "v0.1.6", checksums, signatures, served(map[string][]byte{
+	if problems := checkMirror("https://mirror.example.invalid", "v0.1.6", checksums, signatures, served(map[string][]byte{
 		"SHA256SUMS": checksums, "SIGNATURES": signatures,
 	})); len(problems) != 0 {
 		t.Fatalf("unexpected problems: %v", problems)
 	}
-	if problems := checkMirror("https://dl.motty.page", "v0.1.6", checksums, signatures, served(map[string][]byte{
+	if problems := checkMirror("https://mirror.example.invalid", "v0.1.6", checksums, signatures, served(map[string][]byte{
 		"SHA256SUMS": []byte("other"), "SIGNATURES": signatures,
 	})); len(problems) == 0 {
 		t.Fatal("a different mirrored manifest should be refused")
@@ -184,7 +185,7 @@ func TestNormalizeNotes(t *testing.T) {
 }
 
 func TestTeamFromCodesign(t *testing.T) {
-	output := "Executable=/x\nIdentifier=dev.motty.app\nAuthority=Developer ID Application: Name (TVDM965TDL)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=TVDM965TDL\n"
+	output := "Executable=/x\nIdentifier=io.github.aimdotsh.pshell\nAuthority=Developer ID Application: Name (TVDM965TDL)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=TVDM965TDL\n"
 	team, err := teamFromCodesign(output)
 	if err != nil || team != "TVDM965TDL" {
 		t.Fatalf("team = %q, err = %v", team, err)
@@ -199,9 +200,9 @@ func TestTeamFromCodesign(t *testing.T) {
 
 func TestAssetForStable(t *testing.T) {
 	for stable, want := range map[string]string{
-		"motty-darwin-arm64.zip":        "motty-0.1.6-darwin-arm64.zip",
-		"motty-linux-amd64.tar.gz":      "motty-0.1.6-linux-amd64.tar.gz",
-		"motty-windows-arm64-setup.exe": "motty-0.1.6-windows-arm64-setup.exe",
+		"pshell-darwin-arm64.zip":        "pshell-0.1.6-darwin-arm64.zip",
+		"pshell-linux-amd64.tar.gz":      "pshell-0.1.6-linux-amd64.tar.gz",
+		"pshell-windows-arm64-setup.exe": "pshell-0.1.6-windows-arm64-setup.exe",
 	} {
 		if got := assetForStable(testVersion, stable); got != want {
 			t.Fatalf("assetForStable(%q) = %q, want %q", stable, got, want)
@@ -210,18 +211,20 @@ func TestAssetForStable(t *testing.T) {
 }
 
 func TestCodesignDependencyKeepsTheReport(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("codesign only exists on macOS")
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixture is a POSIX script")
 	}
-	const installed = "/Applications/Motty.app"
-	if _, err := os.Stat(installed); err != nil {
-		t.Skip("no installed app to read a signature from")
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s\\n' 'Authority=Developer ID Application: Fixture (TESTTEAM)' 'TeamIdentifier=TESTTEAM' >&2\n"
+	if err := os.WriteFile(filepath.Join(dir, "codesign"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	output, err := newDeps(defaultRepo).codesign(installed)
+	t.Setenv("PATH", dir)
+	output, err := newDeps(defaultRepo).codesign("fixture.app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := teamFromCodesign(output); err != nil {
-		t.Fatalf("the codesign dependency lost the report: %v", err)
+	if team, err := teamFromCodesign(output); err != nil || team != "TESTTEAM" {
+		t.Fatalf("the codesign dependency lost the report: %q, %v", team, err)
 	}
 }
