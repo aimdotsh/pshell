@@ -401,7 +401,7 @@ func (hub *AIHub) gate() gate.Gate {
 	return gate.Gate{
 		Backend:              hubBackend{hub},
 		Outputs:              &hub.outputs,
-		Policy:               risk.Policy{Enabled: true, AutoUpTo: risk.Low},
+		Policy:               risk.Policy{Enabled: true, AutoUpTo: risk.Low, BlockCritical: true},
 		Mode:                 mode,
 		Approver:             hub.approve,
 		NotesEnabled:         true,
