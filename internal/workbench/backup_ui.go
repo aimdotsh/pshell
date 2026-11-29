@@ -326,7 +326,7 @@ func (state *State) runExportBackup(form *formDialog) string {
 	m := state.messages.Tools
 	password := form.value(0)
 	switch {
-	case len(password) < backup.MinPasswordLength:
+	case backup.ValidateNewPassword(password) != nil:
 		return m.BackupErrPasswordShort
 	case password != form.value(1):
 		return m.BackupErrPasswordMismatch

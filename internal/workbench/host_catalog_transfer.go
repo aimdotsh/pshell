@@ -71,7 +71,7 @@ func (state *State) runExportEncryptedHostCatalog(form *formDialog) string {
 	switch {
 	case password == "":
 		return m.HostCatalogErrPasswordEmpty
-	case len(password) < backup.MinPasswordLength:
+	case backup.ValidateNewPassword(password) != nil:
 		return m.Tools.BackupErrPasswordShort
 	case password != form.value(1):
 		return m.Tools.BackupErrPasswordMismatch

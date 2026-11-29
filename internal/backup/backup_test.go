@@ -102,3 +102,34 @@ func TestAShortPasswordIsRefusedAtSealing(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestNewBackupPasswordsRejectCommonAndRepeatedValues(t *testing.T) {
+	for _, password := range []string{"  Password1234  ", strings.Repeat("密", 12), "七个字符太短了"} {
+		if err := ValidateNewPassword(password); !errors.Is(err, ErrWeakPassword) {
+			t.Fatalf("new password policy returned %v", err)
+		}
+	}
+}
+
+func TestAnOlderBackupWithAnEightCharacterPasswordStillOpens(t *testing.T) {
+	const password = "old-pass"
+	plain, err := json.Marshal(sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := envelope{Format: format, Version: version, KDF: defaultKDF}
+	file.KDF.Salt = make([]byte, saltSize)
+	gcm, err := newGCM(file.KDF.key(password))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.Nonce = make([]byte, gcm.NonceSize())
+	file.Data = gcm.Seal(nil, file.Nonce, plain, file.additional())
+	data, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Open(data, password); err != nil || !reflect.DeepEqual(got, sample()) {
+		t.Fatalf("opening older backup: %v", err)
+	}
+}

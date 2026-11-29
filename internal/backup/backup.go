@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 
@@ -61,7 +63,7 @@ const (
 	// MaxSize bounds a backup file, sealed or opened.
 	MaxSize = 64 << 20
 	// MinPasswordLength is the shortest password a backup is made with.
-	MinPasswordLength = 8
+	MinPasswordLength = 12
 
 	saltSize = 16
 	keySize  = 32
@@ -76,8 +78,8 @@ var (
 	// ErrWrongPassword means the password does not open the backup, or the backup
 	// was altered; the two cannot be told apart.
 	ErrWrongPassword = errors.New("backup: wrong password, or the file was changed")
-	// ErrWeakPassword means the password is too short.
-	ErrWeakPassword = errors.New("backup: the password is too short")
+	// ErrWeakPassword means the password is too short or easy to guess.
+	ErrWeakPassword = errors.New("backup: use a longer password that is harder to guess")
 	// ErrTooLarge means the backup is bigger than MaxSize.
 	ErrTooLarge = errors.New("backup: too large")
 )
@@ -137,13 +139,29 @@ func Seal(document Document, password string) ([]byte, error) {
 	return SealEnvelope(format, version, plain, password)
 }
 
+// ValidateNewPassword checks the password policy for new encrypted exports.
+// The supplied password is used verbatim for encryption and decryption.
+func ValidateNewPassword(password string) error {
+	check := strings.ToLower(strings.TrimSpace(password))
+	if utf8.RuneCountInString(check) < MinPasswordLength {
+		return ErrWeakPassword
+	}
+	switch check {
+	case "123456789012", "1234567890123456", "password1234", "passwordpassword", "qwertyuiop123", "qwerty123456", "administrator":
+		return ErrWeakPassword
+	}
+	first, size := utf8.DecodeRuneInString(check)
+	if strings.Trim(check[size:], string(first)) == "" {
+		return ErrWeakPassword
+	}
+	return nil
+}
+
 // SealEnvelope encrypts plain under password inside an authenticated envelope
-// carrying format and version. Every sealed file of this program is held to
-// MinPasswordLength, whichever of them it is: the envelope is only as strong
-// as the password.
+// carrying format and version.
 func SealEnvelope(format string, version int, plain []byte, password string) ([]byte, error) {
-	if len(password) < MinPasswordLength {
-		return nil, ErrWeakPassword
+	if err := ValidateNewPassword(password); err != nil {
+		return nil, err
 	}
 	if len(plain) > MaxSize {
 		return nil, ErrTooLarge
