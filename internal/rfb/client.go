@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -38,6 +39,9 @@ var (
 	ErrAuthRequired = errors.New("rfb: the server asks for a password")
 	// ErrAuthFailed means the server refused the password.
 	ErrAuthFailed = errors.New("rfb: authentication failed")
+	// ErrAuthenticationMissing means the server offered no way to authenticate
+	// although this connection has configured credentials.
+	ErrAuthenticationMissing = errors.New("rfb: the server only offers unauthenticated access, but this connection has configured credentials")
 	// ErrServerKeyRequired means RSA-AES was offered without a way to verify
 	// the server's identity. Credentials must not be sent to an unverified key.
 	ErrServerKeyRequired = errors.New("rfb: the server's RSA key must be verified")
@@ -268,6 +272,7 @@ func (client *Client) handshake(config Config) error {
 		return err
 	}
 	var security uint8
+	allowNone := config.Password == "" && config.Username == ""
 	switch client.Version {
 	case 3:
 		var value uint32
@@ -279,6 +284,9 @@ func (client *Client) handshake(config Config) error {
 			return client.failure()
 		case 1, 2:
 			security = uint8(value)
+			if security == 1 && !allowNone {
+				return ErrAuthenticationMissing
+			}
 		default:
 			return fmt.Errorf("%w: security type %d", ErrUnsupported, value)
 		}
@@ -294,8 +302,11 @@ func (client *Client) handshake(config Config) error {
 		if _, err := io.ReadFull(client.r, types); err != nil {
 			return err
 		}
-		security = chooseSecurity(types, config.Password != "" || config.AskPassword != nil, accountCredentials(config))
+		security = chooseSecurity(types, config.Password != "" || config.AskPassword != nil, accountCredentials(config), allowNone)
 		if security == 0 {
+			if !allowNone && slices.Contains(types, 1) {
+				return ErrAuthenticationMissing
+			}
 			return fmt.Errorf("%w: the server offers %v", ErrUnsupported, types)
 		}
 		if _, err := client.conn.Write([]byte{security}); err != nil {
@@ -351,11 +362,11 @@ func accountCredentials(config Config) bool {
 
 // chooseSecurity prefers RSA-AES, then Apple Remote Desktop when an account
 // can be named, then VNC Authentication when a password is available, then
-// None, then VNC Authentication to ask for the password. ARD comes before
+// None when allowed, then VNC Authentication to ask for the password. ARD comes before
 // legacy VNC Authentication because it encrypts the credentials and needs no
 // server-side legacy password; when the caller has only a VNC password, a
 // server that offers both still gets VNC Authentication.
-func chooseSecurity(offered []byte, havePassword, haveAccount bool) uint8 {
+func chooseSecurity(offered []byte, havePassword, haveAccount, allowNone bool) uint8 {
 	has := func(want byte) bool {
 		for _, value := range offered {
 			if value == want {
@@ -373,7 +384,7 @@ func chooseSecurity(offered []byte, havePassword, haveAccount bool) uint8 {
 		return 30
 	case havePassword && has(2):
 		return 2
-	case has(1):
+	case allowNone && has(1):
 		return 1
 	case has(2):
 		return 2

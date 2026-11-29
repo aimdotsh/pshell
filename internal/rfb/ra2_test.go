@@ -544,7 +544,11 @@ func TestRealVNCBannerDowngradePreservesLegacyAuthentication(t *testing.T) {
 	for _, banner := range []string{"RFB 004.000\n", "RFB 004.001\n", "RFB 005.000\n"} {
 		for _, security := range []byte{1, 2} {
 			t.Run(fmt.Sprintf("%s/%d", strings.TrimSpace(banner), security), func(t *testing.T) {
-				client, err := connect(t, Config{Password: "legacy"}, func(s *server) {
+				var config Config
+				if security == 2 {
+					config.Password = "legacy"
+				}
+				client, err := connect(t, config, func(s *server) {
 					s.write([]byte(banner))
 					if got := s.read(12); string(got) != "RFB 003.008\n" {
 						t.Errorf("version=%q", got)

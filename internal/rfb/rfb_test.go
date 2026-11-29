@@ -344,6 +344,25 @@ func TestWrongAndMissingPassword(t *testing.T) {
 	}
 }
 
+func TestVNCRefusesUnauthenticatedAccessWithConfiguredCredentials(t *testing.T) {
+	for _, version := range []string{"003", "008"} {
+		t.Run(version, func(t *testing.T) {
+			_, err := connect(t, Config{Password: "configured password"}, func(s *server) {
+				s.write([]byte("RFB 003." + version + "\n"))
+				s.read(12)
+				if version == "003" {
+					s.write(u32(1))
+					return
+				}
+				s.write([]byte{1, 1})
+			})
+			if !errors.Is(err, ErrAuthenticationMissing) {
+				t.Fatalf("err = %v, want ErrAuthenticationMissing", err)
+			}
+		})
+	}
+}
+
 func TestHandshake33RejectsExtendedSecurityWithoutRequestingCredentials(t *testing.T) {
 	for _, security := range []int{5, 13, 0x102, -1} {
 		t.Run(fmt.Sprint(security), func(t *testing.T) {

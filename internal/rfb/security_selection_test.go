@@ -22,7 +22,7 @@ func TestSecuritySelectionPrefersRA2AndPreservesLegacyBehavior(t *testing.T) {
 		{"extensions only", []byte{6, 129, 130, 18, 19, 13}, true, true, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := chooseSecurity(test.offered, test.password, test.account); got != test.want {
+			if got := chooseSecurity(test.offered, test.password, test.account, true); got != test.want {
 				t.Fatalf("selected type %d, want %d", got, test.want)
 			}
 		})
