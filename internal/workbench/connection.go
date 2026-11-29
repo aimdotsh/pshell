@@ -266,7 +266,7 @@ type Options struct {
 	// Quit ends the application, every window of it. An update needs it to hand
 	// over to the new version.
 	Quit func()
-	// OpenURL opens an external HTTP or HTTPS target. Nil uses app.OpenURL.
+	// OpenURL opens an external HTTP, HTTPS or mailto target. Nil uses app.OpenURL.
 	OpenURL func(string) error
 	// CLIAuthStart is a dedicated local auth terminal, never an AI-visible session.
 	CLIAuthStart func(localshell.Config) (Shell, error)

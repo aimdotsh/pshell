@@ -27,25 +27,29 @@ func TestTerminalLinkUsesConfiguredExternalOpenerAndReportsFailure(t *testing.T)
 	}
 }
 
-func TestOSC8TerminalLinkUsesVifPublicOpenURL(t *testing.T) {
-	driver, err := app.NewDriver(app.Config{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer driver.Close()
+func TestOSC8TerminalLinkUsesVivaPublicOpenURL(t *testing.T) {
+	for _, target := range []string{"https://example.test/docs", "mailto:docs@example.test"} {
+		t.Run(target, func(t *testing.T) {
+			driver, err := app.NewDriver(app.Config{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer driver.Close()
 
-	state, session, geometry := selectionState()
-	state.terminalLinkPlainClick = true
-	state.messages = i18n.For(i18n.English)
-	state.options.OpenURL = app.OpenURL
-	session.term.openLink = state.openTerminalLink
-	session.term.write([]byte("go \x1b]8;id=docs;https://example.test/docs\x1b\\documentation\x1b]8;;\x07 now"))
-	hit := terminalTestHit(state, session)
-	x, y := cellPoint(geometry, 0, 5, state.cellWidth, state.cellHeight)
-	state.Pointer(gfx.PointerEvent{Kind: gfx.PointerDown, Button: gfx.PointerButtonPrimary, Target: hit, X: x, Y: y, Viewport: state.viewport})
-	state.Pointer(gfx.PointerEvent{Kind: gfx.PointerUp, Button: gfx.PointerButtonPrimary, Target: hit, Captured: true, X: x, Y: y, Viewport: state.viewport})
-	if target, ok := driver.LastOpenedURL(); !ok || target != "https://example.test/docs" {
-		t.Fatalf("LastOpenedURL = %q, %t", target, ok)
+			state, session, geometry := selectionState()
+			state.terminalLinkPlainClick = true
+			state.messages = i18n.For(i18n.English)
+			state.options.OpenURL = app.OpenURL
+			session.term.openLink = state.openTerminalLink
+			session.term.write([]byte("go \x1b]8;id=docs;" + target + "\x1b\\documentation\x1b]8;;\x07 now"))
+			hit := terminalTestHit(state, session)
+			x, y := cellPoint(geometry, 0, 5, state.cellWidth, state.cellHeight)
+			state.Pointer(gfx.PointerEvent{Kind: gfx.PointerDown, Button: gfx.PointerButtonPrimary, Target: hit, X: x, Y: y, Viewport: state.viewport})
+			state.Pointer(gfx.PointerEvent{Kind: gfx.PointerUp, Button: gfx.PointerButtonPrimary, Target: hit, Captured: true, X: x, Y: y, Viewport: state.viewport})
+			if got, ok := driver.LastOpenedURL(); !ok || got != target {
+				t.Fatalf("LastOpenedURL = %q, %t, want %q", got, ok, target)
+			}
+		})
 	}
 }
 
@@ -238,5 +242,39 @@ func TestTerminalLinkOpensOnlyWithTheModifierUnlessPlainClicksAreChosen(t *testi
 				t.Fatalf("opened = %q, hover underline = %t; want open = %t", opened, hovered, test.wantOpen)
 			}
 		})
+	}
+}
+
+func TestOpenSafeExternalURLChecksSchemesAndHosts(t *testing.T) {
+	var opened []string
+	opener := func(target string) error {
+		opened = append(opened, target)
+		return nil
+	}
+	for _, blocked := range []string{
+		"file:///etc/passwd",
+		"smb://192.0.2.1/share",
+		"javascript:alert(1)",
+		"http:///missing-host",
+		"http://:80/missing-host",
+		"http://example.test/invalid\x00",
+		"",
+	} {
+		if err := openSafeExternalURL(opener, blocked); err == nil {
+			t.Errorf("openSafeExternalURL(%q) = nil, want error", blocked)
+		}
+	}
+	if len(opened) != 0 {
+		t.Fatalf("opener was called for blocked targets: %v", opened)
+	}
+	if err := openSafeExternalURL(opener, " https://example.com/docs "); err != nil {
+		t.Fatalf("openSafeExternalURL(https) = %v", err)
+	}
+	const mail = "mailto:?subject=pshell%20docs"
+	if err := openSafeExternalURL(opener, mail); err != nil {
+		t.Fatalf("openSafeExternalURL(mailto) = %v", err)
+	}
+	if len(opened) != 2 || opened[0] != "https://example.com/docs" || opened[1] != mail {
+		t.Fatalf("opened = %v, want the trimmed web link and %q", opened, mail)
 	}
 }

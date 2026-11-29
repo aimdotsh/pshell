@@ -4,14 +4,38 @@ package workbench
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 	"pshell/internal/term"
 )
 
+func openSafeExternalURL(opener func(string) error, raw string) error {
+	if opener == nil {
+		return nil
+	}
+	target := strings.TrimSpace(raw)
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return fmt.Errorf("invalid URL: %w", err)
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		if parsed.Hostname() == "" {
+			return fmt.Errorf("web link is missing a host")
+		}
+	case "mailto":
+		// Keep the mail links accepted by Viva's app.OpenURL.
+	default:
+		return fmt.Errorf("unsupported link scheme %q", parsed.Scheme)
+	}
+	return opener(target)
+}
+
 func (state *State) openTerminalLink(target string) {
-	if err := state.options.OpenURL(target); err != nil {
+	if err := openSafeExternalURL(state.options.OpenURL, target); err != nil {
 		state.status = fmt.Sprintf(state.messages.StatusOpenURLFailedFmt, err)
 	}
 }

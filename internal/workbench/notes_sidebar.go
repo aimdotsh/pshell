@@ -199,7 +199,7 @@ func (s *State) clickNoteSidebar(id gfx.ID) bool {
 	}
 	if i, ok := id.In(hitNoteLinks); ok {
 		if url := n.rendered.Link(i); url != "" && s.options.OpenURL != nil {
-			if err := s.options.OpenURL(url); err != nil {
+			if err := openSafeExternalURL(s.options.OpenURL, url); err != nil {
 				n.error = err.Error()
 			}
 		}

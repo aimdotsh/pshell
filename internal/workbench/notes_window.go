@@ -253,7 +253,7 @@ func (d *fileDocument) clickNoteWindow(id gfx.ID) {
 				}
 			} else if i, ok := id.In(hitNoteLinks); ok && s.options.OpenURL != nil {
 				if url := n.rendered.Link(i); url != "" {
-					if err := s.options.OpenURL(url); err != nil {
+					if err := openSafeExternalURL(s.options.OpenURL, url); err != nil {
 						n.error = err.Error()
 					}
 				}

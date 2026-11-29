@@ -583,7 +583,7 @@ func (s *State) clickNotes(id gfx.ID) bool {
 	default:
 		if i, ok := id.In(hitNoteLinks); ok {
 			if url := n.rendered.Link(i); url != "" {
-				if err := s.options.OpenURL(url); err != nil {
+				if err := openSafeExternalURL(s.options.OpenURL, url); err != nil {
 					n.error = err.Error()
 				}
 			}

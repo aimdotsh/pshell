@@ -58,6 +58,30 @@ func TestNotesRenderedPreviewSelectsAndCopiesText(t *testing.T) {
 	}
 }
 
+func TestNotesPreviewOpensMailAndRejectsWebLinksWithoutAHost(t *testing.T) {
+	s := newTestState(t, freshOptions(t))
+	var opened []string
+	s.options.OpenURL = func(target string) error {
+		opened = append(opened, target)
+		return nil
+	}
+	s.Click(hitNotes)
+	s.Click(hitNoteAdd)
+	const mail = "mailto:docs@example.test"
+	s.notes.body.Insert("[Mail](" + mail + ") [Missing host](https://:443/path)")
+	s.notes.view.mode = notePreview
+	c, _ := paintAt(s, gfx.Size{Width: 1400, Height: 900})
+	for _, index := range []int{0, 1} {
+		if _, ok := hitByID(c, hitNoteLinks.At(index)); !ok {
+			t.Fatalf("link %d was not painted", index)
+		}
+		s.Click(hitNoteLinks.At(index))
+	}
+	if len(opened) != 1 || opened[0] != mail || s.notes.error == "" {
+		t.Fatalf("opened links = %v, preview error = %q", opened, s.notes.error)
+	}
+}
+
 func TestNotesPreviewSelectionIsIsolatedAndClearedWhenContentChanges(t *testing.T) {
 	s := newTestState(t, freshOptions(t))
 	s.Click(hitNotes)
