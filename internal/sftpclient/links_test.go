@@ -2,6 +2,19 @@ package sftpclient
 
 import "testing"
 
+func TestDownloadLinkTargetsMustBeRelativeAndStayBelowTheLink(t *testing.T) {
+	for _, target := range []string{"./Frameworks/X", `Frameworks\X`, "missing", "releases/v1..2"} {
+		if !safeDownloadLinkTarget(target) {
+			t.Errorf("valid link target %q was rejected", target)
+		}
+	}
+	for _, target := range []string{"", "/outside", "../outside", "dir/../file", `C:outside`, `C:\outside`, `\rooted`, `..\outside`, "nul\x00byte"} {
+		if safeDownloadLinkTarget(target) {
+			t.Errorf("invalid link target %q was accepted", target)
+		}
+	}
+}
+
 func TestNormalizeWindowsJunctionTarget(t *testing.T) {
 	root := `D:\app\.output`
 	link := `D:\app\.output\server\node_modules\vue`

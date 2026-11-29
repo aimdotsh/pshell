@@ -3459,7 +3459,11 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 	}
 	totalFiles := 0
 	for index := range plan {
-		if !plan[index].directory && plan[index].link == "" {
+		item := &plan[index]
+		if item.mode&os.ModeSymlink != 0 && !safeDownloadLinkTarget(item.link) {
+			return 0, 0, 0, fmt.Errorf("%w: unsafe download link target at %s", ErrSymbolicLink, item.remote)
+		}
+		if !item.directory && item.link == "" {
 			totalFiles++
 		}
 	}

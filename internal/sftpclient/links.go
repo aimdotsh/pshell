@@ -11,10 +11,9 @@ import (
 
 // A folder transfer moves a symbolic link inside it as a link: the target text
 // is read at one end and written at the other, the way cp -R, rsync -a and tar
-// do. The target is never opened, so a link that points out of the folder or
-// back up the tree reads nothing it should not, and a bundle such as a macOS
-// .app, whose frameworks are made of links, arrives intact. A link the user
-// selected themselves is still refused: it is not a part of a folder.
+// do. The target is never opened during the transfer. Downloads accept only
+// relative targets without parent components. A link selected by itself is
+// refused.
 
 // ReadLocalLink reports whether info at localPath is a symbolic link or, on
 // Windows, an NTFS directory junction / mount-point reparse point (which Go
@@ -192,6 +191,25 @@ func putRemoteLinkKnown(client Remote, remotePath, target string, policy Existin
 		}
 	}
 	return store.Symlink(target, remotePath)
+}
+
+// safeDownloadLinkTarget checks link text before the download creates anything.
+// Recognize POSIX and Windows path syntax regardless of the viewer's platform.
+func safeDownloadLinkTarget(target string) bool {
+	if target == "" || strings.ContainsRune(target, '\x00') {
+		return false
+	}
+	portable := strings.ReplaceAll(target, `\`, "/")
+	volume, _ := splitWindowsVolume(portable)
+	if path.IsAbs(portable) || volume != "" {
+		return false
+	}
+	for part := range strings.SplitSeq(portable, "/") {
+		if strings.TrimRight(part, " ") == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // putLocalLink is putRemoteLink for this computer.

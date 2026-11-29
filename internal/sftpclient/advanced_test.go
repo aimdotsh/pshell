@@ -209,9 +209,8 @@ func makeAppTree(t *testing.T, base string) map[string]string {
 	}
 	links := map[string]string{
 		"Contents/Frameworks/X.framework/Versions/Current": "A", // a link to a folder
-		"Contents/up":             "../..",      // leads back up the tree
-		"Contents/Frameworks/abs": "/etc/hosts", // leaves the folder
-		"Contents/dangling":       "missing",
+		"Contents/Frameworks/relative":                     "X.framework/Versions/Current",
+		"Contents/dangling":                                "missing",
 	}
 	for link, target := range links {
 		linkPath := filepath.Join(base, filepath.FromSlash(link))
