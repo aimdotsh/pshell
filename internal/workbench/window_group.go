@@ -608,3 +608,43 @@ func (state *State) hostByCatalogID(catalogID string) (Host, bool) {
 	}
 	return Host{}, false
 }
+
+// profileLeader is the oldest open window of the profile.
+func (state *State) profileLeader() *State {
+	if group := state.options.Group; group != nil {
+		if leader := group.first(); leader != nil {
+			return leader
+		}
+	}
+	return state
+}
+
+// reloadOtherWindows brings the other windows' shared data up to date after a
+// sync took records in.
+func (state *State) reloadOtherWindows() {
+	if state.options.Group == nil {
+		return
+	}
+	for _, window := range state.options.Group.windows() {
+		if window != state && !window.closed && window.config != nil {
+			_ = window.reloadShared()
+		}
+	}
+}
+
+// first is the oldest window still open.
+func (group *Group) first() *State {
+	for _, window := range group.windows() {
+		if !window.callbacksClosed.Load() {
+			return window
+		}
+	}
+	return nil
+}
+
+// windows is a copy of the group's windows, oldest first.
+func (group *Group) windows() []*State {
+	group.mu.Lock()
+	defer group.mu.Unlock()
+	return append([]*State(nil), group.members...)
+}

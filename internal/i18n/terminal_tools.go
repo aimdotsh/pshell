@@ -789,7 +789,6 @@ type ToolsMessages struct {
 	CatBackup                       string
 	CatMCP                          string
 	BackupGroupFile                 string
-	BackupGroupSync                 string
 	BackupExportRow                 string
 	BackupExportDescription         string
 	BackupExport                    string
@@ -816,105 +815,10 @@ type ToolsMessages struct {
 	BackupErrSessions               string
 	BackupErrVault                  string
 	BackupSecretsFailedFmt          string
-	SyncRow                         string
-	SyncRowNone                     string
-	SyncRowFmt                      string
-	SyncConfigure                   string
-	SyncDialogTitle                 string
-	SyncDialogDescription           string
-	SyncURL                         string
-	SyncUser                        string
-	SyncPassword                    string
-	SyncPath                        string
-	SyncSave                        string
-	SyncTest                        string
-	SyncTestRunning                 string
-	SyncRunRow                      string
-	SyncRunNever                    string
-	SyncRunLastFmt                  string
-	SyncNow                         string
-	SyncRestore                     string
-	SyncRestoreTitle                string
-	SyncRestoreWarning              string
-	SyncRestoreConfirm              string
-	SyncRestoreChanged              string
-	SyncAuto                        string
-	SyncAutoDescription             string
-	SyncRunFailedFmt                string
-	SyncWorking                     string
-	SyncDone                        string
-	SyncErrNoStore                  string
-	SyncTestOK                      string
-	SyncFailedFmt                   string
-	SyncErrUnauthorized             string
-	SyncErrNotFound                 string
-	SyncErrChanged                  string
-	SyncErrInsecure                 string
-	SyncAllowInsecureHTTP           string
-	SyncInsecureHTTPDescription     string
-	SyncErrNeedsVault               string
-	SyncErrFields                   string
-	SyncErrAddress                  string
-	SyncConfigureS3                 string
-	SyncConfigureGist               string
-	SyncConfigureGitee              string
-	SyncErrTooLarge                 string
-	SyncScopeGroup                  string
-	SyncScopeDescription            string
-	SyncErrNothingSelected          string
-	SyncScopeHosts                  string
-	SyncScopeHostsDescription       string
-	SyncScopeSettings               string
-	SyncScopeSettingsDescription    string
-	SyncScopeNotes                  string
-	SyncScopeNotesDescription       string
-	SyncScopeSnippets               string
-	SyncScopeSnippetsDescription    string
-	SyncScopeRoutes                 string
-	SyncScopeRoutesDescription      string
-	SyncScopeForwards               string
-	SyncScopeForwardsDescription    string
-	SyncScopeWorkspaces             string
-	SyncScopeWorkspacesDescription  string
-	SyncScopeCredentials            string
-	SyncScopeCredentialsDescription string
-	SyncScopeKeys                   string
-	SyncScopeKeysDescription        string
-	SyncScopeAI                     string
-	SyncScopeAIDescription          string
-	SyncScopeRules                  string
-	SyncScopeRulesDescription       string
-	SyncScopeKnownHosts             string
-	SyncScopeKnownHostsDescription  string
-	S3DialogTitle                   string
-	S3DialogDescription             string
-	S3Endpoint                      string
-	S3Region                        string
-	S3Bucket                        string
-	S3Key                           string
-	S3PathStyle                     string
-	S3LoginTitle                    string
-	S3LoginDescription              string
-	S3Next, S3Back, S3Stop          string
-	S3AccessKey                     string
-	S3Secret                        string
-	S3ErrFields                     string
-	GistDialogTitle                 string
-	GistDialogDescription           string
-	GistToken                       string
-	GistID                          string
-	GistFile                        string
-	GistAPI                         string
-	GistTokenPlaceholder            string
-	GistErrBackupPassword           string
-	GistErrNoCLI                    string
-	GistErrCLISignedOut             string
-	GistErrFields                   string
-	GistErrTooLarge                 string
-	GiteeDialogTitle                string
-	GiteeDialogDescription          string
-	GiteeID                         string
-	GiteeErrTooLarge                string
+	TestConnection                  string
+	TestConnectionRunning           string
+	TestConnectionOK                string
+	BackupErrNoStore                string
 	MenuSaveOutput                  string
 	MenuSearchSelection             string
 	OutputSaveTitle                 string

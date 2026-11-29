@@ -22,9 +22,8 @@ import (
 // that a change on one side travels to the other, and a field changed on both
 // sides keeps the config file's value. A host is linked to the Host alias that
 // stands for it in the file; the links, the choice to sync and the aliases the
-// user took out of Motty live in one small file beside the state file, because
-// they describe this computer's ~/.ssh/config and must not follow the hosts to
-// other computers through cloud sync.
+// user removed from pshell live beside the state file. They describe this
+// computer's ~/.ssh/config.
 //
 // Nothing here runs by itself. A sync happens at start, after the hosts change,
 // and when the user touches the window and the file is found changed by a look
@@ -212,7 +211,7 @@ func (state *State) sshSyncMark() {
 // sshSyncLeads says whether this window does the process's syncing: with
 // several windows open, one of them does, so two never write the same file.
 func (state *State) sshSyncLeads() bool {
-	return !state.closed && !state.starting && state.syncLeader() == state
+	return !state.closed && !state.starting && state.profileLeader() == state
 }
 
 // sshSyncFlush runs the sync the hosts' change asked for, once what changed them
@@ -327,7 +326,7 @@ func (hash *fnvHash) text(value string) {
 
 // clickSSHSync handles the controls of the setting.
 func (state *State) clickSSHSync(id gfx.ID) {
-	if leader := state.syncLeader(); leader != state {
+	if leader := state.profileLeader(); leader != state {
 		leader.clickSSHSync(id)
 		state.status = leader.status
 		return

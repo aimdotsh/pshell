@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"pshell/internal/backup"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,53 +29,6 @@ func TestNotesDraftIsSharedAndSurvivesReopening(t *testing.T) {
 	reopened.Click(hitNotes)
 	if len(reopened.notes.list) != 1 || reopened.notes.list[0].Body != "# 检查\n\n运行 `uptime`。" || reopened.notes.list[0].Title != "排障记录" {
 		t.Fatalf("notes did not survive: %+v", reopened.notes.list)
-	}
-}
-
-func TestNotesSyncRetainsConcurrentBodiesOnce(t *testing.T) {
-	a := newTestState(t, freshOptions(t))
-	b := newTestState(t, freshOptions(t))
-	a.Click(hitNotes)
-	a.Click(hitNoteAdd)
-	a.EditorFor(hitNoteTitle).Insert("Runbook")
-	a.EditorFor(hitNoteBody).Insert("base")
-	a.save()
-	exchange := func(to, from *State) {
-		t.Helper()
-		records, err := from.config.Records()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = to.mergeRemote(backup.Document{Format: configFormat, Records: records}, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exchange(b, a)
-	b.Click(hitNotes)
-	b.selectNote(a.notes.selected)
-	a.EditorFor(hitNoteBody).Insert(" A")
-	a.save()
-	b.EditorFor(hitNoteBody).Insert(" B") // Still a draft when sync arrives.
-	exchange(b, a)
-	exchange(a, b)
-	exchange(b, a)
-	exchange(a, b)
-	for _, s := range []*State{a, b} {
-		bodies := map[string]bool{}
-		for _, n := range s.notes.list {
-			bodies[n.Body] = true
-		}
-		if len(s.notes.list) != 2 || !bodies["base A"] || !bodies["base B"] {
-			t.Fatalf("concurrent notes lost or duplicated: %+v", s.notes.list)
-		}
-	}
-	// A causally later edit must not create another conflict.
-	a.selectNote(a.notes.list[0].ID)
-	a.EditorFor(hitNoteBody).Insert(" later")
-	a.save()
-	exchange(b, a)
-	if len(b.notes.list) != 2 {
-		t.Fatalf("ordinary edit produced conflict: %+v", b.notes.list)
 	}
 }
 
@@ -241,45 +193,6 @@ func TestNotesFailedSaveStillProtectsDraftOnRefresh(t *testing.T) {
 		}
 	}
 }
-func TestNotesConcurrentRevertsAreNotMistakenForLaterEdits(t *testing.T) {
-	a := newTestState(t, freshOptions(t))
-	b := newTestState(t, freshOptions(t))
-	a.Click(hitNotes)
-	a.Click(hitNoteAdd)
-	replace := func(s *State, body string) {
-		e := s.EditorFor(hitNoteBody)
-		e.SetSelection(text.Range{End: e.RuneCount()})
-		e.Insert(body)
-		s.save()
-	}
-	exchange := func(to, from *State) {
-		r, err := from.config.Records()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = to.mergeRemote(backup.Document{Format: configFormat, Records: r}, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	replace(a, "x")
-	replace(a, "y")
-	replace(a, "z")
-	exchange(b, a)
-	b.Click(hitNotes)
-	b.selectNote(a.notes.selected)
-	replace(a, "x")
-	replace(b, "y")
-	exchange(a, b)
-	exchange(b, a)
-	bodies := map[string]bool{}
-	for _, n := range a.notes.list {
-		bodies[n.Body] = true
-	}
-	if !bodies["x"] || !bodies["y"] {
-		t.Fatalf("concurrent revert lost: %+v", a.notes.list)
-	}
-}
-
 func TestNotesFailedTitleSaveSurvivesRefresh(t *testing.T) {
 	a := newTestState(t, freshOptions(t))
 	a.Click(hitNotes)

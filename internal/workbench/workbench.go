@@ -450,8 +450,6 @@ const (
 type State struct {
 	lockUI             appLockUI
 	cancelLockAction   context.CancelFunc
-	cancelSync         context.CancelFunc
-	syncGeneration     uint64
 	appProtection      *applicationProtection
 	profileDeferred    bool
 	afterProfileUnlock func()
@@ -508,10 +506,6 @@ type State struct {
 	// same bytes. hasSaved tells a zero value from no save yet.
 	lastSaved savedState
 	hasSaved  bool
-	// syncDelay and syncRetryBase are how long a change and a failed sync wait
-	// before the next sync; syncPending says the start-up sync is still due.
-	syncDelay, syncRetryBase time.Duration
-	syncPending              bool
 	// starting is set while the window is being made, before it has read the
 	// assistant's database; pauseSave holds saving off while the window
 	// is bringing in records that are already stored.
@@ -1047,26 +1041,19 @@ type State struct {
 	// still has sessions open.
 	closeWindowConfirmOff bool
 
-	fonts        fontsUI
-	uiFont       interfaceFontUI
-	proxyForm    outboundProxyForm
-	agentSetting agentDescriptionCache
-	form         formDialog
-	formSerial   uint32
-	// syncEpoch changes whenever the cloud service is replaced or cleared, so work
-	// that started against the old one can tell its result no longer belongs here.
-	syncEpoch     uint32
+	fonts         fontsUI
+	uiFont        interfaceFontUI
+	proxyForm     outboundProxyForm
+	agentSetting  agentDescriptionCache
+	form          formDialog
+	formSerial    uint32
 	closeAsked    bool
 	trayHintShown bool
 	// trayIconOff hides the application's status-area icon, a choice of this
 	// computer's General settings. Unset keeps the icon up.
 	trayIconOff bool
-	sync        syncState
-	// syncScope is what this computer lets cloud sync exchange. It belongs to
-	// this device, so two computers may sync different sets of content.
-	syncScope syncScope
-	sshSync   sshSyncState
-	remote    remoteToolsView
+	sshSync     sshSyncState
+	remote      remoteToolsView
 	// remoteColumnWidths are the widths the user dragged each tools tab's
 	// columns to. The dialog and every content window share them, so reopening
 	// a surface keeps the sizes for the session.
@@ -1216,7 +1203,6 @@ func (state *State) Close() {
 	if state.cancelLockAction != nil {
 		state.cancelLockAction()
 	}
-	state.cancelProfileSync()
 	state.keepAwakeForDesktop(false)
 	state.flushNoteDraft()
 	state.noteActiveLocalDirectory()
@@ -1264,7 +1250,6 @@ func (state *State) Close() {
 	state.stopInlineSnippetSave()
 	state.closeAI()
 	state.closeHistory()
-	state.stopSyncTimer()
 	if state.config != nil {
 		state.config.Close()
 	}
@@ -1346,8 +1331,6 @@ func New(options Options) *State {
 		terminalSchemes:       [2]string{defaultSchemeID, defaultSchemeID},
 		localProxyPort:        defaultLocalProxyPort,
 		lookupSystemProxy:     systemproxy.Lookup,
-		syncDelay:             syncDelayDefault,
-		syncRetryBase:         syncRetryBaseDefault,
 		update:                updateState{firstDelay: updateFirstDelayDefault, every: updateIntervalDefault},
 		winChrome:             windowChrome{remember: options.RememberWindowFrame},
 	}
@@ -1410,15 +1393,10 @@ func (state *State) loadApplicationProfile() {
 	if config != nil && state.secrets.vault != nil {
 		state.secrets.vault.SetStamper(func() (string, error) {
 			stamp, err := config.NextStamp()
-			if err == nil {
-				state.requestSync()
-			}
 			return string(stamp), err
 		})
 	}
 	if config != nil {
-		// A deletion is remembered for a sync window; start is the right moment to
-		// let the ones past it go, since sync prunes only when it runs.
 		_ = state.pruneTombstones()
 	}
 	if state.options.Blank {
@@ -1449,7 +1427,6 @@ func (state *State) loadApplicationProfile() {
 	default:
 		state.status = state.messages.StatusReadyIdle
 	}
-	state.syncPending = state.sync.configured() && !state.sync.manual
 	state.stateFileOutcome = report.describe()
 	state.explainStateFile(report)
 	state.explainFailedUpdate()

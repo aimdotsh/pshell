@@ -13,7 +13,7 @@
 - **SFTP & Visual Port Forwarding**: Side-by-side SFTP browser, transfer queue, and local/remote/SOCKS5/HTTP CONNECT tunnel manager.
 - **RDP & VNC Remote Desktop**: Built-in pure-Go RDP and VNC clients with SSH tunneling, dynamic display scaling, bidirectional clipboard synchronization with automatic keyboard-typing fallback on restricted servers, and real-time client-side **Display Levels** (`0–255` Full, `10–242` Soft, `16–235` Studio Video, `28–218` High Contrast).
 - **Multimodal AI & Computer Use Agent**: Integrated AI panel and MCP server supporting terminal assistance as well as visual **Computer Use** (`desktop_screenshot`, `desktop_mouse`, `desktop_keyboard`) across Anthropic, OpenAI, Gemini, and compatible vision-language models, guarded by tiered risk approvals.
-- **Strict Offline Privacy**: Self-update and background telemetry endpoints are disabled at the source level; no connections are made except to the hosts and AI endpoints you explicitly configure.
+- **Local storage**. Host settings, credentials, and notes are stored on your device. Use Backup in Settings to export or restore an encrypted file. The app disables cloud settings sync, automatic updates, and external completion catalog downloads.
 
 ## Build from Source
 

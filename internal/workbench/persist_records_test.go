@@ -37,7 +37,7 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		"terminal_toolbar_position": true,
 		"terminal_toolbar_size":     true,
 		"terminal_find":             true,
-		"workspace":                 true, "active_session": true, "shortcuts": true, "identity_files": true, "agent_hosts": true, "agent_host_mode": true, "sessions": true, "deck": true, "sync": true,
+		"workspace":                 true, "active_session": true, "shortcuts": true, "identity_files": true, "agent_hosts": true, "agent_host_mode": true, "sessions": true, "deck": true,
 		// The generation of default chords this computer's table was reconciled
 		// against: which defaults a build ships is not another device's business.
 		"shortcut_defaults_generation": true,
@@ -93,10 +93,8 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		// The session journal switch belongs to this computer: another device
 		// keeps its own choice, and an older build must not silently drop it.
 		"session_logs_off": true, "session_logs_view": true,
-		// Which navigation entries and cloud-sync categories this computer
-		// hides or excludes: restoreLocal applies both, and the sync scope test
-		// holds that one computer's selection never reaches another.
-		"hidden_nav": true, "sync_excluded": true,
+		// Navigation entries hidden on this computer.
+		"hidden_nav": true,
 		// The multi-line paste confirmation belongs to this computer. Its
 		// absence in a saved state means on, which a shared setting could not
 		// express when another device turns it back on.
@@ -561,7 +559,7 @@ func TestEmptySnippetGroupSurvivesSaveAndReload(t *testing.T) {
 		t.Fatal("createSnippetGroup failed")
 	}
 
-	// Verify it is stored as a shared snippet-group record synced with snippets.
+	// Verify the empty group has a record of its own.
 	store, err := configstore.Open(options.StatePath, configFormat)
 	if err != nil {
 		t.Fatal(err)
@@ -575,9 +573,6 @@ func TestEmptySnippetGroupSurvivesSaveAndReload(t *testing.T) {
 	for _, record := range records {
 		if record.Kind == "snippet-group" && record.ID == "Ops/Deploy" {
 			foundRecord = true
-			if cat, ok := recordSyncCategory(record.Kind); !ok || cat != syncCategorySnippets {
-				t.Fatalf("snippet-group sync category = (%q, %v), want (%q, true)", cat, ok, syncCategorySnippets)
-			}
 		}
 	}
 	if !foundRecord {

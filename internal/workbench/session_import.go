@@ -280,7 +280,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 		state.showActionWarning(m.ImportChooserTitle, fmt.Sprintf(m.ImportHostSaveFailedFmt, err))
 		return
 	}
-	state.completeSessionImport(plan, summary, 0)
+	state.completeSessionImport(plan, summary)
 }
 
 func mobaEncodingSample(entry sessionimport.Entry) string {
@@ -324,7 +324,7 @@ func (state *State) stageSessionImport(plan hostImportPlan, notify bool) error {
 	return nil
 }
 
-func (state *State) completeSessionImport(plan hostImportPlan, summary string, passwordCount int) {
+func (state *State) completeSessionImport(plan hostImportPlan, summary string) {
 	if len(plan.hosts) > 0 {
 		state.selectedHostID = plan.hosts[0].ID
 	}
@@ -335,9 +335,6 @@ func (state *State) completeSessionImport(plan hostImportPlan, summary string, p
 	state.status = summary
 	state.modal = modalHostImportResult
 	state.sshSyncFlush()
-	if len(plan.hosts)+len(plan.hostUpdates)+passwordCount > 0 {
-		state.scheduleSync()
-	}
 }
 
 func (state *State) clickMobaEncoding(id gfx.ID) {
@@ -681,8 +678,8 @@ func (state *State) commitSessionImport(id gfx.ID, pending sessionImportPreview,
 	if pending.tabby != nil && applied > 0 {
 		state.reloadStoredIdentities()
 	}
-	state.configurationSaved(changedSavedFields(before, state.lastSaved), false, false)
-	state.completeSessionImport(plan, pending.summary, applied)
+	state.configurationSaved(changedSavedFields(before, state.lastSaved))
+	state.completeSessionImport(plan, pending.summary)
 }
 
 func (state *State) sessionImportPlan(result sessionimport.Result) hostImportPlan {

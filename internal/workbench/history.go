@@ -24,7 +24,7 @@ import (
 // is reusable desktop machinery, so nothing moved into Viva.
 //
 // The history lives in its own file, history.db next to the state file. It is
-// not part of a backup or of cloud sync, and it is off until the user turns it
+// excluded from backups and is off until the user turns it
 // on: the filters in package cmdhistory are heuristics, and a heuristic that
 // guards secrets should be opted into.
 

@@ -86,7 +86,7 @@ func (state *State) offerDevelopmentImport() {
 		state.showDevelopmentImport(len(state.hosts), true, nil)
 		return
 	}
-	if len(entries) != 0 || len(state.sessions) != 0 || state.sync.configured() ||
+	if len(entries) != 0 || len(state.sessions) != 0 ||
 		state.secrets.vault != nil && state.secrets.vault.Len() > 0 {
 		return
 	}
@@ -190,7 +190,7 @@ func (state *State) importDevelopmentData() error {
 		return configstore.ErrConflict
 	}
 	state.developmentImport.recordsImported = phase == "records"
-	if phase == "" && (len(current) != 0 || len(state.sessions) != 0 || state.sync.configured() ||
+	if phase == "" && (len(current) != 0 || len(state.sessions) != 0 ||
 		state.secrets.vault != nil && state.secrets.vault.Len() != 0) {
 		return errors.New(state.messages.DevelopmentImportNotEmpty)
 	}

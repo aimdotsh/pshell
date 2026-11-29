@@ -203,7 +203,7 @@ func TestNotesHostTagsPaintAfterOrdinaryTags(t *testing.T) {
 	}
 }
 
-func TestNotesHostTagsArriveThroughSyncAndBackup(t *testing.T) {
+func TestNotesHostTagsRoundTripThroughBackup(t *testing.T) {
 	a := newTestState(t, freshOptions(t))
 	a.notes.list = []savedNote{{ID: "synced", Body: "body", Tags: []string{"ordinary", encodeNoteHost(noteHost{CatalogID: "foreign-host"})}}}
 	a.save()
@@ -211,23 +211,11 @@ func TestNotesHostTagsArriveThroughSyncAndBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := newTestState(t, freshOptions(t))
-	if _, err := b.mergeRemote(document, false); err != nil {
-		t.Fatal(err)
-	}
-	if len(b.notes.list) != 1 || !noteHasHost(b.notes.list[0].Tags, "foreign-host") {
-		t.Fatal("sync lost host association")
-	}
-	b.save()
-	document, err = b.backupDocument()
-	if err != nil {
-		t.Fatal(err)
-	}
 	restored := newTestState(t, freshOptions(t))
 	if _, err := restored.applyBackup(document); err != nil {
 		t.Fatal(err)
 	}
-	if len(restored.notes.list) != 1 || !slices.Equal(restored.notes.list[0].Tags, b.notes.list[0].Tags) {
+	if len(restored.notes.list) != 1 || !slices.Equal(restored.notes.list[0].Tags, a.notes.list[0].Tags) {
 		t.Fatal("backup lost special tags")
 	}
 }

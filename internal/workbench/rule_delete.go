@@ -212,8 +212,7 @@ func (state *State) deleteSelectedRules(ask ruleDelete) {
 		state.recompileHighlights()
 	}
 	clear(state.ruleManager.selected)
-	shared := len(previousAutofill) != len(state.autofillRules.rules) || len(previousHighlights) != len(state.highlighting.rules)
-	state.configurationSaved(changedSavedFields(previousSaved, state.lastSaved), shared, true)
+	state.configurationSaved(changedSavedFields(previousSaved, state.lastSaved))
 	state.sshSyncFlush()
 }
 

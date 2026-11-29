@@ -373,7 +373,7 @@ func (w *remoteToolsWindow) declareFormDialog(c ui.C) {
 			c.After(func() { w.ui.clickForm(hitFormCancel) })
 		}
 		if form.test != nil {
-			if ui.Button(c, w.ui.messages.Tools.SyncTest).Outline().Small().Shrink(0).
+			if ui.Button(c, w.ui.messages.Tools.TestConnection).Outline().Small().Shrink(0).
 				Disabled(form.testRunning).Clicked() {
 				c.After(func() {
 					if message := w.ui.startFormTest(); message != "" {

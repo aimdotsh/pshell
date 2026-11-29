@@ -230,24 +230,19 @@ type savedState struct {
 	Deck                 *layoutcore.DeckDTO `json:"deck,omitempty"`
 	// An empty array distinguishes a new snapshot with no managed workspaces
 	// from an older snapshot that never recorded workspace identity.
-	WorkspaceLayouts []savedWorkspaceLayout `json:"workspace_layouts,omitzero"`
-	Sync             *savedSync             `json:"sync,omitempty"`
-	// SyncExcluded is this computer's selection of what cloud sync exchanges,
-	// stored as the closed categories. It is device-local: it never becomes a
-	// shared record, and a computer without it syncs everything.
-	SyncExcluded           []syncCategory   `json:"sync_excluded,omitempty"`
-	HostView               string           `json:"host_view,omitempty"`
-	HostOrder              string           `json:"host_order,omitempty"`
-	HostSideWidth          float32          `json:"host_side_width,omitempty"`
-	HostTreeOpen           bool             `json:"host_tree_open,omitempty"`
-	HostsPanelOpen         bool             `json:"hosts_panel_open,omitempty"`
-	HostsPanelWidth        float32          `json:"hosts_panel_width,omitempty"`
-	HiddenHostTags         []string         `json:"hidden_host_tags,omitempty"`
-	HostPrivacy            bool             `json:"host_privacy,omitempty"`
-	HostPrivacyShowName    bool             `json:"host_privacy_show_name,omitempty"`
-	HostPrivacyShowAddress bool             `json:"host_privacy_show_address,omitempty"`
-	HostPrivacyShowUser    bool             `json:"host_privacy_show_user,omitempty"`
-	Background             *savedBackground `json:"background,omitempty"`
+	WorkspaceLayouts       []savedWorkspaceLayout `json:"workspace_layouts,omitzero"`
+	HostView               string                 `json:"host_view,omitempty"`
+	HostOrder              string                 `json:"host_order,omitempty"`
+	HostSideWidth          float32                `json:"host_side_width,omitempty"`
+	HostTreeOpen           bool                   `json:"host_tree_open,omitempty"`
+	HostsPanelOpen         bool                   `json:"hosts_panel_open,omitempty"`
+	HostsPanelWidth        float32                `json:"hosts_panel_width,omitempty"`
+	HiddenHostTags         []string               `json:"hidden_host_tags,omitempty"`
+	HostPrivacy            bool                   `json:"host_privacy,omitempty"`
+	HostPrivacyShowName    bool                   `json:"host_privacy_show_name,omitempty"`
+	HostPrivacyShowAddress bool                   `json:"host_privacy_show_address,omitempty"`
+	HostPrivacyShowUser    bool                   `json:"host_privacy_show_user,omitempty"`
+	Background             *savedBackground       `json:"background,omitempty"`
 	// Provider collections are nil while the assistant's database is unread.
 	AIProviders    *[]savedAIProvider `json:"ai_providers,omitempty"`
 	AICLIProviders *[]savedAIProvider `json:"ai_cli_providers,omitempty"`
@@ -856,8 +851,6 @@ func (state *State) snapshot() savedState {
 	}
 	saved.AIProviders = state.savedAIProviders()
 	saved.AICLIProviders = state.savedAICLIProviders()
-	saved.Sync = state.savedSyncValue()
-	saved.SyncExcluded = state.syncScope.excludedCopy()
 	saved.HostView = state.hostView.saved()
 	saved.HostOrder = state.hostOrder.saved()
 	saved.HostSideWidth = state.hostSide.width
@@ -958,7 +951,7 @@ func (state *State) saveWithResultModeRecovery(flushSync, refreshConflict, notif
 		}
 	}()
 	previous := state.status
-	err := state.persistSnapshot(flushSync, notify)
+	err := state.persistSnapshot(notify)
 	if err == nil || !errors.Is(err, configstore.ErrConflict) || state.saveRetrying || !refreshConflict {
 		return err
 	}
@@ -995,7 +988,7 @@ func (state *State) saveWithResultModeRecovery(flushSync, refreshConflict, notif
 	// showing configuration it changed have to read it back, exactly as a save
 	// that did not have to retry does.
 	if notify {
-		state.configurationSaved(changedSavedFields(state.lastSaved, snapshot), false, flushSync)
+		state.configurationSaved(changedSavedFields(state.lastSaved, snapshot))
 	}
 	state.lastSaved, state.hasSaved = snapshot, true
 	state.status = previous
@@ -1004,7 +997,7 @@ func (state *State) saveWithResultModeRecovery(flushSync, refreshConflict, notif
 
 // persistSnapshot writes what changed since the last save and reports why it
 // could not be written.
-func (state *State) persistSnapshot(flushSync, notify bool) error {
+func (state *State) persistSnapshot(notify bool) error {
 	if state.saveBlocked {
 		if state.modal == modalNone {
 			state.modal = modalStateNotice
@@ -1024,7 +1017,7 @@ func (state *State) persistSnapshot(flushSync, notify bool) error {
 		if len(changes) == 0 {
 			return nil
 		}
-		shared, handled, err := writeChangedFields(state.config, state.configBase, state.configDefaults, changes)
+		_, handled, err := writeChangedFields(state.config, state.configBase, state.configDefaults, changes)
 		if handled {
 			if err != nil {
 				state.status = fmt.Sprintf(state.messages.StatusSaveFailedFmt, err)
@@ -1032,31 +1025,25 @@ func (state *State) persistSnapshot(flushSync, notify bool) error {
 			}
 			state.lastSaved, state.hasSaved = snapshot, true
 			if notify {
-				state.configurationSaved(changes, shared, flushSync)
+				state.configurationSaved(changes)
 			}
 			return nil
 		}
 	}
-	shared, err := writeConfig(state.config, state.configBase, state.configDefaults, snapshot)
+	_, err := writeConfig(state.config, state.configBase, state.configDefaults, snapshot)
 	if err != nil {
 		state.status = fmt.Sprintf(state.messages.StatusSaveFailedFmt, err)
 		return err
 	}
 	state.lastSaved, state.hasSaved = snapshot, true
 	if notify {
-		state.configurationSaved(changes, shared, flushSync)
+		state.configurationSaved(changes)
 	}
 	return nil
 }
 
-// configurationSaved starts the sync a shared change asks for and, when the save
-// put configuration in the store that the other windows of the process show
-// too, tells them to read it. A save that only moved this window's own tabs
-// leaves them alone, and so does one that found the store already holding it.
-func (state *State) configurationSaved(changes []savedFieldChange, shared, flushSync bool) {
-	if shared && flushSync {
-		state.scheduleSync()
-	}
+// configurationSaved refreshes other windows after a shared local setting changes.
+func (state *State) configurationSaved(changes []savedFieldChange) {
 	if state.options.Group != nil && state.configBase.stored && changesConfiguration(changes) {
 		state.options.Group.settingsChanged(state)
 	}
@@ -1219,8 +1206,6 @@ func (state *State) restoreLocal(saved savedState) {
 	state.restoreIdentities(saved.IdentityFiles)
 	state.agentHosts = agentHostSet(saved.AgentHosts)
 	state.agentHostMode = agentHostModeFromSaved(saved.AgentHostMode)
-	state.restoreSync(saved.Sync)
-	state.syncScope = newSyncScope(saved.SyncExcluded)
 	state.hostView = hostViewFromString(saved.HostView)
 	if saved.HostSideWidth >= hostSideMinWidth && saved.HostSideWidth <= hostSideMaxWidth {
 		state.hostSide.width = saved.HostSideWidth
@@ -1718,4 +1703,57 @@ func (state *State) restoreWindowAppearance(saved savedState) {
 	// the platform has been asked what it can follow (validateInterfaceFont).
 	state.uiFont.family = strings.TrimSpace(saved.InterfaceFont)
 	state.uiFont.main, state.uiFont.bold = saved.InterfaceFontMain, saved.InterfaceFontBold
+}
+
+const localTombstoneRetention = 90 * 24 * time.Hour
+
+// pruneTombstones removes old deletion markers from local storage.
+func (state *State) pruneTombstones() error {
+	if _, err := state.config.Prune(localTombstoneRetention); err != nil {
+		return err
+	}
+	if state.secrets.vault == nil {
+		return nil
+	}
+	cutoff := string(configstore.CutoffStamp(state.options.WallNow().Add(-localTombstoneRetention)))
+	_, err := state.secrets.vault.Prune(cutoff)
+	return err
+}
+
+// reloadShared brings the window's shared data up to date with the store, after
+// a local restore. What is open keeps running.
+func (state *State) reloadShared() error {
+	if err := state.refreshShared(); err != nil {
+		return err
+	}
+	state.save() // what was here and never recorded (a provider of the assistant, say)
+	return nil
+}
+
+// refreshShared replaces the shared data with the store's without writing back.
+func (state *State) refreshShared() error {
+	entries, _, err := state.config.Load()
+	if err != nil {
+		return err
+	}
+	development := append([]byte(nil), state.configBase.development...)
+	saved, base, err := joinState(entries, state.configBase.local)
+	if err != nil {
+		return err
+	}
+	base.development = development
+	// This window's own value is nobody else's to rewrite: it is carried over so
+	// the next save patches its own record rather than emptying it.
+	base.windowName, base.window = state.configBase.windowName, state.configBase.window
+	if saved.AIProviders == nil && state.recordedProviders(kindAIProvider) > 0 {
+		saved.AIProviders = &[]savedAIProvider{} // all it had recorded are gone
+	}
+	if saved.AICLIProviders == nil && state.recordedProviders(kindAICLIProvider) > 0 {
+		saved.AICLIProviders = &[]savedAIProvider{}
+	}
+	state.restoreShared(saved)
+	state.configBase = base
+	state.hostDataChanged()
+	state.rebuildTabOptions()
+	return nil
 }

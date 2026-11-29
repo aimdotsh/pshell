@@ -53,14 +53,12 @@ copies open sessions or cloud logins. Closing the dialog postpones the choice;
 failures stay visible and unfinished imports can resume without replacing
 current hosts or passwords. Existing profiles and explicit `PSHELL_DATA_DIR`
 profiles are not auto-imported, but they can still restore an encrypted backup
-through Backup & sync.
+through Backup in Settings.
 
 `PSHELL_DATA_DIR` still overrides the directory. Use disposable data and test
 credentials for destructive tests: profiles within one build variant still
-share its system-secret namespace. Never point a development build at
-production data or configure production cloud sync unless that shared access is
-intentional. Portable development builds use `motty-dev-data`, not
-`motty-data`.
+share its system-secret namespace. Use a separate profile directory for testing.
+Portable development builds use `pshell-dev-data`.
 
 ## macOS signing
 

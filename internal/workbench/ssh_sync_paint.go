@@ -7,7 +7,7 @@ import "github.com/vivaui/viva/components"
 // first window keeps.
 func (state *State) paintSSHSyncSettings(page *settingsPage) {
 	m := state.messages.SSHSync
-	owner := state.syncLeader()
+	owner := state.profileLeader()
 	owner.sshSyncLoad()
 	view := &owner.sshSync
 	on := view.file.Enabled

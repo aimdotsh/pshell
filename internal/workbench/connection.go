@@ -940,12 +940,6 @@ func (state *State) Wake() {
 	state.pumpNoteLinks()
 	state.pumpRevealResults()
 	state.pumpFileWindows()
-	if state.syncPending {
-		state.syncPending = false
-		if state.syncLeader() == state {
-			state.autoSync()
-		}
-	}
 	if state.restorePending {
 		state.restorePending = false
 		state.resolvePreparedLocalSessions()

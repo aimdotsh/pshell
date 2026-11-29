@@ -15,7 +15,6 @@ RACE_PACKAGES = \
 	./internal/desktop/rdp \
 	./internal/desktop/vnc \
 	./internal/diag \
-	./internal/gist \
 	./internal/knownhosts \
 	./internal/localshell \
 	./internal/portforward \
@@ -23,7 +22,6 @@ RACE_PACKAGES = \
 	./internal/remotestats \
 	./internal/monitoring \
 	./internal/rfb \
-	./internal/s3 \
 	./internal/scpclient \
 	./internal/selfupdate \
 	./internal/serial \
@@ -33,7 +31,6 @@ RACE_PACKAGES = \
 	./internal/telnet \
 	./internal/term \
 	./internal/vault \
-	./internal/webdav \
 	./internal/workbench \
 	./internal/x11fwd
 

@@ -184,8 +184,6 @@ func (s *State) sealProfile() {
 		w.pendingFocus = gfx.ID{}
 		w.reveal.reset()
 		w.secrets.unlockShown = false
-		w.stopSyncTimer()
-		w.cancelProfileSync()
 		if w.ai.run != nil {
 			w.ai.run.cancel()
 		}
@@ -205,7 +203,6 @@ func (s *State) resumeApplication(windows []*State) {
 			w.loadApplicationProfile()
 			w.profileDeferred = false
 		}
-		w.syncPending = w.sync.configured() && !w.sync.manual
 		for _, child := range w.protectedChildren {
 			child.SetConcealed(false)
 		}

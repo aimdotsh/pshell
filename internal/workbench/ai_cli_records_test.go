@@ -180,33 +180,6 @@ func TestLegacyBackupWithoutCLICollectionKeepsLocalCLI(t *testing.T) {
 	}
 }
 
-func TestDeletingLastSyncedCLIProviderKeepsHTTPProvider(t *testing.T) {
-	server, _ := newFakeDAV(t)
-	first, _, _ := backupTestState(t)
-	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
-	addCLIRecordFixture(t, first)
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
-	if p, ok := second.aiProviderByID("cli"); !ok || p.CLIPath != "" {
-		t.Fatal("first sync failed or exported machine path", p, ok)
-	}
-	if len(second.ai.models) != 2 {
-		t.Fatal("sync lost CLI/HTTP models", second.ai.models)
-	}
-	first.aiDeleteProvider("cli")
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
-	if _, ok := second.aiProviderByID("cli"); ok {
-		t.Fatal("last CLI provider deletion did not sync")
-	}
-	if _, ok := second.aiProviderByID("http"); !ok {
-		t.Fatal("CLI deletion also deleted HTTP provider")
-	}
-}
-
 func cliCollectionState(t *testing.T, list []savedAIProvider) savedState {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{"ai_cli_providers": list})

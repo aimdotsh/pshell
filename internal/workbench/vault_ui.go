@@ -357,10 +357,6 @@ func (state *State) submitVaultUnlock() {
 	state.secrets.declined = false
 	state.migrateSecretsToHosts(false)
 	state.reloadStoredIdentities() // keys that came by sync while it was locked
-	if state.sync.waitingForVault {
-		state.sync.waitingForVault = false
-		state.scheduleSync()
-	}
 	after := state.secrets.after
 	state.secrets.after = nil
 	state.closeModal()

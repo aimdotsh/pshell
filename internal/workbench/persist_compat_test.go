@@ -126,7 +126,7 @@ func TestCompatibleWriterPreservesFutureFieldsAcrossFullAndIncrementalSaves(t *t
 	}
 }
 
-func TestCompatibleBackupRestoreAndSyncPreserveRawRecords(t *testing.T) {
+func TestCompatibleBackupRestorePreservesRawRecords(t *testing.T) {
 	source := futureConfigState(t, configFormat)
 	document, err := source.backupDocument()
 	if err != nil {
@@ -159,10 +159,7 @@ func TestCompatibleBackupRestoreAndSyncPreserveRawRecords(t *testing.T) {
 	if !found {
 		t.Fatal("restore dropped an opaque record")
 	}
-	server, dav := newFakeDAV(t)
-	configureSync(t, target, server)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	assertFutureHost(t, serverDocument(t, dav).Records, "Restored", "127.0.0.1:1080")
+
 }
 
 func TestCompatibilityEpochMigratesLegacyAndRejectsIncompatibleData(t *testing.T) {
@@ -186,9 +183,6 @@ func TestCompatibilityEpochMigratesLegacyAndRejectsIncompatibleData(t *testing.T
 	newer := backup.Document{Format: configFormat + 1}
 	if _, err := state.applyBackup(newer); !errors.Is(err, backup.ErrTooNew) {
 		t.Fatalf("restore accepted incompatible data: %v", err)
-	}
-	if _, err := state.mergeRemote(newer, false); !errors.Is(err, backup.ErrTooNew) {
-		t.Fatalf("sync accepted incompatible data: %v", err)
 	}
 	after, err := state.config.Snapshot()
 	if err != nil || string(before) != string(after) {
@@ -227,7 +221,7 @@ func TestCompatibleWindowsPatchOnlyTheirChangedFields(t *testing.T) {
 	assertFutureHost(t, records, "First window", "127.0.0.1:1090")
 }
 
-func TestDevelopmentProfileDoesNotImportProductionSyncOrCredentials(t *testing.T) {
+func TestDevelopmentProfileUsesSeparatePathsAndCredentials(t *testing.T) {
 	if !buildinfo.Development {
 		t.Skip("development profile")
 	}
@@ -238,17 +232,5 @@ func TestDevelopmentProfileDoesNotImportProductionSyncOrCredentials(t *testing.T
 	if keyService("pshell vault") == "pshell vault" {
 		t.Fatal("development uses production credential namespace")
 	}
-	source := futureConfigState(t, configFormat)
-	source.sync.url, source.sync.user, source.sync.path = "https://production.invalid", "user", "backup"
-	document, err := source.backupDocument()
-	if err != nil {
-		t.Fatal(err)
-	}
-	target, _, _ := backupTestState(t)
-	if _, err := target.applyBackup(document); err != nil {
-		t.Fatal(err)
-	}
-	if target.sync.configured() {
-		t.Fatal("one-way import enabled production cloud sync")
-	}
+
 }

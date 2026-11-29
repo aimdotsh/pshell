@@ -151,7 +151,6 @@ func (state *State) diagnosticReport() string {
 	if saved.OutboundProxy != nil {
 		report.Fact("outbound proxy", saved.OutboundProxy.Kind)
 	}
-	report.Fact("sync", saved.Sync != nil)
 	report.Fact("background image", saved.Background != nil)
 	report.Fact("counts", fmt.Sprintf("hosts=%d groups=%d keys=%d forwards=%d routes=%d snippets=%d highlights=%d bookmarks=%d proxy-profiles=%d",
 		len(saved.Hosts), len(saved.HostGroups), len(saved.IdentityFiles), len(saved.Forwards), len(saved.Proxies), len(saved.Snippets), len(saved.Highlights), len(saved.SFTPBookmarks), len(state.proxyProfiles)))

@@ -5,16 +5,13 @@ package workbench
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
-	"time"
 
 	"pshell/internal/backup"
 	"pshell/internal/configstore"
-	"pshell/internal/i18n"
 )
 
 func customSyncToolbars() toolbarPreferences {
@@ -52,114 +49,6 @@ func assertCustomSyncToolbars(t *testing.T, state *State) {
 	}
 }
 
-func TestToolbarPreferencesSyncToAnotherComputerAndSurviveRestart(t *testing.T) {
-	server, dav := newFakeDAV(t)
-	source, _, _ := backupTestState(t)
-	setCustomSyncToolbars(source)
-	configureSync(t, source, server)
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-
-	target, targetOptions, _ := backupTestState(t)
-	target.setLanguage(i18n.TraditionalChinese)
-	target.chooseAppearanceMode(appearancePinnedLight)
-	target.localShell = "/this-computer/shell"
-	configureSync(t, target, server)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	assertCustomSyncToolbars(t, target)
-	if target.language != i18n.TraditionalChinese || target.appearanceMode != appearancePinnedLight || target.localShell != "/this-computer/shell" {
-		t.Fatal("toolbar sync replaced device-local language, appearance or shell")
-	}
-	assertCustomSyncToolbars(t, newTestState(t, targetOptions))
-
-	held := map[string]bool{}
-	for _, record := range serverDocument(t, dav).Records {
-		if record.Kind == kindSetting && record.ID == "toolbars" && !record.Deleted {
-			held[record.ID] = true
-		}
-	}
-	if len(held) != 1 {
-		t.Fatalf("the cloud did not retain all toolbar preferences: %v", held)
-	}
-	// A new computer's untouched defaults must not outrank this configuration.
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	assertCustomSyncToolbars(t, source)
-}
-
-func TestToolbarPreferencesHonorSettingsScopeAndSyncAnExplicitReset(t *testing.T) {
-	server, _ := newFakeDAV(t)
-	source, _, _ := backupTestState(t)
-	setCustomSyncToolbars(source)
-	configureSync(t, source, server)
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	target, _, _ := backupTestState(t)
-	configureSync(t, target, server)
-	target.toggleSyncCategory(syncCategorySettings)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	if target.toolbars.snapshot() != nil || target.terminalToolbarPosition != terminalToolbarRight || target.terminalToolbarSize != terminalToolbarSmall {
-		t.Fatal("closing settings sync still imported toolbar preferences")
-	}
-	target.toggleSyncCategory(syncCategorySettings)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	assertCustomSyncToolbars(t, target)
-
-	for group := toolbarWindow; group <= toolbarSFTP; group++ {
-		entries := source.toolbars.customize(group)
-		for index := range entries {
-			entries[index].Enabled = false
-		}
-	}
-	source.save()
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	for group := toolbarWindow; group <= toolbarSFTP; group++ {
-		for _, entry := range target.toolbars.entries(group) {
-			if entry.Enabled {
-				t.Fatalf("all-off was confused with defaults: group %v, entry %q", group, entry.Key)
-			}
-		}
-	}
-
-	source.toolbars = toolbarPreferences{}
-	source.terminalToolbarPosition, source.terminalToolbarSize = terminalToolbarRight, terminalToolbarSmall
-	source.save()
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	if target.toolbars.snapshot() != nil || target.terminalToolbarPosition != terminalToolbarRight || target.terminalToolbarSize != terminalToolbarSmall {
-		t.Fatal("resetting the source did not restore default toolbars on the other computer")
-	}
-}
-
-func TestToolbarPreferencesKeepLayoutPositionAndSizeTogether(t *testing.T) {
-	server, _ := newFakeDAV(t)
-	target, _, _ := backupTestState(t)
-	setCustomSyncToolbars(target)
-	targetRecords, err := target.config.Records()
-	if err != nil {
-		t.Fatal(err)
-	}
-	source, _, _ := backupTestState(t)
-	var stamps []configstore.Stamp
-	for _, record := range targetRecords {
-		stamps = append(stamps, record.Stamp)
-	}
-	if err := source.config.Observe(stamps...); err != nil {
-		t.Fatal(err)
-	}
-	entries := source.toolbars.customize(toolbarTerminal)
-	entries[1].Enabled = false
-	// This computer customized visibility while keeping its default right/small
-	// placement. A destination's older left/large placement must not survive.
-	source.save()
-	configureSync(t, source, server)
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	configureSync(t, target, server)
-	syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
-	if target.terminalToolbarPosition != terminalToolbarRight || target.terminalToolbarSize != terminalToolbarSmall ||
-		!reflect.DeepEqual(target.toolbars.snapshot(), source.toolbars.snapshot()) {
-		t.Fatal("the received layout was mixed with this computer's older toolbar placement or size")
-	}
-}
-
 func TestToolbarPreferencesRoundTripThroughEncryptedBackup(t *testing.T) {
 	source, _, _ := backupTestState(t)
 	setCustomSyncToolbars(source)
@@ -193,22 +82,6 @@ func TestToolbarPreferencesRoundTripThroughEncryptedBackup(t *testing.T) {
 	if target.toolbars.snapshot() != nil || target.terminalToolbarPosition != terminalToolbarRight || target.terminalToolbarSize != terminalToolbarSmall {
 		t.Fatal("a backup's explicit reset was mistaken for missing legacy preferences")
 	}
-}
-
-func TestToolbarPreferencesRestoreFromTheCloud(t *testing.T) {
-	server, _ := newFakeDAV(t)
-	source, _, _ := backupTestState(t)
-	setCustomSyncToolbars(source)
-	configureSync(t, source, server)
-	syncAndWait(t, source, hitSyncNow, source.messages.Tools.SyncDone)
-	target, _, _ := backupTestState(t)
-	configureSync(t, target, server)
-	restoreRemote(t, target)
-	waitRestored(t, target)
-	if target.status != fmt.Sprintf(target.messages.Tools.BackupRestoredFmt, len(sampleHosts)) {
-		t.Fatalf("cloud restore failed: %q", target.status)
-	}
-	assertCustomSyncToolbars(t, target)
 }
 
 func TestUntouchedToolbarDefaultsRoundTripThroughBackup(t *testing.T) {
@@ -318,19 +191,14 @@ func TestLegacyLocalToolbarPreferencesArePromotedAndSharedRecordsWin(t *testing.
 				t.Fatal(err)
 			}
 			state := newTestState(t, options)
-			state.syncDelay, state.syncRetryBase = time.Hour, time.Hour
 			if sharedReset {
 				if state.toolbars.snapshot() != nil || state.terminalToolbarPosition != terminalToolbarRight || state.terminalToolbarSize != terminalToolbarSmall {
 					t.Fatal("legacy local data overrode the shared reset")
 				}
 			} else {
 				assertCustomSyncToolbars(t, state)
-				server, _ := newFakeDAV(t)
-				configureSync(t, state, server)
-				syncAndWait(t, state, hitSyncNow, state.messages.Tools.SyncDone)
 				target, _, _ := backupTestState(t)
-				configureSync(t, target, server)
-				syncAndWait(t, target, hitSyncNow, target.messages.Tools.SyncDone)
+				restoreTestBackup(t, target, state)
 				assertCustomSyncToolbars(t, target)
 			}
 			state.save()
@@ -357,7 +225,7 @@ func TestLegacyLocalToolbarPreferencesArePromotedAndSharedRecordsWin(t *testing.
 			}
 			for _, record := range records {
 				if record.Kind == kindSetting && record.ID == "toolbars" && bytes.Contains(record.Payload, []byte("future_toolbar")) {
-					t.Fatal("unknown device-local toolbar metadata leaked into sync")
+					t.Fatal("unknown device-local toolbar metadata leaked into the backup record")
 				}
 			}
 		})

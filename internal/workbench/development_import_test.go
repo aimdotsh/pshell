@@ -52,8 +52,8 @@ func developmentImportFixtureAt(t *testing.T, port int, password string) (Option
 	}
 	if err := opened.Apply([]vault.Change{
 		{Name: hostSecretName("release-host", hostPasswordPart), Value: password},
-		{Name: backupPasswordSecret, Value: "production-backup-password"},
-		{Name: webdavPasswordSecret, Value: "production-login"},
+		{Name: legacyBackupSecret, Value: "production-backup-password"},
+		{Name: legacyWebDAVSecret, Value: "production-login"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -86,14 +86,14 @@ func TestDevelopmentImportIsReadOnlyAndRequiresConsent(t *testing.T) {
 	if state.modal != modalNone || len(state.hosts) != 1 || state.terminalScrollback != 10000 {
 		t.Fatalf("import failed: %s", state.developmentImport.err)
 	}
-	if state.sync.configured() || len(state.sessions) != 0 {
-		t.Fatal("production sync or sessions were copied")
+	if len(state.sessions) != 0 {
+		t.Fatal("production sessions were copied")
 	}
 	password, found, err := state.secrets.vault.Get(hostSecretName("release-host", hostPasswordPart))
 	if err != nil || !found || password != "fixture-password" {
 		t.Fatalf("password was not re-encrypted into destination: found=%t err=%v", found, err)
 	}
-	for _, key := range []string{backupPasswordSecret, webdavPasswordSecret} {
+	for _, key := range []string{legacyBackupSecret, legacyWebDAVSecret} {
 		if _, found, err := state.secrets.vault.Get(key); err != nil || found {
 			t.Fatalf("cloud credential copied: %s, %v", key, err)
 		}

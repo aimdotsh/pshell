@@ -183,14 +183,14 @@ func (state *State) startFormTest() string {
 	}
 	state.form.testRunning = true
 	state.form.dialogError, state.form.testNote = "", ""
-	state.status = state.messages.Tools.SyncTestRunning
+	state.status = state.messages.Tools.TestConnectionRunning
 	return ""
 }
 
 // clearFormTestStatus takes "testing" off the status line when no result is
 // going to replace it.
 func (state *State) clearFormTestStatus() {
-	if state.status == state.messages.Tools.SyncTestRunning {
+	if state.status == state.messages.Tools.TestConnectionRunning {
 		state.status = ""
 	}
 }
@@ -208,8 +208,8 @@ func (state *State) finishFormTest(serial uint32, err error) {
 		state.form.dialogError = state.backupErrorText(err)
 		return
 	}
-	state.form.dialogError, state.form.testNote = "", state.messages.Tools.SyncTestOK
-	state.status = state.messages.Tools.SyncTestOK
+	state.form.dialogError, state.form.testNote = "", state.messages.Tools.TestConnectionOK
+	state.status = state.messages.Tools.TestConnectionOK
 }
 
 func (state *State) submitForm() {
@@ -312,7 +312,7 @@ func (state *State) declareFormDialog(c ui.C) {
 			actions = append(actions, components.ButtonAction{ID: hitFormBack, Label: form.backLabel, Variant: components.ButtonOutline})
 		}
 		if form.test != nil {
-			actions = append(actions, components.ButtonAction{ID: hitFormTest, Label: state.messages.Tools.SyncTest, Variant: components.ButtonOutline, Disabled: form.testRunning})
+			actions = append(actions, components.ButtonAction{ID: hitFormTest, Label: state.messages.Tools.TestConnection, Variant: components.ButtonOutline, Disabled: form.testRunning})
 		}
 		variant := components.ButtonDefault
 		if form.danger {

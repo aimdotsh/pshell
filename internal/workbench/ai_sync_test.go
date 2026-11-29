@@ -40,16 +40,11 @@ func providerNames(state *State) []string {
 }
 
 func TestAProviderWithItsModelsAndKeyReachesTheOtherComputer(t *testing.T) {
-	server, _ := newFakeDAV(t)
 	first, _, _ := backupTestState(t)
 	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
 
 	addProviderTo(t, first, "p1")
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
+	restoreTestBackup(t, second, first)
 
 	if got := providerNames(second); len(got) != 1 || got[0] != "Work p1" {
 		t.Fatalf("the other computer has providers %v", got)
@@ -72,13 +67,9 @@ func TestAProviderWithItsModelsAndKeyReachesTheOtherComputer(t *testing.T) {
 	}
 }
 
-func TestAProviderProxyReachesTheOtherComputerWithoutItsPassword(t *testing.T) {
-	server, _ := newFakeDAV(t)
+func TestBackupRestoresProviderProxyAndPassword(t *testing.T) {
 	first, _, _ := backupTestState(t)
 	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
 
 	db, err := first.aiStore()
 	if err != nil {
@@ -94,8 +85,7 @@ func TestAProviderProxyReachesTheOtherComputerWithoutItsPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.reloadAI()
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
+	restoreTestBackup(t, second, first)
 
 	if got := providerNames(second); len(got) != 1 || got[0] != "Proxy" {
 		t.Fatalf("the other computer has providers %v", got)
@@ -110,12 +100,8 @@ func TestAProviderProxyReachesTheOtherComputerWithoutItsPassword(t *testing.T) {
 }
 
 func TestAProviderKeepsItsAuthStyleAcrossTheOtherComputer(t *testing.T) {
-	server, _ := newFakeDAV(t)
 	first, _, _ := backupTestState(t)
 	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
 
 	db, err := first.aiStore()
 	if err != nil {
@@ -131,8 +117,7 @@ func TestAProviderKeepsItsAuthStyleAcrossTheOtherComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.reloadAI()
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
+	restoreTestBackup(t, second, first)
 
 	if got := providerNames(second); len(got) != 1 || got[0] != "Relay" {
 		t.Fatalf("the other computer has providers %v", got)
@@ -143,12 +128,8 @@ func TestAProviderKeepsItsAuthStyleAcrossTheOtherComputer(t *testing.T) {
 }
 
 func TestAProviderKeepsItsRequestFormatAcrossTheOtherComputer(t *testing.T) {
-	server, _ := newFakeDAV(t)
 	first, _, _ := backupTestState(t)
 	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
 
 	db, err := first.aiStore()
 	if err != nil {
@@ -161,8 +142,7 @@ func TestAProviderKeepsItsRequestFormatAcrossTheOtherComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	first.reloadAI()
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
+	restoreTestBackup(t, second, first)
 
 	if len(second.ai.providers) != 1 || second.ai.providers[0].APIFormat != store.APIFormatResponses {
 		t.Fatalf("the other computer has %#v", second.ai.providers)
@@ -178,31 +158,6 @@ func TestAProviderRecordWithoutAuthStyleReadsAsTheDefault(t *testing.T) {
 	}}, nil)
 	if len(state.ai.providers) != 1 || state.ai.providers[0].AuthStyle != "" || state.ai.providers[0].APIFormat != "" {
 		t.Fatalf("providers = %#v", state.ai.providers)
-	}
-}
-
-func TestDeletingAProviderDeletesItOnTheOtherComputerToo(t *testing.T) {
-	server, _ := newFakeDAV(t)
-	first, _, _ := backupTestState(t)
-	second, _, _ := backupTestState(t)
-	configureSync(t, first, server)
-	configureSync(t, second, server)
-	done := first.messages.Tools.SyncDone
-	addProviderTo(t, first, "p1")
-	syncAndWait(t, first, hitSyncNow, done)
-	syncAndWait(t, second, hitSyncNow, done)
-	if len(second.ai.providers) != 1 {
-		t.Fatal("the provider did not arrive")
-	}
-
-	second.aiDeleteProvider("p1")
-	syncAndWait(t, second, hitSyncNow, done)
-	syncAndWait(t, first, hitSyncNow, done)
-	if len(first.ai.providers) != 0 {
-		t.Fatalf("the provider is still on the first computer: %v", providerNames(first))
-	}
-	if _, found, _ := first.secrets.vault.Get(aiKeySecretName("p1")); found {
-		t.Fatal("its key is still in the first computer's vault")
 	}
 }
 

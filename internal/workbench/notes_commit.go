@@ -398,11 +398,8 @@ func (s *State) acceptFolderCommit(f savedNoteFolder, payload []byte, deleting b
 	s.configBase.maxOrd = max(s.configBase.maxOrd, p.Ord)
 }
 
-func (s *State) noteCommitNotification(shared bool) {
+func (s *State) noteCommitNotification(_ bool) {
 	s.configBase.stored = true
-	if shared {
-		s.scheduleSync()
-	}
 	if s.options.Group != nil {
 		s.options.Group.settingsChanged(s)
 	}

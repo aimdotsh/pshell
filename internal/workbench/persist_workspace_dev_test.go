@@ -11,7 +11,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"pshell/internal/backup"
@@ -570,16 +569,14 @@ func TestSharedBackupDoesNotContainTheDevelopmentWorkspace(t *testing.T) {
 	}
 }
 
-func TestDevelopmentWorkspaceOnlySaveKeepsSharedRecordsAndDoesNotScheduleSync(t *testing.T) {
+func TestDevelopmentWorkspaceOnlySaveKeepsSharedRecords(t *testing.T) {
 	options := freshOptions(t)
 	options.StatePath = filepath.Join(filepath.Dir(options.KnownHostsPath), "config.db")
 	release := releaseWorkspaceFixture()
-	release.Sync = &savedSync{URL: "https://dav.example.com/dav"}
 	saveReleaseState(t, options.StatePath, release)
 	saveDevelopmentWorkspace(t, options.StatePath, `{}`)
 
 	state := newTestState(t, options)
-	state.syncDelay = time.Hour
 	state.lastSaved, state.hasSaved = state.snapshot(), true
 	beforeRecords, err := state.config.Records()
 	if err != nil {
@@ -604,9 +601,6 @@ func TestDevelopmentWorkspaceOnlySaveKeepsSharedRecordsAndDoesNotScheduleSync(t 
 	}
 	if !reflect.DeepEqual(afterRecords, beforeRecords) {
 		t.Fatalf("development workspace save changed shared records:\n before=%v\n after=%v", beforeRecords, afterRecords)
-	}
-	if state.sync.timer != nil {
-		t.Fatal("development workspace save scheduled a sync")
 	}
 	_, afterLocal, err := state.config.Load()
 	if err != nil {
