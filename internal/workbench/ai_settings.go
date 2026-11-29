@@ -560,7 +560,10 @@ func (state *State) aiDialogClick(id gfx.ID) {
 	cfg := &state.ai.cfg
 	switch cfg.dialog {
 	case aiDialogCLILogin:
-		if id == hitAISetFormDismiss || id == hitAISetFormClose || id == hitAISetFormCancel {
+		switch id {
+		case hitAICLILoginCopy:
+			state.copyCLILoginSelection()
+		case hitAISetFormDismiss, hitAISetFormClose, hitAISetFormCancel:
 			state.aiStopCLILogin()
 		}
 	case aiDialogProvider:
@@ -685,8 +688,8 @@ func (state *State) aiCloseDialog() {
 }
 
 func (state *State) aiSettingsPointer(event gfx.PointerEvent) (gfx.EventResult, bool) {
-	if state.ai.login != nil && event.Target == hitAICLILoginTerminal {
-		return gfx.EventResult{Handled: true, Focus: hitAICLILoginTerminal}, true
+	if login := state.ai.login; login != nil && event.Target == hitAICLILoginTerminal {
+		return state.aiCLILoginPointer(login, event), true
 	}
 	// Pressing the step field selects the count as a whole and keeps the
 	// runtime from placing a caret inside it: typing replaces the value.
@@ -714,7 +717,10 @@ func (state *State) aiSettingsKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
 			state.aiStopCLILogin()
 			return gfx.EventResult{Handled: true, Repaint: true}, true
 		}
-		return state.aiCLILoginKey(event), true
+		if event.Target == hitAICLILoginTerminal {
+			return state.aiCLILoginKey(event), true
+		}
+		return gfx.EventResult{}, false
 	}
 	if !state.aiSettingsVisible() {
 		return gfx.EventResult{}, false

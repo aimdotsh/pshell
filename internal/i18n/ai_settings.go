@@ -76,23 +76,24 @@ type AISettingsMessages struct {
 	CLIModelsNote            string
 	CLIModelsCheck           string
 
-	CLIAuthTitle      string
-	CLIAuthLogin      string
-	CLIAuthDevice     string
-	CLIAuthRecheck    string
-	CLIAuthUnknown    string
-	CLIAuthSignedOut  string
-	CLIAuthConfigured string
-	CLIAuthChecking   string
-	CLIAuthSigningIn  string
-	CLIAuthFailed     string
-	CLIAuthCanceled   string
-	CLIAuthTimeout    string
-	CLIAuthSensitive  string
-	CLIErrInstall     string
-	CLIErrVersion     string
-	CLIErrLogin       string
-	CLIErrRunFmt      string
+	CLIAuthTitle         string
+	CLIAuthLogin         string
+	CLIAuthDevice        string
+	CLIAuthRecheck       string
+	CLIAuthUnknown       string
+	CLIAuthSignedOut     string
+	CLIAuthConfigured    string
+	CLIAuthChecking      string
+	CLIAuthSigningIn     string
+	CLIAuthFailed        string
+	CLIAuthCanceled      string
+	CLIAuthTimeout       string
+	CLIAuthSensitive     string
+	CLIAuthCopySelection string
+	CLIErrInstall        string
+	CLIErrVersion        string
+	CLIErrLogin          string
+	CLIErrRunFmt         string
 
 	CLIErrCompatibilityFmt string
 	CLIErrCheckUnavailable string

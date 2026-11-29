@@ -128,6 +128,55 @@ func TestLoginPasteShortcutCannotReachActiveSSHSession(t *testing.T) {
 	}
 }
 
+func TestCLILoginCopiesOnlyExplicitlySelectedText(t *testing.T) {
+	w := newSettingsWorld(t, newLister())
+	s := w.state
+	s.terminalCopyOnSelect = true
+	var copied []string
+	s.options.SetClipboardText = func(text string) error {
+		copied = append(copied, text)
+		return nil
+	}
+	local := newTerminal(90, 16)
+	const url = "https://example.test/device"
+	const code = "TEST-ABCDE"
+	local.screen.Write([]byte(url + "\r\n" + code))
+	s.ai.login = &aiCLILogin{term: local, cancel: func() {}, finished: true}
+	s.ai.cfg.dialog = aiDialogCLILogin
+	w.paint()
+	selectLine := func(row, width int) {
+		t.Helper()
+		geometry := s.ai.login.geometry
+		pointer := gfx.PointerEvent{Target: hitAICLILoginTerminal, Button: gfx.PointerButtonPrimary,
+			X: geometry.left + .5*s.cellWidth, Y: geometry.top + (float32(row)+.5)*s.cellHeight, Kind: gfx.PointerDown}
+		s.Pointer(pointer)
+		pointer.Kind, pointer.Captured = gfx.PointerMove, true
+		pointer.X += float32(width-1) * s.cellWidth
+		if result := s.Pointer(pointer); result.ClipboardText != "" {
+			t.Fatal("pointer selection wrote to the clipboard automatically")
+		}
+		pointer.Kind = gfx.PointerUp
+		if result := s.Pointer(pointer); result.ClipboardText != "" {
+			t.Fatal("pointer release wrote to the clipboard automatically")
+		}
+	}
+	selectLine(0, len(url))
+	if len(copied) != 0 {
+		t.Fatal("authentication output was copied before an explicit action")
+	}
+	chord := s.shortcuts.chords.Chord(shortcutCopy)
+	s.Shortcut(gfx.KeyEvent{Target: hitAICLILoginTerminal, Modifiers: chord.Modifiers, Text: string(chord.Char)})
+	selectLine(1, len(code))
+	canvas, _ := w.paint()
+	if _, ok := hitByID(canvas, hitAICLILoginCopy); !ok {
+		t.Fatal("the Copy selected text button was not painted")
+	}
+	s.Click(hitAICLILoginCopy)
+	if len(copied) != 2 || copied[0] != url || copied[1] != code {
+		t.Fatalf("copied fixture selections: %q", copied)
+	}
+}
+
 func TestCLILoginErrorProvidesExplicitProviderActionWithoutAutoLogin(t *testing.T) {
 	w := newSettingsWorld(t, newLister("default"))
 	s := w.state

@@ -651,8 +651,10 @@ func terminalMouseModifiers(modifiers gfx.Modifiers) term.MouseModifiers {
 }
 
 func (state *State) terminalPositionAt(session *Session, x, y float32) term.Position {
-	geometry := state.terminalWindowLayout(session.ID)
-	terminal := session.term
+	return state.terminalPositionInGrid(session.term, state.terminalWindowLayout(session.ID), x, y)
+}
+
+func (state *State) terminalPositionInGrid(terminal *terminal, geometry terminalGeometry, x, y float32) term.Position {
 	if terminal == nil {
 		return term.Position{}
 	}

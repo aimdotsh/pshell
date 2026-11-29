@@ -25,6 +25,7 @@ var (
 	hitAICLIDevice        = tree.ID(aiSettingsHits, "ai-cli-device-login")
 	hitAICLIRecheck       = tree.ID(aiSettingsHits, "ai-cli-recheck")
 	hitAICLILoginTerminal = tree.ID(aiSettingsHits, "ai-cli-login-terminal")
+	hitAICLILoginCopy     = tree.ID(aiSettingsHits, "ai-cli-login-copy")
 )
 
 type aiCLILogin struct {
@@ -230,6 +231,7 @@ func (s *State) aiPumpCLILogin() {
 	t.rx = t.shell.Drain(t.rx[:0])
 	if len(t.rx) > 0 {
 		t.screen.Write(t.rx)
+		t.selection.trim(t.screen)
 		clear(t.rx)
 		t.rx = t.rx[:0]
 	}
@@ -247,6 +249,58 @@ func (s *State) aiPumpCLILogin() {
 			s.aiCheckCLIAuth(login.provider)
 		}
 	default:
+	}
+}
+
+// aiCLILoginPointer selects text without the normal terminal's link, mouse
+// reporting, copy-on-select, or context-menu callbacks.
+func (s *State) aiCLILoginPointer(login *aiCLILogin, event gfx.PointerEvent) gfx.EventResult {
+	t := login.term
+	point := t.screen.PointAt(s.terminalPositionInGrid(t, login.geometry, event.X, event.Y))
+	selection := &t.selection
+	result := gfx.EventResult{Handled: true, Repaint: true}
+	switch event.Kind {
+	case gfx.PointerDown:
+		if event.Button != gfx.PointerButtonPrimary && event.Button != gfx.PointerButtonNone {
+			return gfx.EventResult{Handled: true}
+		}
+		result.Focus = hitAICLILoginTerminal
+		if event.ClickCount >= 2 {
+			unit := unitWord
+			if event.ClickCount >= 3 {
+				unit = unitLine
+			}
+			selection.beginUnit(t.screen, point, unit)
+		} else {
+			selection.begin(point)
+		}
+	case gfx.PointerMove:
+		result.Repaint = event.Captured && selection.extendUnit(t.screen, point)
+	case gfx.PointerUp:
+		result.Repaint = selection.extendUnit(t.screen, point)
+		selection.dragging = false
+	case gfx.PointerExit:
+		selection.dragging = false
+	default:
+		result.Repaint = false
+	}
+	return result
+}
+
+func (s *State) copyCLILoginSelection() {
+	if login := s.ai.login; login != nil {
+		t := login.term
+		t.selection.trim(t.screen)
+		if !t.selection.selected {
+			return
+		}
+		if value := t.selection.text(t.screen); value != "" {
+			if err := s.options.SetClipboardText(value); err != nil {
+				s.status = fmt.Sprintf(s.messages.StatusClipboardFailedFmt, err)
+				return
+			}
+			s.status = s.messages.StatusClipboardCopied
+		}
 	}
 }
 func (s *State) aiStopCLILogin() {
@@ -364,6 +418,7 @@ func (s *State) declareAICLILogin(c ui.C) {
 		})
 	})
 	dialog.Footer(func() {
+		ui.Button(c, m.CLIAuthCopySelection).Secondary().Disabled(login.term == nil || !login.term.selection.selected).Hit(hitAICLILoginCopy, m.CLIAuthCopySelection)
 		label := s.messages.Cancel
 		if login.finished {
 			label = m.FormSave

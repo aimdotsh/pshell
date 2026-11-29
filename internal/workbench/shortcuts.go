@@ -616,6 +616,12 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
 				login.term.shell.Write(term.EncodePaste(text, login.term.screen.Modes().BracketedPaste))
 			}
 		}
+		if action == shortcutCopy && event.Target == hitAICLILoginTerminal {
+			if chord.Modifiers == gfx.ModifierControl && chord.Char == 'c' && !login.term.selection.selected {
+				return gfx.EventResult{}
+			}
+			state.copyCLILoginSelection()
+		}
 		if action == shortcutCloseTab {
 			state.aiStopCLILogin()
 		}
