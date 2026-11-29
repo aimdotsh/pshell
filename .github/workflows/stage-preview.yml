@@ -1,0 +1,109 @@
+name: Stage pshell preview
+run-name: Stage ${{ inputs.tag }} from package run ${{ inputs.package_run }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag with a draft prerelease
+        required: true
+        type: string
+      package_run:
+        description: Successful Package pshell workflow run ID for the tag
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: pshell-preview-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      PACKAGE_RUN: ${{ inputs.package_run }}
+    steps:
+      - name: Verify the tag, package run, and draft
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || ! $PACKAGE_RUN =~ ^[0-9]+$ ]]; then
+            echo 'Expected a version tag (vX.Y.Z) and a numeric workflow run ID.' >&2
+            exit 1
+          fi
+          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          gh api "repos/$GH_REPO/actions/runs/$PACKAGE_RUN" |
+            jq -e --arg tag "$TAG" --arg commit "$commit" '
+              .path == ".github/workflows/package.yml" and
+              .event == "push" and .conclusion == "success" and
+              .head_branch == $tag and .head_sha == $commit
+            '
+          release=$(gh api --paginate "repos/$GH_REPO/releases" |
+            jq -er --arg tag "$TAG" '.[] | select(.tag_name == $tag and .draft and .prerelease and .name == ("pshell " + $tag)) | .id')
+          printf 'commit=%s\nversion=%s\nrelease=%s\n' "$commit" "${TAG#v}" "$release" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.package_run }}
+          pattern: pshell-${{ steps.source.outputs.version }}-*
+          path: ${{ runner.temp }}/pshell-packages
+      - name: Verify the package matrix and stage missing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RELEASE_ID: ${{ steps.source.outputs.release }}
+        run: |
+          export LC_ALL=C
+          asset_dir="$RUNNER_TEMP/pshell-release-assets"
+          manifest="$RUNNER_TEMP/pshell-checksums"
+          mkdir "$asset_dir"
+          touch "$manifest"
+          for platform in mac linux windows; do
+            dir="$RUNNER_TEMP/pshell-packages/pshell-$VERSION-$platform"
+            bash tools/release.sh --check-dir "$dir" --version "$VERSION" --platforms "$platform"
+            cp "$dir"/pshell* "$asset_dir/"
+            cat "$dir/SHA256SUMS" >> "$manifest"
+          done
+          sort -k2 "$manifest" > "$asset_dir/SHA256SUMS"
+          bash tools/release.sh --check-dir "$asset_dir" --version "$VERSION"
+
+          assets_url="repos/$GH_REPO/releases/$RELEASE_ID/assets?per_page=100"
+          remote=$(gh api "$assets_url")
+          cd "$asset_dir"
+          if [[ -n $(comm -13 <(printf '%s\n' * | sort) <(jq -r '.[].name' <<< "$remote" | sort)) ]]; then
+            echo 'The draft contains unexpected assets.' >&2
+            exit 1
+          fi
+          missing=()
+          for file in *; do
+            digest=$(sha256sum "$file" | cut -d ' ' -f1)
+            existing=$(jq -r --arg name "$file" '.[] | select(.name == $name) | [.state, .digest] | @tsv' <<< "$remote")
+            if [[ -z $existing ]]; then
+              missing+=("$file")
+            elif [[ $existing != "uploaded"$'\t'"sha256:$digest" ]]; then
+              printf 'The draft already has a conflicting asset for %s.\n' "$file" >&2
+              exit 1
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$TAG" "${missing[@]}"
+          fi
+
+          gh api "$assets_url" > "$RUNNER_TEMP/pshell-remote-assets.json"
+          diff -u \
+            <(sha256sum * | awk '{print $2 "\tsha256:" $1}' | sort) \
+            <(jq -r '.[] | select(.state == "uploaded") | [.name, .digest] | @tsv' "$RUNNER_TEMP/pshell-remote-assets.json" | sort)
+          printf 'Verified GitHub release assets for %s.\n' "$TAG"
