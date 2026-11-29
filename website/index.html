@@ -1,35 +1,74 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-accent="mint">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 是面向 macOS、Windows 和 Linux 的开源 GPU 原生远程运维工作台，集成 SSH、SFTP、端口转发、RDP、VNC 和 AI 助手。">
-  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="不止于 Shell —— 从字符终端到像素级 AI 驾驶舱。pshell 在一个纯本地离线的 GPU 原生窗口中集成 SSH/Mosh、SFTP、安全隧道、RDP/VNC 实时色阶调节与远端零安装的协议级 AI 视觉操控。">
+  <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="pshell · 原生远程运维工作台">
-  <meta property="og:description" content="一个原生窗口，管理终端、文件、隧道和远程桌面。">
-  <meta property="og:image" content="https://pshell.admtwj803113.chatgpt.site/assets/pshell-icon.png">
+  <meta property="og:title" content="pshell · 不止于 Shell — 从字符终端到像素级 AI 驾驶舱">
+  <meta property="og:description" content="Pixel × Pilot × Private：接管字符流与像素帧的开源 GPU 原生远程运维工作台。">
+  <meta property="og:image" content="assets/og-banner.svg">
   <link rel="icon" type="image/svg+xml" href="assets/pshell-icon.svg">
   <link rel="stylesheet" href="styles.css">
-  <title>pshell · 原生远程运维工作台</title>
+  <title>pshell · 不止于 Shell — 从字符终端到像素级 AI 驾驶舱</title>
   <script defer src="site.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-text="skip">跳到正文</a>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="pshell-glyph" viewBox="0 0 160 160">
+        <rect width="160" height="160" rx="34" fill="#0e1420"/>
+        <g transform="translate(12 13.2) scale(.84)">
+          <g transform="translate(4 8)">
+            <g fill="var(--brand-mark, #38dfae)">
+              <path fill-rule="evenodd" d="M13 55C13 25.2 37.2 1 67 1s54 24.2 54 54-24.2 54-54 54H37v30a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V55ZM67 23a32 32 0 1 0 0 64 32 32 0 1 0 0-64Z"/>
+              <path d="m49 44 12 11-12 11m22 1h14" fill="none" stroke="var(--brand-mark, #38dfae)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g fill="#edf2f8" transform="translate(17.93 106.8) scale(.55)">
+              <path d="M52.8 49.9c4 3.5 9.3 5.3 14.9 5.3 4.4 0 7-1.2 7-3.5 0-2.4-3-3.2-8.5-4.3-7.2-1.5-15.5-4.1-15.5-12.2 0-7.6 6.7-12.2 16.8-12.2 7.1 0 13.1 2 17.5 6l-5.6 6.3c-3.2-2.8-7.4-4-12.3-4-3.7 0-6 1-6 3.1 0 2.2 2.8 3 8 4.1C77 40.1 85.3 42.7 85.3 51c0 8-7.3 13-17.7 13C59.5 64 52 61.4 47.4 57l5.4-7.1Z"/>
+              <path d="M94 10h10.5v19c3-4 7.6-6 13-6 9.1 0 14.9 6.1 14.9 15.6V63h-10.5V40.5c0-5.3-2.6-8.2-7.8-8.2-5.7 0-9.6 3.9-9.6 9.4V63H94V10Z"/>
+              <path fill-rule="evenodd" d="M161.5 23c12.2 0 20.1 8.3 20.1 20.2V47h-29.9c1.3 5.3 5.5 8.1 11.1 8.1 4.8 0 8.2-1.7 11.2-4.8l6.4 5.3c-4.3 5.5-10.6 8.4-18.4 8.4-12.8 0-21.3-8.4-21.3-20.5 0-11.8 8.5-20.5 20.8-20.5Zm-9.7 16h19.5c-.8-4.7-4.4-7.4-9.7-7.4-5 0-8.7 2.8-9.8 7.4Z"/>
+              <path d="M191 10h10.5v53H191zm22 0h10.5v53H213z"/>
+            </g>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#" aria-label="pshell">
-        <img src="assets/pshell-icon.svg" alt="" width="38" height="38">
-        <span>pshell<span class="brand-cursor">_</span></span>
-      </a>
+      <div class="brand-group">
+        <a class="brand" href="#" aria-label="pshell">
+          <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <a class="version-pill" href="#changelog" title="pshell v0.4.42">v0.4.42</a>
+      </div>
+
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
-        <a href="#features" data-text="navFeatures">功能</a>
-        <a href="#local" data-text="navLocal">本地数据</a>
-        <a href="#get" data-text="navGet">获取</a>
+        <a href="#workbench" data-text="navWorkbench">交互预览</a>
+        <a href="#features" data-text="navFeatures">核心能力</a>
+        <a href="#security" data-text="navSecurity">安全与本地</a>
+        <a href="#changelog" data-text="navChangelog">v0.4.42 更新</a>
+        <a href="#download" data-text="navGet">下载</a>
       </nav>
+
       <div class="header-actions">
+        <div class="accent-swatches" role="radiogroup" aria-label="切换图标主题色" data-label="accentPickerLabel">
+          <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="Mint" aria-label="薄荷绿" data-label="swatchMint"><i style="--swatch:#38dfae"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="blue" title="Blue" aria-label="经典蓝" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="red" title="China Red" aria-label="中国红" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="violet" title="Violet" aria-label="紫罗兰" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="orange" title="Orange" aria-label="活力橙" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="graphite" title="Graphite" aria-label="石墨灰" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
+        </div>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="切换深浅色主题" data-label="themeToggleLabel">◐</button>
         <button class="language" type="button" id="language" lang="en" aria-label="Switch to English" hidden>EN</button>
-        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </header>
@@ -38,174 +77,557 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="container">
         <div class="hero-intro">
-          <p class="product-type"><span aria-hidden="true">&gt;_</span> <span data-text="productType">开源 · GPU 原生 · 本地优先</span></p>
-          <h1 id="hero-title"><span data-text="heroTitle">终端与远程运维，</span><br><span class="highlight" data-text="heroAccent">一个原生工作台</span></h1>
-          <p class="hero-description" data-text="heroDescription">用 pshell 登录主机、传输文件、管理隧道和查看远程桌面。一个原生窗口，支持 macOS、Windows 和 Linux。</p>
+          <p class="product-type">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span data-text="productType">Pixel × Pilot × Private · Viva GPU 原生 · 100% 本地离线</span>
+          </p>
+          <h1 id="hero-title">
+            <span data-text="heroTitle">不止于 Shell，</span><br>
+            <span class="highlight" data-text="heroAccent">从字符终端到像素级 AI 驾驶舱</span>
+          </h1>
+          <p class="hero-description" data-text="heroDescription">
+            名字克制，能力越界。pshell 在一个零 Electron 的轻量 GPU 原生窗口内，同时接管 SSH/Mosh 字符流、SFTP 双栏传输、安全隧道、纯 Go RDP/VNC 实时色阶净化，以及远端零安装的协议级 AI 视觉操控。
+          </p>
           <div class="hero-actions">
-            <a class="button button-primary" href="#get" data-text="getPshell">获取 pshell</a>
-            <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" data-text="viewSource">查看源码</a>
+            <a class="button button-primary" id="smart-download-btn" href="#download">
+              <span id="smart-download-text" data-text="getPshell">下载 pshell v0.4.42</span>
+            </a>
+            <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener" data-text="viewSource">查看 GitHub 源码</a>
           </div>
+          <ul class="hero-metrics" aria-label="核心架构指标" data-label="metricsLabel">
+            <li><strong>0</strong> <span data-text="metricZeroCloud">云同步与后台遥测请求</span></li>
+            <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">默认安全 RDP 与实时色阶调节</span></li>
+            <li><strong>AI-KVM</strong> <span data-text="metricAI">协议级远程桌面截屏授权与鼠键操控</span></li>
+            <li><strong>macOS · Win · Linux</strong> <span data-text="metricPlatforms">x64 与 ARM64 全平台原生构建</span></li>
+          </ul>
         </div>
 
-        <figure class="showcase" aria-labelledby="preview-caption">
+        <figure class="showcase" id="workbench" aria-labelledby="preview-caption">
           <div class="app-window">
             <div class="window-bar">
               <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="window-title">pshell</span>
-              <span class="window-context" data-text="previewContext">示例工作区</span>
+              <span class="window-title">
+                <svg width="18" height="18" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+                <span>pshell</span>
+              </span>
+              <span class="window-context" data-text="previewContext">本地加密保险库 · 离线模式已锁定</span>
             </div>
+
             <div class="app-layout">
-              <aside class="app-sidebar" aria-label="示例主机" data-label="previewHosts">
-                <div class="sidebar-title" data-text="hosts">主机</div>
-                <div class="sidebar-group" data-text="infrastructure">基础设施</div>
-                <div class="host selected-host"><span class="host-icon" aria-hidden="true">›_</span><span>staging-web</span></div>
-                <div class="host"><span class="host-icon" aria-hidden="true">›_</span><span>db-replica</span></div>
-                <div class="host"><span class="host-icon" aria-hidden="true">›_</span><span>bastion</span></div>
-                <div class="sidebar-group workspace-group" data-text="workspace">工作区</div>
-                <div class="host workspace-entry"><span class="host-icon" aria-hidden="true">▤</span><span data-text="runbook">运维笔记</span></div>
+              <aside class="app-sidebar" aria-label="示例主机列表" data-label="previewHosts">
+                <div class="sidebar-brand">
+                  <span class="sidebar-title" data-text="hosts">主机与会话</span>
+                  <span class="sidebar-badge">AES-256</span>
+                </div>
+                <div class="sidebar-group" data-text="infrastructure">Linux 基础设施</div>
+                <button type="button" class="host selected-host" data-target-tab="tab-terminal">
+                  <span class="host-icon" aria-hidden="true">›_</span>
+                  <span>prod-api-01</span>
+                  <small>SSH</small>
+                </button>
+                <button type="button" class="host" data-target-tab="tab-files">
+                  <span class="host-icon" aria-hidden="true">▱</span>
+                  <span>release-store</span>
+                  <small>SFTP</small>
+                </button>
+                <button type="button" class="host" data-target-tab="tab-forwarding">
+                  <span class="host-icon" aria-hidden="true">⇄</span>
+                  <span>bastion-gw</span>
+                  <small>Jump</small>
+                </button>
+                <div class="sidebar-group" data-text="winGroup">内网图形桌面</div>
+                <button type="button" class="host" data-target-tab="tab-rdp">
+                  <span class="host-icon" aria-hidden="true">▣</span>
+                  <span>win-bastion-04</span>
+                  <small>RDP</small>
+                </button>
+                <button type="button" class="host" data-target-tab="tab-ai">
+                  <span class="host-icon" aria-hidden="true">✦</span>
+                  <span>win-ops-agent</span>
+                  <small>AI</small>
+                </button>
               </aside>
+
               <div class="app-content">
-                <div class="demo-tabs" role="tablist" aria-label="工作台预览" data-label="previewTabs">
-                  <button type="button" id="tab-terminal" role="tab" aria-selected="true" aria-controls="demo-terminal"><span aria-hidden="true">›_</span><span data-text="terminal">终端</span></button>
-                  <button type="button" id="tab-files" role="tab" aria-selected="false" aria-controls="demo-files" tabindex="-1"><span aria-hidden="true">▱</span><span>SFTP</span></button>
-                  <button type="button" id="tab-forwarding" role="tab" aria-selected="false" aria-controls="demo-forwarding" tabindex="-1"><span aria-hidden="true">⇄</span><span data-text="forwarding">端口转发</span></button>
+                <div class="demo-tabs" role="tablist" aria-label="工作台功能预览" data-label="previewTabs">
+                  <button type="button" id="tab-terminal" role="tab" aria-selected="true" aria-controls="demo-terminal">
+                    <span aria-hidden="true">›_</span><span data-text="tabTerminal">SSH / Mosh 终端</span>
+                  </button>
+                  <button type="button" id="tab-rdp" role="tab" aria-selected="false" aria-controls="demo-rdp" tabindex="-1">
+                    <span aria-hidden="true">▣</span><span data-text="tabRDP">RDP 色阶实验室</span>
+                  </button>
+                  <button type="button" id="tab-ai" role="tab" aria-selected="false" aria-controls="demo-ai" tabindex="-1">
+                    <span aria-hidden="true">✦</span><span data-text="tabAI">AI 视觉操控</span>
+                  </button>
+                  <button type="button" id="tab-files" role="tab" aria-selected="false" aria-controls="demo-files" tabindex="-1">
+                    <span aria-hidden="true">▱</span><span data-text="tabSFTP">安全 SFTP</span>
+                  </button>
+                  <button type="button" id="tab-forwarding" role="tab" aria-selected="false" aria-controls="demo-forwarding" tabindex="-1">
+                    <span aria-hidden="true">⇄</span><span data-text="tabForwarding">端口转发</span>
+                  </button>
                 </div>
+
+                <!-- Tab 1: SSH / Mosh Terminal -->
                 <div class="demo-view" id="demo-terminal" role="tabpanel" aria-labelledby="tab-terminal" tabindex="0">
-                  <div class="console-pane">
-                    <div class="console-session"><span>ops@staging-web</span><span>~/services</span></div>
-                    <pre class="terminal-output"><span class="comment"># Staging environment</span>
-<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ uptime
- 09:41:18 up 12 days,  3:26,  1 user
- load average: 0.18, 0.22, 0.19
+                  <div class="terminal-grid">
+                    <div class="console-pane">
+                      <div class="console-session">
+                        <span>ops@prod-api-01</span>
+                        <span data-text="termRoute">经由 bastion-gw 跳板 · Kitty 键盘协议</span>
+                      </div>
+                      <div class="osc-guard" role="region" aria-label="剪贴板防护提示">
+                        <span class="guard-badge" data-text="guardBadge">OSC 52 拦截确认</span>
+                        <span data-text="oscPrompt">远端程序请求向本机剪贴板写入 48 B 文本，是否允许？</span>
+                        <span class="guard-pills"><em data-text="denyBtn">拒绝</em><strong data-text="allowOnceBtn">允许一次</strong></span>
+                      </div>
+                      <pre class="terminal-output"><span class="comment"># SSH host certificate verified (ed25519-cert-v01)</span>
+<span class="prompt">ops@prod-api-01</span><span class="path"> /srv/gateway</span> $ systemctl status api-ingress --no-pager -n 3
+<span class="ok-code">●</span> api-ingress.service - Edge Gateway Worker
+   Active: <span class="ok-code">active (running)</span> since Mon 2026-11-30 02:14:09 CST; 4h 35min ago
+     Docs: https://internal.example.com/runbook
 
-<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ ls -lh
-<span class="muted-code">drwxr-xr-x</span>  <span class="folder-code">nginx/</span>
-<span class="muted-code">drwxr-xr-x</span>  <span class="folder-code">deploy/</span>
-<span class="muted-code">-rw-r--r--</span>  README.md
-
-<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ <span class="caret" aria-hidden="true"></span></pre>
+<span class="prompt">ops@prod-api-01</span><span class="path"> /srv/gateway</span> $ mosh-server new -s -c 256 -l LANG=en_US.UTF-8
+<span class="muted-code">MOSH CONNECT 60004 [roaming session armed · zero packet loss]</span>
+<span class="prompt">ops@prod-api-01</span><span class="path"> /srv/gateway</span> $ <span class="caret" aria-hidden="true"></span></pre>
+                    </div>
+                    <aside class="console-meta">
+                      <h3 data-text="sessionMetaTitle">连接安全态</h3>
+                      <dl>
+                        <div><dt data-text="protocol">协议栈</dt><dd>SSH-2 / Mosh</dd></div>
+                        <div><dt data-text="jump">跳板链路</dt><dd>bastion-gw → prod-api-01</dd></div>
+                        <div><dt data-text="hostCert">主机证书</dt><dd data-text="hostCertVal">密码学签名已校验</dd></div>
+                        <div><dt data-text="vaultKey">凭据解密</dt><dd data-text="vaultKeyVal">系统钥匙串 + AES-256-GCM</dd></div>
+                      </dl>
+                    </aside>
                   </div>
-                  <aside class="console-meta">
-                    <h3 data-text="session">会话</h3>
-                    <dl>
-                      <div><dt data-text="protocol">协议</dt><dd>SSH</dd></div>
-                      <div><dt data-text="host">主机</dt><dd>staging-web</dd></div>
-                      <div><dt data-text="jump">跳板机</dt><dd>bastion</dd></div>
-                      <div><dt data-text="encoding">编码</dt><dd>UTF-8</dd></div>
-                    </dl>
-                  </aside>
                 </div>
+
+                <!-- Tab 2: RDP Display Levels Interactive Lab -->
+                <div class="demo-view" id="demo-rdp" role="tabpanel" aria-labelledby="tab-rdp" tabindex="0" hidden>
+                  <div class="rdp-lab">
+                    <div class="rdp-toolbar">
+                      <div class="rdp-conn-pills">
+                        <span class="pill-ok">RDP · NLA + TLS 1.3</span>
+                        <span class="pill-neutral" data-text="rdpClipFallback">受限剪贴板：已启用扫描码自动回退输入</span>
+                      </div>
+                      <div class="levels-control" role="group" aria-label="切换显示色阶范围" data-label="levelsGroupLabel">
+                        <span class="levels-label" data-text="levelsLabel">显示色阶范围：</span>
+                        <button type="button" class="level-btn active" data-level="full" data-text="levelFull">全色阶 (0–255)</button>
+                        <button type="button" class="level-btn" data-level="soft" data-text="levelSoft">柔和 (10–242)</button>
+                        <button type="button" class="level-btn" data-level="studio" data-text="levelStudio">视频色阶 (16–235)</button>
+                        <button type="button" class="level-btn" data-level="high" data-text="levelHigh">高对比 (28–218)</button>
+                      </div>
+                    </div>
+
+                    <div class="rdp-canvas" id="rdp-screen" data-display-level="full">
+                      <div class="rdp-overlay-noise" aria-hidden="true">
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                        <span>SESSION-AUDIT-10.24.8.19 · WIN-BASTION-04</span>
+                      </div>
+                      <div class="win-desktop-card">
+                        <div class="win-titlebar">
+                          <span data-text="winWindowTitle">Windows PowerShell · 服务巡检台 (win-bastion-04)</span>
+                          <span>— □ ×</span>
+                        </div>
+                        <div class="win-body">
+                          <p class="win-cmd">PS C:\Ops&gt; Get-Service -Name TermService, WinRM, MSSQLSERVER</p>
+                          <pre>Status   Name               DisplayName
+------   ----               -----------
+Running  MSSQLSERVER        SQL Server (MSSQLSERVER)
+Running  TermService        Remote Desktop Services
+Running  WinRM              Windows Remote Management</pre>
+                          <p class="win-status-note" id="levels-live-note" data-text="levelsHintFull">
+                            当前为 0–255 原始全色阶：点击上方「视频色阶 (16–235)」或「高对比 (28–218)」实时体验客户端像素重映射，无需重连即可净化高光底纹并增强文字锐度。
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 3: Multimodal AI Computer Use & Disclosure Gate -->
+                <div class="demo-view" id="demo-ai" role="tabpanel" aria-labelledby="tab-ai" tabindex="0" hidden>
+                  <div class="ai-split">
+                    <div class="ai-remote-stage">
+                      <div class="stage-header">
+                        <span>win-ops-agent · 1920×1080 RDP</span>
+                        <span class="stage-tag" data-text="aiZeroInstall">被控端零安装 · 不抢本机物理鼠标</span>
+                      </div>
+                      <div class="stage-screen">
+                        <div class="stage-dialog">
+                          <strong data-text="winCertDialogTitle">IIS 证书绑定管理器 (443)</strong>
+                          <p data-text="winCertDialogBody">当前证书将于 3 天后到期，点击「重绑新证书」以加载最新 PEM。</p>
+                          <div class="stage-btn-row">
+                            <span class="fake-win-btn target-btn" id="ai-target-btn" data-text="winRebindBtn">重绑新证书 (R)</span>
+                            <span class="fake-win-btn" data-text="winCancelBtn">取消</span>
+                          </div>
+                          <div class="ai-crosshair" id="ai-crosshair" aria-hidden="true">
+                            <i></i><span>(642, 318)</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="ai-chat-panel">
+                      <div class="ai-panel-head">
+                        <strong data-text="aiPanelTitle">AI 助手 · Agent 模式</strong>
+                        <span class="codex-badge" data-text="codexIsolated">独立 Codex Profile</span>
+                      </div>
+                      <div class="ai-msg user-msg" data-text="aiUserPrompt">帮我检查当前远程 Windows 窗口并完成 443 端口证书重绑。</div>
+
+                      <div class="ai-disclosure-box" id="ai-disclosure-card">
+                        <div class="disclosure-title" data-text="disclosureTitle">🔒 独立截屏共享审批 (DesktopDisclosure)</div>
+                        <p data-text="disclosureDesc">允许在本次请求中向所选视觉模型发送「win-ops-agent」的远程桌面截图吗？画面可能包含敏感信息，输出已启用自动脱敏。</p>
+                        <button type="button" class="approve-shot-btn" id="approve-shot-btn" data-text="approveShotBtn">批准本次会话截屏并继续演示</button>
+                      </div>
+
+                      <div class="ai-trace" id="ai-trace-log">
+                        <div class="trace-item"><code>desktop_screenshot</code> <span data-text="traceStep1">坐标换算 1280×720 → 1920×1080，密钥自动 Redact</span></div>
+                        <div class="trace-item"><code>desktop_mouse</code> <span data-text="traceStep2">后台左键点击 (642, 318)，跟拍异常亦保留成功状态</span></div>
+                        <div class="trace-item"><code>desktop_keyboard</code> <span data-text="traceStep3">发送 Alt+R 确认并核验绑定结果</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tab 4: Hardened SFTP -->
                 <div class="demo-view" id="demo-files" role="tabpanel" aria-labelledby="tab-files" tabindex="0" hidden>
                   <div class="file-columns">
                     <div class="file-pane">
-                      <h3 data-text="thisDevice">本机</h3>
-                      <p class="file-path">~/Downloads</p>
-                      <table><caption class="sr-only" data-text="localList">本机文件示例</caption><thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小</th></tr></thead><tbody>
-                        <tr><td><span class="file-kind" aria-hidden="true">▱</span>backups</td><td>—</td></tr>
-                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>notes.md</td><td>4 KB</td></tr>
-                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>site.conf</td><td>2 KB</td></tr>
-                      </tbody></table>
+                      <div class="pane-head">
+                        <h3 data-text="thisDevice">本机沙盒目录</h3>
+                        <span class="pill-ok" data-text="sftpLinkSafe">软链接越界校验已开启</span>
+                      </div>
+                      <p class="file-path">~/Releases/2026-11</p>
+                      <table>
+                        <caption class="sr-only" data-text="localList">本机文件示例</caption>
+                        <thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小</th></tr></thead>
+                        <tbody>
+                          <tr><td><span class="file-kind" aria-hidden="true">▱</span>configs/</td><td>—</td></tr>
+                          <tr><td><span class="file-kind" aria-hidden="true">▤</span>gateway-v2.tar.zst</td><td>48.2 MB</td></tr>
+                          <tr><td><span class="file-kind" aria-hidden="true">▤</span>SHA256SUMS</td><td>1.4 KB</td></tr>
+                        </tbody>
+                      </table>
                     </div>
                     <div class="file-pane">
-                      <h3>staging-web</h3>
-                      <p class="file-path">/srv/releases</p>
-                      <table><caption class="sr-only" data-text="remoteList">远端文件示例</caption><thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小</th></tr></thead><tbody>
-                        <tr><td><span class="file-kind" aria-hidden="true">▱</span>archive</td><td>—</td></tr>
-                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>site.conf</td><td>2 KB</td></tr>
-                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>release.tar.gz</td><td>32 MB</td></tr>
-                      </tbody></table>
+                      <div class="pane-head">
+                        <h3>release-store</h3>
+                        <span class="pill-neutral" data-text="sftpDeleteBound">删除确认严格绑定目标目录路径</span>
+                      </div>
+                      <p class="file-path">/srv/releases/current</p>
+                      <table>
+                        <caption class="sr-only" data-text="remoteList">远端文件示例</caption>
+                        <thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小 / 状态</th></tr></thead>
+                        <tbody>
+                          <tr><td><span class="file-kind" aria-hidden="true">▱</span>archive/</td><td>—</td></tr>
+                          <tr><td><span class="file-kind" aria-hidden="true">▤</span>gateway-v2.tar.zst</td><td class="ok-code" data-text="sftpSynced">已同步 · 48.2 MB</td></tr>
+                          <tr><td><span class="file-kind" aria-hidden="true">⊘</span>../../etc/shadow</td><td class="warn-code" data-text="sftpBlocked">不安全目录项已过滤</td></tr>
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </div>
+
+                <!-- Tab 5: Hardened Port Forwarding -->
                 <div class="demo-view" id="demo-forwarding" role="tabpanel" aria-labelledby="tab-forwarding" tabindex="0" hidden>
                   <div class="tunnel-pane">
-                    <h3 data-text="forwarding">端口转发</h3>
-                    <table><caption class="sr-only" data-text="forwardList">转发规则示例</caption><thead><tr><th scope="col" data-text="rule">规则</th><th scope="col" data-text="listen">监听地址</th><th scope="col" data-text="status">状态</th></tr></thead><tbody>
-                      <tr><td><strong>Web preview</strong><span>staging-web:8080</span></td><td><code>127.0.0.1:8080</code></td><td><span class="tunnel-state" data-text="running">运行中</span></td></tr>
-                      <tr><td><strong>Database</strong><span>db-replica:5432</span></td><td><code>127.0.0.1:15432</code></td><td><span class="tunnel-state" data-text="running">运行中</span></td></tr>
-                      <tr><td><strong>SOCKS5</strong><span>bastion</span></td><td><code>127.0.0.1:1080</code></td><td><span class="tunnel-state stopped" data-text="stopped">已停止</span></td></tr>
-                    </tbody></table>
+                    <div class="pane-head">
+                      <h3 data-text="forwardingTitle">可视化端口转发与回环防护</h3>
+                      <span class="pill-ok" data-text="forwardGuardBadge">动态代理强制绑定 Loopback</span>
+                    </div>
+                    <table>
+                      <caption class="sr-only" data-text="forwardList">转发规则示例</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" data-text="rule">隧道规则</th>
+                          <th scope="col" data-text="listen">本机监听</th>
+                          <th scope="col" data-text="securityPolicy">安全策略</th>
+                          <th scope="col" data-text="status">状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td><strong>Grafana Internal</strong><span>prod-metrics:3000</span></td>
+                          <td><code>127.0.0.1:13000</code></td>
+                          <td data-text="policyAutoLoopback">本机回环 · 允许随会话自动启动</td>
+                          <td><span class="tunnel-state" data-text="running">运行中</span></td>
+                        </tr>
+                        <tr>
+                          <td><strong>SOCKS5 Dynamic</strong><span>bastion-gw</span></td>
+                          <td><code>127.0.0.1:1080</code></td>
+                          <td data-text="policySocksLoopback">SOCKS5/CONNECT 禁止暴露至局域网</td>
+                          <td><span class="tunnel-state" data-text="running">运行中</span></td>
+                        </tr>
+                        <tr>
+                          <td><strong>LAN Webhook Bridge</strong><span>dev-box:9000</span></td>
+                          <td><code>0.0.0.0:9000</code></td>
+                          <td data-text="policyManualExposed">非回环暴露监听 · 强制手动确认启动</td>
+                          <td><span class="tunnel-state stopped" data-text="manualWait">待手动启动</span></td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <figcaption id="preview-caption" data-text="previewCaption">工作台交互示意 · 主机和数据均为示例</figcaption>
+          <figcaption id="preview-caption" data-text="previewCaption">可交互原生工作台示意 · 点击上方标签页或色阶按钮即可实时体验最新特性</figcaption>
         </figure>
       </div>
     </section>
 
+    <!-- Core Capabilities Grid -->
     <section class="section container" id="features" aria-labelledby="features-title">
       <div class="section-heading">
-        <h2 id="features-title" data-text="featuresTitle">远程运维功能</h2>
+        <p class="eyebrow" data-text="featuresEyebrow">全栈远程连接 · 零浏览器包袱</p>
+        <h2 id="features-title" data-text="featuresTitle">为严苛生产与内网运维打磨的六大核心模块</h2>
+        <p data-text="featuresSubtitle">基于 Viva GPU 渲染引擎与纯 Go 协议栈构建，启动迅速、内存占用远低于 Electron 套壳终端。</p>
       </div>
+
       <div class="features-grid">
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">&gt;_</div>
-          <h3 data-text="terminalTitle">SSH 与 Mosh 终端</h3>
-          <p data-text="terminalDescription">支持跳板机链路、真彩色和键盘协议。可从 OpenSSH、Xshell、SecureCRT 等工具导入已有主机配置。</p>
+          <h3 data-text="f1Title">SSH / Mosh 与十余种配置导入</h3>
+          <p data-text="f1Desc">支持多级跳板机、真彩色连字、Kitty 键盘协议与 Mosh 漫游重连。支持一键离线导入 OpenSSH、Xshell、SecureCRT、FinalShell、Termius、Tabby、WindTerm、MobaXterm 与 .rdp 主机。</p>
         </article>
+
         <article class="feature">
-          <div class="feature-mark" aria-hidden="true">⇄</div>
-          <h3 data-text="filesTitle">SFTP 与端口转发</h3>
-          <p data-text="filesDescription">用双栏浏览本机和远端文件，查看传输进度，并管理本地、远程、SOCKS5 和 HTTP CONNECT 转发。</p>
+          <div class="feature-mark" aria-hidden="true">▣</div>
+          <h3 data-text="f2Title">纯 Go RDP / VNC 与实时显示色阶</h3>
+          <p data-text="f2Desc">内置 SSH 隧道穿透、NLA 与 TLS 1.2+ 证书指纹核验。支持客户端实时切换 0–255 / 10–242 / 16–235 / 28–218 四档显示色阶，并针对禁用剪贴板的受限服务器提供自动键盘输入回退。</p>
         </article>
-        <article class="feature">
-          <div class="feature-mark monitor" aria-hidden="true"><i></i></div>
-          <h3 data-text="desktopTitle">RDP 与 VNC 远程桌面</h3>
-          <p data-text="desktopDescription">通过 SSH 隧道访问远程桌面，按需开启剪贴板共享，并在客户端调整显示色阶。</p>
-        </article>
+
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">✦</div>
-          <h3 data-text="assistantTitle">AI 助手与 MCP</h3>
-          <p data-text="assistantDescription">分析终端输出，协助排查故障。启用后，可按风险等级审批工具调用和远程桌面操作。</p>
+          <h3 data-text="f3Title">协议级 AI 视觉操控 (Computer Use)</h3>
+          <p data-text="f3Desc">远端 Windows/Linux 桌面无需安装任何 Agent 或联网，AI 直接通过本地协议帧缓冲截屏感知并注入鼠键指令，不抢占本机物理鼠标，兼容 Claude、OpenAI、Gemini 与本地视觉模型。</p>
         </article>
+
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">▱</div>
+          <h3 data-text="f4Title">双栏安全 SFTP 与 ZMODEM 沙盒</h3>
+          <p data-text="f4Desc">同屏管理本机与远程目录、可视化传输队列与内置代码编辑。自动拦截恶意目录名与越界软链接下载目标，MCP 调用下的 rz / sz 传输严格限制在已授权本地目录内。</p>
+        </article>
+
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">⇄</div>
+          <h3 data-text="f5Title">可视化隧道与暴露面收敛</h3>
+          <p data-text="f5Desc">集中编排本地转发、远程转发、SOCKS5 与 HTTP CONNECT 动态代理。动态代理强制锁定回环地址，监听局域网/公网的固定转发规则需人工确认启动，杜绝静默端口暴露。</p>
+        </article>
+
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">⌘</div>
+          <h3 data-text="f6Title">MCP 服务与独立 Codex 账号隔离</h3>
+          <p data-text="f6Desc">可将已授权主机通过 pshell-hosts MCP 桥接给 Claude Code、Codex 或 VS Code。内置 CLI 登录支持直接选中复制设备码，并为 Codex 维护独立加密配置目录，不污染全局终端登录态。</p>
+        </article>
+      </div>
+
+      <!-- Comparison Table: Protocol-level AI-KVM vs Others -->
+      <div class="compare-card">
+        <div class="compare-head">
+          <h3 data-text="compareTitle">为什么「协议级远程桌面 AI」在企业内网不可替代？</h3>
+          <p data-text="compareSubtitle">对比传统终端 AI 与本机桌面自动化工具，pshell 像一台纯软件 AI-KVM 一样在本地协议层直接闭环。</p>
+        </div>
+        <div class="table-scroll">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col" data-text="colCapability">运维场景维度</th>
+                <th scope="col" class="col-pshell">pshell (协议级 AI-KVM)</th>
+                <th scope="col" data-text="colGuiAgent">本机 GUI Agent (UI-TARS 等)</th>
+                <th scope="col" data-text="colTermAI">传统终端 AI 客户端</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-text="rowZeroInstall">被控 Windows 内网断网 / 禁止安装软件</td>
+                <td class="col-pshell"><strong data-text="yesZeroInstall">✓ 原生支持（远端 100% 零安装）</strong></td>
+                <td data-text="noNeedInstall">✗ 需在目标机装运行环境或抢占本机屏幕</td>
+                <td data-text="noGui">✗ 仅支持 SSH 命令行，无法操作图形界面</td>
+              </tr>
+              <tr>
+                <td data-text="rowCursor">后台执行时不抢占你的物理鼠标焦点</td>
+                <td class="col-pshell"><strong data-text="yesBgInject">✓ 虚拟通道直发鼠键包，后台并行工作</strong></td>
+                <td data-text="noStealMouse">✗ 直接移动宿主机真实鼠标光标</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td data-text="rowRestricted">受限桌面（禁剪贴板 / 满屏背景干扰）</td>
+                <td class="col-pshell"><strong data-text="yesLevelsFallback">✓ 本地色阶实时净化 + 自动扫描码打字回退</strong></td>
+                <td data-text="noLevels">✗ 易受底纹干扰 OCR，无法粘贴长文本</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td data-text="rowPrivacyGate">截屏外发与高危操作隐私门禁</td>
+                <td class="col-pshell"><strong data-text="yesGate">✓ 会话级截屏披露审批 + 输出自动脱敏</strong></td>
+                <td data-text="partialGate">△ 全局屏幕捕获，缺少单会话隔离门禁</td>
+                <td data-text="termGateOnly">△ 仅针对 Shell 命令审批</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <section class="section container" id="local" aria-labelledby="local-title">
+    <!-- Deep Security & Local-First Section -->
+    <section class="section container" id="security" aria-labelledby="security-title">
       <div class="local-panel">
         <div class="local-copy">
-          <p class="section-label" data-text="localLabel">本地优先</p>
-          <h2 id="local-title" data-text="localTitle">主机配置、凭据和笔记保存在本机</h2>
-          <p data-text="localDescription">pshell 不会自动同步设置。需要迁移或留档时，可以在设置里导出加密备份，再用备份口令恢复。</p>
-          <p data-text="aiNetworkNote">如启用在线 AI，所选模型服务会接收你为该请求提供的上下文。</p>
+          <p class="section-label" data-text="localLabel">零云端架构 · 源码级离线纯净</p>
+          <h2 id="security-title" data-text="localTitle">你的主机、密钥与运维笔记，永远只留在你的设备上</h2>
+          <p data-text="localDescription">
+            pshell 已在源码层彻底移除云端设置同步（Gist / WebDAV / S3）、后台自动检查更新与外部在线词库拉取逻辑。除你主动发起的目标服务器连接和自选 AI 接口请求外，应用保持静默零外联。
+          </p>
+          <ul class="security-checklist">
+            <li data-text="secItem1"><strong>凭据硬件级保护：</strong>密码与私钥口令经 AES-256-GCM 加密，主密钥托管于系统钥匙串；若回退至文件密钥将主动发出安全提示。</li>
+            <li data-text="secItem2"><strong>强口令离线备份：</strong>迁移设备时可导出 Argon2id 派生的加密备份包（新导出强制 ≥12 位口令，无缝兼容旧备份恢复）。</li>
+            <li data-text="secItem3"><strong>AI 上下文最小化披露：</strong>远程桌面画面发送前须经会话级独立授权，终端与工具返回中的私钥、Token、密码在送往模型前自动打码脱敏。</li>
+            <li data-text="secItem4"><strong>MCP 与重定向纵深防御：</strong>HTTP MCP 端口变更或重启时自动轮换 Bearer Token 并强制拦截 Critical 高危操作；模型请求跨源重定向自动防泄漏。</li>
+          </ul>
         </div>
+
         <dl class="storage-list">
-          <div><dt data-text="storageData">数据位置</dt><dd data-text="storageDataValue">本机存储</dd></div>
-          <div><dt data-text="storageCredentials">凭据加密</dt><dd>AES-256-GCM</dd></div>
-          <div><dt data-text="storageBackups">备份方式</dt><dd data-text="storageBackupsValue">手动导出加密文件</dd></div>
-          <div><dt data-text="storageUpdates">应用更新</dt><dd data-text="storageUpdatesValue">手动安装</dd></div>
+          <div><dt data-text="storageData">配置与笔记存储</dt><dd data-text="storageDataValue">100% 本机 SQLite 与本地目录</dd></div>
+          <div><dt data-text="storageCloud">云端设置同步</dt><dd data-text="storageCloudValue">源码级移除（零后台任务）</dd></div>
+          <div><dt data-text="storageCredentials">凭据加密算法</dt><dd>OS Keychain + AES-256-GCM</dd></div>
+          <div><dt data-text="storageBackups">离线迁移备份</dt><dd data-text="storageBackupsValue">Argon2id 密封文件 (≥12 位口令)</dd></div>
+          <div><dt data-text="storageRDP">RDP / VNC 默认基线</dt><dd data-text="storageRDPValue">强制证书校验 · NLA + TLS 1.2+ · 剪贴板默认关闭</dd></div>
+          <div><dt data-text="storageUpdates">版本升级策略</dt><dd data-text="storageUpdatesValue">纯手动安装 + SHA256SUMS 校验</dd></div>
         </dl>
       </div>
     </section>
 
-    <section class="section container get-section" id="get" aria-labelledby="get-title">
+    <!-- What's New in v0.4.42 (Latest Repository Fixes & Hardening) -->
+    <section class="section container" id="changelog" aria-labelledby="changelog-title">
       <div class="section-heading">
-        <h2 id="get-title" data-text="getPshell">获取 pshell</h2>
-        <p data-text="getDescription">公开安装包与校验文件在 GitHub Releases 发布。首个公开版本发布前，可按构建指南从源码安装。</p>
+        <p class="eyebrow" data-text="changelogEyebrow">最新工程演进 · 40+ 项定向修复已合入</p>
+        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.4.42 安全加固与体验修复重点</h2>
+        <p data-text="changelogSubtitle">基于全仓深度代码审计，v0.4.42 完成了从协议栈边界、AI 授权门禁到 CLI 登录隔离的系统性升级。</p>
       </div>
+
+      <div class="changelog-grid">
+        <article class="log-card">
+          <span class="log-tag" data-text="logTagAI">AI 助手 · CLI · MCP</span>
+          <ul>
+            <li data-text="logAI1"><strong>独立 Codex 配置隔离：</strong>在 pshell 数据目录下使用专属 <code>CODEX_HOME</code> (0700)，登录与状态检测不再覆盖本机全局 Codex 账号。</li>
+            <li data-text="logAI2"><strong>CLI 登录弹窗便捷复制：</strong>支持在认证终端弹窗内选中并用快捷键或按钮一键复制登录链接与设备码，且不向外部会话泄露。</li>
+            <li data-text="logAI3"><strong>远程桌面截屏独立审批与动作防丢：</strong>新增 <code>DesktopDisclosure</code> 会话级截屏授权；鼠键执行成功后即使跟拍失败也完整保留成功结果，防止重复点击。</li>
+            <li data-text="logAI4"><strong>防提权与 MCP 加固：</strong>禁止运行中请求动态提权；输出统一先脱敏再入库；MCP 重启/改端口自动轮换 Token，并将 <code>rz/sz</code> 限制在批准目录内。</li>
+          </ul>
+        </article>
+
+        <article class="log-card">
+          <span class="log-tag" data-text="logTagDesktop">RDP · VNC 远程桌面</span>
+          <ul>
+            <li data-text="logRDP1"><strong>默认开启 NLA 与 TLS 1.2+：</strong>每次受保护 RDP 连接强制核验服务端证书指纹；VNC 配置密码后拒绝降级为无认证会话。</li>
+            <li data-text="logRDP2"><strong>剪贴板确认超时回退与默认关闭：</strong>新建主机默认关闭剪贴板共享（需显式开启）；修复 RDP 粘贴确认超时检测，自动回退键盘输入并明确报错提示。</li>
+            <li data-text="logRDP3"><strong>通道内存与文件数量封顶：</strong>严格限制虚拟通道分片重组大小与传入剪贴板文件选择上限，消除异常服务端导致的资源耗尽隐患。</li>
+          </ul>
+        </article>
+
+        <article class="log-card">
+          <span class="log-tag" data-text="logTagNet">SSH · SFTP · 隧道 · 隐私</span>
+          <ul>
+            <li data-text="logNet1"><strong>SFTP 三重边界防护：</strong>过滤非法目录项文件名、拦截越界本地下载软链接，并将删除确认弹窗严格绑定至当前显示目录路径。</li>
+            <li data-text="logNet2"><strong>SSH 证书预检与 OSC 52 确认：</strong>展示信任弹窗前先完成 SSH 主机证书密码学校验；远端终端通过 OSC 52 写入本机剪贴板默认需用户确认。</li>
+            <li data-text="logNet3"><strong>彻底移除云同步与收敛监听：</strong>净移除近万行 Gist / S3 / WebDAV 同步代码；动态 SOCKS5/CONNECT 仅绑回环，暴露端口转发强制手动启动。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Download v0.4.42 & Build from Source -->
+    <section class="section container get-section" id="download" aria-labelledby="get-title">
+      <div class="section-heading">
+        <p class="eyebrow" data-text="downloadEyebrow">GitHub Actions 透明构建 · 附 SHA256SUMS 校验清单</p>
+        <h2 id="get-title" data-text="downloadTitle">下载 pshell v0.4.42 或从源码构建</h2>
+        <p data-text="getDescription">所有安装包均由公开 GitHub Actions 工作流基于固定 Viva 提交（ab697bf1）可复现构建，下载后请对照 SHA256SUMS 核验完整性。</p>
+      </div>
+
       <div class="platform-grid">
-        <article class="platform">
-          <h3>macOS</h3>
-          <p data-text="macPackage">DMG · Apple 芯片 / Intel</p>
+        <article class="platform" data-os-card="mac">
+          <div class="platform-head">
+            <h3>macOS</h3>
+            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
+          </div>
+          <p data-text="macPackage">macOS 12.0+ · Apple Silicon 与 Intel 原生支持</p>
+          <div class="pkg-links">
+            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-arm64.dmg">
+              <span>Apple Silicon (.dmg)</span><code>arm64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-amd64.dmg">
+              <span>Intel Mac (.dmg)</span><code>x86_64</code>
+            </a>
+          </div>
         </article>
-        <article class="platform">
-          <h3>Windows</h3>
-          <p data-text="windowsPackage">EXE 安装程序 · x64 / ARM64</p>
+
+        <article class="platform" data-os-card="windows">
+          <div class="platform-head">
+            <h3>Windows</h3>
+            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
+          </div>
+          <p data-text="windowsPackage">Windows 10/11 · Direct3D 11 原生渲染安装程序与便携包</p>
+          <div class="pkg-links">
+            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64-setup.exe">
+              <span data-text="winSetupX64">安装程序 (.exe)</span><code>x64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64.zip">
+              <span data-text="winZipX64">免安装便携版 (.zip)</span><code>x64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-arm64-setup.exe">
+              <span data-text="winSetupArm">安装程序 (.exe)</span><code>ARM64</code>
+            </a>
+          </div>
         </article>
-        <article class="platform">
-          <h3>Linux</h3>
-          <p data-text="linuxPackage">DEB 与 tar.gz · x64 / ARM64</p>
+
+        <article class="platform" data-os-card="linux">
+          <div class="platform-head">
+            <h3>Linux</h3>
+            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
+          </div>
+          <p data-text="linuxPackage">Debian / Ubuntu (.deb)、通用归档 (.tar.gz) 与 Arch PKGBUILD</p>
+          <div class="pkg-links">
+            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_amd64.deb">
+              <span>Debian / Ubuntu (.deb)</span><code>amd64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-linux-amd64.tar.gz">
+              <span>Linux Archive (.tar.gz)</span><code>amd64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_arm64.deb">
+              <span>Debian / Ubuntu (.deb)</span><code>arm64</code>
+            </a>
+          </div>
         </article>
       </div>
+
+      <div class="build-cards">
+        <div class="code-card">
+          <div class="code-card-head">
+            <strong data-text="buildCardTitle">从源码复现构建 (Go 1.26+)</strong>
+            <button type="button" class="copy-btn" data-copy-target="clone-command" data-text="copy">复制命令</button>
+          </div>
+          <pre><code id="clone-command">git clone https://github.com/aimdotsh/pshell.git
+cd pshell && bash scripts/bootstrap.sh
+viva package --format app,dmg</code></pre>
+        </div>
+
+        <div class="code-card">
+          <div class="code-card-head">
+            <strong data-text="verifyCardTitle">核验安装包 SHA-256 校验和</strong>
+            <a class="inline-link" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS ↗</a>
+          </div>
+          <pre><code id="verify-command">curl -fsSLO https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
+        </div>
+      </div>
+
       <div class="get-actions">
-        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases" data-text="viewReleases">查看发布页</a>
-        <a class="button button-secondary" href="https://github.com/aimdotsh/pshell#build-from-source" data-text="buildGuide">源码构建指南</a>
-      </div>
-      <div class="clone-box">
-        <code id="clone-command">git clone https://github.com/aimdotsh/pshell.git</code>
-        <button type="button" id="copy-clone" hidden data-text="copy">复制</button>
+        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener" data-text="viewReleases">前往 GitHub Releases 全部安装包</a>
+        <a class="button button-secondary" href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md" target="_blank" rel="noopener" data-text="buildGuide">阅读构建与校验文档</a>
       </div>
       <p class="sr-only" id="copy-status" role="status"></p>
     </section>
@@ -213,15 +635,19 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <a class="brand" href="#" aria-label="pshell">
-        <img src="assets/pshell-icon.svg" alt="" width="34" height="34">
-        <span>pshell<span class="brand-cursor">_</span></span>
-      </a>
-      <p data-text="footerDescription">基于 Viva 构建的开源桌面应用</p>
+      <div class="footer-brand-col">
+        <a class="brand" href="#" aria-label="pshell">
+          <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <p data-text="footerDescription">不止于 Shell：接管字符流与像素帧的 GPU 原生运维驾驶舱 · 基于 Viva 构建 (Apache-2.0)</p>
+      </div>
       <nav aria-label="项目链接" data-label="projectLinks">
-        <a href="https://github.com/aimdotsh/pshell">GitHub</a>
-        <a href="https://github.com/aimdotsh/pshell/issues" data-text="issues">问题反馈</a>
-        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+        <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/releases" target="_blank" rel="noopener" data-text="releasesNav">版本发布</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" target="_blank" rel="noopener" data-text="issues">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/NOTICE" target="_blank" rel="noopener" data-text="noticeLink">开源致谢</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
       </nav>
     </div>
   </footer>
