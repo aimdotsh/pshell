@@ -11,10 +11,7 @@ import (
 	"pshell/assets"
 )
 
-const (
-	lockupWidth  = 138
-	lockupHeight = 36
-)
+const lockupSize = 48
 
 // embeddedBitmap decodes one embedded picture to the premultiplied BGRA the
 // canvas draws. The pictures are fixed and embedded, so a bad one is a build
@@ -38,8 +35,8 @@ var (
 	lockupLight = embeddedBitmap(assets.LockupLight, 1<<60|2)
 )
 
-// paintLockup draws the logo with the name beside it into the slot the sidebar
-// header kept for it. Every build paints the same picture: a development build
+// paintLockup draws the pshell wordmark in the sidebar header.
+// Every build paints the same picture: a development build
 // says which copy it is on the Dock icon (see buildinfo.DockBadge), not by
 // renaming the product inside its own interface.
 func (state *State) paintLockup(canvas *gfx.Canvas, bounds gfx.Rect) {

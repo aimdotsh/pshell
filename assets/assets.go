@@ -18,12 +18,9 @@ var Icon []byte
 //go:embed icon-tile.png
 var IconTile []byte
 
-// LockupDark and LockupLight are the logo with the word motty beside it, as
-// premultiplied-alpha PNGs four times the size they are drawn (138 x 36 logical
-// points), rendered from logo-dark.svg and logo-light.svg with the word in the
-// text color of the dark and of the light theme. The sidebar header paints
-// them; a bitmap, not vector shapes, because the logo's soft shading and fine
-// curves are the pictures' own anti-aliased pixels.
+// LockupDark and LockupLight are the pshell wordmarks drawn in the sidebar
+// header at 48 x 48 logical points. Their PNGs are rendered at 4x from
+// logo-dark.svg and logo-light.svg.
 //
 //go:embed lockup-dark.png
 var LockupDark []byte

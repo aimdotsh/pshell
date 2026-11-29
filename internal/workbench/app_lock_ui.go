@@ -147,7 +147,7 @@ func (state *State) declareAppLockPage(c ui.C) {
 	top := max(windowBarHeight+30, (c.Bounds().Height-height)/2-8)
 	ui.Column(c).FillWidth().Items(ui.Center).Children(func() {
 		ui.Column(c).Width(width).MarginTop(top).Children(func() {
-			u.logo = ui.Slot(c).Size(210*scale, 55*scale).Self(ui.Center)
+			u.logo = ui.Slot(c).Size(55*scale, 55*scale).Self(ui.Center)
 			ui.Text(c, m.Title).FillWidth().TextCenter().FontSize(30 * scale).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(40 * scale).MarginTop(34 * scale)
 			if system {
 				label := fmt.Sprintf(m.UnlockSystem, state.appLockSystemName())

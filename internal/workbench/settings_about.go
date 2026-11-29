@@ -262,7 +262,7 @@ func (state *State) paintAboutSettings(page *settingsPage) {
 			row := ui.Row(c).Height(96).PadX(18).Gap(16).Items(ui.Center)
 			row.Children(func() {
 				ui.Column(c).Grow(1).Children(func() {
-					page.add(settingsControl{kind: controlLogo, slot: ui.Slot(c).Size(lockupWidth, lockupHeight).Shrink(0)})
+					page.add(settingsControl{kind: controlLogo, slot: ui.Slot(c).Size(lockupSize, lockupSize).Shrink(0)})
 					ui.Paragraph(c, m.About.Tagline, 2).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(16).MarginSides(6, 0, 0, 0)
 				})
 				page.button(hitAboutCopyInfo, copyAction, aiButtonOutline, false).Shrink(0)

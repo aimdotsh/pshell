@@ -1475,8 +1475,8 @@ type hostToggleBoxes struct {
 func (state *State) declareNavigation(c ui.C) {
 	m := state.messages
 	ui.Column(c).Width(navigationWidth).Shrink(0).Children(func() {
-		// The logo with the name beside it, painted into this slot after layout.
-		state.chrome.lockup = ui.Slot(c).Size(lockupWidth, lockupHeight).MarginSides(15, 0, 20, 0).Self(ui.Center)
+		// The product wordmark is painted into this slot after layout.
+		state.chrome.lockup = ui.Slot(c).Size(lockupSize, lockupSize).MarginSides(10, 0, 13, 0).Self(ui.Center)
 		for _, item := range sidebarPages {
 			if state.hiddenNav.has(item.page) {
 				continue
