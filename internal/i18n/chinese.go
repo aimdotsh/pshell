@@ -1069,6 +1069,7 @@ var ChineseMessages = Messages{
 	ErrForwardNameRequired:        "必须填写转发名称",
 	ErrForwardHostRequired:        "请先添加一台 SSH 主机。",
 	ErrForwardBindInvalid:         "监听地址必须是 IP 地址，例如 127.0.0.1 或 0.0.0.0",
+	ErrForwardProxyBind:           "SOCKS5 和 HTTP CONNECT 必须监听回环地址，例如 127.0.0.1 或 ::1",
 	ErrForwardPortInvalid:         "端口必须为 1-65535",
 	ErrForwardDestinationRequired: "请输入不含空格的目标主机",
 	ErrForwardNameTaken:           "已有转发使用该名称",

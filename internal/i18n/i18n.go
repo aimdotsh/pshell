@@ -1079,6 +1079,7 @@ type Messages struct {
 	ErrForwardNameRequired        string
 	ErrForwardHostRequired        string
 	ErrForwardBindInvalid         string
+	ErrForwardProxyBind           string
 	ErrForwardPortInvalid         string
 	ErrForwardDestinationRequired string
 	ErrForwardNameTaken           string

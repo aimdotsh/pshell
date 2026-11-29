@@ -1069,6 +1069,7 @@ var EnglishMessages = Messages{
 	ErrForwardNameRequired:        "A forward name is required",
 	ErrForwardHostRequired:        "Add an SSH host first.",
 	ErrForwardBindInvalid:         "Bind address must be a literal IP address such as 127.0.0.1 or 0.0.0.0",
+	ErrForwardProxyBind:           "SOCKS5 and HTTP CONNECT must listen on a loopback address such as 127.0.0.1 or ::1",
 	ErrForwardPortInvalid:         "Ports must be 1-65535",
 	ErrForwardDestinationRequired: "Enter a destination host without spaces",
 	ErrForwardNameTaken:           "A forward already uses that name",

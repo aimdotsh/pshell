@@ -34,12 +34,12 @@ type Config struct {
 	ListenAddress string
 	Destination   string
 	Mode          Mode
-	MaxStreams    int
+	MaxStreams    int // Zero uses the default of 64 for dynamic proxies.
 	// AllowNonLoopback accepts a listen address that is not a loopback IP,
 	// including a wildcard such as 0.0.0.0. Set it only for an address the user
 	// chose on this device; never for a listener this code places by itself, and
 	// never for an address that only arrived from another machine's
-	// configuration.
+	// configuration. SOCKS5 and HTTP CONNECT always require a loopback address.
 	AllowNonLoopback bool
 	Listen           ListenFunc
 	Dial             DialFunc
@@ -101,7 +101,8 @@ func Start(config Config) (*Forward, error) {
 	if config.Dial == nil {
 		return nil, errors.New("portforward: no remote dialer")
 	}
-	if err := validateListenAddress(config.ListenAddress, config.AllowNonLoopback); err != nil {
+	dynamic := config.Mode == ModeSOCKS5 || config.Mode == ModeHTTPConnect
+	if err := validateListenAddress(config.ListenAddress, config.AllowNonLoopback && !dynamic); err != nil {
 		return nil, fmt.Errorf("portforward: listen address: %w", err)
 	}
 	switch config.Mode {
@@ -115,6 +116,9 @@ func Start(config Config) (*Forward, error) {
 	case ModeSOCKS5, ModeHTTPConnect:
 		if config.Destination != "" {
 			return nil, errors.New("portforward: proxy destination must be selected by the client")
+		}
+		if config.MaxStreams <= 0 {
+			config.MaxStreams = 64
 		}
 	default:
 		return nil, fmt.Errorf("portforward: unsupported mode %d", config.Mode)

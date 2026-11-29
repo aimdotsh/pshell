@@ -11,6 +11,32 @@ import (
 	"time"
 )
 
+func TestDynamicForwardsRequireLoopback(t *testing.T) {
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("unexpected dial")
+	}
+	for _, mode := range []Mode{ModeSOCKS5, ModeHTTPConnect} {
+		config := Config{Mode: mode, ListenAddress: "192.0.2.1:0", AllowNonLoopback: true, Dial: dial}
+		forward, err := Start(config)
+		if forward != nil {
+			forward.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), "loopback") {
+			t.Fatalf("mode %v did not reject the address before binding: %v", mode, err)
+		}
+
+		config.ListenAddress = "127.0.0.1:0"
+		forward, err = Start(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		forward.Close()
+		if cap(forward.streams) != 64 {
+			t.Fatalf("mode %v has a stream limit of %d", mode, cap(forward.streams))
+		}
+	}
+}
+
 func TestForwardCopiesBothDirectionsAndStops(t *testing.T) {
 	target := echoServer(t)
 	var notifications atomic.Int64

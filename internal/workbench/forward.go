@@ -491,6 +491,9 @@ func (editor *forwardEditor) validate(state *State) string {
 	if !validForwardBindAddress(editor.value(forwardFieldBindAddress)) {
 		return state.messages.ErrForwardBindInvalid
 	}
+	if editor.usesClientDestination() && editor.bindExposed() {
+		return state.messages.ErrForwardProxyBind
+	}
 	if _, ok := editor.port(forwardFieldLocalPort); !ok {
 		return state.messages.ErrForwardPortInvalid
 	}
@@ -883,7 +886,7 @@ func (state *State) startForward(forward *forwardRecord, session *Session) {
 		ListenAddress:    forward.listenAddress(),
 		Destination:      forward.destination(),
 		Mode:             forward.Mode,
-		AllowNonLoopback: true,
+		AllowNonLoopback: forward.Mode == portforward.ModeLocal,
 		Dial:             dial,
 		Notify:           state.options.Invalidate,
 	})

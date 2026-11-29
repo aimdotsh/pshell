@@ -1069,6 +1069,7 @@ var TraditionalMessages = Messages{
 	ErrForwardNameRequired:        "必須填寫轉發名稱",
 	ErrForwardHostRequired:        "請先新增一台 SSH 主機。",
 	ErrForwardBindInvalid:         "監聽位址必須是 IP 位址，例如 127.0.0.1 或 0.0.0.0",
+	ErrForwardProxyBind:           "SOCKS5 和 HTTP CONNECT 必須監聽迴環位址，例如 127.0.0.1 或 ::1",
 	ErrForwardPortInvalid:         "連接埠必須為 1-65535",
 	ErrForwardDestinationRequired: "請輸入不含空格的目標主機",
 	ErrForwardNameTaken:           "已有轉發使用該名稱",
