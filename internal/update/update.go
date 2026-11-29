@@ -16,7 +16,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -24,8 +23,6 @@ import (
 	"unicode/utf8"
 
 	vivaupdate "github.com/vivaui/viva/update"
-
-	"pshell/internal/netclient"
 )
 
 // Current is the version of this build. A test keeps it equal to viva.toml's.
@@ -41,12 +38,13 @@ const VivaFeed = ""
 // ErrOfflineDisabled 表示当前离线定制构建已物理禁用在线更新功能。
 var ErrOfflineDisabled = errors.New("离线安全定制版已禁用在线更新")
 
-func isLoopbackEndpoint(rawURL string) bool {
+// IsLoopbackEndpoint limits the legacy update readers to local HTTP fixtures.
+func IsLoopbackEndpoint(rawURL string) bool {
 	if rawURL == "" {
 		return false
 	}
 	parsed, err := url.Parse(rawURL)
-	if err != nil {
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return false
 	}
 	host := parsed.Hostname()
@@ -55,6 +53,28 @@ func isLoopbackEndpoint(rawURL string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// LoopbackClient preserves a caller's transport and redirect checks while
+// refusing redirects to non-local update endpoints.
+func LoopbackClient(client *http.Client, timeout time.Duration) *http.Client {
+	if client == nil {
+		client = &http.Client{Timeout: timeout}
+	}
+	checked := *client
+	checked.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+		if !IsLoopbackEndpoint(request.URL.String()) {
+			return ErrOfflineDisabled
+		}
+		if client.CheckRedirect != nil {
+			return client.CheckRedirect(request, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("update: stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &checked
 }
 
 // VivaPublicKey is the base64 Ed25519 public key that signs VivaFeed. Its
@@ -142,16 +162,13 @@ const (
 // stalls cannot spend the time the next one needs. Tests shorten it.
 var feedAttemptTimeout = 10 * time.Second
 
-// Latest reads the feed. The client decides timeouts and proxies; nil uses the
-// desktop's proxy settings, as netclient does, with a 15 second timeout.
+// Latest reads a loopback feed. A nil client uses a 15 second timeout.
 func Latest(ctx context.Context, client *http.Client, feed string) (Release, error) {
 	// 离线门禁：仅放行本地回环测试桩，拦截一切公网更新请求
-	if !isLoopbackEndpoint(feed) {
+	if !IsLoopbackEndpoint(feed) {
 		return Release{}, ErrOfflineDisabled
 	}
-	if client == nil {
-		client = netclient.Client(15 * time.Second)
-	}
+	client = LoopbackClient(client, 15*time.Second)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
 	if err != nil {
 		return Release{}, err
@@ -201,9 +218,7 @@ func cutUTF8(text string, limit int) string {
 	return text[:limit]
 }
 
-// Check asks the mirror for the newest release and, when the mirror cannot
-// answer, GitHub. The package is chosen for goos and goarch; a GitHub answer has
-// none, because it carries no checksums to hold a download to.
+// Check reports that online update checks are disabled.
 func Check(ctx context.Context, client *http.Client, goos, goarch string) (Release, error) {
 	return CheckPackage(ctx, client, goos, goarch, PackageArchive)
 }
@@ -250,8 +265,6 @@ func ParseSource(value string) Source {
 // 离线安全定制版已清空镜像更新源地址。
 const CNBFeed = ""
 
-const cnbReleases = ""
-
 func CheckPackage(ctx context.Context, client *http.Client, goos, goarch string, pkg Package) (Release, error) {
 	// 离线安全定制版直接阻断生产环境的在线包检查
 	return Release{}, ErrOfflineDisabled
@@ -262,74 +275,14 @@ func CheckPackageFrom(ctx context.Context, client *http.Client, goos, goarch str
 	return Release{}, ErrOfflineDisabled
 }
 
-// cnbRelease points the package and the patches of a release read from the CNB
-// feed at the CNB copy. The feed's size and SHA-256 still hold every download,
-// and the signed feed still names each file, so only the host changes. A patch
-// keeps the file name its URL in the feed has; one whose URL names no file is
-// dropped, which leaves that update to the full package.
-func cnbRelease(release Release, goos, goarch string, pkg Package) Release {
-	name := cnbAssetName(release.Version, goos, goarch, pkg)
-	if !release.Asset.Has() || name == "" {
-		return release
-	}
-	base := cnbReleases + "v" + release.Version + "/"
-	release.Asset.URL = base + name
-	patches := make([]Patch, 0, len(release.Asset.Patches))
-	for _, patch := range release.Asset.Patches {
-		file := patchFileName(patch.URL)
-		if file == "" {
-			continue
-		}
-		patch.URL = base + file
-		patches = append(patches, patch)
-	}
-	if len(patches) == 0 {
-		patches = nil
-	}
-	release.Asset.Patches = patches
-	return release
-}
-
-// patchFileName is the escaped last path segment of a patch URL, or "" when the
-// URL does not end in a .patch file name.
-func patchFileName(rawURL string) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return ""
-	}
-	file := path.Base(parsed.EscapedPath())
-	if file == "." || file == "/" || !strings.HasSuffix(file, ".patch") {
-		return ""
-	}
-	return file
-}
-
-// cnbAssetName is the name the release's asset has on CNB, which is the name
-// the release published: the stable name with the version in it, and the .deb
-// naming the architecture instead.
-func cnbAssetName(version, goos, goarch string, pkg Package) string {
-	stable := StableNamePackage(goos, goarch, pkg)
-	if stable == "" || version == "" {
-		return ""
-	}
-	if pkg == PackageDeb {
-		return "motty_" + version + "_" + goarch + ".deb"
-	}
-	return strings.Replace(stable, "motty-", "motty-"+version+"-", 1)
-}
-
 // checkVivaPackageAt reads a Viva feed. The feed URL and keys are parameters so
 // a test can sign a feed of its own.
 func checkVivaPackageAt(ctx context.Context, client *http.Client, feedURL string, keys []string, goos, goarch string, pkg Package) (Release, error) {
 	// 离线门禁：仅允许本地回环测试地址
-	if !isLoopbackEndpoint(feedURL) {
+	if !IsLoopbackEndpoint(feedURL) {
 		return Release{}, ErrOfflineDisabled
 	}
-	if client == nil {
-		// The attempt context normally ends the feed first; the client's own
-		// timeout is the backstop for a caller that sets no deadline.
-		client = netclient.Client(30 * time.Second)
-	}
+	client = LoopbackClient(client, 30*time.Second)
 	publicKeys := make([]ed25519.PublicKey, 0, len(keys))
 	for _, encoded := range keys {
 		key, err := vivaupdate.ParsePublicKey(encoded)
@@ -413,10 +366,6 @@ func ApplyPatch(patchPath, fromVersion, toVersion string) (string, error) {
 	return vivaupdate.ApplyPatch(patchPath, AppID, fromVersion, toVersion)
 }
 
-func newVivaClient(client *http.Client) (*vivaupdate.Client, error) {
-	return nil, ErrOfflineDisabled
-}
-
 // selectVivaAsset picks the archive the installation kind needs. The feed's
 // own choice prefers the NSIS setup on Windows; a portable copy needs the zip.
 func selectVivaAsset(feed *vivaupdate.Feed, goos, goarch string, pkg Package) (vivaupdate.Asset, error) {
@@ -444,9 +393,7 @@ func releaseNotes(ctx context.Context, client *http.Client, version string) stri
 }
 
 func releaseNotesFrom(ctx context.Context, client *http.Client, mirrorURL, githubURL, version string) string {
-	if client == nil {
-		client = netclient.Client(15 * time.Second)
-	}
+	client = LoopbackClient(client, 15*time.Second)
 	if notes := mirrorNotes(ctx, client, mirrorURL, version); notes != "" {
 		return notes
 	}
@@ -454,7 +401,7 @@ func releaseNotesFrom(ctx context.Context, client *http.Client, mirrorURL, githu
 }
 
 func mirrorNotes(ctx context.Context, client *http.Client, feedURL, version string) string {
-	if !isLoopbackEndpoint(feedURL) {
+	if !IsLoopbackEndpoint(feedURL) {
 		return ""
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
@@ -484,7 +431,7 @@ func mirrorNotes(ctx context.Context, client *http.Client, feedURL, version stri
 }
 
 func githubNotes(ctx context.Context, client *http.Client, url string) string {
-	if !isLoopbackEndpoint(url) {
+	if !IsLoopbackEndpoint(url) {
 		return ""
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -579,12 +526,10 @@ func LatestMirror(ctx context.Context, client *http.Client, feed, goos, goarch s
 }
 
 func latestMirrorPackage(ctx context.Context, client *http.Client, feed, goos, goarch string, pkg Package) (Release, error) {
-	if !isLoopbackEndpoint(feed) {
+	if !IsLoopbackEndpoint(feed) {
 		return Release{}, ErrOfflineDisabled
 	}
-	if client == nil {
-		client = netclient.Client(15 * time.Second)
-	}
+	client = LoopbackClient(client, 15*time.Second)
 	base, err := url.Parse(feed)
 	if err != nil || base.Scheme != "https" || base.Host == "" {
 		return Release{}, errors.New("update: the mirror feed is not an https address")

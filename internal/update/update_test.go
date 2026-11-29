@@ -385,47 +385,47 @@ func TestSavedSourceReadsWhatTheSettingWrote(t *testing.T) {
 	}
 }
 
-func TestCNBSourceMovesThePackageToItsOwnHost(t *testing.T) {
-	release := Release{Version: "1.2.3", Asset: Asset{
-		URL: "https://dl.motty.page/releases/v1.2.3/motty-1.2.3-darwin-arm64.zip", SHA256: goodHash, Size: 100,
-		FeedVerified: true, Patches: []Patch{
-			{FromVersion: "1.2.2", Size: 7, SHA256: goodHash, URL: "https://dl.motty.page/releases/v1.2.3/motty-1.2.3-darwin-arm64.zip.1.2.2.patch"},
-			{FromVersion: "1.2.1", URL: "https://dl.motty.page/releases/v1.2.3/"},
-		},
-	}}
-	got := cnbRelease(release, "darwin", "arm64", PackageArchive)
-	want := "https://cnb.cool/dbxio.com/motty/-/releases/download/v1.2.3/motty-1.2.3-darwin-arm64.zip"
-	if got.Asset.URL != want {
-		t.Fatalf("asset URL = %q, want %q", got.Asset.URL, want)
+type offlineTransport func(*http.Request) (*http.Response, error)
+
+func (transport offlineTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestOnlineUpdateEntrypointsAreDisabled(t *testing.T) {
+	ctx := context.Background()
+	client := &http.Client{Transport: offlineTransport(func(request *http.Request) (*http.Response, error) {
+		t.Fatalf("offline updater attempted a request to %v", request.URL)
+		return nil, errors.New("unexpected request")
+	})}
+	_, err := Check(ctx, client, "darwin", "arm64")
+	if !errors.Is(err, ErrOfflineDisabled) {
+		t.Fatalf("check: %v", err)
 	}
-	if got.Asset.SHA256 != goodHash || got.Asset.Size != 100 || !got.Asset.FeedVerified {
-		t.Errorf("the signed digest was not kept: %+v", got.Asset)
+	for _, source := range []Source{SourceOfficial, SourceCNB} {
+		if _, err := CheckPackageFrom(ctx, client, "darwin", "arm64", PackageArchive, source); !errors.Is(err, ErrOfflineDisabled) {
+			t.Errorf("source %v: %v", source, err)
+		}
 	}
-	patch, ok := got.Asset.PatchFrom("1.2.2")
-	if !ok || patch.URL != want+".1.2.2.patch" || patch.Size != 7 || patch.SHA256 != goodHash {
-		t.Errorf("the patch did not move to CNB with its signed digest: %+v", got.Asset.Patches)
+	for _, endpoint := range []string{"https://updates.example.invalid/latest.json", "file://localhost/feed"} {
+		if _, err := Latest(ctx, client, endpoint); !errors.Is(err, ErrOfflineDisabled) {
+			t.Errorf("feed %q: %v", endpoint, err)
+		}
 	}
-	if _, ok := got.Asset.PatchFrom("1.2.1"); ok {
-		t.Errorf("a patch whose URL names no file was kept: %+v", got.Asset.Patches)
+	if _, err := DownloadPatch(ctx, client, Asset{}, Patch{}, t.TempDir(), nil); !errors.Is(err, ErrOfflineDisabled) {
+		t.Errorf("patch download: %v", err)
 	}
 }
 
-func TestCNBAssetNameIsThePublishedName(t *testing.T) {
-	for _, test := range []struct {
-		goos, goarch string
-		pkg          Package
-		want         string
-	}{
-		{"darwin", "arm64", PackageArchive, "motty-1.2.3-darwin-arm64.zip"},
-		{"windows", "amd64", PackagePortable, "motty-1.2.3-windows-amd64.zip"},
-		{"linux", "amd64", PackageDeb, "motty_1.2.3_amd64.deb"},
-		{"freebsd", "amd64", PackageArchive, ""},
-	} {
-		if got := cnbAssetName("1.2.3", test.goos, test.goarch, test.pkg); got != test.want {
-			t.Errorf("cnbAssetName(%q, %q, %v) = %q, want %q", test.goos, test.goarch, test.pkg, got, test.want)
-		}
+func TestLocalUpdateFeedCannotRedirectOffLoopback(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://updates.example.invalid/latest.json", http.StatusFound)
+	}))
+	defer server.Close()
+	if _, err := Latest(context.Background(), server.Client(), server.URL); !errors.Is(err, ErrOfflineDisabled) {
+		t.Fatalf("redirect to a non-loopback feed: %v", err)
 	}
 }
+
 func TestReleaseNotesPrefersMirror(t *testing.T) {
 	mirrorCalled := false
 	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -9,14 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
 
-	"pshell/internal/netclient"
 	"pshell/internal/update"
 )
 
@@ -39,22 +36,10 @@ func Download(ctx context.Context, client *http.Client, asset update.Asset, dir 
 	if !asset.Has() || asset.Size <= 0 || asset.Name == "" || filepath.Base(asset.Name) != asset.Name {
 		return "", errors.New("selfupdate: the release names no usable package")
 	}
-	// 离线门禁：拦截一切非本地回环地址的更新包下载请求
-	parsedURL, parseErr := url.Parse(asset.URL)
-	if parseErr != nil {
-		return "", parseErr
+	if !update.IsLoopbackEndpoint(asset.URL) {
+		return "", update.ErrOfflineDisabled
 	}
-	if host := parsedURL.Hostname(); host != "localhost" {
-		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-			return "", update.ErrOfflineDisabled
-		}
-	}
-	if client == nil {
-		// No overall timeout: a large package on a slow link is allowed to take
-		// its time, and the caller's context ends it. The requests follow the
-		// desktop's proxy settings.
-		client = netclient.Client(0)
-	}
+	client = update.LoopbackClient(client, 0)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

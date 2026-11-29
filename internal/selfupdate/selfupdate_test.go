@@ -135,6 +135,20 @@ func TestADownloadMustBeExactlyWhatTheReleaseNames(t *testing.T) {
 	}
 }
 
+func TestOnlinePackageDownloadIsDisabled(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		t.Fatalf("offline updater attempted a download from %v", request.URL)
+		return nil, errors.New("unexpected request")
+	})}
+	asset := update.Asset{
+		URL: "https://updates.example.invalid/pshell.zip", Name: "pshell.zip",
+		Size: 1, SHA256: strings.Repeat("a", 64),
+	}
+	if _, err := Download(context.Background(), client, asset, t.TempDir(), nil); !errors.Is(err, update.ErrOfflineDisabled) {
+		t.Fatalf("online download: %v", err)
+	}
+}
+
 func zipOf(t *testing.T, entries map[string]string, symlink string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "a.zip")
