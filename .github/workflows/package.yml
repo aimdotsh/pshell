@@ -1,0 +1,80 @@
+name: Package pshell
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: mac
+            runner: macos-15
+          - platform: windows
+            # Ubuntu 26.04 ships NSIS 3.10, which can build ARM64 installers.
+            runner: ubuntu-26.04
+          - platform: linux
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+        working-directory: pshell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: pshell
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the package version and Viva revision
+        id: source
+        run: |
+          version=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' viva.toml | head -1)
+          viva_ref=$(sed -n 's/^  VIVA_REF: *//p' .github/workflows/tests.yml | head -1)
+          if [[ -z $version || ! $viva_ref =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected a package version in viva.toml and a full Viva commit in tests.yml." >&2
+            exit 1
+          fi
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            printf 'Tag %s does not match package version v%s.\n' "$GITHUB_REF_NAME" "$version" >&2
+            exit 1
+          fi
+          printf 'version=%s\nviva-ref=%s\n' "$version" "$viva_ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: vivaui/viva
+          ref: ${{ steps.source.outputs.viva-ref }}
+          path: viva
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: pshell/go.mod
+          cache-dependency-path: pshell/go.sum
+      - name: Install NSIS
+        if: matrix.platform == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis
+          makensis -VERSION
+      - name: Build and verify packages
+        env:
+          PACKAGE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          bash tools/release.sh --ref "$GITHUB_SHA" --viva-dir ../viva \
+            --platforms "$PACKAGE_PLATFORM" --out build/actions-packages --no-sign
+      - name: Upload packages and checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: pshell-${{ steps.source.outputs.version }}-${{ matrix.platform }}
+          path: pshell/build/actions-packages/
+          if-no-files-found: error
+          compression-level: 0

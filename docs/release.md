@@ -25,6 +25,12 @@ The Windows ZIP contains `pshell.exe`, `conpty/` and `pshell-data/`. Keep the da
 
 For signed builds, configure platform signing in Viva. This is separate from the optional `SIGNATURES` manifest. If you generate that manifest with a release key, supply its associated public key with `--pubkey` for verification.
 
+## GitHub Actions packages
+
+In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Pushing a version tag also starts it. The tag must match the version in `viva.toml`.
+
+Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests and run without release signing. Publishing a signed GitHub Release uses the draft workflow below.
+
 ## GitHub draft
 
 Write release notes in `docs/releases/<version>.md`. The notes must include one line in the form `Built against vivaui/viva` followed by the full commit SHA in backticks and a period. Keep the versions in `viva.toml` and `internal/update/update.go` in sync. Review the checks for the exact release commit before tagging.
