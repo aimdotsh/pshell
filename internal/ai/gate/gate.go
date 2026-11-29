@@ -148,6 +148,9 @@ type Gate struct {
 	// external MCP contract; references never change the default.
 	Target     *SessionInfo
 	References []SessionInfo
+	// DesktopDisclosure is scoped to a single in-app request and recipient.
+	// A client without one requires approval for each screenshot request.
+	DesktopDisclosure *DesktopDisclosure
 }
 
 func (g Gate) targetSession(session string) (string, error) {

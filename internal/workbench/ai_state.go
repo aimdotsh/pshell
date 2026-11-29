@@ -991,6 +991,7 @@ func (state *State) aiSend() bool {
 		ReasoningEffort:   state.aiEffectiveReasoningEffort(),
 	}
 	config.Gate.Target = &target
+	config.Gate.DesktopDisclosure = gate.NewDesktopDisclosure(provider.Name + " (" + model + ")")
 	config.Gate.NotesEnabled = true
 	if ai.mode != agent.ModeAgent {
 		if spec, ok := tools.Lookup(tools.NameNoteQuery); ok {
@@ -1337,6 +1338,13 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
 		if n := len(ai.items); n == 0 || ai.items[n-1].kind != aiNotice {
 			ai.items = append(ai.items, aiItem{kind: aiNotice, text: state.aiCLIError(err.Error())})
+		}
+	}
+	// Desktop approval applies to the recipient of this run. Keep the text
+	// result in history and drop the images before a later run can reuse it.
+	for index := range messages {
+		if messages[index].Role == llm.RoleTool {
+			messages[index].Images = nil
 		}
 	}
 	ai.history = append(ai.history, messages...)

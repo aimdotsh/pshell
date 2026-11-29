@@ -68,34 +68,38 @@ func TestDesktopGateRiskAndApprovalFlow(t *testing.T) {
 	backend := &mockDesktopBackend{shotImg: llm.Image{MediaType: llm.ImagePNG, Data: png}}
 	asked := 0
 	g := Gate{
-		Backend: backend,
-		Policy:  risk.Policy{Enabled: true, AutoUpTo: risk.Medium},
-		Mode:    ModeAsk,
-		Target:  &SessionInfo{ID: "1", Title: "WinServer", Address: "10.0.0.8:3389", Protocol: "RDP", Desktop: true, Ready: true},
+		Backend:           backend,
+		Policy:            risk.Policy{Enabled: true, AutoUpTo: risk.Medium},
+		Mode:              ModeAsk,
+		Target:            &SessionInfo{ID: "1", Title: "WinServer", Address: "10.0.0.8:3389", Protocol: "RDP", Desktop: true, Ready: true},
+		DesktopDisclosure: NewDesktopDisclosure("test model"),
 		Approver: func(_ context.Context, req Request) (bool, string, error) {
 			asked++
+			if req.Tool == tools.NameDesktopScreenshot && (!strings.Contains(req.Summary, "test model") || !strings.Contains(req.SessionLabel, "WinServer")) {
+				t.Fatalf("screenshot approval lacks its recipient or target: %+v", req)
+			}
 			return req.Assessment.Level <= risk.High, "", nil
 		},
 	}
 
-	// 1. 截屏属于只读低风险操作，无需询问即可返回图像与坐标空间说明。
+	// Capturing the desktop requires explicit consent even in a read-only context.
 	res := g.Run(context.Background(), tools.NameDesktopScreenshot, []byte(`{}`))
 	if res.IsError || len(res.Images) != 1 || !strings.Contains(res.Text, `"desktop_width":1920`) {
 		t.Fatalf("unexpected screenshot result: %+v", res)
 	}
-	if asked != 0 {
-		t.Fatalf("screenshot should not ask for approval, asked=%d", asked)
+	if asked != 1 {
+		t.Fatalf("screenshot approval count = %d, want 1", asked)
 	}
 
 	// 2. AutoUpTo=Medium 时，普通鼠标点击自动放行并附带跟拍截图。
 	res = g.Run(context.Background(), tools.NameDesktopMouse, []byte(`{"action":"click","x":640,"y":360}`))
-	if res.IsError || len(res.Images) != 1 || backend.clicks != 1 || asked != 0 {
+	if res.IsError || len(res.Images) != 1 || backend.clicks != 1 || asked != 1 {
 		t.Fatalf("expected medium mouse click to auto-run, got res=%+v clicks=%d asked=%d", res, backend.clicks, asked)
 	}
 
 	// 3. 系统级高危快捷键（Alt+F4）被评定为 High 风险，即使在 Medium 模式下也必须触发人工审批。
 	res = g.Run(context.Background(), tools.NameDesktopKeyboard, []byte(`{"action":"key","key":"Alt+F4","screenshot":false}`))
-	if res.IsError || asked != 1 {
+	if res.IsError || asked != 2 {
 		t.Fatalf("expected Alt+F4 to trigger High-risk approval, got res=%+v asked=%d", res, asked)
 	}
 
@@ -104,5 +108,35 @@ func TestDesktopGateRiskAndApprovalFlow(t *testing.T) {
 	denied := g.Run(context.Background(), tools.NameDesktopMouse, []byte(`{"action":"click","x":10,"y":10}`))
 	if !denied.IsError || !denied.Denied {
 		t.Fatalf("expected ModeObserve to deny desktop_mouse, got %+v", denied)
+	}
+}
+
+func TestDesktopDisclosureIsIndependentOfFullAccessAndScopedToTheSession(t *testing.T) {
+	backend := &mockDesktopBackend{}
+	asked := 0
+	g := Gate{
+		Backend:           backend,
+		Mode:              ModeAllowAll,
+		Target:            &SessionInfo{ID: "1", Title: "First", Desktop: true, Ready: true},
+		References:        []SessionInfo{{ID: "2", Title: "Second", Desktop: true, Ready: true}},
+		DesktopDisclosure: NewDesktopDisclosure("test model"),
+		Approver: func(_ context.Context, request Request) (bool, string, error) {
+			asked++
+			return request.Session == "2", "", nil
+		},
+	}
+	ctx := context.Background()
+	if result := g.Run(ctx, tools.NameDesktopScreenshot, []byte("{}")); !result.Denied || backend.shots != 0 {
+		t.Fatalf("denied screenshot reached the backend: %+v", result)
+	}
+	if result := g.Run(ctx, tools.NameDesktopMouse, []byte(`{"action":"click","x":10,"y":10}`)); !result.Denied || backend.clicks != 0 {
+		t.Fatalf("denied follow-up screenshot reached the backend: %+v", result)
+	}
+	if result := g.Run(ctx, tools.NameDesktopScreenshot, []byte(`{"session":"2"}`)); result.IsError || asked != 2 || backend.shots != 1 {
+		t.Fatalf("a second session needs its own approval: %+v, asked=%d", result, asked)
+	}
+	g.DesktopDisclosure = NewDesktopDisclosure("other model")
+	if result := g.Run(ctx, tools.NameDesktopScreenshot, []byte(`{"session":"2"}`)); result.IsError || asked != 3 {
+		t.Fatalf("a new request needs a fresh approval: %+v, asked=%d", result, asked)
 	}
 }

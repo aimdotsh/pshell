@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"pshell/internal/ai/llm"
 	"pshell/internal/ai/risk"
@@ -36,6 +37,83 @@ type DesktopBackend interface {
 	DesktopScreenshot(ctx context.Context, args tools.DesktopScreenshotArgs) (DesktopShot, error)
 	DesktopMouse(ctx context.Context, args tools.DesktopMouseArgs) (DesktopActionResult, error)
 	DesktopKeyboard(ctx context.Context, args tools.DesktopKeyboardArgs) (DesktopActionResult, error)
+}
+
+// DesktopDisclosure records which sessions the user agreed to share with
+// this request's recipient. A new request starts with no decisions.
+type DesktopDisclosure struct {
+	recipient string
+	mu        sync.Mutex
+	decisions map[string]bool
+}
+
+func NewDesktopDisclosure(recipient string) *DesktopDisclosure {
+	return &DesktopDisclosure{recipient: recipient, decisions: make(map[string]bool)}
+}
+
+func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Result {
+	if g.Approver == nil || session == "" {
+		return &Result{Text: "sharing remote desktop screenshots requires a named session and explicit approval", IsError: true, Denied: true}
+	}
+
+	recipient := "the connected MCP client"
+	disclosure := g.DesktopDisclosure
+	if disclosure != nil {
+		recipient = disclosure.recipient
+		disclosure.mu.Lock()
+		defer disclosure.mu.Unlock()
+	}
+	if ctx.Err() != nil {
+		result := failure(ctx.Err())
+		return &result
+	}
+	declined := &Result{Text: "the user declined to share screenshots from this session", IsError: true, Denied: true}
+	if disclosure != nil {
+		if approved, decided := disclosure.decisions[session]; decided {
+			if approved {
+				return nil
+			}
+			return declined
+		}
+	}
+
+	label := g.sessionLabel(session)
+	if g.Target == nil {
+		sessions, err := g.Backend.Sessions(ctx)
+		if err != nil {
+			result := failure(err)
+			return &result
+		}
+		index := slices.IndexFunc(sessions, func(info SessionInfo) bool { return info.ID == session && info.Desktop && info.Ready })
+		if index == -1 {
+			return &Result{Text: "the requested desktop session is unavailable", IsError: true}
+		}
+		if info := sessions[index]; info.Title != "" {
+			label = info.Title
+			if info.Address != "" {
+				label += " · " + info.Address
+			}
+		}
+	}
+	approved, _, err := g.Approver(ctx, Request{
+		Tool: tools.NameDesktopScreenshot, Kind: tools.Read, Session: session, SessionLabel: label,
+		Summary:    "Share screenshots from this remote desktop with " + recipient,
+		Assessment: risk.Assessment{Level: risk.High, Reasons: []string{"the screen may contain credentials or private information"}},
+	})
+	if err != nil {
+		return &Result{Text: "screenshot approval failed: " + err.Error(), IsError: true, Denied: true}
+	}
+	if ctx.Err() != nil {
+		result := failure(ctx.Err())
+		return &result
+	}
+	if disclosure != nil {
+		disclosure.decisions[session] = approved
+	}
+	if !approved {
+		return declined
+	}
+	return nil
 }
 
 // ClassifyDesktopMouse 评估一次远程桌面鼠标操控动作的风险等级。
@@ -169,6 +247,9 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if args.Session, err = g.targetSession(args.Session); err != nil {
 			return failure(err), true
 		}
+		if denied := g.approveDesktopDisclosure(ctx, args.Session); denied != nil {
+			return *denied, true
+		}
 		shot, err := desktopBackend.DesktopScreenshot(ctx, args)
 		if err != nil {
 			return failure(err), true
@@ -186,9 +267,17 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if denied := g.ask(ctx, name, tools.Exec, args.Session, summarizeDesktopMouse(args), assessment); denied != nil {
 			return *denied, true
 		}
+		if args.Screenshot {
+			if denied := g.approveDesktopDisclosure(ctx, args.Session); denied != nil {
+				return *denied, true
+			}
+		}
 		out, err := desktopBackend.DesktopMouse(ctx, args)
 		if err != nil {
 			return failure(err), true
+		}
+		if !args.Screenshot {
+			out.Shot = nil
 		}
 		return formatDesktopResult(out.Summary, out.Shot), true
 	case tools.NameDesktopKeyboard:
@@ -203,9 +292,17 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if denied := g.ask(ctx, name, tools.Exec, args.Session, summarizeDesktopKeyboard(args), assessment); denied != nil {
 			return *denied, true
 		}
+		if args.Screenshot {
+			if denied := g.approveDesktopDisclosure(ctx, args.Session); denied != nil {
+				return *denied, true
+			}
+		}
 		out, err := desktopBackend.DesktopKeyboard(ctx, args)
 		if err != nil {
 			return failure(err), true
+		}
+		if !args.Screenshot {
+			out.Shot = nil
 		}
 		return formatDesktopResult(out.Summary, out.Shot), true
 	}

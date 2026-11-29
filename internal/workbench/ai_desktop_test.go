@@ -125,6 +125,11 @@ func TestAIComputerUseEndToEndOnRemoteDesktop(t *testing.T) {
 	}
 
 	ask(state, "点击屏幕中心并输入 hello windows", agent.ModeAgent)
+	pumpUntil(t, state, "screenshot disclosure approval", func() bool { return len(state.ai.approvals) == 1 })
+	if req := state.ai.approvals[0].request; req.Tool != "desktop_screenshot" || req.Session != "77" {
+		t.Fatalf("wrong screenshot approval: %+v", req)
+	}
+	state.aiAnswerApproval(true)
 	pumpUntil(t, state, "computer use run finish", func() bool { return state.ai.run == nil })
 
 	if !strings.Contains(seenSystem, "Graphical Remote Desktop (Computer Use) rules:") {
@@ -132,6 +137,11 @@ func TestAIComputerUseEndToEndOnRemoteDesktop(t *testing.T) {
 	}
 	if seenToolImages == 0 {
 		t.Fatal("model never received screenshot image in RoleTool message")
+	}
+	for _, message := range state.ai.history {
+		if message.Role == llm.RoleTool && len(message.Images) != 0 {
+			t.Fatal("screenshot survived its approved request")
+		}
 	}
 
 	remote.mu.Lock()
