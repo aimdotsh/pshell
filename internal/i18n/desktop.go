@@ -26,6 +26,7 @@ type DesktopMessages struct {
 	StripTLS                  string
 	ViaSSH                    string
 	ViaSSHRouted              string
+	ViaSSHNote                string
 	ShareClipboard            string
 	PasteFailed               string
 	HideBars                  string

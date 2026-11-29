@@ -47,6 +47,8 @@ var (
 	hitDialogAdvanced             = tree.ID(hostProtocolUiHits, "dialog-advanced")
 	hitDialogForwardX11           = tree.ID(hostProtocolUiHits, "dialog-forward-x11")
 	hitDialogAgentForward         = tree.ID(hostProtocolUiHits, "dialog-agent-forward")
+	hitDialogAgentForwardHelp     = tree.ID(hostProtocolUiHits, "dialog-agent-forward-help")
+	hitDialogViaSSHHelp           = tree.ID(hostProtocolUiHits, "dialog-via-ssh-help")
 	hitDialogInteractiveOnly      = tree.ID(hostProtocolUiHits, "dialog-interactive-only")
 	hitDialogNoHistory            = tree.ID(hostProtocolUiHits, "dialog-no-history")
 	hitDialogIdentitiesOnly       = tree.ID(hostProtocolUiHits, "dialog-identities-only")
@@ -863,13 +865,13 @@ const (
 
 // hostVNCRowsBody is where the desktop switches' body put each checkbox row.
 type hostVNCRowsBody struct {
-	standardSecurityHelp, legacyTLSHelp ui.Box
+	viaSSHHelp, standardSecurityHelp, legacyTLSHelp ui.Box
 }
 
 // hostAlgoRowsBody is where the SSH algorithm rows put each control.
 type hostAlgoRowsBody struct {
 	algo, custom, login, loginPolicy, backspace, otp, scan, paste, remove ui.Box
-	identitiesOnlyHelp, agentHelp                                         ui.Box
+	identitiesOnlyHelp, agentForwardHelp, agentHelp                       ui.Box
 }
 
 // paintAlgorithmRows draws the SSH algorithm choice and, for a custom one, the
@@ -886,6 +888,7 @@ func (state *State) paintAlgorithmRows(canvas *gfx.Canvas) {
 	if editor.auth == authAutomatic {
 		state.paintHelpIcon(canvas, hitDialogIdentitiesOnlyHelp, m.IdentitiesOnlyNote, b.identitiesOnlyHelp.Rect())
 	}
+	state.paintHelpIcon(canvas, hitDialogAgentForwardHelp, m.AgentForwardNote, b.agentForwardHelp.Rect())
 	// After the checkbox, whose words reach to the end of the row, so that this is
 	// the hit on top where the two meet.
 	state.paintHelpIcon(canvas, hitDialogAgentAccessHelp, m.AgentAccessNote, b.agentHelp.Rect())
@@ -948,7 +951,7 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 			}
 		}
 		state.declareDialogCheck(c, hitDialogForwardX11, m.X11Forward, editor.forwardX11, 4, 0)
-		state.declareDialogCheck(c, hitDialogAgentForward, m.AgentForward, editor.agentForward, 12, 0)
+		_, b.agentForwardHelp = state.declareDialogCheckHelp(c, hitDialogAgentForward, m.AgentForward, editor.agentForward, 12, 0)
 		state.declareDialogCheck(c, hitDialogNoHistory, state.messages.History.HostNoRecord, editor.noHistory, 12, 0)
 		state.declareDialogCheck(c, hitDialogInteractiveOnly, m.InteractiveOnly, editor.interactiveOnly, 12, 0)
 		if editor.auth == authAutomatic {
@@ -992,6 +995,9 @@ func (state *State) paintVNCRows(canvas *gfx.Canvas) {
 	// The rows this frame laid out are the ones before a protocol click wrote
 	// its new value at the end of the declaration: painting the console row
 	// needs the RDP rows on the page, not just RDP in effect.
+	if editor.form.layoutProtocol == protocolVNC && !state.desktopRouteConfigured() {
+		state.paintHelpIcon(canvas, hitDialogViaSSHHelp, m.ViaSSHNote, b.viaSSHHelp.Rect())
+	}
 	if editor.form.layoutProtocol == protocolRDP {
 		// After the checkbox, whose words reach to the end of the row, so that
 		// this is the hit on top where the two meet.
@@ -1016,6 +1022,8 @@ func (state *State) declareHostVNCRows(c ui.C) {
 	ui.Column(c).Fill().Children(func() {
 		if routed {
 			state.declareDialogCheckDisabled(c, hitDialogViaSSH, viaLabel, editor.viaSSH, 4, 0)
+		} else if editor.protocol == protocolVNC {
+			_, b.viaSSHHelp = state.declareDialogCheckHelp(c, hitDialogViaSSH, viaLabel, editor.viaSSH, 4, 0)
 		} else {
 			state.declareDialogCheck(c, hitDialogViaSSH, viaLabel, editor.viaSSH, 4, 0)
 		}

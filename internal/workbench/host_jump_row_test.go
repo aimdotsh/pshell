@@ -146,6 +146,9 @@ func TestDesktopHostFormOwnsAJumpRoute(t *testing.T) {
 	if via, ok := hitByID(canvas, hitDialogViaSSH); !ok || !via.Disabled {
 		t.Fatalf("the ViaSSH switch after the route is %+v, found=%v", via, ok)
 	}
+	if _, ok := hitByID(canvas, hitDialogViaSSHHelp); ok {
+		t.Fatal("the routed desktop showed the direct VNC help")
+	}
 	found := false
 	for _, text := range texts {
 		if text == state.messages.Desktop.ViaSSHRouted {

@@ -136,12 +136,28 @@ func TestHostDialogChoicesHaveRovingKeyboardFocus(t *testing.T) {
 func TestTheHostDialogPaintsTheConsoleSwitchAfterASwitchFromVNCToRDP(t *testing.T) {
 	state := newTestState(t, testOptions(t))
 	state.openHostDialog()
-	clickHostChoice(t, state, state.messages.Desktop.ProtocolVNC)
-	clickHostChoice(t, state, state.messages.Desktop.ProtocolRDP)
+	state.editor.advancedOpen = true
 	var canvas gfx.Canvas
+	state.Paint(&canvas, hostChoicePaint)
+	if help, ok := hitByID(&canvas, hitDialogAgentForwardHelp); !ok || help.Label != state.messages.Tools.AgentForwardNote {
+		t.Fatalf("SSH agent forwarding help = %q, found=%t", help.Label, ok)
+	}
+
+	clickHostChoice(t, state, state.messages.Desktop.ProtocolVNC)
+	canvas.Reset()
+	state.Paint(&canvas, hostChoicePaint)
+	if help, ok := hitByID(&canvas, hitDialogViaSSHHelp); !ok || help.Label != state.messages.Desktop.ViaSSHNote {
+		t.Fatalf("VNC over SSH help = %q, found=%t", help.Label, ok)
+	}
+
+	clickHostChoice(t, state, state.messages.Desktop.ProtocolRDP)
+	canvas.Reset()
 	state.Paint(&canvas, hostChoicePaint)
 	if _, ok := hitByID(&canvas, hitDialogConsole); !ok {
 		t.Fatal("the form switched to RDP without painting its console switch")
+	}
+	if _, ok := hitByID(&canvas, hitDialogViaSSHHelp); ok {
+		t.Fatal("the RDP form showed the VNC help")
 	}
 }
 
