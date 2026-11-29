@@ -1278,6 +1278,22 @@ func TestSFTPDeleteRequiresConfirmationAndDistinguishesDirectories(t *testing.T)
 	}
 }
 
+func TestSFTPDeleteNamesTheConfirmedPathAndStopsIfTheDirectoryChanges(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	clickSFTPRow(t, state, view, "notes.txt")
+	state.Click(hitSFTPDelete)
+	_, text := paintedTexts(state)
+	if !contains(text, "/home/test/notes.txt") {
+		t.Fatal("confirmation did not show the full path")
+	}
+	view.path = "/another-folder"
+	state.submitSFTPDialog(view)
+	if view.dialogError != state.messages.SFTPDeleteDirectoryChanged || view.busy {
+		t.Fatalf("the operation proceeded after the folder changed: error=%q busy=%v", view.dialogError, view.busy)
+	}
+}
+
 func TestSFTPWriteErrorsRemainVisible(t *testing.T) {
 	state, session, _, remote := openTestSFTP(t)
 	view := session.files

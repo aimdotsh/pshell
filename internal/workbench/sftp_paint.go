@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -1057,14 +1058,18 @@ func (state *State) declareSFTPDialog(c ui.C, viewport gfx.Rect, view *sftpView)
 		submitLabel = messages.SFTPMoveSubmit
 	case sftpDialogDelete:
 		title = messages.SFTPDeleteFileTitle
-		description = fmt.Sprintf(messages.SFTPDeleteDescriptionFmt, view.dialogEntry.Name)
+		target := path.Join(view.dialogDeleteDir, view.dialogEntry.Name)
+		if view.dialogDeleteLocal {
+			target = filepath.Join(view.dialogDeleteDir, view.dialogEntry.Name)
+		}
+		description = fmt.Sprintf(messages.SFTPDeleteDescriptionFmt, target)
 		if len(view.dialogEntries) > 1 {
 			title = messages.SFTPDeleteSelectionTitle
-			description = fmt.Sprintf(messages.SFTPDeleteSelectionFmt, len(view.dialogEntries))
+			description = fmt.Sprintf(messages.SFTPDeleteSelectionFmt, len(view.dialogEntries), view.dialogDeleteDir)
 		} else if view.dialogEntry.IsDir() && !view.dialogEntry.IsLink() {
 			// A folder goes with everything in it; the confirmation says so.
 			title = messages.SFTPDeleteDirectoryTitle
-			description = fmt.Sprintf(messages.SFTPDeleteFolderContentsFmt, view.dialogEntry.Name)
+			description = fmt.Sprintf(messages.SFTPDeleteFolderContentsFmt, target)
 		}
 		submitLabel = messages.SFTPDeleteConfirm
 		initialFocus = hitSFTPDialogCancel

@@ -255,9 +255,12 @@ type sftpView struct {
 	cancelExtract         context.CancelFunc
 	dialogEntry           sftpclient.Entry
 	dialogEntries         []sftpclient.Entry
+	dialogDeleteDir       string
+	dialogDeleteLocal     bool
 	chmodRecursive        bool
 	deleteMethod          sftpDeleteMethod
 	deleteRemaining       []sftpclient.Entry
+	deleteDirectory       string
 	deleteCompleted       int
 	deleteRemoved         []string // names the results confirmed removed, for the row drop
 	deleteForce           bool
@@ -2006,6 +2009,8 @@ func (state *State) openSFTPDialog(view *sftpView, dialog sftpDialogKind) {
 		}
 	}
 	switch dialog {
+	case sftpDialogDelete:
+		view.dialogDeleteDir, view.dialogDeleteLocal = view.active().path, view.local
 	case sftpDialogMove:
 		view.dialogEditor.Insert(view.path)
 	case sftpDialogChmod:
@@ -2056,6 +2061,7 @@ func (state *State) closeSFTPDialog(view *sftpView) {
 	view.dialogEditor, view.dialogEditor2 = text.Editor{}, text.Editor{}
 	view.dialogEntry = sftpclient.Entry{}
 	view.dialogEntries = nil
+	view.dialogDeleteDir, view.dialogDeleteLocal = "", false
 	view.chmodRecursive = false
 	view.deleteMethod = sftpDeleteNormal
 	view.downloadPending = nil
@@ -2072,11 +2078,16 @@ func (state *State) startSFTPDelete(view *sftpView, force bool) {
 	if len(entries) == 0 {
 		return
 	}
+	if view.local != view.dialogDeleteLocal || view.active().path != view.dialogDeleteDir {
+		view.dialogError = state.messages.SFTPDeleteDirectoryChanged
+		return
+	}
 	if view.local {
 		state.submitLocalDelete(view, force)
 		return
 	}
 	view.deleteForce = force
+	view.deleteDirectory = view.dialogDeleteDir
 	view.deleteTotal = len(entries)
 	view.deleteDone = 0
 	view.deleteCompleted = 0
@@ -2098,7 +2109,7 @@ func (state *State) startSFTPDelete(view *sftpView, force bool) {
 		return
 	}
 	entry := entries[0]
-	remotePath := path.Join(view.path, entry.Name)
+	remotePath := path.Join(view.deleteDirectory, entry.Name)
 	var queued bool
 	if entry.IsDir() && !entry.IsLink() {
 		if force {
@@ -2130,6 +2141,7 @@ func (state *State) startSFTPDelete(view *sftpView, force bool) {
 // entries are already gone by the time this runs.
 func (state *State) resetSFTPDelete(view *sftpView) {
 	view.deleteRemaining = nil
+	view.deleteDirectory = ""
 	view.deleteCompleted = 0
 	view.deleteRemoved = nil
 	view.deleteForce = false
@@ -2143,7 +2155,7 @@ func (state *State) resetSFTPDelete(view *sftpView) {
 
 func (state *State) queueNextSFTPDelete(view *sftpView) bool {
 	entry := view.deleteRemaining[0]
-	remotePath := path.Join(view.path, entry.Name)
+	remotePath := path.Join(view.deleteDirectory, entry.Name)
 	var queued bool
 	if entry.IsDir() && !entry.IsLink() {
 		if view.deleteForce {
@@ -2194,7 +2206,7 @@ func (state *State) finishSFTPDelete(view *sftpView, result sftpclient.Result) {
 		// results confirmed is gone, a folder walk may have deleted part of
 		// its tree, and neither the rows nor a cached reading can be trusted:
 		// drop what left, say it was canceled, and read the folder again.
-		removed := view.deleteRemoved
+		removed := view.removedFromCurrentDirectory()
 		view.busy = false
 		state.resetSFTPDelete(view)
 		view.forgetRemovedSFTPEntries()
@@ -2225,10 +2237,10 @@ func (state *State) finishSFTPDelete(view *sftpView, result sftpclient.Result) {
 	}
 	remaining := len(view.deleteRemaining)
 	completed := view.deleteCompleted
-	removed := view.deleteRemoved
+	removed := view.removedFromCurrentDirectory()
 	failedPath := result.Path
 	if result.Err == nil && remaining > 0 {
-		failedPath = path.Join(view.path, view.deleteRemaining[0].Name)
+		failedPath = path.Join(view.deleteDirectory, view.deleteRemaining[0].Name)
 	}
 	state.resetSFTPDelete(view)
 	if result.Err != nil || remaining > 0 {
@@ -2266,7 +2278,7 @@ func (state *State) finishSFTPForceDelete(view *sftpView, result sftpclient.Resu
 	failed := view.deleteFailed
 	removedItems := view.deleteRemovedItems
 	failedItems := view.deleteFailedItems
-	removed := view.deleteRemoved
+	removed := view.removedFromCurrentDirectory()
 	firstFailure := view.deleteFirstFailure
 	view.busy = false
 	state.resetSFTPDelete(view)
@@ -2287,6 +2299,13 @@ func (state *State) finishSFTPForceDelete(view *sftpView, result sftpclient.Resu
 	} else {
 		view.status = fmt.Sprintf(state.messages.SFTPDeletedFmt, result.Path)
 	}
+}
+
+func (view *sftpView) removedFromCurrentDirectory() []string {
+	if view.path != view.deleteDirectory {
+		return nil
+	}
+	return view.deleteRemoved
 }
 
 // forgetRemovedSFTPEntries makes what was remembered about the server unusable

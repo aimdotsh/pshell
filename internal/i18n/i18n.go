@@ -1261,6 +1261,7 @@ type Messages struct {
 	SFTPDeleteDirectoryTitle    string
 	SFTPDeleteSelectionTitle    string
 	SFTPDeleteSelectionFmt      string
+	SFTPDeleteDirectoryChanged  string
 	SFTPDeleteSelectionPartial  string
 	SFTPDeleteDescriptionFmt    string
 	// SFTPDeleteFolderContentsFmt says a folder goes with everything inside it:
