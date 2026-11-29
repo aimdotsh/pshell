@@ -23,10 +23,10 @@ Requirements:
 - [`viva`](https://github.com/vivaui/viva) CLI for packaging native bundles
 
 ```sh
-# Clone pshell and the Viva sibling repository
+# Clone pshell and check out the Viva revision pinned by CI
 git clone https://github.com/aimdotsh/pshell.git
-git clone https://github.com/vivaui/viva.git
 cd pshell
+bash scripts/bootstrap.sh
 
 # Run unit tests
 go test ./...

@@ -23,10 +23,10 @@
 - [`viva`](https://github.com/vivaui/viva) 打包工具
 
 ```sh
-# 在同一父目录下克隆 pshell 与 Viva 框架仓库
+# 克隆 pshell，再检出 CI 固定的 Viva 提交
 git clone https://github.com/aimdotsh/pshell.git
-git clone https://github.com/vivaui/viva.git
 cd pshell
+bash scripts/bootstrap.sh
 
 # 运行单元测试
 go test ./...
