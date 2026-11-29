@@ -39,6 +39,12 @@ func TestRedact(t *testing.T) {
 		{"gitlab", "git clone https://oauth2:" + fakeToken("glpat-", "abcdefghijklmnopqrst") + "@git.example.com/r.git", "git clone https://oauth2:***@git.example.com/r.git"},
 		{"flat pem", `{"key":"-----BEGIN PRIVATE KEY-----\nabc\ndef\n-----END PRIVATE KEY-----\n","n":1}`, `{"key":"***\n","n":1}`},
 		{"flat pem mid-line", `-----BEGIN OPENSSH PRIVATE KEY-----\nAAAAC3\n-----END OPENSSH PRIVATE KEY----- trailing`, `*** trailing`},
+		{"openai project key", "Authorization: " + fakeToken("sk-proj-", "abcdefghijklmnopqrstuvwx"), "Authorization: ***"},
+		{"anthropic key", "export KEY=" + fakeToken("sk-ant-", "api03-abcdefghijklmnopqrst"), "export KEY=***"},
+		{"huggingface token", "token " + fakeToken("hf_", "abcdefghijklmnopqrstuv"), "token ***"},
+		{"flat pgp pem", `-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc\n-----END PGP PRIVATE KEY BLOCK-----`, `***`},
+		{"pgp armor", "-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc\n-----END PGP PRIVATE KEY BLOCK-----", "-----BEGIN PGP PRIVATE KEY BLOCK-----\n[REDACTED]\n-----END PGP PRIVATE KEY BLOCK-----"},
+		{"separate flat keys", `-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- keep -----BEGIN PGP PRIVATE KEY BLOCK-----\ndef\n-----END PGP PRIVATE KEY BLOCK-----`, "*** keep ***"},
 		// no false positives
 		{"prose", "The token is valid. Enter your password when prompted.", "The token is valid. Enter your password when prompted."},
 		{"prompt", "Password:\nlogin ok", "Password:\nlogin ok"},

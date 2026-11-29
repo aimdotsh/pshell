@@ -98,8 +98,8 @@ type Config struct {
 	MaxHistoryBytes int
 	Temperature     *float64
 
-	// RedactToolResults masks secrets (see Redact) in tool output before it is
-	// sent to the model. The zero value leaves output untouched.
+	// RedactToolResults masks secrets (see Redact) in tool output before it
+	// reaches the model or a tool-completion event. The zero value leaves it untouched.
 	RedactToolResults bool
 
 	// Steer hands over the user's interjections queued since the last call, in
@@ -428,6 +428,9 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 				if ctx.Err() != nil {
 					return newMsgs(), ctx.Err()
 				}
+				if cfg.RedactToolResults {
+					res.Text = Redact(res.Text)
+				}
 				emit(Event{Kind: EventToolDone, Call: call, Result: res, Step: turn, Usage: usage, UsageIncomplete: usageIncomplete})
 				key := call.Name + "\x00" + call.Arguments
 				switch {
@@ -440,11 +443,7 @@ func Run(ctx context.Context, cfg Config, history []llm.Message, userText string
 				}
 				stuck = streak >= stuckLimit
 			}
-			text := res.Text
-			if cfg.RedactToolResults {
-				text = Redact(text)
-			}
-			text = truncate(text, cfg.MaxToolResultBytes)
+			text := truncate(res.Text, cfg.MaxToolResultBytes)
 			if res.IsError {
 				text = "Error: " + text
 			}

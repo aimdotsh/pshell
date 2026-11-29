@@ -570,9 +570,25 @@ func TestTruncateAndRedactResults(t *testing.T) {
 		}}
 		cfg := newCfg(p, &fakeBackend{out: "db password=hunter2"}, true)
 		cfg.RedactToolResults = redact
-		got, _ := Run(context.Background(), cfg, nil, "x", nil)
+		events, emit := collect()
+		got, err := Run(context.Background(), cfg, nil, "x", emit)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if has := strings.Contains(got[2].Text, "hunter2"); has == redact {
 			t.Fatalf("redact=%v text %q", redact, got[2].Text)
+		}
+		completed := false
+		for _, event := range *events {
+			if event.Kind == EventToolDone {
+				completed = true
+				if event.Result.Text != got[2].Text {
+					t.Fatalf("redact=%v tool event %q differs from the model result %q", redact, event.Result.Text, got[2].Text)
+				}
+			}
+		}
+		if !completed {
+			t.Fatal("tool completion event missing")
 		}
 	}
 }

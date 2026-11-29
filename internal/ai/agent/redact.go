@@ -22,10 +22,10 @@ var (
 	reURLPassword = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/@:]+):[^\s/@]+@`)
 	reURLUser     = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+@`)
 	// Well-known vendor token prefixes that carry no spaces.
-	reVendorToken = regexp.MustCompile(`\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|sk_(?:live|test|proj)_[A-Za-z0-9]{16,}|pk_(?:live|test)_[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{16,})`)
+	reVendorToken = regexp.MustCompile(`\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,}|sk_(?:live|test|proj)_[A-Za-z0-9]{16,}|pk_(?:live|test)_[A-Za-z0-9]{16,}|sk-(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_-]{16,})`)
 	// A private key flattened onto one line, as configs and JSON carry them:
 	// the PEM markers with literal "\n" separators between them.
-	reFlatPEM = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----.*-----END [A-Z ]*PRIVATE KEY-----`)
+	reFlatPEM = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)
 )
 
 const mask = "***"
@@ -92,7 +92,7 @@ func redactPEM(text string) string {
 		if eol >= 0 {
 			header = text[i : i+eol]
 		}
-		if !strings.Contains(header, "PRIVATE KEY-----") {
+		if !strings.Contains(header, "PRIVATE KEY-----") && !strings.Contains(header, "PRIVATE KEY BLOCK-----") {
 			b.WriteString(text[:i+len(pemBegin)])
 			text = text[i+len(pemBegin):]
 			continue
@@ -114,7 +114,7 @@ func redactPEM(text string) string {
 			if k > 0 {
 				b.WriteByte('\n')
 			}
-			if strings.HasPrefix(line, pemBegin) && strings.Contains(line, "PRIVATE KEY-----") || strings.HasPrefix(line, "-----END ") {
+			if strings.HasPrefix(line, pemBegin) && (strings.Contains(line, "PRIVATE KEY-----") || strings.Contains(line, "PRIVATE KEY BLOCK-----")) || strings.HasPrefix(line, "-----END ") {
 				b.WriteString(line)
 			} else {
 				b.WriteString("[REDACTED]")
@@ -147,7 +147,7 @@ func redactLine(l string) string {
 		l = reURLPassword.ReplaceAllString(l, "${1}:"+mask+"@")
 		l = reURLUser.ReplaceAllString(l, "${1}"+mask+"@")
 	}
-	if strings.Contains(l, "PRIVATE KEY-----") && strings.Contains(l, "\\n") {
+	if (strings.Contains(l, "PRIVATE KEY-----") || strings.Contains(l, "PRIVATE KEY BLOCK-----")) && strings.Contains(l, "\\n") {
 		l = reFlatPEM.ReplaceAllString(l, mask)
 	}
 	for _, prefix := range vendorTokenPrefixes {
@@ -162,5 +162,6 @@ func redactLine(l string) string {
 // vendorTokenPrefixes are the cheap gates for reVendorToken.
 var vendorTokenPrefixes = []string{
 	"ghp_", "github_pat_", "xox", "AIza", "sk_live_", "sk_test_", "sk_proj_",
-	"pk_live_", "pk_test_", "glpat-",
+	"pk_live_", "pk_test_", "sk-proj-", "sk-svcacct-", "sk-admin-", "sk-ant-",
+	"hf_", "glpat-",
 }
