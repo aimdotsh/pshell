@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="pshell 是面向 macOS、Windows 和 Linux 的开源 GPU 原生远程运维工作台，集成 SSH、SFTP、端口转发、RDP、VNC 和 AI 助手。">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="pshell · 原生远程运维工作台">
+  <meta property="og:description" content="一个原生窗口，管理终端、文件、隧道和远程桌面。">
+  <meta property="og:image" content="https://pshell.admtwj803113.chatgpt.site/assets/pshell-icon.png">
+  <link rel="icon" type="image/svg+xml" href="assets/pshell-icon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <title>pshell · 原生远程运维工作台</title>
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-text="skip">跳到正文</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#" aria-label="pshell">
+        <img src="assets/pshell-icon.svg" alt="" width="38" height="38">
+        <span>pshell<span class="brand-cursor">_</span></span>
+      </a>
+      <nav class="nav" aria-label="网站导航" data-label="navLabel">
+        <a href="#features" data-text="navFeatures">功能</a>
+        <a href="#local" data-text="navLocal">本地数据</a>
+        <a href="#get" data-text="navGet">获取</a>
+      </nav>
+      <div class="header-actions">
+        <button class="language" type="button" id="language" lang="en" aria-label="Switch to English" hidden>EN</button>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero-intro">
+          <p class="product-type"><span aria-hidden="true">&gt;_</span> <span data-text="productType">开源 · GPU 原生 · 本地优先</span></p>
+          <h1 id="hero-title"><span data-text="heroTitle">终端与远程运维，</span><br><span class="highlight" data-text="heroAccent">一个原生工作台</span></h1>
+          <p class="hero-description" data-text="heroDescription">用 pshell 登录主机、传输文件、管理隧道和查看远程桌面。一个原生窗口，支持 macOS、Windows 和 Linux。</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#get" data-text="getPshell">获取 pshell</a>
+            <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" data-text="viewSource">查看源码</a>
+          </div>
+        </div>
+
+        <figure class="showcase" aria-labelledby="preview-caption">
+          <div class="app-window">
+            <div class="window-bar">
+              <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="window-title">pshell</span>
+              <span class="window-context" data-text="previewContext">示例工作区</span>
+            </div>
+            <div class="app-layout">
+              <aside class="app-sidebar" aria-label="示例主机" data-label="previewHosts">
+                <div class="sidebar-title" data-text="hosts">主机</div>
+                <div class="sidebar-group" data-text="infrastructure">基础设施</div>
+                <div class="host selected-host"><span class="host-icon" aria-hidden="true">›_</span><span>staging-web</span></div>
+                <div class="host"><span class="host-icon" aria-hidden="true">›_</span><span>db-replica</span></div>
+                <div class="host"><span class="host-icon" aria-hidden="true">›_</span><span>bastion</span></div>
+                <div class="sidebar-group workspace-group" data-text="workspace">工作区</div>
+                <div class="host workspace-entry"><span class="host-icon" aria-hidden="true">▤</span><span data-text="runbook">运维笔记</span></div>
+              </aside>
+              <div class="app-content">
+                <div class="demo-tabs" role="tablist" aria-label="工作台预览" data-label="previewTabs">
+                  <button type="button" id="tab-terminal" role="tab" aria-selected="true" aria-controls="demo-terminal"><span aria-hidden="true">›_</span><span data-text="terminal">终端</span></button>
+                  <button type="button" id="tab-files" role="tab" aria-selected="false" aria-controls="demo-files" tabindex="-1"><span aria-hidden="true">▱</span><span>SFTP</span></button>
+                  <button type="button" id="tab-forwarding" role="tab" aria-selected="false" aria-controls="demo-forwarding" tabindex="-1"><span aria-hidden="true">⇄</span><span data-text="forwarding">端口转发</span></button>
+                </div>
+                <div class="demo-view" id="demo-terminal" role="tabpanel" aria-labelledby="tab-terminal" tabindex="0">
+                  <div class="console-pane">
+                    <div class="console-session"><span>ops@staging-web</span><span>~/services</span></div>
+                    <pre class="terminal-output"><span class="comment"># Staging environment</span>
+<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ uptime
+ 09:41:18 up 12 days,  3:26,  1 user
+ load average: 0.18, 0.22, 0.19
+
+<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ ls -lh
+<span class="muted-code">drwxr-xr-x</span>  <span class="folder-code">nginx/</span>
+<span class="muted-code">drwxr-xr-x</span>  <span class="folder-code">deploy/</span>
+<span class="muted-code">-rw-r--r--</span>  README.md
+
+<span class="prompt">ops@staging-web</span><span class="path"> ~/services</span> $ <span class="caret" aria-hidden="true"></span></pre>
+                  </div>
+                  <aside class="console-meta">
+                    <h3 data-text="session">会话</h3>
+                    <dl>
+                      <div><dt data-text="protocol">协议</dt><dd>SSH</dd></div>
+                      <div><dt data-text="host">主机</dt><dd>staging-web</dd></div>
+                      <div><dt data-text="jump">跳板机</dt><dd>bastion</dd></div>
+                      <div><dt data-text="encoding">编码</dt><dd>UTF-8</dd></div>
+                    </dl>
+                  </aside>
+                </div>
+                <div class="demo-view" id="demo-files" role="tabpanel" aria-labelledby="tab-files" tabindex="0" hidden>
+                  <div class="file-columns">
+                    <div class="file-pane">
+                      <h3 data-text="thisDevice">本机</h3>
+                      <p class="file-path">~/Downloads</p>
+                      <table><caption class="sr-only" data-text="localList">本机文件示例</caption><thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小</th></tr></thead><tbody>
+                        <tr><td><span class="file-kind" aria-hidden="true">▱</span>backups</td><td>—</td></tr>
+                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>notes.md</td><td>4 KB</td></tr>
+                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>site.conf</td><td>2 KB</td></tr>
+                      </tbody></table>
+                    </div>
+                    <div class="file-pane">
+                      <h3>staging-web</h3>
+                      <p class="file-path">/srv/releases</p>
+                      <table><caption class="sr-only" data-text="remoteList">远端文件示例</caption><thead><tr><th scope="col" data-text="fileName">名称</th><th scope="col" data-text="fileSize">大小</th></tr></thead><tbody>
+                        <tr><td><span class="file-kind" aria-hidden="true">▱</span>archive</td><td>—</td></tr>
+                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>site.conf</td><td>2 KB</td></tr>
+                        <tr><td><span class="file-kind" aria-hidden="true">▤</span>release.tar.gz</td><td>32 MB</td></tr>
+                      </tbody></table>
+                    </div>
+                  </div>
+                </div>
+                <div class="demo-view" id="demo-forwarding" role="tabpanel" aria-labelledby="tab-forwarding" tabindex="0" hidden>
+                  <div class="tunnel-pane">
+                    <h3 data-text="forwarding">端口转发</h3>
+                    <table><caption class="sr-only" data-text="forwardList">转发规则示例</caption><thead><tr><th scope="col" data-text="rule">规则</th><th scope="col" data-text="listen">监听地址</th><th scope="col" data-text="status">状态</th></tr></thead><tbody>
+                      <tr><td><strong>Web preview</strong><span>staging-web:8080</span></td><td><code>127.0.0.1:8080</code></td><td><span class="tunnel-state" data-text="running">运行中</span></td></tr>
+                      <tr><td><strong>Database</strong><span>db-replica:5432</span></td><td><code>127.0.0.1:15432</code></td><td><span class="tunnel-state" data-text="running">运行中</span></td></tr>
+                      <tr><td><strong>SOCKS5</strong><span>bastion</span></td><td><code>127.0.0.1:1080</code></td><td><span class="tunnel-state stopped" data-text="stopped">已停止</span></td></tr>
+                    </tbody></table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption id="preview-caption" data-text="previewCaption">工作台交互示意 · 主机和数据均为示例</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section container" id="features" aria-labelledby="features-title">
+      <div class="section-heading">
+        <h2 id="features-title" data-text="featuresTitle">远程运维功能</h2>
+      </div>
+      <div class="features-grid">
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">&gt;_</div>
+          <h3 data-text="terminalTitle">SSH 与 Mosh 终端</h3>
+          <p data-text="terminalDescription">支持跳板机链路、真彩色和键盘协议。可从 OpenSSH、Xshell、SecureCRT 等工具导入已有主机配置。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">⇄</div>
+          <h3 data-text="filesTitle">SFTP 与端口转发</h3>
+          <p data-text="filesDescription">用双栏浏览本机和远端文件，查看传输进度，并管理本地、远程、SOCKS5 和 HTTP CONNECT 转发。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-mark monitor" aria-hidden="true"><i></i></div>
+          <h3 data-text="desktopTitle">RDP 与 VNC 远程桌面</h3>
+          <p data-text="desktopDescription">通过 SSH 隧道访问远程桌面，按需开启剪贴板共享，并在客户端调整显示色阶。</p>
+        </article>
+        <article class="feature">
+          <div class="feature-mark" aria-hidden="true">✦</div>
+          <h3 data-text="assistantTitle">AI 助手与 MCP</h3>
+          <p data-text="assistantDescription">分析终端输出，协助排查故障。启用后，可按风险等级审批工具调用和远程桌面操作。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section container" id="local" aria-labelledby="local-title">
+      <div class="local-panel">
+        <div class="local-copy">
+          <p class="section-label" data-text="localLabel">本地优先</p>
+          <h2 id="local-title" data-text="localTitle">主机配置、凭据和笔记保存在本机</h2>
+          <p data-text="localDescription">pshell 不会自动同步设置。需要迁移或留档时，可以在设置里导出加密备份，再用备份口令恢复。</p>
+          <p data-text="aiNetworkNote">如启用在线 AI，所选模型服务会接收你为该请求提供的上下文。</p>
+        </div>
+        <dl class="storage-list">
+          <div><dt data-text="storageData">数据位置</dt><dd data-text="storageDataValue">本机存储</dd></div>
+          <div><dt data-text="storageCredentials">凭据加密</dt><dd>AES-256-GCM</dd></div>
+          <div><dt data-text="storageBackups">备份方式</dt><dd data-text="storageBackupsValue">手动导出加密文件</dd></div>
+          <div><dt data-text="storageUpdates">应用更新</dt><dd data-text="storageUpdatesValue">手动安装</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section container get-section" id="get" aria-labelledby="get-title">
+      <div class="section-heading">
+        <h2 id="get-title" data-text="getPshell">获取 pshell</h2>
+        <p data-text="getDescription">公开安装包与校验文件在 GitHub Releases 发布。首个公开版本发布前，可按构建指南从源码安装。</p>
+      </div>
+      <div class="platform-grid">
+        <article class="platform">
+          <h3>macOS</h3>
+          <p data-text="macPackage">DMG · Apple 芯片 / Intel</p>
+        </article>
+        <article class="platform">
+          <h3>Windows</h3>
+          <p data-text="windowsPackage">EXE 安装程序 · x64 / ARM64</p>
+        </article>
+        <article class="platform">
+          <h3>Linux</h3>
+          <p data-text="linuxPackage">DEB 与 tar.gz · x64 / ARM64</p>
+        </article>
+      </div>
+      <div class="get-actions">
+        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases" data-text="viewReleases">查看发布页</a>
+        <a class="button button-secondary" href="https://github.com/aimdotsh/pshell#build-from-source" data-text="buildGuide">源码构建指南</a>
+      </div>
+      <div class="clone-box">
+        <code id="clone-command">git clone https://github.com/aimdotsh/pshell.git</code>
+        <button type="button" id="copy-clone" hidden data-text="copy">复制</button>
+      </div>
+      <p class="sr-only" id="copy-status" role="status"></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="brand" href="#" aria-label="pshell">
+        <img src="assets/pshell-icon.svg" alt="" width="34" height="34">
+        <span>pshell<span class="brand-cursor">_</span></span>
+      </a>
+      <p data-text="footerDescription">基于 Viva 构建的开源桌面应用</p>
+      <nav aria-label="项目链接" data-label="projectLinks">
+        <a href="https://github.com/aimdotsh/pshell">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" data-text="issues">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
