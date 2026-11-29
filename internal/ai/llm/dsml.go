@@ -52,6 +52,45 @@ var (
 
 type dsmlKind uint8
 
+// dsmlRecovery holds text parsed as a possible call until the completed turn
+// shows whether ordinary prose or native tool calls already answered it.
+type dsmlRecovery struct {
+	offered            []ToolSpec
+	content, reasoning []ToolCall
+}
+
+func (r *dsmlRecovery) keep(calls []ToolCall, content bool) {
+	const maxRecoveredCalls = 64
+	dest := &r.reasoning
+	if content {
+		dest = &r.content
+	}
+	for _, call := range calls {
+		if len(*dest) == maxRecoveredCalls {
+			return
+		}
+		for _, spec := range r.offered {
+			if spec.Name == call.Name {
+				*dest = append(*dest, call)
+				break
+			}
+		}
+	}
+}
+
+func (r *dsmlRecovery) emit(em *emitter) (bool, error) {
+	calls := r.content
+	if len(calls) == 0 {
+		calls = r.reasoning
+	}
+	for i := range calls {
+		if err := em.send(Event{Kind: EventToolCall, ToolCall: &calls[i]}); err != nil {
+			return false, err
+		}
+	}
+	return len(calls) > 0, nil
+}
+
 const (
 	dsmlNone dsmlKind = iota
 	dsmlBlock

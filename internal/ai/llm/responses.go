@@ -183,6 +183,7 @@ func (p *openAIResponses) Stream(ctx context.Context, req Request) (<-chan Event
 		dsml:             newDSMLFilter(true, len(req.Tools) > 0),
 		reasoningText:    newDSMLFilter(true, len(req.Tools) > 0),
 		reasoningSummary: newDSMLFilter(true, len(req.Tools) > 0),
+		recovery:         dsmlRecovery{offered: req.Tools},
 	}), nil
 }
 
@@ -232,21 +233,18 @@ type rsCall struct {
 }
 
 type rsHandler struct {
-	calls   []*rsCall
-	byID    map[string]*rsCall
-	byIndex map[int]*rsCall
-	sentAny bool
-	ev      rsEvent
-	// dsml recovers tool calls a provider wrote as text, and recovered says
-	// one was, so the stop reason can name the turn a tool turn.
-	dsml      dsmlFilter
-	recovered bool
+	calls    []*rsCall
+	byID     map[string]*rsCall
+	byIndex  map[int]*rsCall
+	sentAny  bool
+	ev       rsEvent
+	dsml     dsmlFilter
+	recovery dsmlRecovery
 	// The thinking channel has two independent streams; each needs its own
 	// filter so a tag split across them is not merged. Their calls are held
 	// until the turn ends, like the Chat Completions reasoning channel.
 	reasoningText    dsmlFilter
 	reasoningSummary dsmlFilter
-	reasoningCalls   []ToolCall
 	texted           bool
 }
 
@@ -311,16 +309,21 @@ func (h *rsHandler) finish(em *emitter, reason string, u *rsUsage) error {
 	if err := h.flushText(em, StopsAtLimit(reason)); err != nil {
 		return err
 	}
-	if err := h.emitReasoningCalls(em); err != nil {
-		return err
+	recovered := false
+	if !h.sentAny && !h.texted && !StopsAtLimit(reason) {
+		var err error
+		recovered, err = h.recovery.emit(em)
+		if err != nil {
+			return err
+		}
 	}
 	if reason == "" {
 		reason = "stop"
-		if h.sentAny || h.recovered {
+		if h.sentAny || recovered {
 			reason = "tool_calls"
 		}
 	}
-	if h.recovered && reason == "stop" {
+	if recovered && reason == "stop" {
 		reason = "tool_calls"
 	}
 	var usage Usage
@@ -452,7 +455,7 @@ func (h *rsHandler) reasoningDelta(f *dsmlFilter, delta string, em *emitter) err
 		f.reset()
 		return nil
 	}
-	h.reasoningCalls = append(h.reasoningCalls, calls...)
+	h.recovery.keep(calls, false)
 	if text != "" {
 		return em.send(Event{Kind: EventReasoning, Text: text})
 	}
@@ -465,7 +468,7 @@ func (h *rsHandler) reasoningDelta(f *dsmlFilter, delta string, em *emitter) err
 // the truncation it is.
 func (h *rsHandler) flushText(em *emitter, limited bool) error {
 	text, calls, err := h.dsml.flush()
-	if err != nil && (h.texted || limited) {
+	if err != nil && (h.sentAny || h.texted || limited) {
 		err = nil
 	}
 	if err != nil {
@@ -483,7 +486,7 @@ func (h *rsHandler) flushReasoning(em *emitter) error {
 			f.reset()
 			text, calls = "", nil
 		}
-		h.reasoningCalls = append(h.reasoningCalls, calls...)
+		h.recovery.keep(calls, false)
 		if text != "" {
 			if err := em.send(Event{Kind: EventReasoning, Text: text}); err != nil {
 				return err
@@ -493,36 +496,13 @@ func (h *rsHandler) flushReasoning(em *emitter) error {
 	return nil
 }
 
-// emitReasoningCalls acts on a call the provider wrote into the thinking
-// channel, only when nothing else answered the turn. A call made natively as
-// well would otherwise run twice, and markup the model merely quoted would run
-// a command it never asked for.
-func (h *rsHandler) emitReasoningCalls(em *emitter) error {
-	defer func() { h.reasoningCalls = nil }()
-	if h.sentAny || h.recovered || h.texted {
-		return nil
-	}
-	for i := range h.reasoningCalls {
-		h.recovered = true
-		if err := em.send(Event{Kind: EventToolCall, ToolCall: &h.reasoningCalls[i]}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (h *rsHandler) emitText(text string, calls []ToolCall, em *emitter) error {
+	h.recovery.keep(calls, true)
 	if text != "" {
 		if strings.TrimSpace(text) != "" {
 			h.texted = true
 		}
 		if err := em.send(Event{Kind: EventText, Text: text}); err != nil {
-			return err
-		}
-	}
-	for i := range calls {
-		h.recovered = true
-		if err := em.send(Event{Kind: EventToolCall, ToolCall: &calls[i]}); err != nil {
 			return err
 		}
 	}

@@ -243,7 +243,7 @@ func TestDSMLWithoutToolsStripsMarkup(t *testing.T) {
 	}
 }
 
-func TestDSMLThroughTheChatStream(t *testing.T) {
+func TestDSMLInChatProseDoesNotCreateAToolCall(t *testing.T) {
 	body := oaText("Let me check.\n"+dsmlCalls+"\n") + oaFinish("stop")
 	srv := sseServer(t, body, true, nil)
 	req := Request{Model: "m", Messages: []Message{{Role: RoleUser, Text: "check"}},
@@ -257,14 +257,45 @@ func TestDSMLThroughTheChatStream(t *testing.T) {
 	if stop.Kind != EventDone {
 		t.Fatalf("stream ended with %+v", stop)
 	}
-	if got := toolCalls(evs); !reflect.DeepEqual(got, dsmlWant) {
+	if got := toolCalls(evs); len(got) != 0 {
 		t.Fatalf("calls = %#v", got)
 	}
 	if got := text(evs, EventText); strings.Contains(got, "DSML") || !strings.Contains(got, "Let me check.") {
 		t.Fatalf("text = %q", got)
 	}
-	if stop.StopReason != "tool_calls" {
-		t.Fatalf("stop reason = %q, want the recovered call to have upgraded it", stop.StopReason)
+	if stop.StopReason != "stop" {
+		t.Fatalf("stop reason = %q, want stop", stop.StopReason)
+	}
+}
+
+func TestDSMLMarkupOnlyRecoveryRequiresAnOfferedTool(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+		new  func(Config) Provider
+	}{
+		{"chat", oaText(dsmlCalls) + oaFinish("stop"), NewOpenAI},
+		{"responses", rsText(dsmlCalls) + rsCompleted(), NewOpenAIResponses},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, tool := range []string{"terminal_exec", "another_tool"} {
+				srv := sseServer(t, test.body, false, nil)
+				req := Request{Model: "m", Messages: []Message{{Role: RoleUser, Text: "check"}}, Tools: []ToolSpec{{Name: tool}}}
+				ch, err := test.new(Config{BaseURL: srv.URL, APIKey: testKey}).Stream(context.Background(), req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				evs := collect(t, ch)
+				got := toolCalls(evs)
+				if tool == "terminal_exec" {
+					if !reflect.DeepEqual(got, dsmlWant) || terminal(t, evs).StopReason != "tool_calls" {
+						t.Fatalf("offered tool: calls = %#v", got)
+					}
+				} else if len(got) != 0 {
+					t.Fatalf("call for an unoffered tool: %#v", got)
+				}
+			}
+		})
 	}
 }
 
@@ -393,7 +424,7 @@ func TestDSMLInReasoningThroughTheResponsesStream(t *testing.T) {
 	}
 }
 
-func TestDSMLThroughTheResponsesStream(t *testing.T) {
+func TestDSMLInResponsesProseDoesNotCreateAToolCall(t *testing.T) {
 	body := rsText("Let me check.\n", dsmlCalls, "\n") + rsCompleted()
 	srv := sseServer(t, body, true, nil)
 	req := Request{Model: "m", Messages: []Message{{Role: RoleUser, Text: "check"}},
@@ -404,14 +435,14 @@ func TestDSMLThroughTheResponsesStream(t *testing.T) {
 	}
 	evs := collect(t, ch)
 	stop := terminal(t, evs)
-	if got := toolCalls(evs); !reflect.DeepEqual(got, dsmlWant) {
+	if got := toolCalls(evs); len(got) != 0 {
 		t.Fatalf("calls = %#v", got)
 	}
 	if got := text(evs, EventText); strings.Contains(got, "DSML") || !strings.Contains(got, "Let me check.") {
 		t.Fatalf("text = %q", got)
 	}
-	if stop.StopReason != "tool_calls" {
-		t.Fatalf("stop reason = %q", stop.StopReason)
+	if stop.StopReason != "stop" {
+		t.Fatalf("stop reason = %q, want stop", stop.StopReason)
 	}
 }
 
