@@ -22,7 +22,7 @@ func TestHTTPProxyCarriesRequestsAndUsesItsPassword(t *testing.T) {
 			http.Error(w, "proxy authentication required", http.StatusProxyAuthRequired)
 			return
 		}
-		if r.URL.Host != "llm.invalid" {
+		if r.URL.Host != "127.0.0.1" {
 			t.Errorf("proxy request host = %q", r.URL.Host)
 		}
 		seen.Store(true)
@@ -32,7 +32,7 @@ func TestHTTPProxyCarriesRequestsAndUsesItsPassword(t *testing.T) {
 	defer proxy.Close()
 
 	provider := NewOpenAI(Config{
-		BaseURL:  "http://llm.invalid/v1",
+		BaseURL:  "http://127.0.0.1/v1",
 		APIKey:   "test",
 		ProxyURL: strings.Replace(proxy.URL, "http://", "http://"+user+":"+password+"@", 1),
 	})
@@ -49,7 +49,7 @@ func TestSOCKS5ProxyCarriesRequests(t *testing.T) {
 	const user, password = "alice", "s3cret"
 	address := newTestSOCKS5(t, user, password)
 	provider := NewOpenAI(Config{
-		BaseURL:  "http://llm.invalid/v1",
+		BaseURL:  "http://127.0.0.1/v1",
 		APIKey:   "test",
 		ProxyURL: "socks5://" + user + ":" + password + "@" + address,
 	})
@@ -63,7 +63,7 @@ func TestSOCKS5ProxyCarriesRequests(t *testing.T) {
 }
 
 func TestUnsupportedProxySchemeFailsInsteadOfConnectingDirectly(t *testing.T) {
-	provider := NewOpenAI(Config{BaseURL: "http://llm.invalid/v1", ProxyURL: "ftp://127.0.0.1:21"})
+	provider := NewOpenAI(Config{BaseURL: "http://127.0.0.1/v1", ProxyURL: "ftp://127.0.0.1:21"})
 	if _, err := provider.Models(context.Background()); err == nil || !strings.Contains(err.Error(), "proxy") {
 		t.Fatalf("err = %v", err)
 	}

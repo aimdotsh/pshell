@@ -833,6 +833,35 @@ func TestDefaultClientHasNoOverallTimeout(t *testing.T) {
 	}
 }
 
+func TestProviderURLRequiresHTTPSOutsideLoopback(t *testing.T) {
+	for _, endpoint := range []string{"https://model.example", "http://localhost:11434/v1", "http://127.0.0.1/v1", "http://[::1]/v1"} {
+		if err := ValidateBaseURL(endpoint); err != nil {
+			t.Errorf("%s: %v", endpoint, err)
+		}
+	}
+	for _, endpoint := range []string{"http://model.example", "http://192.0.2.10", "http://localhost.example", "https://user:example@model.example"} {
+		if err := ValidateBaseURL(endpoint); err == nil {
+			t.Errorf("accepted endpoint %s", endpoint)
+		}
+	}
+}
+
+func TestProviderRequestsDoNotFollowCrossOriginRedirects(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		reached.Store(true)
+	}))
+	defer target.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+	_, err := NewOpenAI(Config{BaseURL: origin.URL, APIKey: testKey}).Stream(context.Background(), simpleReq)
+	if err == nil || !strings.Contains(err.Error(), "another origin") || reached.Load() {
+		t.Fatalf("provider redirect: error=%v, second server reached=%t", err, reached.Load())
+	}
+}
+
 func splitRunes(s string, n int) []string {
 	var out []string
 	r := []rune(s)

@@ -18,7 +18,7 @@ import (
 func TestProbeEmbeddingUsesTheProviderProxy(t *testing.T) {
 	var seen atomic.Bool
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Host != "llm.invalid" {
+		if r.URL.Host != "127.0.0.1" {
 			t.Errorf("probe request host = %q", r.URL.Host)
 		}
 		seen.Store(true)
@@ -27,7 +27,7 @@ func TestProbeEmbeddingUsesTheProviderProxy(t *testing.T) {
 	}))
 	defer proxy.Close()
 
-	provider := store.Provider{BaseURL: "http://llm.invalid/v1", ProxyURL: proxy.URL}
+	provider := store.Provider{BaseURL: "http://127.0.0.1/v1", ProxyURL: proxy.URL}
 	if _, err := probeEmbedding(context.Background(), provider, "text-embedding-3-small", time.Second); err != nil {
 		t.Fatal(err)
 	}

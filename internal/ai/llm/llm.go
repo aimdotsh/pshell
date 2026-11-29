@@ -243,10 +243,7 @@ type base struct {
 }
 
 func newBase(cfg Config, endpoint string) base {
-	c := cfg.Client
-	if c == nil {
-		c = defaultClient(cfg)
-	}
+	c := NewHTTPClient(cfg)
 	m := cfg.MaxResponseBytes
 	if m <= 0 {
 		m = defaultMaxResponse
@@ -349,15 +346,34 @@ func (b *base) snippet(raw []byte) string {
 
 // normalizeBase parses and trims a user supplied base URL.
 func normalizeBase(raw string) (*url.URL, error) {
-	raw = strings.TrimSpace(raw)
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("llm: invalid base URL %q", raw)
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, errors.New("llm: invalid provider URL")
 	}
-	u.RawQuery, u.Fragment, u.User = "", "", nil
+	if err := validateProviderEndpoint(u); err != nil {
+		return nil, err
+	}
+	u.RawQuery, u.Fragment = "", ""
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = ""
 	return u, nil
+}
+
+// ValidateBaseURL checks a model server or model-list endpoint.
+func ValidateBaseURL(raw string) error {
+	_, err := normalizeBase(raw)
+	return err
+}
+
+func validateProviderEndpoint(u *url.URL) error {
+	host := u.Hostname()
+	if host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("llm: provider URL must have an HTTP or HTTPS address without embedded credentials")
+	}
+	if u.Scheme == "http" && !strings.EqualFold(host, "localhost") && !net.ParseIP(host).IsLoopback() {
+		return errors.New("llm: provider endpoints outside this computer require HTTPS")
+	}
+	return nil
 }
 
 func cutSuffixFold(s, suf string) (string, bool) {

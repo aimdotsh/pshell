@@ -78,11 +78,40 @@ func proxyFor(raw, password string) func(*http.Request) (*url.URL, error) {
 	return http.ProxyURL(parsed)
 }
 
-// NewHTTPClient returns the client requests to a provider use. cfg.Client wins;
-// otherwise the client follows cfg.ProxyURL.
-func NewHTTPClient(cfg Config) *http.Client {
-	if cfg.Client != nil {
-		return cfg.Client
+type providerTransport struct{ next http.RoundTripper }
+
+func (t providerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := validateProviderEndpoint(req.URL); err != nil {
+		return nil, err
 	}
-	return defaultClient(cfg)
+	return t.next.RoundTrip(req)
+}
+
+// NewHTTPClient applies endpoint rules to model and probe requests. A caller's
+// client supplies transport options without changing the original client.
+func NewHTTPClient(cfg Config) *http.Client {
+	base := cfg.Client
+	if base == nil {
+		base = defaultClient(cfg)
+	}
+	client := *base
+	next := client.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	client.Transport = providerTransport{next}
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		origin := via[0].URL
+		if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Host, origin.Host) {
+			return errors.New("llm: provider redirected to another origin")
+		}
+		if len(via) >= 10 {
+			return errors.New("llm: provider exceeded the redirect limit")
+		}
+		if base.CheckRedirect != nil {
+			return base.CheckRedirect(req, via)
+		}
+		return nil
+	}
+	return &client
 }

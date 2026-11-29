@@ -20,6 +20,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"pshell/internal/ai/llm"
 )
 
 // Source says where a candidate came from.
@@ -358,11 +360,7 @@ func validEndpoint(raw string) bool {
 	if raw == "" || utf8.RuneCountInString(raw) > MaxURLRunes {
 		return false
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return false
-	}
-	return true
+	return llm.ValidateBaseURL(raw) == nil
 }
 
 func endpointKey(raw string) (host, port string) {
