@@ -1859,7 +1859,7 @@ func hasLinks(entries []Entry) bool {
 func entriesFrom(infos []os.FileInfo) []Entry {
 	entries := make([]Entry, 0, len(infos))
 	for _, info := range infos {
-		if info == nil || info.Name() == "." || info.Name() == ".." {
+		if info == nil || !ValidEntryName(info.Name()) {
 			continue
 		}
 		entry := Entry{Name: info.Name(), Size: info.Size(), Mode: info.Mode(), ModTime: info.ModTime()}
@@ -3272,7 +3272,7 @@ func (worker *Worker) remoteCopy(destination Remote, next request, generation ui
 		// A name a server made up must not move the target out of the folder
 		// the user chose.
 		name := path.Base(plan.root)
-		if !safeRemoteName(name) {
+		if !ValidEntryName(name) {
 			return files, bytes, resumed, fmt.Errorf("%w: %q", ErrPathTraversal, name)
 		}
 		target := path.Join(next.destination, name)
@@ -3558,7 +3558,7 @@ func scanRemote(client transferRemote, remotePath string, recursive bool) ([]rem
 				continue
 			}
 			name := child.Name()
-			if !safeRemoteName(name) {
+			if !ValidEntryName(name) {
 				return fmt.Errorf("%w: %q", ErrPathTraversal, name)
 			}
 			if child.Mode()&os.ModeSymlink != 0 {
@@ -4665,8 +4665,10 @@ func localPartialPath(localPath string) string {
 	return filepath.Join(filepath.Dir(localPath), transferPartialName(filepath.Base(localPath), true))
 }
 
-func safeRemoteName(name string) bool {
-	return name != "" && name != "." && name != ".." && path.Base(name) == name && !strings.ContainsRune(name, '\x00')
+// ValidEntryName reports whether a directory listing name is a single child.
+// Both slash forms are rejected for interoperability with Windows servers.
+func ValidEntryName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00")
 }
 
 func joinRemoteWithin(root, relative string) (string, error) {
@@ -5127,7 +5129,7 @@ func (worker *Worker) removeTree(client Remote, root string, remover remoteDirec
 					continue
 				}
 				name := info.Name()
-				if !safeRemoteName(name) {
+				if !ValidEntryName(name) {
 					return removalFailed, fmt.Errorf("%w: %q", ErrPathTraversal, name)
 				}
 				child := path.Join(folder, name)
@@ -5288,7 +5290,7 @@ func (worker *Worker) chmodTree(client Remote, remotePath string, mode os.FileMo
 			return changed, failed, ErrCanceled
 		}
 		name := info.Name()
-		if !safeRemoteName(name) {
+		if !ValidEntryName(name) {
 			return changed, failed, fmt.Errorf("%w: %q", ErrPathTraversal, name)
 		}
 		*items++

@@ -455,6 +455,18 @@ func TestWorkerRefusesToRemoveThroughAnEntryNamedLikeAPath(t *testing.T) {
 	}
 }
 
+func TestDirectoryListingKeepsOnlySingleChildNames(t *testing.T) {
+	infos := []os.FileInfo{
+		fakeInfo{name: "valid folder", mode: os.ModeDir}, fakeInfo{name: "valid.txt"},
+		fakeInfo{name: ""}, fakeInfo{name: "."}, fakeInfo{name: ".."}, fakeInfo{name: "/"},
+		fakeInfo{name: "another/file"}, fakeInfo{name: `another\file`}, fakeInfo{name: "invalid\x00name"},
+	}
+	entries := entriesFrom(infos)
+	if len(entries) != 2 || entries[0].Name != "valid folder" || entries[1].Name != "valid.txt" {
+		t.Fatalf("listing = %+v", entries)
+	}
+}
+
 func BenchmarkEntriesFrom(b *testing.B) {
 	infos := make([]os.FileInfo, 128)
 	for index := range infos {
@@ -462,7 +474,7 @@ func BenchmarkEntriesFrom(b *testing.B) {
 		if index%8 == 0 {
 			mode = os.ModeDir | 0o755
 		}
-		infos[index] = fakeInfo{name: "entry-" + string(rune(index+32)), size: int64(index), mode: mode}
+		infos[index] = fakeInfo{name: fmt.Sprintf("entry-%d", index), size: int64(index), mode: mode}
 	}
 	b.ReportAllocs()
 	for b.Loop() {

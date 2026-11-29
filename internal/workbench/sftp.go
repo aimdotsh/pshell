@@ -1890,13 +1890,6 @@ type remoteCopyLink struct {
 	id    uint64
 }
 
-// safeSFTPName is a name a listing entry may contribute to a source path: one
-// component, never the folder itself or its parent.
-func safeSFTPName(name string) bool {
-	return name != "" && name != "." && name != ".." &&
-		!strings.ContainsRune(name, '/') && !strings.ContainsRune(name, '\x00')
-}
-
 // queueRemoteCopies copies entries from source's folder sourceDir into dest's
 // folder targetDir without routing them through this computer's disk. The batch
 // is one transfer: one source subsystem and one card in the transfer center.
@@ -1908,7 +1901,7 @@ func (state *State) queueRemoteCopies(dest *sftpView, source remoteCopySource, s
 	sources := make([]string, 0, len(entries))
 	recursive := false
 	for _, entry := range entries {
-		if entry.LinkBroken || !safeSFTPName(entry.Name) {
+		if entry.LinkBroken || !sftpclient.ValidEntryName(entry.Name) {
 			rejected++
 			continue
 		}
