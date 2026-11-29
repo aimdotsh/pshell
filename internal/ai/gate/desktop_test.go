@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ type mockDesktopBackend struct {
 	clicks  int
 	keys    []string
 	shotImg llm.Image
+	shotErr error
 }
 
 func (m *mockDesktopBackend) DesktopScreenshot(_ context.Context, _ tools.DesktopScreenshotArgs) (DesktopShot, error) {
@@ -35,6 +37,9 @@ func (m *mockDesktopBackend) DesktopScreenshot(_ context.Context, _ tools.Deskto
 
 func (m *mockDesktopBackend) DesktopMouse(_ context.Context, args tools.DesktopMouseArgs) (DesktopActionResult, error) {
 	m.clicks++
+	if m.shotErr != nil {
+		return DesktopActionResult{Summary: "clicked", ShotError: m.shotErr}, nil
+	}
 	return DesktopActionResult{
 		Summary: "clicked",
 		Shot: &DesktopShot{
@@ -50,7 +55,32 @@ func (m *mockDesktopBackend) DesktopMouse(_ context.Context, args tools.DesktopM
 
 func (m *mockDesktopBackend) DesktopKeyboard(_ context.Context, args tools.DesktopKeyboardArgs) (DesktopActionResult, error) {
 	m.keys = append(m.keys, args.Key+args.Text)
-	return DesktopActionResult{Summary: "typed"}, nil
+	return DesktopActionResult{Summary: "typed", ShotError: m.shotErr}, nil
+}
+
+func TestDesktopActionsKeepTheirResultWhenFollowupCaptureFails(t *testing.T) {
+	backend := &mockDesktopBackend{shotErr: errors.New("capture unavailable")}
+	g := Gate{
+		Backend:           backend,
+		Mode:              ModeAsk,
+		Policy:            risk.Policy{Enabled: true, AutoUpTo: risk.Medium},
+		Target:            &SessionInfo{ID: "1", Desktop: true, Ready: true},
+		DesktopDisclosure: NewDesktopDisclosure("test model"),
+		Approver:          func(context.Context, Request) (bool, string, error) { return true, "", nil },
+	}
+	for _, test := range []struct{ tool, args, summary string }{
+		{tools.NameDesktopMouse, `{"action":"click","x":10,"y":10}`, "clicked"},
+		{tools.NameDesktopKeyboard, `{"action":"type","text":"local fixture"}`, "typed"},
+	} {
+		result := g.Run(context.Background(), test.tool, []byte(test.args))
+		if result.IsError || len(result.Images) != 0 || !strings.Contains(result.Text, `"action":"`+test.summary+`"`) ||
+			!strings.Contains(string(result.Structured), `"screenshot_error":"capture unavailable"`) {
+			t.Fatalf("%s discarded the executed action: %+v", test.tool, result)
+		}
+	}
+	if backend.clicks != 1 || len(backend.keys) != 1 {
+		t.Fatalf("action count: %d clicks, %d keyboard actions", backend.clicks, len(backend.keys))
+	}
 }
 
 func TestDesktopGateRiskAndApprovalFlow(t *testing.T) {

@@ -287,20 +287,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 		return struct{}{}, nil
 	})
 
-	out := gate.DesktopActionResult{Summary: summary}
-	if args.Screenshot {
-		if args.SettleMS > 0 {
-			if err := sleepWithContext(ctx, time.Duration(args.SettleMS)*time.Millisecond); err != nil {
-				return out, err
-			}
-		}
-		shot, err := b.captureDesktopShot(ctx, args.Session, tools.DefaultScreenshotEdge)
-		if err != nil {
-			return out, err
-		}
-		out.Shot = &shot
-	}
-	return out, nil
+	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS), nil
 }
 
 // DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。
@@ -396,20 +383,25 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		return struct{}{}, nil
 	})
 
+	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS), nil
+}
+
+func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary string, screenshot bool, settleMS int) gate.DesktopActionResult {
 	out := gate.DesktopActionResult{Summary: summary}
-	if args.Screenshot {
-		if args.SettleMS > 0 {
-			if err := sleepWithContext(ctx, time.Duration(args.SettleMS)*time.Millisecond); err != nil {
-				return out, err
-			}
-		}
-		shot, err := b.captureDesktopShot(ctx, args.Session, tools.DefaultScreenshotEdge)
-		if err != nil {
-			return out, err
-		}
-		out.Shot = &shot
+	if !screenshot {
+		return out
 	}
-	return out, nil
+	if err := sleepWithContext(ctx, time.Duration(settleMS)*time.Millisecond); err != nil {
+		out.ShotError = err
+		return out
+	}
+	shot, err := b.captureDesktopShot(ctx, session, tools.DefaultScreenshotEdge)
+	if err != nil {
+		out.ShotError = err
+		return out
+	}
+	out.Shot = &shot
+	return out
 }
 
 func desktopButtonFor(name string) desktop.Buttons {

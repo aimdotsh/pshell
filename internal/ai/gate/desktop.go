@@ -30,6 +30,8 @@ type DesktopShot struct {
 type DesktopActionResult struct {
 	Summary string
 	Shot    *DesktopShot
+	// ShotError describes a follow-up capture failure after the action succeeded.
+	ShotError error
 }
 
 // DesktopBackend 是支持图形化远程桌面 Computer Use 操控的后端扩展接口。
@@ -195,7 +197,7 @@ func summarizeDesktopKeyboard(args tools.DesktopKeyboardArgs) string {
 	}
 }
 
-func formatDesktopResult(actionSummary string, shot *DesktopShot) Result {
+func formatDesktopShot(actionSummary string, shot *DesktopShot) Result {
 	if shot == nil {
 		return Result{Text: actionSummary}
 	}
@@ -228,6 +230,21 @@ func formatDesktopResult(actionSummary string, shot *DesktopShot) Result {
 	}
 }
 
+func (out DesktopActionResult) result(screenshot bool) Result {
+	if !screenshot {
+		return Result{Text: out.Summary}
+	}
+	if out.ShotError != nil {
+		details := struct {
+			Action          string `json:"action"`
+			ScreenshotError string `json:"screenshot_error"`
+		}{Action: out.Summary, ScreenshotError: out.ShotError.Error()}
+		structured, _ := json.Marshal(details)
+		return Result{Text: string(structured), Structured: structured}
+	}
+	return formatDesktopShot(out.Summary, out.Shot)
+}
+
 func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Result, bool) {
 	switch name {
 	case tools.NameDesktopScreenshot, tools.NameDesktopMouse, tools.NameDesktopKeyboard:
@@ -254,7 +271,7 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if err != nil {
 			return failure(err), true
 		}
-		return formatDesktopResult("", &shot), true
+		return formatDesktopShot("", &shot), true
 	case tools.NameDesktopMouse:
 		args, err := tools.DecodeDesktopMouse(raw)
 		if err != nil {
@@ -276,10 +293,7 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if err != nil {
 			return failure(err), true
 		}
-		if !args.Screenshot {
-			out.Shot = nil
-		}
-		return formatDesktopResult(out.Summary, out.Shot), true
+		return out.result(args.Screenshot), true
 	case tools.NameDesktopKeyboard:
 		args, err := tools.DecodeDesktopKeyboard(raw)
 		if err != nil {
@@ -301,10 +315,7 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if err != nil {
 			return failure(err), true
 		}
-		if !args.Screenshot {
-			out.Shot = nil
-		}
-		return formatDesktopResult(out.Summary, out.Shot), true
+		return out.result(args.Screenshot), true
 	}
 	return Result{}, false
 }
