@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unsafe"
@@ -71,12 +72,19 @@ type port struct {
 	users  sync.WaitGroup
 }
 
-func open(device string, settings Settings) (io.ReadWriteCloser, error) {
-	name := device
-	if !strings.HasPrefix(name, `\\.\`) {
-		name = `\\.\` + name // needed for COM10 and above, harmless below
+func resolveDevice(device string) (string, error) {
+	name := strings.ToUpper(strings.TrimPrefix(device, `\\.\`))
+	digits, ok := strings.CutPrefix(name, "COM")
+	if ok {
+		if number, err := strconv.ParseUint(digits, 10, 16); err == nil && number > 0 {
+			return name, nil
+		}
 	}
-	pointer, err := windows.UTF16PtrFromString(name)
+	return "", fmt.Errorf("serial: %q is not a COM port name", device)
+}
+
+func open(device string, settings Settings) (io.ReadWriteCloser, error) {
+	pointer, err := windows.UTF16PtrFromString(`\\.\` + device)
 	if err != nil {
 		return nil, err
 	}

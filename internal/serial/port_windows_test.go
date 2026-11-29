@@ -4,6 +4,19 @@ package serial
 
 import "testing"
 
+func TestSerialDeviceNamesAllowOnlyCOMPorts(t *testing.T) {
+	for _, device := range []string{"COM1", "com12", `\\.\COM27`} {
+		if _, err := resolveDevice(device); err != nil {
+			t.Errorf("%q: %v", device, err)
+		}
+	}
+	for _, device := range []string{"COM", "COM0", "COM7x", `C:\COM2`, `\\.\Volume`} {
+		if _, err := resolveDevice(device); err == nil {
+			t.Errorf("accepted %q as a serial port", device)
+		}
+	}
+}
+
 func TestAMissingPortFailsToOpenAndListingWorks(t *testing.T) {
 	if _, err := Start(Config{Device: "COM98", Settings: Default}); err == nil {
 		t.Fatal("opened COM98")

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sync"
 
 	"golang.org/x/sys/unix"
@@ -29,8 +31,34 @@ type port struct {
 // fdSetSize is how many descriptors select can watch.
 const fdSetSize = 1024
 
+func resolveDevice(device string) (string, error) {
+	name := filepath.Clean(device)
+	dir := filepath.Dir(name)
+	alias := runtime.GOOS == "linux" && (dir == "/dev/serial/by-id" || dir == "/dev/serial/by-path")
+	if dir != "/dev" && !alias {
+		return "", fmt.Errorf("serial: %q is outside the serial device directories", device)
+	}
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return "", err
+	}
+	for _, pattern := range devicePatterns() {
+		if matched, _ := filepath.Match(pattern, resolved); matched {
+			info, err := os.Lstat(resolved)
+			if err != nil {
+				return "", err
+			}
+			if info.Mode()&os.ModeCharDevice != 0 {
+				return resolved, nil
+			}
+			break
+		}
+	}
+	return "", fmt.Errorf("serial: %q is not a supported serial character device", device)
+}
+
 func open(device string, settings Settings) (io.ReadWriteCloser, error) {
-	fd, err := unix.Open(device, unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open(device, unix.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK|unix.O_CLOEXEC|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, &os.PathError{Op: "open", Path: device, Err: err}
 	}

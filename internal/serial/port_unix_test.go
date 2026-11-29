@@ -74,12 +74,18 @@ func TestTheFrameBecomesTheRightTermiosFlags(t *testing.T) {
 	}
 }
 
-func TestBytesPassUntouchedBothWays(t *testing.T) {
-	master, path := ptyDevice(t)
-	session, err := Start(Config{Device: path, Settings: Default, Notify: func() {}})
+func startPTY(t *testing.T, path string) *Session {
+	t.Helper()
+	port, err := open(path, Default)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newSession(port, nil)
+}
+
+func TestBytesPassUntouchedBothWays(t *testing.T) {
+	master, path := ptyDevice(t)
+	session := startPTY(t, path)
 	defer session.Close()
 	payload := []byte{0x00, 0x01, '\r', '\n', 0x03, 0x1a, 0xff, 0x7f, '\r', 0x11, 0x13}
 	if _, err := master.Write(payload); err != nil {
@@ -109,10 +115,7 @@ func TestBytesPassUntouchedBothWays(t *testing.T) {
 
 func TestCloseEndsABlockedReadAtOnce(t *testing.T) {
 	_, path := ptyDevice(t)
-	session, err := Start(Config{Device: path, Settings: Default})
-	if err != nil {
-		t.Fatal(err)
-	}
+	session := startPTY(t, path)
 	time.Sleep(20 * time.Millisecond) // let the reader block
 	started := time.Now()
 	session.Close()
@@ -128,10 +131,7 @@ func TestCloseEndsABlockedReadAtOnce(t *testing.T) {
 
 func TestADeviceThatGoesAwayEndsTheSessionWithAnError(t *testing.T) {
 	master, path := ptyDevice(t)
-	session, err := Start(Config{Device: path, Settings: Default})
-	if err != nil {
-		t.Fatal(err)
-	}
+	session := startPTY(t, path)
 	defer session.Close()
 	master.Close() // the adapter is unplugged
 	select {

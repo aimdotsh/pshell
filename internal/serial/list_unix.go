@@ -13,15 +13,9 @@ import (
 // Ports lists the serial ports this machine has: USB and built-in UARTs on
 // Linux, the call-out devices on macOS.
 func Ports() []Port {
-	var patterns []string
-	if runtime.GOOS == "darwin" {
-		patterns = []string{"/dev/cu.*"}
-	} else {
-		patterns = []string{"/dev/ttyUSB*", "/dev/ttyACM*", "/dev/ttyAMA*", "/dev/ttyS*", "/dev/ttyTHS*"}
-	}
 	var ports []Port
 	seen := map[string]bool{}
-	for _, pattern := range patterns {
+	for _, pattern := range devicePatterns() {
 		matches, _ := filepath.Glob(pattern)
 		sort.Strings(matches)
 		for _, device := range matches {
@@ -33,6 +27,13 @@ func Ports() []Port {
 		}
 	}
 	return ports
+}
+
+func devicePatterns() []string {
+	if runtime.GOOS == "darwin" {
+		return []string{"/dev/cu.*"}
+	}
+	return []string{"/dev/ttyUSB*", "/dev/ttyACM*", "/dev/ttyAMA*", "/dev/ttyS*", "/dev/ttyTHS*"}
 }
 
 // skipDevice drops devices that are not a port in practice: macOS's Bluetooth

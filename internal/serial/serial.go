@@ -160,7 +160,11 @@ func Start(config Config) (*Session, error) {
 	if err := config.Settings.Validate(); err != nil {
 		return nil, err
 	}
-	port, err := open(config.Device, config.Settings)
+	device, err := resolveDevice(config.Device)
+	if err != nil {
+		return nil, err
+	}
+	port, err := open(device, config.Settings)
 	if err != nil {
 		return nil, err
 	}
