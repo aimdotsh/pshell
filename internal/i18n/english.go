@@ -1784,7 +1784,7 @@ var englishAISettings = AISettingsMessages{
 	ClearConfirm:            "Clear history",
 
 	MCPEnable:                "Allow external agents (MCP)",
-	MCPEnableDesc:            "Lets tools such as Claude Code use your sessions through a local server.",
+	MCPEnableDesc:            "Lets tools such as Claude Code use your sessions through a local server. Copy a fresh client configuration after re-enabling the server.",
 	MCPMode:                  "Access level",
 	MCPModeDesc:              "Observe is read-only. Ask runs low-risk operations automatically. Allow all skips approvals. MCP always blocks operations classified as critical.",
 	MCPModeObserve:           "Observe",

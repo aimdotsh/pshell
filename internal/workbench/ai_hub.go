@@ -23,16 +23,6 @@ import (
 	"pshell/internal/buildinfo"
 )
 
-// mcpDefaultPort is the loopback port the HTTP server prefers while the
-// settings remember no port of their own. A client's configuration names the
-// address once and is never asked for it again, so a copy that starts without a
-// remembered port — a new or emptied data directory, a second copy of the
-// application, a profile of its own — has to land on the same address as every
-// other one instead of on whatever the system offers that day. The port sits
-// above the privileged range so the server can open it, and below the system's
-// ephemeral range (from 32768) so an outgoing connection cannot take it.
-const mcpDefaultPort = 17890
-
 // AIHub serves the assistant's tools to external agents (MCP clients such as
 // Claude Code) for every window of the application. It is off until the user
 // turns it on in Settings, listens only on the loopback interface, and every
@@ -125,11 +115,12 @@ func (hub *AIHub) Address() string {
 // Reconfigure reads the settings and starts, restarts or stops the server to
 // match. Call it at startup and whenever an assistant setting changed.
 func (hub *AIHub) Reconfigure() error {
+	defer hub.publishEndpoint()
 	enabled, mode, token, port, stdio, err := hub.readSettings()
 	if err != nil {
+		hub.stop()
 		return err
 	}
-	defer hub.publishEndpoint()
 	hub.setExternalNotes(stdio == gate.ModeAllowAll)
 	hub.mu.Lock()
 	running := hub.server != nil
@@ -166,6 +157,12 @@ func (hub *AIHub) readSettings() (enabled bool, mode gate.Mode, token string, po
 	stdio = mcpModeFromSetting(read(agentModeSetting))
 	port, _ = strconv.Atoi(read("ai.mcp.port"))
 	token = read("ai.mcp.token")
+	if !enabled && token != "" {
+		token = ""
+		if err := db.SetSetting("ai.mcp.token", token); err != nil {
+			return false, mode, "", 0, stdio, err
+		}
+	}
 	if enabled && len(token) < mcp.MinTokenLen {
 		token = mcp.GenerateToken()
 		if err := db.SetSetting("ai.mcp.token", token); err != nil {
@@ -187,6 +184,22 @@ func mcpModeFromSetting(value string) gate.Mode {
 }
 
 func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
+	listener, err := listenMCP(port)
+	if err != nil {
+		return err
+	}
+	actualPort := listener.Addr().(*net.TCPAddr).Port
+	if actualPort != port {
+		// A client with the old address may have sent its token to whatever
+		// process took that port. Revoke the token before starting elsewhere.
+		if port > 0 {
+			token = mcp.GenerateToken()
+		}
+		if err := hub.saveMCPListener(actualPort, token); err != nil {
+			listener.Close()
+			return err
+		}
+	}
 	catalog := tools.All()
 	catalog = append(catalog, tools.ExternalNotes(mode == gate.ModeAllowAll)...)
 	server, err := mcp.New(mcp.Config{
@@ -194,10 +207,7 @@ func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
 		CallTimeout: mcpCallTimeout, Tools: catalog,
 	})
 	if err != nil {
-		return err
-	}
-	listener, err := listenMCP(port)
-	if err != nil {
+		listener.Close()
 		return err
 	}
 	address := "http://" + listener.Addr().String() + mcp.Path
@@ -205,10 +215,6 @@ func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
 	hub.mu.Lock()
 	hub.server, hub.done, hub.addr, hub.token, hub.mode = server, done, address, token, mode
 	hub.mu.Unlock()
-	if db, openErr := store.Open(hub.path); openErr == nil {
-		_ = db.SetSetting("ai.mcp.port", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
-		_ = db.Close()
-	}
 	go func() {
 		defer close(done)
 		_ = server.Serve(listener)
@@ -216,34 +222,27 @@ func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
 	return nil
 }
 
-// listenMCP opens the loopback listener on the first of mcpHTTPPorts that the
-// system gives up. A port another program holds is the reason to try the next
-// one, so only the last error is worth reporting.
+func (hub *AIHub) saveMCPListener(port int, token string) error {
+	db, err := store.Open(hub.path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := db.SetSetting("ai.mcp.token", token); err != nil {
+		return err
+	}
+	return db.SetSetting("ai.mcp.port", strconv.Itoa(port))
+}
+
+// listenMCP keeps an assigned port when available. New profiles and profiles
+// whose last port is unavailable ask the OS for an unused loopback port.
 func listenMCP(remembered int) (net.Listener, error) {
-	var err error
-	for _, port := range mcpHTTPPorts(remembered) {
-		var listener net.Listener
-		listener, err = mcp.Listen(net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-		if err == nil {
+	if remembered > 0 && remembered < 65536 {
+		if listener, err := mcp.Listen(net.JoinHostPort("127.0.0.1", strconv.Itoa(remembered))); err == nil {
 			return listener, nil
 		}
 	}
-	return nil, err
-}
-
-// mcpHTTPPorts lists the ports to try in order: the remembered one when it is a
-// usable port, the default every copy of the application shares, and 0 for
-// whatever the system offers. The default stays ahead of 0 so a port another
-// program took moves the address to the shared one rather than away from it.
-func mcpHTTPPorts(remembered int) []int {
-	ports := make([]int, 0, 3)
-	if remembered > 0 && remembered < 65536 {
-		ports = append(ports, remembered)
-	}
-	if len(ports) == 0 || ports[0] != mcpDefaultPort {
-		ports = append(ports, mcpDefaultPort)
-	}
-	return append(ports, 0)
+	return mcp.Listen("127.0.0.1:0")
 }
 
 func (hub *AIHub) stop() {

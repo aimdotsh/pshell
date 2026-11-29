@@ -1784,7 +1784,7 @@ var chineseAISettings = AISettingsMessages{
 	ClearConfirm:            "清除历史",
 
 	MCPEnable:                "允许外部代理（MCP）",
-	MCPEnableDesc:            "让 Claude Code 等工具通过本地服务使用你的会话。",
+	MCPEnableDesc:            "让 Claude Code 等工具通过本地服务使用你的会话。服务重新开启后，请重新复制客户端配置。",
 	MCPMode:                  "访问级别",
 	MCPModeDesc:              "“观察”只读。“询问”会自动执行低风险操作。“全部允许”跳过审批。MCP 始终拒绝被判定为严重风险的操作。",
 	MCPModeObserve:           "观察",

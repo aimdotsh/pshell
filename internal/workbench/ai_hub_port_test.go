@@ -5,30 +5,48 @@
 package workbench
 
 import (
+	"net"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"pshell/internal/ai/mcp"
 	"pshell/internal/ai/store"
 )
 
-// A copy of the application that remembers no port must try the default every
-// other copy shares before letting the system choose one: a client's saved
-// address is only stable if the address is the same without the setting.
-func TestAnUnrememberedPortPrefersTheSharedDefault(t *testing.T) {
-	shared := []int{mcpDefaultPort, 0}
-	for _, remembered := range []int{0, -1, 70000, mcpDefaultPort} {
-		if got := mcpHTTPPorts(remembered); !slices.Equal(got, shared) {
-			t.Fatalf("ports for remembered %d = %v, want %v", remembered, got, shared)
+func TestAnOccupiedMCPPortReplacesTheToken(t *testing.T) {
+	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+	path := filepath.Join(t.TempDir(), "ai.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	oldToken := mcp.GenerateToken()
+	for key, value := range map[string]string{
+		"ai.mcp.enabled": "on", "ai.mcp.token": oldToken,
+		"ai.mcp.port": strconv.Itoa(occupied.Addr().(*net.TCPAddr).Port),
+	} {
+		if err := db.SetSetting(key, value); err != nil {
+			t.Fatal(err)
 		}
 	}
-	// A remembered port comes first, and the default is still its first
-	// fallback, so a port another program took does not send the address somewhere
-	// random while the shared one is free.
-	if got, want := mcpHTTPPorts(4455), []int{4455, mcpDefaultPort, 0}; !slices.Equal(got, want) {
-		t.Fatalf("ports for remembered 4455 = %v, want %v", got, want)
+	hub := NewAIHub(path)
+	defer hub.Close()
+	if err := hub.Reconfigure(); err != nil {
+		t.Fatal(err)
+	}
+	if hub.Address() == "" || strings.Contains(hub.Address(), occupied.Addr().String()+"/mcp") {
+		t.Fatalf("unexpected MCP address %q", hub.Address())
+	}
+	token, _, err := db.Setting("ai.mcp.token")
+	if err != nil || len(token) < mcp.MinTokenLen || token == oldToken || token != hub.token {
+		t.Fatal("the hub did not activate and persist a replacement token")
 	}
 }
 

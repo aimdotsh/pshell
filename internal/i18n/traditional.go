@@ -1784,7 +1784,7 @@ var traditionalAISettings = AISettingsMessages{
 	ClearConfirm:            "清除歷史",
 
 	MCPEnable:                "允許外部代理（MCP）",
-	MCPEnableDesc:            "讓 Claude Code 等工具透過本機服務使用你的工作階段。",
+	MCPEnableDesc:            "讓 Claude Code 等工具透過本機服務使用你的工作階段。服務重新開啟後，請重新複製用戶端設定。",
 	MCPMode:                  "存取級別",
 	MCPModeDesc:              "「觀察」只讀。「詢問」會自動執行低風險操作。「全部允許」跳過核准。MCP 始終拒絕被判定為嚴重風險的操作。",
 	MCPModeObserve:           "觀察",

@@ -200,8 +200,7 @@ func TestTurningTheSettingOffStopsTheServerAndNoOtherWindowsTokenWorks(t *testin
 		response.Body.Close()
 		t.Fatal("the stopped server still answers")
 	}
-	// Turned on again, it keeps its token and port, so a client's saved
-	// configuration stays valid.
+	// Enabling the same listener again issues a fresh token.
 	if err := db.SetSetting("ai.mcp.enabled", "on"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +209,9 @@ func TestTurningTheSettingOffStopsTheServerAndNoOtherWindowsTokenWorks(t *testin
 	}
 	if hub.Address() != address {
 		t.Fatalf("address changed from %s to %s", address, hub.Address())
+	}
+	if hub.token == "" || hub.token == token {
+		t.Fatal("re-enabled MCP service reused the old token")
 	}
 }
 
