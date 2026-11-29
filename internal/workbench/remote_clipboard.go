@@ -5,7 +5,6 @@ package workbench
 import (
 	"fmt"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -21,13 +20,11 @@ const (
 	terminalClipboardAllow
 )
 
-// defaultTerminalClipboard lets a program replace the clipboard without asking.
-// Writing cannot read anything back, readers are denied unconditionally (see
-// term's osc52), and programs that copy on selection (Claude Code, tmux with
-// set-clipboard) send a write per selection: asking each time would turn every
-// drag into a modal. Terminals that support OSC 52, such as kitty, allow writes
-// by default for the same reason.
-const defaultTerminalClipboard = terminalClipboardAllow
+const defaultTerminalClipboard = terminalClipboardAsk
+
+// Larger local selections also require confirmation. The terminal parser
+// separately caps the decoded size of every OSC 52 request.
+const silentClipboardLimit = 64 << 10
 
 func (policy terminalClipboardPolicy) String() string {
 	switch policy {
@@ -49,8 +46,7 @@ func terminalClipboardPolicyFromString(value string) terminalClipboardPolicy {
 	case terminalClipboardAllow.String():
 		return terminalClipboardAllow
 	default:
-		// An unset or unknown value means the state predates the choice: follow
-		// the default rather than freezing an older, stricter one.
+		// Older states and unknown values follow the default.
 		return defaultTerminalClipboard
 	}
 }
@@ -61,34 +57,38 @@ type remoteClipboardRequest struct {
 	description string
 	preview     string
 	pending     bool
+	allowAlways bool
 }
 
 func (state *State) remoteClipboardWrite(sessionID uint32, write term.ClipboardWrite) {
 	if state.appAccessBlocked() {
 		return
 	}
-	switch state.terminalClipboard {
-	case terminalClipboardBlock:
+	if state.terminalClipboard == terminalClipboardBlock {
 		state.status = state.messages.StatusClipboardBlocked
-	case terminalClipboardAllow:
-		state.setRemoteClipboard(write.Text)
-	case terminalClipboardAsk:
-		if state.clipboardRequest.pending {
-			return
-		}
-		session, ok := state.sessionByIDPointer(sessionID)
-		if !ok {
-			return
-		}
-		state.clipboardRequest = remoteClipboardRequest{
-			sessionID:   sessionID,
-			text:        write.Text,
-			description: fmt.Sprintf(state.messages.ClipboardRequestDescriptionFmt, session.Address),
-			preview:     clipboardPreview(write.Text),
-			pending:     true,
-		}
-		state.showNextPrompt()
+		return
 	}
+	session, ok := state.sessionByIDPointer(sessionID)
+	if !ok {
+		return
+	}
+	allowAlways := session.host.isLocal() && len(write.Text) <= silentClipboardLimit
+	if state.terminalClipboard == terminalClipboardAllow && allowAlways {
+		state.setRemoteClipboard(write.Text)
+		return
+	}
+	if state.clipboardRequest.pending {
+		return
+	}
+	state.clipboardRequest = remoteClipboardRequest{
+		sessionID:   sessionID,
+		text:        write.Text,
+		description: fmt.Sprintf(state.messages.ClipboardRequestDescriptionFmt, session.Address),
+		preview:     clipboardPreview(write.Text),
+		pending:     true,
+		allowAlways: allowAlways,
+	}
+	state.showNextPrompt()
 }
 
 func (state *State) setRemoteClipboard(text string) {
@@ -101,12 +101,16 @@ func (state *State) setRemoteClipboard(text string) {
 
 func (state *State) clickRemoteClipboard(id gfx.ID) {
 	request := state.clipboardRequest
+	if !request.pending {
+		return
+	}
 	switch id {
 	case hitClipboardAllow:
 		state.setRemoteClipboard(request.text)
 	case hitClipboardAlways:
-		// The same choice the setting offers, made from the dialog that asked:
-		// saved so the next program that copies stops asking too.
+		if !request.allowAlways {
+			return
+		}
 		state.terminalClipboard = terminalClipboardAllow
 		state.save()
 		state.setRemoteClipboard(request.text)
@@ -121,9 +125,12 @@ func (state *State) clickRemoteClipboard(id gfx.ID) {
 
 func clipboardPreview(text string) string {
 	const maxPreviewRunes = 160
-	if utf8.RuneCountInString(text) > maxPreviewRunes {
-		runes := []rune(text)
-		text = string(runes[:maxPreviewRunes]) + "…"
+	runes := 0
+	for i := range text {
+		if runes == maxPreviewRunes {
+			return strconv.QuoteToGraphic(text[:i] + "…")
+		}
+		runes++
 	}
 	return strconv.QuoteToGraphic(text)
 }
@@ -147,10 +154,10 @@ func (state *State) declareRemoteClipboardDialog(c ui.C) {
 		})
 	})
 	dialog.Footer(func() {
-		state.dialogActionFooter(c,
-			components.ButtonAction{ID: hitClipboardCancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
-			components.ButtonAction{ID: hitClipboardAlways, Label: messages.ClipboardAlwaysAllow, Variant: components.ButtonOutline},
-			components.ButtonAction{ID: hitClipboardAllow, Label: messages.ClipboardAllowOnce},
-		)
+		actions := []components.ButtonAction{{ID: hitClipboardCancel, Label: messages.Cancel, Variant: components.ButtonSecondary}}
+		if state.clipboardRequest.allowAlways {
+			actions = append(actions, components.ButtonAction{ID: hitClipboardAlways, Label: messages.ClipboardAlwaysAllow, Variant: components.ButtonOutline})
+		}
+		state.dialogActionFooter(c, append(actions, components.ButtonAction{ID: hitClipboardAllow, Label: messages.ClipboardAllowOnce})...)
 	})
 }

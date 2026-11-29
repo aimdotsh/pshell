@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"pshell/internal/term"
 )
 
 func newClipboardState(t testing.TB, options Options) (*State, *Session) {
@@ -19,7 +20,7 @@ func newClipboardState(t testing.TB, options Options) (*State, *Session) {
 	return state, session
 }
 
-func TestOSC52DefaultWritesWithoutAsking(t *testing.T) {
+func TestOSC52DefaultAsksBeforeWriting(t *testing.T) {
 	driver, err := app.NewDriver(app.Config{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -28,12 +29,16 @@ func TestOSC52DefaultWritesWithoutAsking(t *testing.T) {
 
 	state, session := newClipboardState(t, testOptions(t))
 	session.term.screen.Write([]byte("\x1b]52;c;cmVtb3RlIHRleHQ=\x07"))
+	if state.modal != modalRemoteClipboard || !state.clipboardRequest.pending || driver.Clipboard() != "" {
+		t.Fatalf("modal=%v request=%+v clipboard=%q", state.modal, state.clipboardRequest, driver.Clipboard())
+	}
+	state.Click(hitClipboardAllow)
 	if state.modal != modalNone || state.clipboardRequest.pending || driver.Clipboard() != "remote text" || state.status != state.messages.StatusClipboardCopied {
 		t.Fatalf("modal=%v request=%+v clipboard=%q status=%q", state.modal, state.clipboardRequest, driver.Clipboard(), state.status)
 	}
 }
 
-func TestOSC52AskDescribesTheRequestAndAlwaysAllowStopsIt(t *testing.T) {
+func TestOSC52AskDescribesTheRequestAndCanRememberLocalPermission(t *testing.T) {
 	writes := []string{}
 	options := testOptions(t)
 	options.SetClipboardText = func(value string) error {
@@ -41,6 +46,7 @@ func TestOSC52AskDescribesTheRequestAndAlwaysAllowStopsIt(t *testing.T) {
 		return nil
 	}
 	state, session := newClipboardState(t, options)
+	session.host.ID, session.Address = localHostID, "local"
 	state.terminalClipboard = terminalClipboardAsk
 
 	session.term.screen.Write([]byte("\x1b]52;c;cmVtb3RlIHRleHQ=\x07"))
@@ -82,6 +88,14 @@ func TestOSC52BlockAllowAndReadSecurityBoundaries(t *testing.T) {
 
 	state.terminalClipboard = terminalClipboardAllow
 	session.term.screen.Write([]byte("\x1b]52;c;YWxsb3dlZA==\x07"))
+	if len(writes) != 0 || state.modal != modalRemoteClipboard {
+		t.Fatalf("remote writes=%q modal=%v", writes, state.modal)
+	}
+	state.Click(hitClipboardAlways)
+	if len(writes) != 0 || state.modal != modalRemoteClipboard {
+		t.Fatalf("remote request accepted a persistent grant: writes=%q modal=%v", writes, state.modal)
+	}
+	state.Click(hitClipboardAllow)
 	if len(writes) != 1 || writes[0] != "allowed" || state.modal != modalNone {
 		t.Fatalf("allowed writes=%q modal=%v", writes, state.modal)
 	}
@@ -89,6 +103,28 @@ func TestOSC52BlockAllowAndReadSecurityBoundaries(t *testing.T) {
 	session.term.screen.Write([]byte("\x1b]52;c;?\x07"))
 	if len(writes) != 1 {
 		t.Fatalf("clipboard read query changed local clipboard: %q", writes)
+	}
+	session.host.ID, session.Address = localHostID, "local"
+	session.term.screen.Write([]byte("\x1b]52;c;bG9jYWw=\x07"))
+	if len(writes) != 2 || writes[1] != "local" || state.modal != modalNone {
+		t.Fatalf("local writes=%q modal=%v", writes, state.modal)
+	}
+}
+
+func TestOSC52LargeLocalSelectionAsksEvenWhenLocalWritesAreAllowed(t *testing.T) {
+	writes := 0
+	options := testOptions(t)
+	options.SetClipboardText = func(string) error { writes++; return nil }
+	state, session := newClipboardState(t, options)
+	session.host.ID, session.Address = localHostID, "local"
+	state.terminalClipboard = terminalClipboardAllow
+	state.remoteClipboardWrite(session.ID, term.ClipboardWrite{Text: strings.Repeat("x", silentClipboardLimit+1)})
+	if writes != 0 || state.modal != modalRemoteClipboard || state.clipboardRequest.allowAlways {
+		t.Fatalf("writes=%d modal=%v persistent=%v", writes, state.modal, state.clipboardRequest.allowAlways)
+	}
+	state.Click(hitClipboardCancel)
+	if writes != 0 || state.clipboardRequest.pending {
+		t.Fatalf("writes=%d pending=%v", writes, state.clipboardRequest.pending)
 	}
 }
 
@@ -113,6 +149,7 @@ func TestOSC52ClipboardFailureIsVisible(t *testing.T) {
 	options.SetClipboardText = func(string) error { return errors.New("clipboard unavailable") }
 	state, session := newClipboardState(t, options)
 	state.terminalClipboard = terminalClipboardAllow
+	session.host.ID, session.Address = localHostID, "local"
 	session.term.screen.Write([]byte("\x1b]52;c;eA==\x07"))
 	if !strings.Contains(state.status, "clipboard unavailable") {
 		t.Fatalf("status = %q", state.status)
@@ -127,10 +164,11 @@ func TestOSC52ConfirmationDialogPaintsWithoutSchedulingWork(t *testing.T) {
 	canvas.SetTree(&tree)
 	page := ui.NewPage(ui.PageConfig{Tree: &tree, Root: "clipboard-test", Theme: &state.theme})
 	page.Draw(&canvas, gfx.Rect{Width: 900, Height: 600}, state.declareRemoteClipboardDialog)
-	for _, id := range []gfx.ID{hitClipboardAllow, hitClipboardAlways} {
-		if _, ok := hitByID(&canvas, id); !ok {
-			t.Fatalf("confirmation dialog did not paint %v", id)
-		}
+	if _, ok := hitByID(&canvas, hitClipboardAllow); !ok {
+		t.Fatal("confirmation dialog did not paint Allow once")
+	}
+	if _, ok := hitByID(&canvas, hitClipboardAlways); ok {
+		t.Fatal("confirmation dialog offered a persistent grant for a remote session")
 	}
 	if _, scheduled := canvas.NextFrame(); scheduled {
 		t.Fatal("clipboard confirmation scheduled background work")
