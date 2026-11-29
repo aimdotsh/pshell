@@ -980,3 +980,11 @@ func TestHandlerSetLocalClipboardSync_WaitsForOKAndDetectsRejection(t *testing.T
 		t.Fatal("CanPasteLocal should be false after CBResponseFail")
 	}
 }
+
+func TestSetLocalClipboardSyncRequiresAcknowledgement(t *testing.T) {
+	handler := NewHandler(func([]byte) error { return nil }, testLog)
+	handler.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
+	if err := handler.SetLocalClipboardSync("local fixture", time.Millisecond); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("clipboard confirmation timed out, got %v, want %v", err, ErrNotReady)
+	}
+}

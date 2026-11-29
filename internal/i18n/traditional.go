@@ -3197,6 +3197,7 @@ var traditionalDesktop = DesktopMessages{
 	ViaSSH:                    "透過 SSH 連線(從 SSH 伺服器存取遠端桌面連接埠)",
 	ViaSSHRouted:              "透過 SSH 連線(由該主機的跳板路由接管)",
 	ShareClipboard:            "與遠端桌面共享剪貼簿",
+	PasteFailed:               "未能完整貼上文字。檢查遠端輸入狀態後，可分段貼上。",
 	HideBars:                  "只顯示畫面（隱藏頂部列與狀態列）",
 	RemoteAudio:               "播放遠端音訊",
 	ConsoleSession:            "連線控制檯（管理員）工作階段",

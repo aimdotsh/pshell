@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/audio"
 
@@ -1039,14 +1040,13 @@ func (session *Session) tapScancode(code scancode) error {
 }
 
 func (session *Session) SendText(text string) error {
-	typed := 0
+	if utf8.RuneCountInString(text) > maxTyped {
+		return fmt.Errorf("rdp: text is too long to type (maximum %d characters)", maxTyped)
+	}
 	unicodeSupported := session.client.SupportsUnicodeInput()
 	runes := []rune(text)
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
-		if typed++; typed > maxTyped {
-			return errors.New("rdp: text too long to type")
-		}
 		if r == '\r' {
 			if i+1 < len(runes) && runes[i+1] == '\n' {
 				continue

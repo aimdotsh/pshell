@@ -3197,6 +3197,7 @@ var chineseDesktop = DesktopMessages{
 	ViaSSH:                    "通过 SSH 连接(从 SSH 服务器访问远程桌面端口)",
 	ViaSSHRouted:              "通过 SSH 连接(由该主机的跳板路由接管)",
 	ShareClipboard:            "与远程桌面共享剪贴板",
+	PasteFailed:               "未能完整粘贴文本。检查远程输入状态后，可分段粘贴。",
 	HideBars:                  "只显示画面（隐藏顶栏与状态栏）",
 	RemoteAudio:               "播放远程音频",
 	ConsoleSession:            "连接控制台（管理员）会话",

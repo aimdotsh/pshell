@@ -1217,9 +1217,6 @@ func (state *State) syncTextBeforePaste(view *desktopView, text string) bool {
 		return false
 	}
 	if synced, ok := view.session.(desktop.SyncedClipboard); ok {
-		if text == view.sentClip && !view.files.dropped && synced.ClipboardReady() {
-			return true
-		}
 		if err := synced.SyncClipboardText(text, desktopClipboardSyncTimeout); err != nil {
 			view.sentClip = ""
 			return false
@@ -1237,6 +1234,14 @@ func (state *State) syncTextBeforePaste(view *desktopView, text string) bool {
 		view.sentClip = text
 		view.sentImage = imageDigest{}
 		view.files.dropped = false
+	}
+	return true
+}
+
+func (state *State) typeDesktopPaste(view *desktopView, text string) bool {
+	if err := view.session.SendText(text); err != nil {
+		state.showActionFailure(state.messages.MenuPaste, err, state.messages.Desktop.PasteFailed)
+		return false
 	}
 	return true
 }
@@ -1260,8 +1265,9 @@ func (state *State) handleDesktopControlPaste(view *desktopView) bool {
 				}
 				view.releaseRemoteModifier(desktop.KeyControl)
 				view.releaseRemoteModifier(desktop.KeyMeta)
-				_ = view.session.SendText(text)
-				view.sentClip = text
+				if state.typeDesktopPaste(view, text) {
+					view.sentClip = text
+				}
 				return true
 			}
 			return false
@@ -1276,7 +1282,7 @@ func (state *State) handleDesktopControlPaste(view *desktopView) bool {
 	if localCopied && hasText {
 		view.releaseRemoteModifier(desktop.KeyControl)
 		view.releaseRemoteModifier(desktop.KeyMeta)
-		_ = view.session.SendText(text)
+		state.typeDesktopPaste(view, text)
 		return true
 	}
 	return false
@@ -1304,7 +1310,7 @@ func (state *State) pasteDesktop(view *desktopView, event app.TextEvent) {
 			}
 			// 远端剪贴板通道未就绪或被服务端策略拒绝时，自动释放修饰键并回退为逐字符打字粘贴
 			view.releaseMetaBeforeTyping()
-			_ = view.session.SendText(event.Text)
+			state.typeDesktopPaste(view, event.Text)
 			return
 		}
 		if event.Kind == app.TextPasteNoText {
@@ -1317,7 +1323,7 @@ func (state *State) pasteDesktop(view *desktopView, event app.TextEvent) {
 	}
 	if event.Kind == app.TextPaste && event.Text != "" {
 		view.releaseMetaBeforeTyping()
-		_ = view.session.SendText(event.Text)
+		state.typeDesktopPaste(view, event.Text)
 	}
 }
 

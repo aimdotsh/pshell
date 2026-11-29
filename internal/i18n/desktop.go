@@ -27,6 +27,7 @@ type DesktopMessages struct {
 	ViaSSH                    string
 	ViaSSHRouted              string
 	ShareClipboard            string
+	PasteFailed               string
 	HideBars                  string
 	ConsoleSession            string
 	RemoteAudio               string

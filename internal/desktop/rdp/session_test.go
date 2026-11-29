@@ -6,11 +6,19 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"pshell/internal/desktop"
 	rdpcore "pshell/internal/rdpcore"
 )
+
+func TestSendTextRejectsOversizedInputBeforeSending(t *testing.T) {
+	session := &Session{}
+	if err := session.SendText(strings.Repeat("界", maxTyped+1)); err == nil {
+		t.Fatal("oversized input was not rejected")
+	}
+}
 
 // Standard RDP security has no certificate step to ask the password at, so the
 // question is asked before the connection is opened. A cancelled question must

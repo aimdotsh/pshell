@@ -876,7 +876,7 @@ func (h *Handler) CanPasteLocal() bool {
 
 // SetLocalClipboardSync 更新本地剪贴板文本并同步等待服务端返回 CB_FORMAT_LIST_RESPONSE 确认：
 // 1. 消除发送 CB_FORMAT_LIST 与紧随其后的 Ctrl+V 按键之间的静态虚拟通道与 Fast-Path 通道竞态；
-// 2. 当服务端策略禁用 cliprdr（未发送 CB_MONITOR_READY 或返回 CB_RESPONSE_FAIL）时返回错误，供上层自动回退为键盘打字输入。
+// 2. 通道未就绪、服务端拒绝或超时未确认时返回错误，供上层回退为键盘输入。
 func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) error {
 	h.mu.Lock()
 	if !h.enabled {
@@ -921,10 +921,7 @@ func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) erro
 		return nil
 	case <-timer.C:
 		h.removeAckWaiter(waiter)
-		if wasRejected {
-			return ErrNotReady
-		}
-		return nil
+		return ErrNotReady
 	}
 }
 

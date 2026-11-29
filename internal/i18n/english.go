@@ -3197,6 +3197,7 @@ var englishDesktop = DesktopMessages{
 	ViaSSH:                    "Connect through SSH (the remote desktop port is reached from the SSH server)",
 	ViaSSHRouted:              "Connect through SSH (the host's jump route carries this)",
 	ShareClipboard:            "Share the clipboard with the remote desktop",
+	PasteFailed:               "Could not paste all the text. Check the remote input before pasting smaller chunks.",
 	HideBars:                  "Show the picture alone (no bar above, no status line)",
 	RemoteAudio:               "Play remote audio",
 	ConsoleSession:            "Connect to the console (admin) session",
