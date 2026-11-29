@@ -24,7 +24,7 @@ func TestInstalledQoderScopedArgumentsReachAuthentication(t *testing.T) {
 	if err := probe(t.Context(), "qoder-cli", &c); err != nil {
 		t.Fatalf("probe: %v", err)
 	}
-	state, err := CheckAuth(t.Context(), "qoder-cli", exe)
+	state, err := (Profile{Kind: "qoder-cli", Path: exe}).CheckAuth(t.Context())
 	if err != nil || state != AuthSignedOut {
 		t.Fatalf("auth = %s, %v; want signed_out", state, err)
 	}

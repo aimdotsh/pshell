@@ -2,9 +2,64 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
+	"slices"
 	"testing"
 )
+
+func TestCodexProfileOverridesInheritedHomeForEveryCommand(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherHome := t.TempDir()
+	t.Setenv("CODEX_HOME", otherHome)
+	home := filepath.Join(t.TempDir(), "codex-cli")
+	profile := Profile{Kind: "codex-cli", Path: executable, CodexHome: home}
+	c, err := profile.Provider().(*provider).command()
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := profile.LoginCommand(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(login.Args, []string{"-c", `cli_auth_credentials_store="auto"`, "login", "--device-auth"}) ||
+		!slices.Equal(c.args, login.Args[:2]) || !slices.Contains(login.Env, "CODEX_HOME="+home) {
+		t.Fatal("the model and login commands did not use the same Codex profile")
+	}
+	child := childEnv([]string{"CODEX_HOME=" + otherHome}, c.env, "")
+	if !slices.Equal(child, []string{"CODEX_HOME=" + home}) || os.Getenv("CODEX_HOME") != otherHome {
+		t.Fatal("the override was shared with the parent or another client")
+	}
+	info, err := os.Stat(home)
+	if err != nil || !info.IsDir() || runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+		t.Fatalf("profile is not a private directory: %v, %v", info, err)
+	}
+	if entries, err := os.ReadDir(otherHome); err != nil || len(entries) != 0 {
+		t.Fatalf("the inherited Codex home was touched: %v", err)
+	}
+}
+
+func TestCodexProfileRefusesAHomeThatIsASymlink(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(t.TempDir(), "codex-cli")
+	if err := os.Symlink(t.TempDir(), home); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("creating symbolic links requires Windows developer mode or an elevated account")
+		}
+		t.Fatal(err)
+	}
+	profile := Profile{Kind: "codex-cli", Path: executable, CodexHome: home}
+	if _, err := profile.LoginCommand(false); err == nil {
+		t.Fatal("the isolated Codex home followed a symbolic link")
+	}
+}
 
 func TestOfficialLoginCommandsUseSelectedExecutableAndNoShell(t *testing.T) {
 	path, _ := os.Executable()
@@ -19,12 +74,12 @@ func TestOfficialLoginCommandsUseSelectedExecutableAndNoShell(t *testing.T) {
 		{"opencode-cli", false, []string{"auth", "login"}},
 		{"qoder-cli", false, []string{"login"}},
 	} {
-		cmd, err := LoginCommand(tc.kind, path, tc.device)
+		cmd, err := (Profile{Kind: tc.kind, Path: path}).LoginCommand(tc.device)
 		if err != nil || cmd.Program != path || !reflect.DeepEqual(cmd.Args, tc.want) {
 			t.Fatal(tc.kind, cmd, err)
 		}
 	}
-	if _, err := LoginCommand("opencode-cli", path, true); err == nil {
+	if _, err := (Profile{Kind: "opencode-cli", Path: path}).LoginCommand(true); err == nil {
 		t.Fatal("unsupported device flow")
 	}
 }
@@ -55,17 +110,18 @@ func TestAuthStatusClassificationDoesNotExposeDetails(t *testing.T) {
 
 func TestLoginReservationSerializesAcrossWindows(t *testing.T) {
 	path, _ := os.Executable()
-	release, err := ReserveLogin("codex-cli", path)
+	profile := Profile{Kind: "codex-cli", Path: path}
+	release, err := profile.ReserveLogin()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	if other, err := ReserveLogin("codex-cli", path); err == nil {
+	if other, err := profile.ReserveLogin(); err == nil {
 		other()
 		t.Fatal("duplicate auth process allowed")
 	}
 	release()
-	again, err := ReserveLogin("codex-cli", path)
+	again, err := profile.ReserveLogin()
 	if err != nil {
 		t.Fatal("reservation not released", err)
 	}

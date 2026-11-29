@@ -90,6 +90,7 @@ type AISettingsMessages struct {
 	CLIAuthTimeout       string
 	CLIAuthSensitive     string
 	CLIAuthCopySelection string
+	CLICodexProfile      string
 	CLIErrInstall        string
 	CLIErrVersion        string
 	CLIErrLogin          string

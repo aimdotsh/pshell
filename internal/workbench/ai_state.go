@@ -571,7 +571,7 @@ func (state *State) aiProvider(provider store.Provider) llm.Provider {
 		return state.options.AIProvider(provider)
 	}
 	if store.IsCLIKind(provider.Kind) || !store.ValidProviderKind(provider.Kind) {
-		return cli.New(provider.Kind, provider.CLIPath)
+		return state.aiCLIProfile(provider).Provider()
 	}
 	config := llm.Config{
 		BaseURL: provider.BaseURL, ModelsURL: provider.ModelsURL,

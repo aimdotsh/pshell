@@ -31,6 +31,7 @@ const (
 type AuthCommand struct {
 	Program string
 	Args    []string
+	Env     []string
 }
 
 var loginReservations = struct {
@@ -40,8 +41,8 @@ var loginReservations = struct {
 
 // ReserveLogin serializes official auth operations across windows sharing a
 // CLI home. The returned release is idempotent, including stale completions.
-func ReserveLogin(kind, path string) (func(), error) {
-	c, err := resolve(kind, path)
+func (profile Profile) ReserveLogin() (func(), error) {
+	c, err := profile.command()
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +50,14 @@ func ReserveLogin(kind, path string) (func(), error) {
 	if canonical, err := filepath.EvalSymlinks(program); err == nil {
 		program = canonical
 	}
-	key := jsonString([]string{kind, program, jsonString(c.args), os.Getenv("HOME"), os.Getenv("CODEX_HOME"), os.Getenv("CLAUDE_CONFIG_DIR"), os.Getenv("QODER_CONFIG_DIR"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_DATA_HOME")})
+	key := jsonString([]string{profile.Kind, program, jsonString(c.args), os.Getenv("HOME"), os.Getenv("CODEX_HOME"), os.Getenv("CLAUDE_CONFIG_DIR"), os.Getenv("QODER_CONFIG_DIR"), os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_DATA_HOME")})
+	if profile.Kind == store.KindCodexCLI && profile.CodexHome != "" {
+		home, err := filepath.EvalSymlinks(profile.CodexHome)
+		if err != nil {
+			return nil, errors.New("cli: codex_profile_directory_failed")
+		}
+		key = jsonString([]string{profile.Kind, home})
+	}
 	loginReservations.Lock()
 	defer loginReservations.Unlock()
 	if loginReservations.active[key] {
@@ -62,38 +70,38 @@ func ReserveLogin(kind, path string) (func(), error) {
 	}, nil
 }
 
-func LoginCommand(kind, path string, device bool) (AuthCommand, error) {
-	c, err := resolve(kind, path)
+func (profile Profile) LoginCommand(device bool) (AuthCommand, error) {
+	c, err := profile.command()
 	if err != nil {
 		return AuthCommand{}, err
 	}
 	args := []string{"auth", "login"}
-	if kind == store.KindCodexCLI || kind == store.KindQoderCLI {
+	if profile.Kind == store.KindCodexCLI || profile.Kind == store.KindQoderCLI {
 		args = []string{"login"}
 	}
 	if device {
-		if kind != store.KindCodexCLI {
+		if profile.Kind != store.KindCodexCLI {
 			return AuthCommand{}, errors.New("cli: unsupported_auth")
 		}
 		args = append(args, "--device-auth")
 	}
-	if kind == store.KindPiCLI {
+	if profile.Kind == store.KindPiCLI {
 		// Pi's `auth login` requires a provider on the command line, and its own
 		// interface is where a provider is chosen. Starting Pi opens that UI, so
 		// the embedded terminal can run /login.
 		args = nil
 	}
-	return AuthCommand{Program: c.program, Args: append(c.args, args...)}, nil
+	return AuthCommand{Program: c.program, Args: append(c.args, args...), Env: append(PathEnv(), c.env...)}, nil
 }
 
-func CheckAuth(parent context.Context, kind, path string) (AuthState, error) {
+func (profile Profile) CheckAuth(parent context.Context) (AuthState, error) {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	c, err := resolve(kind, path)
+	c, err := profile.command()
 	if err != nil {
 		return AuthUnknown, err
 	}
-	switch kind {
+	switch profile.Kind {
 	case store.KindClaudeCLI:
 		c.args = append(c.args, "auth", "status", "--json")
 	case store.KindCodexCLI:
@@ -118,7 +126,7 @@ func CheckAuth(parent context.Context, kind, path string) (AuthState, error) {
 	if err != nil && err.Error() == "cli: login_required" {
 		return AuthSignedOut, nil
 	}
-	state := classifyAuth(kind, out.data, stderr, err != nil)
+	state := classifyAuth(profile.Kind, out.data, stderr, err != nil)
 	return state, nil
 }
 

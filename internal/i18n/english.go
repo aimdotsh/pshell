@@ -1569,6 +1569,7 @@ var englishAISettings = AISettingsMessages{
 	CLIAuthTimeout:       "Login timed out. Start again when ready.",
 	CLIAuthSensitive:     "This terminal keeps authentication output local. Select the sign-in link or device code to copy it. Close this dialog after signing in, then retry your request.",
 	CLIAuthCopySelection: "Copy selected text",
+	CLICodexProfile:      "pshell uses a separate Codex profile. To use a different browser account, choose device-code sign-in and open the link in a private browser window.",
 	CLIErrInstall:        "CLI not found or its launcher is unsupported. Install it separately or set its executable path.",
 	CLIErrVersion:        "This CLI cannot provide the required execution isolation. Check its version and configuration.",
 	CLIErrLogin:          "The CLI reported an authentication error. Check its third-party credentials or use Sign in if needed.",

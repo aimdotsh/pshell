@@ -1569,6 +1569,7 @@ var traditionalAISettings = AISettingsMessages{
 	CLIAuthTimeout:       "登入逾時，請準備好後重新發起。",
 	CLIAuthSensitive:     "驗證輸出僅在本機顯示。拖選登入網址或裝置碼即可複製。登入後關閉視窗，再重試請求。",
 	CLIAuthCopySelection: "複製所選文字",
+	CLICodexProfile:      "pshell 使用獨立的 Codex 設定。若要使用不同的瀏覽器帳號，請選擇裝置碼登入，並在無痕視窗中開啟網址。",
 	CLIErrInstall:        "未找到 CLI 或不支援其啟動器，請自行安裝或設定可執行檔案路徑。",
 	CLIErrVersion:        "此 CLI 無法提供所需的執行隔離，請檢查版本和設定。",
 	CLIErrLogin:          "CLI 返回認證錯誤。請檢查第三方平台認證資訊，或按需使用「去登入」。",

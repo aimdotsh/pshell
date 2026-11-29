@@ -7,10 +7,12 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"os"
+	"path/filepath"
 	"pshell/internal/ai/agent"
 	"pshell/internal/ai/cli"
 	"pshell/internal/ai/store"
 	"pshell/internal/localshell"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,8 +47,11 @@ func TestCLILoginIsExplicitLocalSensitiveAndCancelable(t *testing.T) {
 	shell := &fakeShell{done: make(chan struct{})}
 	s.options.CLIAuthStart = func(c localshell.Config) (Shell, error) {
 		starts++
-		if c.Shell != path || strings.Join(c.Args, " ") != "login" {
+		if c.Shell != path || !slices.Equal(c.Args, []string{"-c", `cli_auth_credentials_store="auto"`, "login"}) {
 			t.Error("wrong local command", c.Shell, c.Args)
+		}
+		if !slices.Contains(c.Env, "CODEX_HOME="+filepath.Join(filepath.Dir(s.options.StatePath), "codex-cli")) {
+			t.Error("the login did not receive the pshell Codex profile")
 		}
 		return shell, nil
 	}

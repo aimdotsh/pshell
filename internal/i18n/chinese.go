@@ -1569,6 +1569,7 @@ var chineseAISettings = AISettingsMessages{
 	CLIAuthTimeout:       "登录超时，请准备好后重新发起。",
 	CLIAuthSensitive:     "认证输出仅在本机显示。拖选登录网址或设备码即可复制。登录后关闭窗口，再重试请求。",
 	CLIAuthCopySelection: "复制所选文本",
+	CLICodexProfile:      "pshell 使用独立的 Codex 配置。如果要使用不同的浏览器账号，请选择设备码登录，并在无痕窗口中打开网址。",
 	CLIErrInstall:        "未找到 CLI 或不支持其启动器，请自行安装或设置可执行文件路径。",
 	CLIErrVersion:        "此 CLI 无法提供所需的执行隔离，请检查版本和配置。",
 	CLIErrLogin:          "CLI 返回认证错误。请检查第三方平台凭据，或按需使用「去登录」。",

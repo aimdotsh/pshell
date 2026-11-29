@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,14 @@ type aiCLIAuthCheck struct {
 	cancel   context.CancelFunc
 }
 
+func (s *State) aiCLIProfile(provider store.Provider) cli.Profile {
+	profile := cli.Profile{Kind: provider.Kind, Path: provider.CLIPath}
+	if provider.Kind == store.KindCodexCLI {
+		profile.CodexHome = filepath.Join(filepath.Dir(s.options.StatePath), "codex-cli")
+	}
+	return profile
+}
+
 func (s *State) aiSetAuth(id string, status cli.AuthState) {
 	if s.ai.auth == nil {
 		s.ai.auth = make(map[string]cli.AuthState)
@@ -76,8 +85,9 @@ func (s *State) aiCheckCLIAuth(p store.Provider) {
 	check := &aiCLIAuthCheck{provider: p, cancel: cancel}
 	s.ai.authChecks[p.ID] = check
 	s.aiSetAuth(p.ID, cli.AuthChecking)
+	profile := s.aiCLIProfile(p)
 	go func() {
-		status, err := cli.CheckAuth(ctx, p.Kind, p.CLIPath)
+		status, err := profile.CheckAuth(ctx)
 		s.aiPost(func(s *State) {
 			if s.ai.authChecks[p.ID] != check {
 				return
@@ -137,8 +147,9 @@ func (s *State) aiStartCLILogin(id string, device bool) {
 		})
 	})
 	start := s.options.CLIAuthStart
+	profile := s.aiCLIProfile(p)
 	go func() {
-		release, err := cli.ReserveLogin(p.Kind, p.CLIPath)
+		release, err := profile.ReserveLogin()
 		if err != nil {
 			s.aiPost(func(s *State) {
 				if s.ai.login == login {
@@ -148,14 +159,14 @@ func (s *State) aiStartCLILogin(id string, device bool) {
 			})
 			return
 		}
-		command, err := cli.LoginCommand(p.Kind, p.CLIPath, device)
+		command, err := profile.LoginCommand(device)
 		var shell Shell
 		dir := ""
 		if err == nil {
 			dir, err = os.MkdirTemp("", "motty-cli-login-")
 		}
 		if err == nil && ctx.Err() == nil {
-			config := localshell.Config{Shell: command.Program, Args: command.Args, Dir: dir, Env: cli.PathEnv(), Cols: 90, Rows: 16, Notify: func() { s.aiPost(func(s *State) { s.aiPumpCLILogin() }) }}
+			config := localshell.Config{Shell: command.Program, Args: command.Args, Dir: dir, Env: command.Env, Cols: 90, Rows: 16, Notify: func() { s.aiPost(func(s *State) { s.aiPumpCLILogin() }) }}
 			if start != nil {
 				shell, err = start(config)
 			} else {
@@ -389,6 +400,9 @@ func (s *State) declareAICLILogin(c ui.C) {
 	width := min(float32(920), max(float32(320), viewport.Width-40))
 	height := min(float32(420), max(float32(180), viewport.Height-230))
 	description := m.CLIAuthSensitive
+	if login.provider.Kind == store.KindCodexCLI {
+		description += " " + m.CLICodexProfile
+	}
 	dialog := ui.Dialog(c, ui.DialogSpec{
 		Title: m.CLIAuthTitle + " · " + login.provider.Name, Description: description, Width: width,
 		Layer: dialogLayer, Scope: dialogScope,

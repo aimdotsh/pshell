@@ -24,10 +24,12 @@ import (
 	"time"
 )
 
-type provider struct{ kind, path string }
+type provider struct{ Profile }
 
-func New(kind, path string) llm.Provider { return &provider{kind: kind, path: path} }
-func DefaultProgram(kind string) string  { return adapters[kind].program }
+func New(kind, path string) llm.Provider { return Profile{Kind: kind, Path: path}.Provider() }
+
+func (profile Profile) Provider() llm.Provider { return &provider{Profile: profile} }
+func DefaultProgram(kind string) string        { return adapters[kind].program }
 func (p *provider) Stream(context.Context, llm.Request) (<-chan llm.Event, error) {
 	return nil, errors.New("cli: native_session_required")
 }
@@ -141,11 +143,11 @@ func openCodeConfigDenied(raw []byte) bool {
 }
 
 func (p *provider) Models(ctx context.Context) ([]string, error) {
-	c, err := resolve(p.kind, p.path)
+	c, err := p.command()
 	if err != nil {
 		return nil, err
 	}
-	if err = probe(ctx, p.kind, &c); err != nil {
+	if err = probe(ctx, p.Kind, &c); err != nil {
 		return nil, err
 	}
 	return []string{"default"}, nil
@@ -153,11 +155,11 @@ func (p *provider) Models(ctx context.Context) ([]string, error) {
 func (p *provider) RunSession(parent context.Context, req llm.Request, call func(context.Context, llm.ToolCall) gate.Result, emit func(llm.Event)) error {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	defer cancel()
-	c, err := resolve(p.kind, p.path)
+	c, err := p.command()
 	if err != nil {
 		return err
 	}
-	if err = probe(ctx, p.kind, &c); err != nil {
+	if err = probe(ctx, p.Kind, &c); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp("", "motty-cli-")
@@ -166,9 +168,9 @@ func (p *provider) RunSession(parent context.Context, req llm.Request, call func
 	}
 	defer os.RemoveAll(dir)
 	var extra []string
-	switch p.kind {
+	switch p.Kind {
 	case store.KindCodexCLI, store.KindOpenCodeCLI, store.KindClaudeCLI:
-		extra, err = foreignMCP(ctx, p.kind, c, dir)
+		extra, err = foreignMCP(ctx, p.Kind, c, dir)
 	case store.KindQoderCLI:
 		extra, err = foreignQoderPlugins(ctx, c, dir)
 	}
@@ -202,11 +204,11 @@ func (p *provider) RunSession(parent context.Context, req llm.Request, call func
 	}()
 	endpoint := "http://" + listener.Addr().(*net.TCPAddr).String() + mcp.Path
 	base := c
-	c, err = buildCommand(p.kind, c, req, dir, endpoint, token, extra, serverName)
+	c, err = buildCommand(p.Kind, c, req, dir, endpoint, token, extra, serverName)
 	if err != nil {
 		return err
 	}
-	if p.kind == store.KindPiCLI {
+	if p.Kind == store.KindPiCLI {
 		check := base
 		check.dir = dir
 		check.env = append([]string{}, c.env...)
@@ -222,7 +224,7 @@ func (p *provider) RunSession(parent context.Context, req llm.Request, call func
 	if len(c.input) > 3<<20 {
 		return errors.New("cli: input_limit")
 	}
-	if images := conversationImages(req.Messages); len(images) > 0 && p.kind == store.KindClaudeCLI {
+	if images := conversationImages(req.Messages); len(images) > 0 && p.Kind == store.KindClaudeCLI {
 		// Claude Code takes pictures only as content blocks of a stream-json
 		// message; the prompt text becomes the last block of that one message.
 		if c.input, err = claudeImageInput(c.input, images); err != nil {
@@ -230,7 +232,7 @@ func (p *provider) RunSession(parent context.Context, req llm.Request, call func
 		}
 		c.args = append(c.args, "--input-format", "stream-json")
 	}
-	return streamProcess(ctx, c, newParser(p.kind), emit)
+	return streamProcess(ctx, c, newParser(p.Kind), emit)
 }
 func sessionName() string {
 	var b [8]byte
