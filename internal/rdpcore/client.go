@@ -278,7 +278,7 @@ type Client struct {
 
 	// Virtual channel reassembly (chunked VC data from server)
 	vcReassembly      map[uint16][]byte // channelID → accumulated payload
-	vcReassemblyTotal int               // total bytes across all reassembly buffers
+	vcReassemblyTotal int               // allocated bytes across all reassembly buffers
 
 	// Fast-path fragment reassembly
 	fragBuf  []byte // reusable reassembly buffer (grows, reset via fragBuf[:0])
@@ -5119,47 +5119,33 @@ func (c *Client) handleVirtualChannelData(channelID uint16, data []byte) {
 	}
 
 	const (
-		channelFlagFirst uint32 = 0x00000001
-		channelFlagLast  uint32 = 0x00000002
+		channelFlagFirst      uint32 = 0x00000001
+		channelFlagLast       uint32 = 0x00000002
+		maxVCReassembly              = 64 * 1024 * 1024
+		maxVCReassemblyGlobal        = 256 * 1024 * 1024
 	)
 
+	totalLen := binary.LittleEndian.Uint32(data[0:4])
 	flags := binary.LittleEndian.Uint32(data[4:8])
 	chunk := data[8:]
+	first, last := flags&channelFlagFirst != 0, flags&channelFlagLast != 0
 
-	if flags&channelFlagFirst != 0 && flags&channelFlagLast != 0 {
-		// Single complete PDU — no reassembly needed (common case)
-		if old, exists := c.vcReassembly[channelID]; exists {
-			c.vcReassemblyTotal -= len(old)
-			delete(c.vcReassembly, channelID)
-		}
-		handler(channelID, chunk)
-		return
-	}
-
-	if flags&channelFlagFirst != 0 {
-		// Start of multi-chunk sequence. Cap pre-allocation to avoid
-		// OOM from a malformed totalLength value (untrusted server data).
-		totalLen := binary.LittleEndian.Uint32(data[0:4])
-		const maxVCReassembly = 64 * 1024 * 1024        // 64 MB per channel
-		const maxVCReassemblyGlobal = 256 * 1024 * 1024 // 256 MB total
-		if totalLen > maxVCReassembly {
-			c.log.LogAttrs(context.Background(), slog.LevelWarn, "VC reassembly totalLen exceeds limit, dropping",
-				slog.String("channel", name), slog.Int("totalLen", int(totalLen)))
+	if first {
+		c.clearVCReassembly(channelID)
+		if last && uint32(len(chunk)) == totalLen {
+			handler(channelID, chunk)
 			return
 		}
-		if c.vcReassemblyTotal+int(totalLen) > maxVCReassemblyGlobal {
-			c.log.LogAttrs(context.Background(), slog.LevelWarn, "VC reassembly global limit exceeded, dropping",
-				slog.String("channel", name), slog.Int("total", c.vcReassemblyTotal), slog.Int("totalLen", int(totalLen)))
+		if last || totalLen <= uint32(len(chunk)) || totalLen > maxVCReassembly ||
+			int(totalLen) > maxVCReassemblyGlobal-c.vcReassemblyTotal {
+			c.log.LogAttrs(context.Background(), slog.LevelWarn, "invalid VC start length, dropping",
+				slog.String("channel", name), slog.Int64("totalLen", int64(totalLen)), slog.Int("chunkLen", len(chunk)))
 			return
 		}
-		// Evict any stale buffer for this channel before starting a new one.
-		if old, exists := c.vcReassembly[channelID]; exists {
-			c.vcReassemblyTotal -= len(old)
-		}
-		buf := make([]byte, 0, totalLen)
-		buf = append(buf, chunk...)
+		buf := make([]byte, len(chunk), int(totalLen))
+		copy(buf, chunk)
 		c.vcReassembly[channelID] = buf
-		c.vcReassemblyTotal += len(buf)
+		c.vcReassemblyTotal += cap(buf)
 		return
 	}
 
@@ -5169,16 +5155,26 @@ func (c *Client) handleVirtualChannelData(channelID uint16, data []byte) {
 		c.log.LogAttrs(context.Background(), slog.LevelWarn, "VC chunk without FIRST, dropping", slog.String("channel", name), util.Hex8("flags", flags))
 		return
 	}
-	oldLen := len(buf)
+	remaining := cap(buf) - len(buf)
+	if totalLen != uint32(cap(buf)) || len(chunk) > remaining || last != (len(chunk) == remaining) {
+		c.clearVCReassembly(channelID)
+		c.log.LogAttrs(context.Background(), slog.LevelWarn, "invalid VC fragment length, dropping", slog.String("channel", name))
+		return
+	}
 	buf = append(buf, chunk...)
-	c.vcReassemblyTotal += len(buf) - oldLen
 
-	if flags&channelFlagLast != 0 {
-		c.vcReassemblyTotal -= len(buf)
-		delete(c.vcReassembly, channelID)
+	if last {
+		c.clearVCReassembly(channelID)
 		handler(channelID, buf)
 	} else {
 		c.vcReassembly[channelID] = buf
+	}
+}
+
+func (c *Client) clearVCReassembly(channelID uint16) {
+	if buf, exists := c.vcReassembly[channelID]; exists {
+		c.vcReassemblyTotal -= cap(buf)
+		delete(c.vcReassembly, channelID)
 	}
 }
 
