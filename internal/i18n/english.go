@@ -1036,7 +1036,7 @@ var EnglishMessages = Messages{
 	ForwardFieldType:              "Forward type",
 	ForwardFieldBindAddress:       "Bind address",
 	ForwardBindPlaceholder:        "127.0.0.1",
-	ForwardBindWarning:            "Listening beyond 127.0.0.1 lets other machines that can reach this listener use the forward.",
+	ForwardBindWarning:            "Other computers can use a reachable listener outside loopback. These forwards require a manual start after each disconnection.",
 	ForwardModeLocal:              "Local",
 	ForwardModeRemote:             "Remote",
 	ForwardModeSOCKS5:             "SOCKS5",

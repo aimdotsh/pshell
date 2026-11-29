@@ -203,7 +203,7 @@ func (state *State) failForwardTunnel(tunnel *forwardTunnel, err error) {
 			forward.runnerVersion = 0
 		}
 		forward.starting, forward.startID = false, 0
-		if forward.Resume && retryable && state.connectionReconnect != reconnectOff {
+		if forward.canResume() && retryable && state.connectionReconnect != reconnectOff {
 			forward.pending = true
 			forward.lastError = ""
 			forward.refresh(state.messages, state.forwardHostAvailable(*forward))

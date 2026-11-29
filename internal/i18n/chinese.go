@@ -1036,7 +1036,7 @@ var ChineseMessages = Messages{
 	ForwardFieldType:              "转发类型",
 	ForwardFieldBindAddress:       "监听地址",
 	ForwardBindPlaceholder:        "127.0.0.1",
-	ForwardBindWarning:            "监听 127.0.0.1 以外的地址时，能访问该监听的其他设备都可以使用这条转发。",
+	ForwardBindWarning:            "能访问非回环监听地址的其他设备也可以使用这条转发。每次断开后需要手动启动。",
 	ForwardModeLocal:              "本地",
 	ForwardModeRemote:             "远程",
 	ForwardModeSOCKS5:             "SOCKS5",

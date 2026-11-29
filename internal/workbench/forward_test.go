@@ -2240,6 +2240,24 @@ func TestForwardWithAutoStartStartsWhenATabConnectsToItsHost(t *testing.T) {
 	}
 }
 
+func TestForwardWithAnExposedBindRequiresManualStart(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	addForwardRuleWithBind(t, state, "External", "192.0.2.1", freePort(t), "db.internal", 5432)
+	forward := &state.forwards[0]
+	forward.AutoStart, forward.Resume = true, true
+	if forward.canResume() {
+		t.Fatal("an exposed forward can resume automatically")
+	}
+	state.activeSection = sectionHosts
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	if forward.runner != nil || forward.pending || forward.starting || forward.lastError != "" {
+		t.Fatalf("connecting the host tried to start the exposed forward: %+v", forward)
+	}
+}
+
 func TestForwardRuntimeRefusalShowsDeduplicatedNotice(t *testing.T) {
 	world, options := newWorld(t)
 	state := newTestState(t, options)

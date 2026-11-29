@@ -170,6 +170,10 @@ func (forward *forwardRecord) listenAddress() string {
 	return net.JoinHostPort(forward.listenHost(), strconv.Itoa(int(forward.LocalPort)))
 }
 
+func (forward *forwardRecord) canResume() bool {
+	return forward.Resume && net.ParseIP(forward.listenHost()).IsLoopback()
+}
+
 // forwardBindKey names a forward in the device-local listener map. It is the
 // identity the shared records carry (see the "forwards" record key), so renaming a
 // forward on another device does not detach this device's address from it.
@@ -944,7 +948,7 @@ func (state *State) startPendingForwards(session *Session) {
 		}
 		// An idle forward that asked to follow its host starts with the first
 		// tab that connects to it; one already running or waiting is left alone.
-		if forward.AutoStart && forward.matchesHost(session.host) &&
+		if forward.AutoStart && net.ParseIP(forward.listenHost()).IsLoopback() && forward.matchesHost(session.host) &&
 			forward.runner == nil && !forward.pending && !forward.starting {
 			state.startForward(forward, session)
 		}
@@ -968,14 +972,14 @@ func (state *State) stopSessionForwards(sessionID uint32, failed bool) {
 		if forward.sessionID != sessionID {
 			continue
 		}
-		if resume && forward.Resume {
+		if resume && forward.canResume() {
 			forward.hold()
 		} else {
 			forward.stop()
 			if failed {
 				forward.lastError = state.messages.ForwardConnectionClosed
 			}
-			if revive && forward.Resume {
+			if revive && forward.canResume() {
 				forward.reviveSessionID = sessionID
 			}
 		}
@@ -1007,7 +1011,7 @@ func (state *State) clearAllRevivingForwards() {
 func (state *State) reviveSessionForwards(sessionID uint32) {
 	for index := range state.forwards {
 		forward := &state.forwards[index]
-		if !forward.Resume || forward.reviveSessionID != sessionID ||
+		if !forward.canResume() || forward.reviveSessionID != sessionID ||
 			forward.runner != nil || forward.pending || forward.starting {
 			continue
 		}
@@ -1058,7 +1062,7 @@ func (state *State) releaseWaitingForwards() {
 		// effect) is revived by the next network recovery, so its Resume
 		// forwards stay attached to it, as stopSessionForwards does.
 		sessionID := forward.sessionID
-		revive := ok && session.reconnectExhausted && forward.Resume
+		revive := ok && session.reconnectExhausted && forward.canResume()
 		forward.stop()
 		forward.lastError = state.messages.ForwardConnectionClosed
 		if revive {

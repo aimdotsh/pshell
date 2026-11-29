@@ -1036,7 +1036,7 @@ var TraditionalMessages = Messages{
 	ForwardFieldType:              "轉發類型",
 	ForwardFieldBindAddress:       "監聽位址",
 	ForwardBindPlaceholder:        "127.0.0.1",
-	ForwardBindWarning:            "監聽 127.0.0.1 以外的位址時，能存取該監聽的其他裝置都可以使用這條轉發。",
+	ForwardBindWarning:            "能存取非迴環監聽位址的其他裝置也可以使用這條轉發。每次中斷後需要手動啟動。",
 	ForwardModeLocal:              "本機",
 	ForwardModeRemote:             "遠端",
 	ForwardModeSOCKS5:             "SOCKS5",
