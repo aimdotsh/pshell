@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -64,7 +63,10 @@ var (
 	errFileListRefused     = errors.New("the server refused its file list")
 	errFileContentsRefused = errors.New("the server refused a file's contents")
 	errFileResponseTimeout = errors.New("the server did not answer for the file's contents")
+	errRemoteFilesTooLarge = errors.New("the remote clipboard selection exceeds 1 GiB")
 )
+
+const maxRemoteFileBytes uint64 = 1 << 30
 
 // How long one size or range request may wait for the server. A chunk is at
 // most 64 KiB, so this only bounds a server that has stopped answering.
@@ -292,25 +294,20 @@ func (h *Handler) receiveRemoteFiles(ctx context.Context, cancel context.CancelF
 	if !current || ctx.Err() != nil {
 		return
 	}
+	total, err := h.sizeRemoteFiles(ctx, files, clipID)
+	if err != nil {
+		if ctx.Err() == nil {
+			h.finishRemoteFiles(generation, RemoteFiles{}, err)
+		}
+		return
+	}
 	root, err := os.MkdirTemp("", fileStagePrefix)
 	if err != nil {
 		h.finishRemoteFiles(generation, RemoteFiles{}, fmt.Errorf("make a directory for the remote files: %w", err))
 		return
 	}
 	result := RemoteFiles{Dir: root}
-	progress := RemoteFilesProgress{Active: true, HasTotal: true}
-	for _, entry := range files {
-		if entry.Dir {
-			continue
-		}
-		if !entry.HasSize {
-			progress.HasTotal = false
-		}
-		progress.Total += entry.Size
-	}
-	if !progress.HasTotal {
-		progress.Total = 0
-	}
+	progress := RemoteFilesProgress{Active: true, HasTotal: true, Total: total}
 	h.reportProgress(serial, progress)
 	tops := make(map[string]bool)
 	for index, entry := range files {
@@ -342,9 +339,6 @@ func (h *Handler) receiveRemoteFiles(ctx context.Context, cancel context.CancelF
 			// A file refused part way, or one longer or shorter than its
 			// descriptor said, leaves the count at what the list announced.
 			progress.Done = start + entry.Size
-			if !entry.HasSize {
-				progress.Done = start + written
-			}
 			if err != nil {
 				h.log.LogAttrs(context.Background(), slog.LevelDebug, "remote file refused", slog.String("name", entry.Name), slog.Any("error", err))
 				result.Skipped++
@@ -443,20 +437,9 @@ func (h *Handler) startRemoteFileList(files []RemoteFile, generation uint64, cli
 func (h *Handler) prepareRemoteFileList(ctx context.Context, version uint64, generation uint64, clipID uint32, files []RemoteFile, callback func([]RemoteFile, uint64, error)) {
 	h.lazyMu.Lock()
 	defer h.lazyMu.Unlock()
-	for index := range files {
-		if files[index].Dir || files[index].HasSize {
-			continue
-		}
-		data, err := h.requestFileContents(ctx, index, FileContentsSize, 0, 8, clipID)
-		if err == nil && len(data) != 8 {
-			err = fmt.Errorf("a file size of %d bytes", len(data))
-		}
-		if err != nil {
-			h.reportFileListError(version, err)
-			return
-		}
-		files[index].Size = binary.LittleEndian.Uint64(data)
-		files[index].HasSize = true
+	if _, err := h.sizeRemoteFiles(ctx, files, clipID); err != nil {
+		h.reportFileListError(version, err)
+		return
 	}
 	h.mu.Lock()
 	current := h.lazyVersion == version && h.downloadGeneration == generation
@@ -468,6 +451,36 @@ func (h *Handler) prepareRemoteFileList(ctx context.Context, version uint64, gen
 		return
 	}
 	callback(files, version, nil)
+}
+
+// sizeRemoteFiles resolves unknown sizes and applies the same budget to staged
+// downloads and file promises, before either path makes contents available.
+func (h *Handler) sizeRemoteFiles(ctx context.Context, files []RemoteFile, clipID uint32) (uint64, error) {
+	var total uint64
+	for index := range files {
+		file := &files[index]
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if file.Dir {
+			continue
+		}
+		if !file.HasSize {
+			data, err := h.requestFileContents(ctx, index, FileContentsSize, 0, 8, clipID)
+			if err != nil {
+				return 0, err
+			}
+			if len(data) != 8 {
+				return 0, fmt.Errorf("a file size of %d bytes", len(data))
+			}
+			file.Size, file.HasSize = binary.LittleEndian.Uint64(data), true
+		}
+		if file.Size > maxRemoteFileBytes-total {
+			return 0, errRemoteFilesTooLarge
+		}
+		total += file.Size
+	}
+	return total, nil
 }
 
 // finishRemoteFileList releases the server's data and tells the caller why the
@@ -600,19 +613,6 @@ func (h *Handler) receiveRemoteFile(ctx context.Context, root, rel string, index
 		}
 	}()
 	size := entry.Size
-	if !entry.HasSize {
-		data, err := h.requestFileContents(ctx, index, FileContentsSize, 0, 8, clipID)
-		if err != nil {
-			return 0, err
-		}
-		if len(data) != 8 {
-			return 0, fmt.Errorf("a file size of %d bytes", len(data))
-		}
-		size = binary.LittleEndian.Uint64(data)
-	}
-	if size > math.MaxInt64 {
-		return 0, fmt.Errorf("a file of %d bytes", size)
-	}
 	for offset := uint64(0); offset < size; {
 		length := min(uint64(64<<10), size-offset)
 		data, err := h.requestFileContents(ctx, index, FileContentsRange, offset, uint32(length), clipID)

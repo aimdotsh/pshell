@@ -2,6 +2,7 @@ package cliprdr
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -11,6 +12,18 @@ import (
 	"testing"
 	"time"
 )
+
+func TestRemoteFileBudgetUsesTheCombinedSelectionSize(t *testing.T) {
+	var handler Handler
+	files := []RemoteFile{{HasSize: true, Size: maxRemoteFileBytes - 1}, {HasSize: true, Size: 1}}
+	if total, err := handler.sizeRemoteFiles(context.Background(), files, 0); err != nil || total != maxRemoteFileBytes {
+		t.Fatalf("exact budget returned %d, %v", total, err)
+	}
+	files[1].Size = 2
+	if _, err := handler.sizeRemoteFiles(context.Background(), files, 0); !errors.Is(err, errRemoteFilesTooLarge) {
+		t.Fatalf("above budget: %v", err)
+	}
+}
 
 // announceFileFormats puts the handler in the state the server leaves it in
 // after its clipboard came to hold files.

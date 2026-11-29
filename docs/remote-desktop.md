@@ -516,7 +516,9 @@ this computer.
 Files copied on the server come back through the same protocol: the server
 announces `FileGroupDescriptorW` and `FileContents`, and Motty reads the list and
 each file's bytes into a private directory under the system temporary
-directory. The top-level entries are then put on this computer's clipboard as a
+directory. The client checks the combined size first and rejects selections
+larger than 1 GiB, including when it offers file promises. The top-level entries
+are then put on this computer's clipboard as a
 file list (`CF_HDROP` on Windows, file URLs on macOS, `text/uri-list` and
 `x-special/gnome-copied-files` on Linux), so they paste in Finder, Explorer, a
 Linux file manager or any application that takes files.
