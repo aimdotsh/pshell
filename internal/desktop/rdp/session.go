@@ -242,6 +242,7 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 		config.Security = rdpcore.SecurityStandard
 	}
 	config.LegacyTLS = opts.LegacyTLS
+	config.AllowTLSOnly = opts.AllowTLSOnly
 	applyQuality(config, opts)
 	config.NoAVC = true // no H.264 decoder: the server then sends RemoteFX or ClearCodec
 	if opts.Audio {

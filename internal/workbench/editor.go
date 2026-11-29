@@ -145,6 +145,7 @@ type hostEditor struct {
 	// RDP Security without TLS or NLA, and the RSA key exchange TLS suites an
 	// old server needs.
 	viaSSH, clipboard, console, noAudio, standardSecurity, legacyTLS, chromeless bool
+	allowTLSOnly                                                                 bool
 	// colorDepth, desktopEncoding and effects are a desktop host's quality
 	// choices: the bits per pixel (zero is 32), the VNC encoding listed first,
 	// and the visual effects an RDP server may render.
@@ -428,6 +429,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.noAudio = host.Protocol == protocolRDP && host.NoAudio
 	editor.standardSecurity = host.Protocol == protocolRDP && host.StandardSecurity
 	editor.legacyTLS = host.Protocol == protocolRDP && host.LegacyTLS
+	editor.allowTLSOnly = host.Protocol == protocolRDP && host.AllowTLSOnly
 	editor.colorDepth, editor.desktopEncoding, editor.effects = 0, desktop.EncodingAuto, desktop.DefaultEffects()
 	editor.displayLevels = desktop.DisplayLevelsFull
 	editor.resolution, editor.resolutionCustom = desktopSize{}, text.Editor{}
@@ -503,6 +505,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.NoAudio = editor.noAudio
 		host.StandardSecurity = editor.standardSecurity
 		host.LegacyTLS = editor.legacyTLS
+		host.AllowTLSOnly = editor.allowTLSOnly
 		host.ColorDepth = rdpColorDepth(editor.colorDepth)
 		if size, ok := editor.resolutionSize(); ok {
 			host.DesktopWidth, host.DesktopHeight = savedDesktopSize(size.width, size.height)
@@ -596,6 +599,7 @@ func (editor *hostEditor) reset() {
 	editor.protocol, editor.terminal, editor.flow = protocolSSH, terminalSSH, serial.FlowNone
 	editor.backspace = backspaceDEL
 	editor.viaSSH, editor.clipboard, editor.console, editor.noAudio, editor.standardSecurity, editor.legacyTLS, editor.chromeless = false, false, false, false, false, false, false
+	editor.allowTLSOnly = false
 	editor.colorDepth, editor.desktopEncoding, editor.displayLevels, editor.effects = 0, desktop.EncodingAuto, desktop.DisplayLevelsFull, desktop.DefaultEffects()
 }
 

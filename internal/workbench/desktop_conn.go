@@ -117,6 +117,7 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 		options.Console = host.Console
 		options.StandardSecurity = host.StandardSecurity
 		options.LegacyTLS = host.LegacyTLS
+		options.AllowTLSOnly = host.AllowTLSOnly
 		effects := host.desktopEffects()
 		options.Effects = &effects
 		options.DeferClipboardFiles = request.FilePromises

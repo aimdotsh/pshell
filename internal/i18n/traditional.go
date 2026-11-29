@@ -3109,6 +3109,8 @@ var traditionalDesktop = DesktopMessages{
 	StandardSecurityNote:      "僅在伺服器要求時使用。標準 RDP 安全層使用伺服器從未證明其持有的金鑰加密，網路中的任何人都能讀取或竄改工作階段內容，包括你的密碼。狀態列會顯示為未加密。",
 	LegacyTLS:                 "TLS 相容模式（允許舊版 TLS / TLS 1.0）",
 	LegacyTLSNote:             "用於僅支援 TLS 1.0/1.1 或 RSA 金鑰交換的舊版 Windows 伺服器。RSA 金鑰交換沒有前向保密，AES-CBC 與 3DES 也有已知弱點；日後取得伺服器金鑰的被動攻擊者可以解密本次工作階段。較新的密碼套件仍會保留在協商清單中。",
+	AllowTLSOnly:              "允許僅使用 TLS 連線",
+	AllowTLSOnlyNote:          "僅對不支援網路級別身分驗證（NLA）的受信任伺服器啟用。連線仍會使用 TLS，並檢查伺服器憑證。",
 	QualityHeading:            "畫質與頻寬",
 	Quality:                   "畫質",
 	QualityReconnectNote:      "變更後將重新連線此工作階段",

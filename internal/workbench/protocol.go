@@ -224,6 +224,7 @@ type savedTransport struct {
 	NoAudio          bool `json:"no_audio,omitempty"`
 	StandardSecurity bool `json:"standard_security,omitempty"`
 	LegacyTLS        bool `json:"legacy_tls,omitempty"`
+	AllowTLSOnly     bool `json:"allow_tls_only,omitempty"`
 	Chromeless       bool `json:"chromeless,omitempty"`
 	// ColorDepth, DesktopEncoding and Effects are a desktop host's quality
 	// choices. They are written only when they differ from what a host that never
@@ -272,6 +273,7 @@ func (host Host) transport() savedTransport {
 		transport.NoAudio = host.NoAudio
 		transport.StandardSecurity = host.StandardSecurity
 		transport.LegacyTLS = host.LegacyTLS
+		transport.AllowTLSOnly = host.AllowTLSOnly
 		transport.ColorDepth = host.ColorDepth
 		transport.Effects = host.Effects
 		transport.DisplayLevels = host.DisplayLevels
@@ -399,6 +401,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.NoAudio = transport.NoAudio
 		host.StandardSecurity = transport.StandardSecurity
 		host.LegacyTLS = transport.LegacyTLS
+		host.AllowTLSOnly = transport.AllowTLSOnly
 		host.ColorDepth = rdpColorDepth(transport.ColorDepth)
 		host.Effects = transport.Effects
 		host.DisplayLevels = transport.DisplayLevels

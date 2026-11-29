@@ -38,7 +38,7 @@ docker)
 	run=Live
 	if [ "$security_layer" = rdp ]; then run=LiveStandardSecurity; fi
 	PSHELL_RDP_ADDR=127.0.0.1:3389 PSHELL_RDP_USER=motty PSHELL_RDP_PASSWORD=motty-pw PSHELL_RDP_PNG="${PSHELL_RDP_PNG:-}" \
-		PSHELL_RDP_SECURITY="$security_layer" go test ./internal/desktop/rdp -run "$run" -v -count=1
+		PSHELL_RDP_SECURITY="$security_layer" PSHELL_RDP_TLS_ONLY=1 go test ./internal/desktop/rdp -run "$run" -v -count=1
 	;;
 windows)
 	user=${2:?user} password=${3:?password}

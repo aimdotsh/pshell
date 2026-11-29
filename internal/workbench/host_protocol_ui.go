@@ -30,6 +30,8 @@ var (
 	hitDialogStandardSecurityHelp = tree.ID(hostProtocolUiHits, "dialog-standard-security-help")
 	hitDialogLegacyTLS            = tree.ID(hostProtocolUiHits, "dialog-legacy-tls")
 	hitDialogLegacyTLSHelp        = tree.ID(hostProtocolUiHits, "dialog-legacy-tls-help")
+	hitDialogAllowTLSOnly         = tree.ID(hostProtocolUiHits, "dialog-allow-tls-only")
+	hitDialogAllowTLSOnlyHelp     = tree.ID(hostProtocolUiHits, "dialog-allow-tls-only-help")
 	hitDialogResolution           = tree.ID(hostProtocolUiHits, "dialog-resolution")
 	hitDialogEffectWallpaper      = tree.ID(hostProtocolUiHits, "dialog-effect-wallpaper")
 	hitDialogEffectFontSmoothing  = tree.ID(hostProtocolUiHits, "dialog-effect-font-smoothing")
@@ -596,6 +598,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.standardSecurity = !editor.standardSecurity
 	case id == hitDialogLegacyTLS:
 		editor.legacyTLS = !editor.legacyTLS
+	case id == hitDialogAllowTLSOnly:
+		editor.allowTLSOnly = !editor.allowTLSOnly
 	case state.clickDesktopQuality(id):
 		// An RDP effect switch flipped its own setting.
 	case id == hitDialogWSLUseUser:
@@ -865,7 +869,7 @@ const (
 
 // hostVNCRowsBody is where the desktop switches' body put each checkbox row.
 type hostVNCRowsBody struct {
-	viaSSHHelp, standardSecurityHelp, legacyTLSHelp ui.Box
+	viaSSHHelp, standardSecurityHelp, legacyTLSHelp, allowTLSOnlyHelp ui.Box
 }
 
 // hostAlgoRowsBody is where the SSH algorithm rows put each control.
@@ -1002,6 +1006,7 @@ func (state *State) paintVNCRows(canvas *gfx.Canvas) {
 		// After the checkbox, whose words reach to the end of the row, so that
 		// this is the hit on top where the two meet.
 		state.paintHelpIcon(canvas, hitDialogLegacyTLSHelp, m.LegacyTLSNote, b.legacyTLSHelp.Rect())
+		state.paintHelpIcon(canvas, hitDialogAllowTLSOnlyHelp, m.AllowTLSOnlyNote, b.allowTLSOnlyHelp.Rect())
 		state.paintHelpIcon(canvas, hitDialogStandardSecurityHelp, m.StandardSecurityNote, b.standardSecurityHelp.Rect())
 	}
 }
@@ -1033,6 +1038,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 			state.declareDialogCheck(c, hitDialogConsole, m.ConsoleSession, editor.console, 12, 0)
 			state.declareDialogCheck(c, hitDialogRemoteAudio, m.RemoteAudio, !editor.noAudio, 12, 0)
 			_, b.legacyTLSHelp = state.declareDialogCheckHelp(c, hitDialogLegacyTLS, m.LegacyTLS, editor.legacyTLS, 12, 0)
+			_, b.allowTLSOnlyHelp = state.declareDialogCheckHelp(c, hitDialogAllowTLSOnly, m.AllowTLSOnly, editor.allowTLSOnly, 12, 0)
 			_, b.standardSecurityHelp = state.declareDialogCheckHelp(c, hitDialogStandardSecurity, m.StandardSecurity, editor.standardSecurity, 12, 0)
 		}
 		ui.Slot(c).Height(16)

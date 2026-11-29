@@ -24,8 +24,8 @@ const (
 type SecurityMode int
 
 const (
-	// SecurityNegotiate asks for Enhanced RDP Security: TLS with NLA
-	// (CredSSP) first, then TLS alone. A server that offers only Standard RDP
+	// SecurityNegotiate requires TLS with NLA (CredSSP) by default.
+	// AllowTLSOnly enables TLS without NLA. A server that offers only Standard RDP
 	// Security is refused: that layer derives its keys from a server key that
 	// is never authenticated, so anyone on the path can read the credentials
 	// and the session.
@@ -62,6 +62,9 @@ type Options struct {
 	// Security selects the protocol the client may negotiate. The zero value
 	// refuses Standard RDP Security, whose keys are not authenticated.
 	Security SecurityMode
+
+	// AllowTLSOnly permits an encrypted connection to a server without NLA.
+	AllowTLSOnly bool
 
 	// LegacyTLS offers the TLS 1.0-1.2 cipher suites that use RSA key exchange,
 	// including AES-CBC, to a server that offers nothing else. Go leaves those

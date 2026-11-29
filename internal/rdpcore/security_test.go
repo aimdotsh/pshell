@@ -121,7 +121,7 @@ func TestNegotiateNeverFallsBackToStandardSecurity(t *testing.T) {
 	if err := client.negotiateX224WithFallback(); !errors.Is(err, ErrNegotiationFailed) {
 		t.Fatalf("negotiation error = %v, want a negotiation failure", err)
 	}
-	want := []uint32{x224.ProtocolSSL | x224.ProtocolHybrid, x224.ProtocolSSL}
+	want := []uint32{x224.ProtocolSSL | x224.ProtocolHybrid}
 	for _, protocol := range want {
 		select {
 		case requested := <-requests:
@@ -136,6 +136,20 @@ func TestNegotiateNeverFallsBackToStandardSecurity(t *testing.T) {
 	case requested := <-requests:
 		t.Fatalf("a further request asked for %#x", requested)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestTLSWithoutNLARequiresAnExplicitChoice(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		address, _ := negotiationServer(t, func(uint32) []byte {
+			return connectionConfirm(x224.TypeRDPNegRsp, x224.ProtocolSSL)
+		})
+		client := clientAt(t, address, SecurityNegotiate)
+		client.opts.AllowTLSOnly = allow
+		err := client.negotiateX224WithFallback()
+		if allow && err != nil || !allow && !errors.Is(err, ErrNegotiationFailed) {
+			t.Errorf("allow TLS without NLA = %t, negotiation error = %v", allow, err)
+		}
 	}
 }
 

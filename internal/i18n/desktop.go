@@ -36,6 +36,8 @@ type DesktopMessages struct {
 	StandardSecurityNote      string
 	LegacyTLS                 string
 	LegacyTLSNote             string
+	AllowTLSOnly              string
+	AllowTLSOnlyNote          string
 	QualityHeading            string
 	Quality                   string
 	QualityReconnectNote      string

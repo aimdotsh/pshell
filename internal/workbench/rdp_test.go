@@ -68,11 +68,12 @@ func TestRDPHostIsSavedWithItsAccountAndDefaultPort(t *testing.T) {
 	host := Host{Label: "Win", Address: "win.example.com", User: `CORP\alice`, Protocol: protocolRDP, Clipboard: true, Console: true, StandardSecurity: true, LegacyTLS: true}
 	host.normalizeEndpoint()
 	host.finish()
+	host.AllowTLSOnly = true
 	if host.Port != 3389 || host.User != `CORP\alice` || host.target != "rdp://win.example.com" {
 		t.Fatalf("host = %+v", host)
 	}
 	var restored Host
-	if !restored.applyTransport(host.transport()) || restored.Protocol != protocolRDP || !restored.Clipboard || !restored.Console || !restored.StandardSecurity || !restored.LegacyTLS {
+	if !restored.applyTransport(host.transport()) || restored.Protocol != protocolRDP || !restored.Clipboard || !restored.Console || !restored.StandardSecurity || !restored.LegacyTLS || !restored.AllowTLSOnly {
 		t.Fatalf("restored = %+v", restored)
 	}
 	if user, domain := rdpAccount(`CORP\alice`); user != "alice" || domain != "CORP" {

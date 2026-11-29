@@ -3108,6 +3108,8 @@ var chineseDesktop = DesktopMessages{
 	StandardSecurity:          "使用标准 RDP 安全层（不使用 TLS/NLA）",
 	StandardSecurityNote:      "仅在服务器要求时使用。标准 RDP 安全层使用服务器从未证明其持有的密钥加密，网络中的任何人都能读取或篡改会话内容，包括你的密码。状态栏会显示为未加密。",
 	LegacyTLS:                 "TLS 兼容模式（允许旧版 TLS / TLS 1.0）",
+	AllowTLSOnly:              "允许仅使用 TLS 连接",
+	AllowTLSOnlyNote:          "仅对不支持网络级别身份验证（NLA）的受信任服务器启用。连接仍会使用 TLS，并检查服务器证书。",
 	LegacyTLSNote:             "用于仅支持 TLS 1.0/1.1 或 RSA 密钥交换的旧版 Windows 服务器。RSA 密钥交换没有前向保密，AES-CBC 与 3DES 也有已知弱点；日后取得服务器密钥的被动攻击者可以解密本次会话。较新的密码套件仍会保留在协商列表中。",
 	QualityHeading:            "画质与带宽",
 	Quality:                   "画质",

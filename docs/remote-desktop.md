@@ -292,8 +292,8 @@ module in `go.mod`.
 
 ### What it speaks
 
-TLS (1.0-1.3; TLS 1.2 for CredSSP) with NLA (CredSSP + NTLMv2) preferred, TLS
-without NLA if the server allows it; standard RDP Security (RC4 without TLS) is
+The default requires TLS 1.2 or later and NLA (CredSSP + NTLMv2). Set **Allow TLS without
+NLA** for a trusted server that requires it. Standard RDP Security (RC4 without TLS) is
 refused unless the host's **Use standard RDP security** switch asks for it. That
 switch makes the client offer Standard RDP Security only, for a server that
 offers nothing else or whose administrator chose the RDP security layer. Its

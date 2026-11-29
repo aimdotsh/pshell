@@ -593,11 +593,13 @@ func (c *Client) connect() error {
 	// Step 3b: CredSSP/NLA authentication (if Hybrid selected).
 	// Some servers fail CredSSP at certain TLS or CredSSP versions.
 	// Probe: first try the natural TLS + max CredSSP version, then
-	// iterate pinned TLS versions (1.3→1.0) × CredSSP versions (6→2).
-	// If all NLA attempts fail, fall back to TLS-only.
+	// iterate supported TLS versions × CredSSP versions. A TLS-only retry
+	// requires compatibility mode on this host.
 	if c.selectedProtocol == x224.ProtocolHybrid {
-		tlsVersions := []uint16{tls.VersionTLS13, tls.VersionTLS12, tls.VersionTLS11, tls.VersionTLS10}
-		tlsNames := []string{"TLS 1.3", "TLS 1.2", "TLS 1.1", "TLS 1.0"}
+		tlsVersions := []uint16{tls.VersionTLS13, tls.VersionTLS12}
+		if c.opts.LegacyTLS {
+			tlsVersions = append(tlsVersions, tls.VersionTLS11, tls.VersionTLS10)
+		}
 		var credsspErr error
 		if initialTLSErr != nil {
 			credsspErr = initialTLSErr
@@ -607,17 +609,17 @@ func (c *Client) connect() error {
 		if canRetryCredSSP(credsspErr) {
 			credsspVersions := []int{6, 3, 2}
 		probeLoop:
-			for i, tlsVer := range tlsVersions {
+			for _, tlsVer := range tlsVersions {
 				for _, csvVer := range credsspVersions {
 					c.log.LogAttrs(context.Background(), slog.LevelInfo, "retrying CredSSP",
-						slog.String("tls", tlsNames[i]), slog.Int("credsspVersion", csvVer))
+						slog.String("tls", tls.VersionName(tlsVer)), slog.Int("credsspVersion", csvVer))
 					if reconnErr := c.reconnectWithTLS(x224.ProtocolSSL|x224.ProtocolHybrid, tlsVer, tlsVer); reconnErr != nil {
 						if errors.Is(reconnErr, ErrCertificateRejected) {
 							c.Close()
 							return reconnErr
 						}
 						c.log.LogAttrs(context.Background(), slog.LevelDebug, "TLS handshake failed",
-							slog.String("tls", tlsNames[i]), slog.Any("error", reconnErr))
+							slog.String("tls", tls.VersionName(tlsVer)), slog.Any("error", reconnErr))
 						break // this TLS version not supported, try next
 					}
 					c.credsspVersion = csvVer
@@ -634,9 +636,8 @@ func (c *Client) connect() error {
 			c.credsspVersion = 0 // reset
 			c.rawNTLM = false
 		}
-		if credsspErr != nil && !canRetryCredSSP(credsspErr) {
-			// Do not repeat a logon attempt, bypass NLA after submitting
-			// credentials, or retry a certificate the user rejected.
+		if credsspErr != nil && (!canRetryCredSSP(credsspErr) || !c.opts.AllowTLSOnly) {
+			// Stop after a rejected certificate or a credential submission.
 			c.Close()
 			return credsspErr
 		}
@@ -653,12 +654,15 @@ func (c *Client) connect() error {
 				return reconnErr
 			} else {
 				// Probe pinned versions.
-				for i, tlsVer := range tlsVersions {
+				for _, tlsVer := range tlsVersions {
 					c.log.LogAttrs(context.Background(), slog.LevelInfo, "retrying TLS-only",
-						slog.String("tls", tlsNames[i]))
+						slog.String("tls", tls.VersionName(tlsVer)))
 					if reconnErr := c.reconnectWithTLS(x224.ProtocolSSL, tlsVer, tlsVer); reconnErr == nil {
 						tlsFallbackOK = true
 						break
+					} else if errors.Is(reconnErr, ErrCertificateRejected) {
+						c.Close()
+						return reconnErr
 					}
 				}
 			}
@@ -752,8 +756,8 @@ func (c *Client) connect() error {
 	return nil
 }
 
-// negotiateX224WithFallback negotiates the security protocol. The default asks
-// for TLS+NLA, then TLS alone; a server that offers neither is refused. Standard
+// negotiateX224WithFallback negotiates the security protocol. The default
+// requires TLS with NLA. TLS alone requires explicit compatibility. Standard
 // RDP Security is asked for only when Options.Security selects it: its keys come
 // from an unauthenticated server key, so anyone on the path can read the session.
 // Each downgrade requires a fresh TCP connection because the server closes the
@@ -778,10 +782,10 @@ func (c *Client) negotiateX224WithFallback() error {
 			// account. RDSTLS is asked for together with TLS, as they do.
 			attempts = append(attempts, attempt{x224.ProtocolRDSTLS | x224.ProtocolSSL, "RDSTLS", x224.ProtocolRDSTLS})
 		}
-		attempts = append(attempts,
-			attempt{x224.ProtocolSSL | x224.ProtocolHybrid, "TLS+NLA", 0},
-			attempt{x224.ProtocolSSL, "TLS", 0},
-		)
+		attempts = append(attempts, attempt{x224.ProtocolSSL | x224.ProtocolHybrid, "TLS+NLA", 0})
+		if c.opts.AllowTLSOnly {
+			attempts = append(attempts, attempt{x224.ProtocolSSL, "TLS", x224.ProtocolSSL})
+		}
 	}
 
 	var lastErr error
@@ -864,6 +868,9 @@ func (c *Client) negotiateX224(requestedProtos uint32) error {
 	if cc.Type == x224.TypeRDPNegFail {
 		return fmt.Errorf("%w: %s", ErrNegotiationFailed, x224.FailureReason(cc.FailureCode))
 	}
+	if cc.SelectedProto == x224.ProtocolSSL && !c.opts.AllowTLSOnly {
+		return fmt.Errorf("%w: this connection requires NLA. Enable TLS without NLA only for a trusted server that requires it", ErrNegotiationFailed)
+	}
 
 	c.selectedProtocol = cc.SelectedProto
 	c.extendedClientData = cc.Type == x224.TypeRDPNegRsp && cc.Flags&x224.ExtendedClientDataSupported != 0
@@ -905,7 +912,11 @@ func (c *Client) upgradeTLS() error {
 
 	tlsConfig := &tls.Config{
 		ServerName: c.targetHost(),
-		MinVersion: tls.VersionTLS10, // Some RDP servers only support TLS 1.0
+		MinVersion: tls.VersionTLS12,
+	}
+	if c.opts.LegacyTLS {
+		tlsConfig.MinVersion = tls.VersionTLS10
+		tlsConfig.CipherSuites = legacyTLSCipherSuites()
 	}
 	if verify := c.opts.VerifyCertificate; verify != nil {
 		// Callers that use certificate pins replace the system CA check.
@@ -921,7 +932,7 @@ func (c *Client) upgradeTLS() error {
 	}
 
 	// Apply version overrides from TLS probing, or cap at 1.2 for RDP.
-	if c.tlsMinVersion != 0 {
+	if c.tlsMinVersion > tlsConfig.MinVersion {
 		tlsConfig.MinVersion = c.tlsMinVersion
 	}
 	if c.tlsMaxVersion != 0 {
@@ -931,10 +942,6 @@ func (c *Client) upgradeTLS() error {
 		// some Windows servers fail over 1.3).
 		tlsConfig.MaxVersion = tls.VersionTLS12
 	}
-	if c.opts.LegacyTLS {
-		tlsConfig.CipherSuites = legacyTLSCipherSuites()
-	}
-
 	tlsConn := tls.Client(c.conn, tlsConfig)
 	if err := tlsConn.Handshake(); err != nil {
 		if c.certErr != nil {

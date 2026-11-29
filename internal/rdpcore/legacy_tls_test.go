@@ -107,6 +107,7 @@ func TestLegacyTLSControlsTheRSAKeyExchangeOffer(t *testing.T) {
 			address, serverDone, certificate := legacyTLSServerVersion(t, test.minVer, test.maxVer, test.serverSuite)
 			client := clientAt(t, address, SecurityNegotiate)
 			client.opts.LegacyTLS = test.legacy
+			client.opts.AllowTLSOnly = true
 			client.opts.VerifyCertificate = rigVerifyCertificate(certificate)
 			if err := client.negotiateX224(x224.ProtocolSSL); err != nil {
 				t.Fatalf("negotiation: %v", err)
@@ -198,6 +199,7 @@ func TestStandardTLSRejectsUntrustedCertificateByDefault(t *testing.T) {
 	}
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, mustTestPort(t, port), "alice"
+	options.AllowTLSOnly = true
 	client, err := NewClient(options)
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +240,7 @@ func TestStandardTLSRefusesTLS10WithoutProbingWhenLegacyDisabled(t *testing.T) {
 
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, port, "alice"
+	options.AllowTLSOnly = true
 	options.LegacyTLS = false
 	client, err := NewClient(options)
 	if err != nil {
@@ -282,6 +285,7 @@ func TestStandardTLSProbesDownToTLS10(t *testing.T) {
 
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, port, "alice"
+	options.AllowTLSOnly = true
 	options.LegacyTLS = true
 	options.VerifyCertificate = rigVerifyCertificate(certificate)
 	client, err := NewClient(options)
@@ -329,6 +333,7 @@ func TestStandardTLSAllowsTLS13WhenLegacyEnabled(t *testing.T) {
 
 	options := DefaultOptions()
 	options.Host, options.Port, options.Username = host, port, "alice"
+	options.AllowTLSOnly = true
 	options.LegacyTLS = true
 	options.VerifyCertificate = rigVerifyCertificate(certificate)
 	client, err := NewClient(options)

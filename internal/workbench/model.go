@@ -130,6 +130,7 @@ type Host struct {
 	NoAudio          bool
 	StandardSecurity bool
 	LegacyTLS        bool
+	AllowTLSOnly     bool
 	Chromeless       bool
 	// ColorDepth, PreferredEncoding and Effects are a remote desktop host's
 	// quality and bandwidth choices; the zero values are what a host has always
@@ -172,6 +173,7 @@ type reuseHostPolicy struct {
 	noAudio          bool
 	standardSecurity bool
 	legacyTLS        bool
+	allowTLSOnly     bool
 	interactiveOnly  bool
 	colorDepth       int
 	desktopEncoding  desktop.Encoding
@@ -184,7 +186,7 @@ func reusePolicyFor(host Host) reuseHostPolicy {
 	policy := reuseHostPolicy{line: host.Line, backspace: host.Backspace, encoding: host.Encoding, user: host.User,
 		localShell: host.localShell, viaSSH: host.ViaSSH, clipboard: host.Clipboard,
 		console: host.Console, noAudio: host.NoAudio, standardSecurity: host.StandardSecurity,
-		legacyTLS: host.LegacyTLS, interactiveOnly: host.InteractiveOnly,
+		legacyTLS: host.LegacyTLS, allowTLSOnly: host.AllowTLSOnly, interactiveOnly: host.InteractiveOnly,
 		colorDepth: host.ColorDepth, desktopEncoding: host.PreferredEncoding, effects: host.desktopEffects(),
 		desktopWidth: host.DesktopWidth, desktopHeight: host.DesktopHeight}
 	if host.isWSL() {

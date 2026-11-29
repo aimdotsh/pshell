@@ -464,6 +464,8 @@ type Options struct {
 	// session; the backend reports the connection as not encrypted. VNC chooses
 	// its security types with the server and ignores this.
 	StandardSecurity bool
+	// AllowTLSOnly lets a trusted RDP host connect over TLS without NLA.
+	AllowTLSOnly bool
 	// LegacyTLS lets an RDP connection offer the TLS suites that use RSA key
 	// exchange (with AES-CBC, AES-GCM or 3DES) to a server that offers nothing newer.
 	// They have no forward secrecy and CBC has known weaknesses, so this is an
@@ -500,7 +502,7 @@ type Options struct {
 	Scale float32
 	// VerifyCertificate checks an RDP server's DER certificate before any
 	// secret is sent. address is the user-entered name used for pinning.
-	// A callback error ends the connection. Nil is only used by tests.
+	// A callback error ends the connection. Protected RDP sessions require it.
 	VerifyCertificate func(address string, der []byte) error
 	// VerifyServerKey checks a RealVNC server's canonical PKIX RSA public key
 	// before the client sends credentials. Nil does not trust an RSA-AES server.
