@@ -42,7 +42,7 @@ func newHostKeys(path string) (*hostKeys, error) {
 		return nil, fmt.Errorf("sshconn: known-hosts file: %w", err)
 	}
 	file.Close()
-	callback, err := knownhosts.New(path)
+	callback, err := knownhosts.NewWithHostCertificatePins(path)
 	if err != nil {
 		return nil, fmt.Errorf("sshconn: read known hosts: %w", err)
 	}
@@ -239,14 +239,7 @@ func (conn *Conn) verifyHostKey(keys *hostKeys, hostname string, remote net.Addr
 	}
 	var mismatch *knownhosts.KeyError
 	if !errors.As(err, &mismatch) {
-		// A host certificate with no matching certificate authority on file is
-		// an unknown key, as OpenSSH treats it: prompt with the certificate's
-		// own fingerprint instead of failing the handshake. Trusting it saves
-		// the certificate itself as the known key for the address.
-		if !strings.HasSuffix(key.Type(), "-cert-v01@openssh.com") {
-			return err
-		}
-		mismatch = &knownhosts.KeyError{}
+		return err
 	}
 	info := HostKeyInfo{
 		Address:     hostname,

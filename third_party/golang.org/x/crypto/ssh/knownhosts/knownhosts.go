@@ -442,6 +442,17 @@ func (db *hostKeyDB) Read(r io.Reader, filename string) error {
 // parsed are skipped, but an error is returned if a file contains invalid
 // lines and no valid ones.
 func New(files ...string) (ssh.HostKeyCallback, error) {
+	return newCallback(false, files...)
+}
+
+// NewWithHostCertificatePins is like New. For an address without a configured
+// CA, it also allows an exact host certificate to be trusted as a plain
+// known_hosts entry. Certificate validation always precedes the pin lookup.
+func NewWithHostCertificatePins(files ...string) (ssh.HostKeyCallback, error) {
+	return newCallback(true, files...)
+}
+
+func newCallback(allowCertificatePins bool, files ...string) (ssh.HostKeyCallback, error) {
 	db := newHostKeyDB()
 	for _, fn := range files {
 		f, err := os.Open(fn)
@@ -459,7 +470,28 @@ func New(files ...string) (ssh.HostKeyCallback, error) {
 	certChecker.IsRevoked = db.IsRevoked
 	certChecker.HostKeyFallback = db.check
 
-	return certChecker.CheckHostKey, nil
+	if !allowCertificatePins {
+		return certChecker.CheckHostKey, nil
+	}
+	return func(address string, remote net.Addr, key ssh.PublicKey) error {
+		cert, ok := key.(*ssh.Certificate)
+		if !ok || cert.CertType != ssh.HostCert {
+			return certChecker.CheckHostKey(address, remote, key)
+		}
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		for _, line := range db.lines {
+			if line.cert && line.match(addr{host, port}) {
+				return certChecker.CheckHostKey(address, remote, cert)
+			}
+		}
+		if err := certChecker.CheckCert(host, cert); err != nil {
+			return err
+		}
+		return db.check(address, remote, cert)
+	}, nil
 }
 
 // Normalize normalizes an address into the form used in known_hosts. Supports

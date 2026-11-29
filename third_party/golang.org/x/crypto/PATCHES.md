@@ -20,8 +20,11 @@ supported methods remain" (Motty issue #1226).
 `ssh/client_auth_keyquery_test.go` covers it against a scripted server: it fails
 on the unpatched client with the error above.
 
+`ssh/knownhosts/knownhosts.go` adds `NewWithHostCertificatePins` for pshell.
+It validates a host certificate before looking up its exact pin for addresses
+without a configured CA. A configured CA always takes precedence.
+
 ## Removal
 
-Drop this directory and the `replace` line in `go.mod` once `x/crypto` releases
-a client that handles the partial success flag on the key query. The change is
-meant to go upstream; nothing else in this tree differs from v0.59.0.
+The key-query change can be dropped once `x/crypto` handles partial success on
+that query. The module replacement also supplies pshell's certificate-pin callback.
