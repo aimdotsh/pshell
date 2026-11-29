@@ -505,24 +505,28 @@ func (s *syncedTestDesktop) SetClipboardSharing(enabled bool) {
 	s.mu.Unlock()
 }
 
-// TestNewRemoteDesktopHostDefaultsToClipboardSharing 验证新建主机切换至 RDP 或 VNC 时默认开启共享剪贴板。
-func TestNewRemoteDesktopHostDefaultsToClipboardSharing(t *testing.T) {
+func TestNewRemoteDesktopHostRequiresClipboardOptIn(t *testing.T) {
 	state := newTestState(t, Options{})
 	state.editor.reset()
 	if state.editor.clipboard {
 		t.Fatal("SSH host editor should start with clipboard=false")
 	}
 	state.editor.setProtocol(protocolRDP)
+	if state.editor.clipboard {
+		t.Fatal("switching to RDP should leave sharing off")
+	}
+	state.editor.clipboard = true
+	state.editor.setProtocol(protocolVNC)
 	if !state.editor.clipboard {
-		t.Fatal("switching to RDP should default clipboard=true")
+		t.Fatal("switching between desktop protocols should preserve the explicit choice")
 	}
 	state.editor.setProtocol(protocolSSH)
 	if state.editor.clipboard {
 		t.Fatal("switching back to SSH should reset clipboard=false")
 	}
 	state.editor.setProtocol(protocolVNC)
-	if !state.editor.clipboard {
-		t.Fatal("switching to VNC should default clipboard=true")
+	if state.editor.clipboard {
+		t.Fatal("switching to VNC from SSH should leave sharing off")
 	}
 }
 

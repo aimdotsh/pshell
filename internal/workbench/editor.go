@@ -691,12 +691,8 @@ func (editor *hostEditor) applyProtocol(previous hostProtocol) {
 	if protocol != protocolSSH {
 		editor.terminal = terminalSSH
 	}
-	// 新建主机切换到远程桌面协议（RDP / VNC）时默认开启剪贴板共享，切回非远程桌面协议时重置关闭
-	if protocol == protocolRDP || protocol == protocolVNC {
-		if previous != protocolRDP && previous != protocolVNC {
-			editor.clipboard = true
-		}
-	} else {
+	// Keep an explicit choice across desktop protocols. Other protocols do not share the clipboard.
+	if protocol != protocolRDP && protocol != protocolVNC {
 		editor.clipboard = false
 	}
 	if !editor.iconChosen {
