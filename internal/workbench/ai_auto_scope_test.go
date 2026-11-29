@@ -163,6 +163,21 @@ func TestApprovalScopeChangeReachesTheRunningRequest(t *testing.T) {
 	}
 }
 
+func TestSelectingHighDoesNotRaiseAnInFlightApprovalScope(t *testing.T) {
+	state := agentPanel(t)
+	scope := gate.NewScope(risk.Low)
+	state.ai.run = &aiRun{scope: scope}
+	t.Cleanup(func() { state.ai.run = nil })
+	state.aiSetAutoUpTo(risk.High)
+	if scope.Level() != risk.Low || state.aiGate(gate.ModeAsk).Scope.Level() != risk.High {
+		t.Fatal("high-risk approval changed the running scope or was missing from the next scope")
+	}
+	state.aiSetAutoUpTo(risk.Medium)
+	if scope.Level() != risk.Medium {
+		t.Fatal("the running request did not apply the medium scope")
+	}
+}
+
 func TestApprovalScopeMenuKeysChooseAndClose(t *testing.T) {
 	state := agentPanel(t)
 	paintAt(state, panelWide)

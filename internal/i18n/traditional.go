@@ -1518,7 +1518,7 @@ var traditionalAIPanel = AIPanelMessages{
 	AutoScopeHint:       "本次對話中哪些操作無需確認即可執行",
 	AutoScopeLowDesc:    "只讀檢查自動執行，改動類操作先確認。",
 	AutoScopeMediumDesc: "只讀檢查和小範圍改動自動執行；刪除、改權限、停服務與執行無法審閱的程式碼仍先確認。",
-	AutoScopeHighDesc:   "極高風險以下都自動執行，極高風險仍需輸入確認詞。",
+	AutoScopeHighDesc:   "下一條請求可自動執行高風險操作。極高風險仍需輸入確認詞。",
 
 	ReasoningEffort:     "思考水平",
 	ReasoningEffortHint: "調節模型的思考深度與推理 token 預算",

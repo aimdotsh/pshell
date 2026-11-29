@@ -1518,7 +1518,7 @@ var chineseAIPanel = AIPanelMessages{
 	AutoScopeHint:       "本次对话中哪些操作无需确认即可执行",
 	AutoScopeLowDesc:    "只读检查自动执行，改动类操作先确认。",
 	AutoScopeMediumDesc: "只读检查和小范围改动自动执行；删除、改权限、停服务与执行无法审阅的代码仍先确认。",
-	AutoScopeHighDesc:   "极高风险以下都自动执行，极高风险仍需输入确认词。",
+	AutoScopeHighDesc:   "下一条请求可自动执行高风险操作。极高风险仍需输入确认词。",
 
 	ReasoningEffort:     "思考水平",
 	ReasoningEffortHint: "调节模型的思考深度与推理 token 预算",

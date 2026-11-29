@@ -1518,7 +1518,7 @@ var englishAIPanel = AIPanelMessages{
 	AutoScopeHint:       "What runs without asking in this conversation",
 	AutoScopeLowDesc:    "Read-only checks run on their own; changes ask first.",
 	AutoScopeMediumDesc: "Read-only checks and bounded changes run; deletes, privilege changes, service stops and commands that run unreviewed code ask.",
-	AutoScopeHighDesc:   "Everything below critical runs; critical steps still ask for the typed word.",
+	AutoScopeHighDesc:   "High-risk actions can auto-run on the next request. Critical actions still require typed confirmation.",
 
 	ReasoningEffort:     "Reasoning Effort",
 	ReasoningEffortHint: "Adjust model thinking depth and token budget",

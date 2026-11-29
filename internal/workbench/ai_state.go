@@ -611,8 +611,8 @@ func (state *State) aiAutoUpTo() risk.Level {
 
 // aiSetAutoUpTo picks the scope of this conversation. Picking the setting's own
 // scope clears the pick instead of pinning a duplicate, so the chip goes back to
-// following the setting. A request already running takes the new scope from
-// its next action on; a question it already asked still waits for its answer.
+// following the setting. A running request can tighten its scope or move to
+// medium. High needs to be chosen before the request starts.
 func (state *State) aiSetAutoUpTo(level risk.Level) {
 	if level == state.ai.settings.autoUpTo {
 		state.ai.autoUpTo = nil
@@ -623,11 +623,14 @@ func (state *State) aiSetAutoUpTo(level risk.Level) {
 	state.aiApplyScope()
 }
 
-// aiApplyScope hands the conversation's scope to the request in flight, whose
-// gate reads it at each decision.
+// aiApplyScope updates the running gate without granting it high-risk
+// automation after its first action.
 func (state *State) aiApplyScope() {
 	if run := state.ai.run; run != nil && run.scope != nil {
-		run.scope.Set(state.aiAutoUpTo())
+		level := state.aiAutoUpTo()
+		if level < risk.High || run.scope.Level() == risk.High {
+			run.scope.Set(level)
+		}
 	}
 }
 
