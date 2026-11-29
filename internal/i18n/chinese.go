@@ -413,6 +413,7 @@ var ChineseMessages = Messages{
 	SettingsVaultDescriptionFmt:            "已保存 %d 个。它们已加密,密钥保存在系统钥匙串中。",
 	SettingsVaultDescriptionLockedFmt:      "已保存 %d 个。它们还由旧版本的主密码加锁,输入一次即可继续使用。",
 	SettingsVaultEmpty:                     "还没有保存。服务器要求密码时勾选「保存密码」即可。",
+	SettingsVaultKeyFileWarning:            "数据目录中存在 vault.key。拿到它和 vault.json 的人可能恢复已保存的凭据。复制数据时请单独保管密钥文件。",
 	SettingsVaultForgetAll:                 "全部忘记",
 	SettingsVaultConvert:                   "输入旧主密码",
 	VaultConvertDescription:                "新版本不再有主密码。输入一次原来的主密码,已保存的密码会改由系统钥匙串保管(没有钥匙串时,保管在数据目录里的密钥文件中),之后不再需要它。",

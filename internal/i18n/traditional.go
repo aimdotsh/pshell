@@ -413,6 +413,7 @@ var TraditionalMessages = Messages{
 	SettingsVaultDescriptionFmt:            "已儲存 %d 個。它們已加密，金鑰儲存在系統鑰匙圈中。",
 	SettingsVaultDescriptionLockedFmt:      "已儲存 %d 個。它們還由舊版本的主密碼加鎖，輸入一次即可繼續使用。",
 	SettingsVaultEmpty:                     "還沒有儲存。伺服器要求密碼時勾選「儲存密碼」即可。",
+	SettingsVaultKeyFileWarning:            "資料目錄中存在 vault.key。拿到它和 vault.json 的人可能恢復已儲存的認證資訊。複製資料時請單獨保管金鑰檔案。",
 	SettingsVaultForgetAll:                 "全部忘記",
 	SettingsVaultConvert:                   "輸入舊主密碼",
 	VaultConvertDescription:                "新版本不再有主密碼。輸入一次原來的主密碼，已儲存的密碼會改由系統鑰匙圈保管(沒有鑰匙圈時，保管在資料目錄裡的金鑰檔案中),之後不再需要它。",

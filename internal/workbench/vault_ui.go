@@ -28,7 +28,9 @@ import (
 
 // secretsUI is the state of saving and using secrets.
 type secretsUI struct {
-	vault *vault.Vault
+	vault          *vault.Vault
+	keyFilePath    string
+	keyFilePresent bool
 	// declined is set when the user dismissed the dialog that asks for the old
 	// master password, so the window does not ask again at every prompt until the
 	// next start; Settings can ask again.
@@ -133,6 +135,21 @@ func (state *State) initSecrets() {
 		return // no saved passwords this run; the rest of the application is unaffected
 	}
 	state.secrets.vault = opened
+	switch store := keys.(type) {
+	case vault.FileKeystore:
+		state.secrets.keyFilePath = store.Path
+	case vault.FallbackKeystore:
+		state.secrets.keyFilePath = store.File.Path
+	}
+	state.refreshVaultKeyFile()
+}
+
+func (state *State) refreshVaultKeyFile() {
+	s := &state.secrets
+	if s.keyFilePath != "" {
+		_, err := os.Lstat(s.keyFilePath)
+		s.keyFilePresent = err == nil
+	}
 }
 
 // isPasswordQuestion reports the one secret question that asks for the account
@@ -299,6 +316,7 @@ func (state *State) rememberSecret(session *Session) {
 		state.status = fmt.Sprintf(state.messages.VaultSaveFailedFmt, state.vaultErrorText(err))
 		return
 	}
+	state.refreshVaultKeyFile()
 	state.status = fmt.Sprintf(state.messages.VaultSavedFmt, session.endpoint.User+"@"+session.endpoint.Host)
 }
 
@@ -355,6 +373,7 @@ func (state *State) submitVaultUnlock() {
 		return
 	}
 	state.secrets.declined = false
+	state.refreshVaultKeyFile()
 	state.migrateSecretsToHosts(false)
 	state.reloadStoredIdentities() // keys that came by sync while it was locked
 	after := state.secrets.after
@@ -444,6 +463,7 @@ func (state *State) clickVaultForget(id gfx.ID) {
 				return
 			}
 			state.status = state.messages.VaultCleared
+			state.refreshVaultKeyFile()
 			state.reloadStoredIdentities()
 		}
 		if returningHost {
@@ -549,6 +569,9 @@ func (state *State) paintSecuritySettings(page *settingsPage) {
 		actions = append(actions, components.ButtonAction{ID: hitSettingsVaultForget, Label: m.SettingsVaultForgetAll, Variant: components.ButtonOutline})
 		page.group(m.SettingsGroupSecurity, func() {
 			page.actionRow(m.SettingsVault, description, count == 0, actions...)
+			if state.secrets.keyFilePresent {
+				page.hintRow(m.SettingsVaultKeyFileWarning)
+			}
 		})
 	})
 }

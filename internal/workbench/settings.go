@@ -487,6 +487,7 @@ func networkProxyModeFromString(value string) networkProxyMode {
 }
 
 func (state *State) openSettings() {
+	state.refreshVaultKeyFile()
 	if localShellSettingVisible() && state.settingsCategory == settingsTerminal && !state.localShellMenu.loaded {
 		state.refreshLocalShells()
 	}

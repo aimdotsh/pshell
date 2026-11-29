@@ -391,6 +391,7 @@ type Messages struct {
 	SettingsVaultDescriptionFmt            string
 	SettingsVaultDescriptionLockedFmt      string
 	SettingsVaultEmpty                     string
+	SettingsVaultKeyFileWarning            string
 	SettingsVaultForgetAll                 string
 	SettingsVaultConvert                   string
 	VaultConvertDescription                string

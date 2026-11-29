@@ -413,6 +413,7 @@ var EnglishMessages = Messages{
 	SettingsVaultDescriptionFmt:            "%d saved. They are encrypted; the key is kept in your system's keychain.",
 	SettingsVaultDescriptionLockedFmt:      "%d saved. They are still locked by the master password of an earlier version; enter it once to keep using them.",
 	SettingsVaultEmpty:                     "None saved. Tick \"Save password\" when a server asks for one.",
+	SettingsVaultKeyFileWarning:            "A vault.key file is present in the data folder. Anyone who copies it together with vault.json may recover the saved credentials. Keep the key file separate when copying data.",
 	SettingsVaultForgetAll:                 "Forget all",
 	SettingsVaultConvert:                   "Enter old master password",
 	VaultConvertDescription:                "This version has no master password. Enter the old one once and the saved passwords move to the system keychain (or, where there is none, to a key file in the data folder). You will not need it again.",

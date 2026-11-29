@@ -285,6 +285,28 @@ func TestAKeyFileLetsASystemWithoutASecretStoreSavePasswords(t *testing.T) {
 	}
 }
 
+func TestSecuritySettingsWarnWhenAVaultKeyFileExists(t *testing.T) {
+	_, options := newWorld(t)
+	options.Keystore = vault.FallbackKeystore{System: &memKeys{unavailable: true}, File: vault.FileKeystore{Path: t.TempDir() + "/vault.key"}}
+	state := newTestState(t, options)
+	if state.secrets.keyFilePresent {
+		t.Fatal("a new vault reported a key file before saving a secret")
+	}
+	if err := state.secrets.vault.Set("test-password", "fake value"); err != nil {
+		t.Fatal(err)
+	}
+	state.openSettings()
+	state.selectSettingsCategory(settingsSecurity)
+	for range 12 {
+		_, lines := paintedTexts(state)
+		if strings.Contains(strings.Join(lines, " "), "vault.key") {
+			return
+		}
+		state.scrollSettings(gfx.ScrollEvent{DeltaY: 120, Precise: true})
+	}
+	t.Fatal("Security settings did not show the key file warning")
+}
+
 func TestAVaultFromAnEarlierVersionAsksForItsMasterPasswordThenAnswers(t *testing.T) {
 	world, options := newWorld(t)
 	state := newTestState(t, options)
