@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="安装 pshell、建立第一个连接，并在本地管理不同工作环境。">
+  <link rel="icon" type="image/svg+xml" href="../../assets/pshell-icon.svg">
+  <link rel="stylesheet" href="../../styles.css">
+  <title>pshell 文档 · pshell</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../">
+        <img class="brand-svg" src="../../assets/pshell-icon.svg" width="38" height="38" alt="">
+        <span>pshell<span class="brand-cursor">_</span></span>
+      </a>
+      <nav class="nav" aria-label="网站导航">
+        <a href="../docs/" aria-current="page">文档</a>
+        <a href="../download/">下载</a>
+        <a href="../changelog/">更新日志</a>
+      </nav>
+      <div class="header-actions">
+        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section container resource-page" id="main">
+    <div class="section-heading">
+      <h1>pshell 文档</h1>
+      <p>安装 pshell、建立第一个连接，并在本地管理不同工作环境。</p>
+    </div>
+    <div class="resource-layout">
+      <nav class="resource-toc" aria-label="本页目录">
+        <a href="#start">快速开始</a>
+        <a href="#connections">SSH 与 SFTP</a>
+        <a href="#desktop">RDP 与 VNC</a>
+        <a href="#assistant">AI 助手与 Skill</a>
+        <a href="#profiles">配置文件与备份</a>
+      </nav>
+      <div class="resource-content">
+        <section id="start" aria-labelledby="start-title">
+          <h2 id="start-title">快速开始</h2>
+          <ol>
+            <li>在<a href="../download/">下载页</a>选择系统和处理器架构，安装并启动 pshell。</li>
+            <li>在启动页选择配置文件。需要将工作环境分开时，点击「新建配置文件」并设置密码。</li>
+            <li>在「主机」栏新建连接，填写地址、端口和凭据。也可以点击「导入」，迁移 OpenSSH、Xshell、SecureCRT 或标准 RDP 文件中的连接。</li>
+          </ol>
+        </section>
+        <section id="connections" aria-labelledby="connections-title">
+          <h2 id="connections-title">SSH 与 SFTP</h2>
+          <p>打开 SSH 会话前，请将首次连接提示中的主机指纹与管理员提供的指纹核对。需要传输文件时，从同一主机打开 SFTP，选择本地和远端目录，再上传或下载。</p>
+          <p>可在主机设置中配置跳板机。使用 Mosh 前，请先确认远端已安装 Mosh，且目标 UDP 端口可达。</p>
+          <p><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh 配置</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH 密钥</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/troubleshooting.md">连接排查</a></p>
+        </section>
+        <section id="desktop" aria-labelledby="desktop-title">
+          <h2 id="desktop-title">RDP 与 VNC</h2>
+          <p>连接 Windows 时选择 RDP，连接 VNC 服务时选择 VNC。RDP 默认校验服务器证书。需要剪贴板共享时，可在主机配置里开启，实际方向和内容以远端策略为准。</p>
+          <p>需要跳板时可配置 SSH 隧道，画面偏灰时可在远程桌面里调整显示色阶。</p>
+          <p><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">远程桌面设置</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC 兼容说明</a></p>
+        </section>
+        <section id="assistant" aria-labelledby="assistant-title">
+          <h2 id="assistant-title">AI 助手与 Skill</h2>
+          <p>在设置中添加模型服务商，打开 AI 助手并选中会话。执行操作或共享远程桌面截图时，按界面提示确认授权。</p>
+          <p>发送 <code>/skills folder</code> 打开当前配置文件的 Skill 目录。用 <code>/skill 名称</code> 启用已安装的 Skill，也可直接输入 Skill 目录或 <code>SKILL.md</code> 的绝对路径导入。路径含空格时请加引号。</p>
+          <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
+          <p>输入 <code>/skills</code> 查看已安装的 Skill，输入 <code>/skills off</code> 清除当前会话选用的 Skill。</p>
+        </section>
+        <section id="profiles" aria-labelledby="profiles-title">
+          <h2 id="profiles-title">配置文件与备份</h2>
+          <p>不同配置文件各自保存主机、凭据、笔记和本地 Skill。退出后可从启动页切换到别的配置文件。</p>
+          <p>在当前配置文件的「设置 → 备份」中，可以导出或恢复加密备份。换设备前请保留备份文件及其口令。pshell 的配置数据保存在本机。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="brand" href="../../">pshell<span class="brand-cursor">_</span></a>
+      <nav aria-label="项目链接">
+        <a href="https://github.com/aimdotsh/pshell/releases">GitHub Releases</a>
+        <a href="https://github.com/aimdotsh/pshell/issues">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

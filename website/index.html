@@ -46,15 +46,16 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="#changelog" data-text="releasePill">v0.4.42 预览</a>
+        <a class="version-pill" href="zh/changelog/#v0.5.01" data-text="releasePill">v0.5.01</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
         <a href="#workbench" data-text="navWorkbench">交互预览</a>
         <a href="#features" data-text="navFeatures">核心能力</a>
         <a href="#security" data-text="navSecurity">安全与本地</a>
-        <a href="#changelog" data-text="navChangelog">v0.4.42 更新</a>
-        <a href="#download" data-text="navGet">下载</a>
+        <a href="zh/docs/" hreflang="zh-CN" data-text="navDocs">文档</a>
+        <a href="zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
+        <a href="zh/changelog/" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
       </nav>
 
       <div class="header-actions">
@@ -87,7 +88,7 @@
           </h1>
           <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。你可以选择启用 AI 助手，并在发送远程桌面截图前审批。</p>
           <div class="hero-actions">
-            <a class="button button-primary" id="smart-download-btn" href="#download">
+            <a class="button button-primary" id="smart-download-btn" href="zh/download/" hreflang="zh-CN">
               <span data-text="getPshell">选择安装包</span>
             </a>
             <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener" data-text="viewSource">查看 GitHub 源码</a>
@@ -454,141 +455,16 @@ Running  WinRM              Windows Remote Management</pre>
       </div>
     </section>
 
-    <!-- What's New in v0.4.42 (Latest Repository Fixes & Hardening) -->
     <section class="section container" id="changelog" aria-labelledby="changelog-title">
       <div class="section-heading">
-        <p class="eyebrow" data-text="changelogEyebrow">预览版更新</p>
-        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.4.42 更新</h2>
-        <p data-text="changelogSubtitle">这一版改进了远程连接安全、AI 截图授权和 CLI 认证。</p>
+        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.5.01</h2>
+        <p data-text="changelogSubtitle">启动时选择独立的本地配置文件，在 AI 助手中使用本地 Skill，并获得更流畅的 RDP 会话体验。</p>
       </div>
-
-      <div class="changelog-grid">
-        <article class="log-card">
-          <span class="log-tag" data-text="logTagAI">AI 助手 · CLI · MCP</span>
-          <ul>
-            <li data-text="logAI1"><strong>独立 Codex 登录</strong> · pshell 使用专属 <code>CODEX_HOME</code>。升级后请在 pshell 中重新授权一次。</li>
-            <li data-text="logAI2"><strong>CLI 登录信息可复制</strong> · 在认证弹窗选中登录链接或设备码，用复制快捷键或按钮复制。</li>
-            <li data-text="logAI3"><strong>远程桌面截屏独立审批与动作防丢：</strong>新增 <code>DesktopDisclosure</code> 会话级截屏授权；鼠键执行成功后即使跟拍失败也完整保留成功结果，防止重复点击。</li>
-            <li data-text="logAI4"><strong>防提权与 MCP 加固：</strong>禁止运行中请求动态提权；输出统一先脱敏再入库；MCP 重启/改端口自动轮换 Token，并将 <code>rz/sz</code> 限制在批准目录内。</li>
-          </ul>
-        </article>
-
-        <article class="log-card">
-          <span class="log-tag" data-text="logTagDesktop">RDP · VNC 远程桌面</span>
-          <ul>
-            <li data-text="logRDP1"><strong>远程桌面连接</strong> · RDP 默认开启 NLA 和 TLS 1.2+，并校验服务端证书。已配置密码的 VNC 连接会拒绝无认证会话。</li>
-            <li data-text="logRDP2"><strong>剪贴板确认超时回退与默认关闭：</strong>新建主机默认关闭剪贴板共享（需显式开启）；修复 RDP 粘贴确认超时检测，自动回退键盘输入并明确报错提示。</li>
-            <li data-text="logRDP3"><strong>通道大小限制</strong> · 限制虚拟通道分片重组大小和传入的剪贴板文件数量。</li>
-          </ul>
-        </article>
-
-        <article class="log-card">
-          <span class="log-tag" data-text="logTagNet">SSH · SFTP · 隧道 · 隐私</span>
-          <ul>
-            <li data-text="logNet1"><strong>SFTP 三重边界防护：</strong>过滤非法目录项文件名、拦截越界本地下载软链接，并将删除确认弹窗严格绑定至当前显示目录路径。</li>
-            <li data-text="logNet2"><strong>SSH 证书预检与 OSC 52 确认：</strong>展示信任弹窗前先完成 SSH 主机证书密码学校验；远端终端通过 OSC 52 写入本机剪贴板默认需用户确认。</li>
-            <li data-text="logNet3"><strong>云同步与端口转发</strong> · 移除 Gist、S3 和 WebDAV 同步。动态代理仅监听回环地址，对外监听的固定转发需要手动启动。</li>
-          </ul>
-        </article>
+      <div class="get-actions" id="download">
+        <a class="button button-primary" href="zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
+        <a class="button button-secondary" href="zh/changelog/" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
+        <a class="button button-secondary" href="zh/docs/" hreflang="zh-CN" data-text="navDocs">文档</a>
       </div>
-    </section>
-
-    <!-- Download v0.4.42 & Build from Source -->
-    <section class="section container get-section" id="download" aria-labelledby="get-title">
-      <div class="section-heading">
-        <p class="eyebrow" data-text="downloadEyebrow">GitHub Actions 构建</p>
-        <h2 id="get-title" data-text="downloadTitle">下载 pshell v0.4.42 预览版</h2>
-        <p data-text="getDescription">按操作系统和处理器架构选择安装包。本次预览版安装包未签名，下载后可通过 SHA256SUMS 核验完整性。</p>
-      </div>
-
-      <div class="platform-grid">
-        <article class="platform" id="download-mac" data-os-card="mac">
-          <div class="platform-head">
-            <h3>macOS</h3>
-            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统</span>
-          </div>
-          <p data-text="macPackage">Apple 芯片选 ARM64，Intel Mac 选 x64。</p>
-          <div class="pkg-links">
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-arm64.dmg">
-              <span>Apple Silicon (.dmg)</span><code>arm64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-amd64.dmg">
-              <span>Intel Mac (.dmg)</span><code>x64</code>
-            </a>
-          </div>
-        </article>
-
-        <article class="platform" id="download-windows" data-os-card="windows">
-          <div class="platform-head">
-            <h3>Windows</h3>
-            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
-          </div>
-          <p data-text="windowsPackage">安装程序（EXE）和便携版（ZIP）均提供 x64 和 ARM64。</p>
-          <div class="pkg-links">
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64-setup.exe">
-              <span data-text="winSetup">安装程序 (.exe)</span><code>x64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64.zip">
-              <span data-text="winZip">免安装便携版 (.zip)</span><code>x64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-arm64-setup.exe">
-              <span data-text="winSetup">安装程序 (.exe)</span><code>ARM64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-arm64.zip">
-              <span data-text="winZip">免安装便携版 (.zip)</span><code>ARM64</code>
-            </a>
-          </div>
-        </article>
-
-        <article class="platform" id="download-linux" data-os-card="linux">
-          <div class="platform-head">
-            <h3>Linux</h3>
-            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
-          </div>
-          <p data-text="linuxPackage">Debian / Ubuntu 使用 DEB，其他发行版可选 tar.gz。</p>
-          <div class="pkg-links">
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_amd64.deb">
-              <span>Debian / Ubuntu (.deb)</span><code>amd64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-linux-amd64.tar.gz">
-              <span>Linux (.tar.gz)</span><code>amd64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_arm64.deb">
-              <span>Debian / Ubuntu (.deb)</span><code>arm64</code>
-            </a>
-            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-linux-arm64.tar.gz">
-              <span>Linux (.tar.gz)</span><code>arm64</code>
-            </a>
-          </div>
-        </article>
-      </div>
-
-      <div class="build-cards">
-        <div class="code-card">
-          <div class="code-card-head">
-            <strong data-text="buildCardTitle">在 macOS 上从源码打包</strong>
-            <button type="button" class="copy-btn" data-copy-target="clone-command" data-text="copy">复制命令</button>
-          </div>
-          <pre tabindex="0"><code id="clone-command">git clone --branch v0.4.42 https://github.com/aimdotsh/pshell.git
-cd pshell && bash scripts/bootstrap.sh
-viva package --format app,dmg</code></pre>
-        </div>
-
-        <div class="code-card">
-          <div class="code-card-head">
-            <strong data-text="verifyCardTitle">核验安装包 SHA-256 校验和</strong>
-            <a class="inline-link" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS</a>
-          </div>
-          <pre tabindex="0"><code id="verify-command">curl -fsSLO https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS
-shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
-        </div>
-      </div>
-
-      <div class="get-actions">
-        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener" data-text="viewReleases">查看全部安装包和发行说明</a>
-        <a class="button button-secondary" href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md" target="_blank" rel="noopener" data-text="buildGuide">阅读构建与校验文档</a>
-      </div>
-      <p class="sr-only" id="copy-status" role="status"></p>
     </section>
   </main>
 

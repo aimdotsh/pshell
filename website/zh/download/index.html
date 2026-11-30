@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="适用于 macOS、Windows 和 Linux。请选择与你的设备匹配的处理器架构。">
+  <link rel="icon" type="image/svg+xml" href="../../assets/pshell-icon.svg">
+  <link rel="stylesheet" href="../../styles.css">
+  <title>下载 pshell v0.5.01 · pshell</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="../../">
+        <img class="brand-svg" src="../../assets/pshell-icon.svg" width="38" height="38" alt="">
+        <span>pshell<span class="brand-cursor">_</span></span>
+      </a>
+      <nav class="nav" aria-label="网站导航">
+        <a href="../docs/">文档</a>
+        <a href="../download/" aria-current="page">下载</a>
+        <a href="../changelog/">更新日志</a>
+      </nav>
+      <div class="header-actions">
+        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section container resource-page" id="main">
+    <div class="section-heading">
+      <h1>下载 pshell v0.5.01</h1>
+      <p>适用于 macOS、Windows 和 Linux。请选择与你的设备匹配的处理器架构。</p>
+    </div>
+    <div class="platform-grid resource-packages">
+      <article class="platform" id="download-mac">
+        <h2>macOS</h2>
+        <ul class="package-choices">
+          <li><strong>Apple 芯片（ARM64）</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-darwin-arm64.dmg">DMG</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-darwin-arm64.zip">ZIP</a></div></li>
+          <li><strong>Intel（x64）</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-darwin-amd64.dmg">DMG</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-darwin-amd64.zip">ZIP</a></div></li>
+        </ul>
+      </article>
+      <article class="platform" id="download-windows">
+        <h2>Windows</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-windows-amd64-setup.exe">EXE 安装包</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-windows-amd64.zip">ZIP 便携版</a></div></li>
+          <li><strong>ARM64</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-windows-arm64-setup.exe">EXE 安装包</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-windows-arm64.zip">ZIP 便携版</a></div></li>
+        </ul>
+      </article>
+      <article class="platform" id="download-linux">
+        <h2>Linux</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell_0.5.01_amd64.deb">DEB</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-linux-amd64.tar.gz">tar.gz</a></div></li>
+          <li><strong>ARM64</strong><div><a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell_0.5.01_arm64.deb">DEB</a> <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/pshell-0.5.01-linux-arm64.tar.gz">tar.gz</a></div></li>
+        </ul>
+      </article>
+    </div>
+    <div class="resource-content resource-notes">
+      <section aria-labelledby="install-title">
+        <h2 id="install-title">安装包说明</h2>
+        <p>macOS 通常选择 DMG。Windows 可以选择 EXE 安装包或 ZIP 便携版，升级便携版时请保留 <code>pshell-data</code> 目录。Debian 和 Ubuntu 可用 DEB，其他 Linux 发行版可选 tar.gz。</p>
+        <p>本次预览版安装包由 GitHub Actions 构建，未做发行签名。建议下载后核对 SHA-256。</p>
+      </section>
+      <section aria-labelledby="verify-title">
+        <h2 id="verify-title">校验 SHA-256</h2>
+        <p>下载 <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.01/SHA256SUMS">SHA256SUMS</a>，找到与安装包同名的一行。把下面的文件名替换为实际下载的文件，运行对应命令并核对输出。</p>
+        <ul>
+          <li>macOS <code>shasum -a 256 pshell-0.5.01-darwin-arm64.dmg</code></li>
+          <li>Windows PowerShell <code>Get-FileHash pshell-0.5.01-windows-amd64-setup.exe</code></li>
+          <li>Linux <code>sha256sum pshell_0.5.01_amd64.deb</code></li>
+        </ul>
+        <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.01">全部发布文件（含 Arch 打包元数据）</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="brand" href="../../">pshell<span class="brand-cursor">_</span></a>
+      <nav aria-label="项目链接">
+        <a href="https://github.com/aimdotsh/pshell/releases">GitHub Releases</a>
+        <a href="https://github.com/aimdotsh/pshell/issues">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

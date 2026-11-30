@@ -4,9 +4,10 @@ const english = {
   navWorkbench: "Workbench",
   navFeatures: "Capabilities",
   navSecurity: "Security & Local",
-  navChangelog: "v0.4.42 Notes",
+  navDocs: "Docs",
+  navChangelog: "Changelog",
   navGet: "Download",
-  releasePill: "v0.4.42 preview",
+  releasePill: "v0.5.01",
   accentPickerLabel: "Choose brand icon color",
   swatchMint: "Mint",
   swatchBlue: "Classic Blue",
@@ -134,36 +135,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogEyebrow: "Preview release notes",
-  changelogTitle: "What’s new in pshell v0.4.42",
-  changelogSubtitle: "This release improves connection security, AI screenshot consent, and CLI sign-in.",
-  logTagAI: "AI Assistant · CLI · MCP",
-  logAI1: "Isolated Codex sign-in · pshell uses a dedicated CODEX_HOME. Sign in again within pshell after upgrading.",
-  logAI2: "Copy CLI sign-in details · Select a sign-in link or device code and copy it with the keyboard shortcut or button.",
-  logAI3: "Screenshot Consent & Action Preservation: Added per-session DesktopDisclosure prompts, and preserved completed mouse/keyboard summaries even if follow-up capture fails.",
-  logAI4: "No Mid-Run Escalation & MCP Guards: Locked risk gates during active runs, redacted tool outputs before storage, rotated HTTP MCP tokens, and confined rz/sz to approved folders.",
-  logTagDesktop: "RDP · VNC Remote Desktop",
-  logRDP1: "Remote desktop connections · RDP defaults to NLA and TLS 1.2+ with server certificate verification. VNC connections configured with a password reject unauthenticated sessions.",
-  logRDP2: "Clipboard Timeout Fallback & Opt-In: New desktop hosts require opt-in clipboard sharing; timed-out RDP paste acknowledgements cleanly fall back or surface actionable errors.",
-  logRDP3: "Channel limits · Caps virtual-channel reassembly size and inbound clipboard file lists.",
-  logTagNet: "SSH · SFTP · Tunnels · Privacy",
-  logNet1: "Triple SFTP Guards: Filtered unsafe remote entry names, rejected out-of-tree local download symlinks, and bound delete confirmations to the displayed folder path.",
-  logNet2: "SSH Cert Validation & OSC 52 Prompt: Validated SSH host certificates before trust prompts and required confirmation for remote OSC 52 clipboard writes.",
-  logNet3: "Cloud sync and forwarding · Gist, S3, and WebDAV sync were removed. Dynamic proxies listen on loopback and exposed fixed forwards require a manual start.",
-  downloadEyebrow: "Built on GitHub Actions",
-  downloadTitle: "Download pshell v0.4.42 preview",
-  getDescription: "Choose a package for your operating system and processor. These preview packages are unsigned. Verify the download against SHA256SUMS.",
-  recommendedForYou: "Your operating system",
-  macPackage: "Choose ARM64 for Apple silicon or x64 for Intel Macs.",
-  windowsPackage: "Installers (EXE) and portable builds (ZIP) are available for x64 and ARM64.",
-  winSetup: "Installer (.exe)",
-  winZip: "Portable (.zip)",
-  linuxPackage: "Use DEB for Debian or Ubuntu, or choose the tar.gz archive.",
-  buildCardTitle: "Build the macOS package from source",
-  copy: "Copy",
-  verifyCardTitle: "Verify package SHA-256 checksum",
-  viewReleases: "All packages and release notes",
-  buildGuide: "Release & Verification Docs",
+  changelogTitle: "pshell v0.5.01",
+  changelogSubtitle: "Choose a separate local profile at startup, load Skills in the AI assistant, and work in more responsive RDP sessions.",
   footerDescription: "Open-source remote access workbench built with Viva.",
   projectLinks: "Project links",
   releasesNav: "Releases",
@@ -176,7 +149,6 @@ const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logA
 const languageButton = document.querySelector("#language");
 const themeButton = document.querySelector("#theme-toggle");
 const metaTheme = document.querySelector("#meta-theme-color");
-const copyStatus = document.querySelector("#copy-status");
 const textNodes = [...document.querySelectorAll("[data-text]")];
 const labelNodes = [...document.querySelectorAll("[data-label]")];
 const chineseContent = new Map(textNodes.map(node => [node, htmlNodes.has(node.dataset.text) ? node.innerHTML : node.textContent]));
@@ -216,12 +188,7 @@ function detectClientOS() {
 
 function updateDownloadLink() {
   const os = detectClientOS();
-  for (const card of document.querySelectorAll("[data-os-card]")) {
-    const match = card.dataset.osCard === os;
-    card.classList.toggle("recommended", match);
-    card.querySelector(".os-rec-badge").hidden = !match;
-  }
-  document.querySelector("#smart-download-btn").href = os ? `#download-${os}` : "#download";
+  document.querySelector("#smart-download-btn").href = os ? `zh/download/#download-${os}` : "zh/download/";
 }
 
 function updateDynamicText() {
@@ -423,31 +390,6 @@ if (approveShotBtn) {
 }
 
 /* Copy Buttons */
-for (const btn of document.querySelectorAll("[data-copy-target]")) {
-  btn.addEventListener("click", async () => {
-    const codeNode = document.getElementById(btn.dataset.copyTarget);
-    if (!codeNode) return;
-    const isEn = language === "en";
-    try {
-      await navigator.clipboard.writeText(codeNode.textContent);
-      btn.textContent = isEn ? "Copied ✓" : "已复制 ✓";
-      copyStatus.textContent = isEn ? "Command copied to clipboard." : "命令已复制到剪贴板。";
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(codeNode);
-      const sel = window.getSelection();
-      sel?.removeAllRanges();
-      sel?.addRange(range);
-      btn.textContent = isEn ? "Selected" : "已选中";
-      copyStatus.textContent = isEn ? "Command selected. Use your system copy shortcut." : "已选中命令，请使用系统复制快捷键。";
-    }
-    window.setTimeout(() => {
-      btn.textContent = language === "en" ? english.copy : chineseContent.get(btn);
-      copyStatus.textContent = "";
-    }, 2200);
-  });
-}
-
 updateDownloadLink();
 applyLanguage(preferredLanguage());
 languageButton.hidden = false;
