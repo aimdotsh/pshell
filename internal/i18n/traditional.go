@@ -3124,6 +3124,7 @@ var traditionalDesktop = DesktopMessages{
 	ColorDepthDefaultFmt:      "%d 位元色彩（預設）",
 	DisplayLevelsField:        "顯示色階範圍",
 	DisplayLevelsFull:         "全色階（0–255 原始色彩）",
+	DisplayLevelsClean:        "介面淨色（原色保邊平滑）",
 	DisplayLevelsSoft:         "柔和對比（10–242）",
 	DisplayLevelsStudio:       "視訊色階（16–235 標準對比）",
 	DisplayLevelsHigh:         "高對比度（28–218）",

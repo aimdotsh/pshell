@@ -33,6 +33,21 @@ func (r Rect) Union(other Rect) Rect {
 	return Rect{left, top, right - left, bottom - top}
 }
 
+// Expand 将矩形向四周扩展 margin 像素并裁剪到 [0, maxWidth) x [0, maxHeight) 范围内。
+func (r Rect) Expand(margin, maxWidth, maxHeight int) Rect {
+	if r.Empty() || margin <= 0 || maxWidth <= 0 || maxHeight <= 0 {
+		return r
+	}
+	left := max(0, r.X-margin)
+	top := max(0, r.Y-margin)
+	right := min(maxWidth, r.X+r.Width+margin)
+	bottom := min(maxHeight, r.Y+r.Height+margin)
+	if right <= left || bottom <= top {
+		return Rect{}
+	}
+	return Rect{X: left, Y: top, Width: right - left, Height: bottom - top}
+}
+
 // Buttons is the set of pointer buttons held.
 type Buttons uint8
 

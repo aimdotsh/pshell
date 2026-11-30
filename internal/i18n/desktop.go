@@ -46,6 +46,7 @@ type DesktopMessages struct {
 	ColorDepthDefaultFmt      string
 	DisplayLevelsField        string
 	DisplayLevelsFull         string
+	DisplayLevelsClean        string
 	DisplayLevelsSoft         string
 	DisplayLevelsStudio       string
 	DisplayLevelsHigh         string

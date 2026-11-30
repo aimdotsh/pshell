@@ -3124,6 +3124,7 @@ var englishDesktop = DesktopMessages{
 	ColorDepthDefaultFmt:      "%d-bit color (default)",
 	DisplayLevelsField:        "Display levels",
 	DisplayLevelsFull:         "Full range (0–255)",
+	DisplayLevelsClean:        "Surface clean (edge-preserving)",
 	DisplayLevelsSoft:         "Soft contrast (10–242)",
 	DisplayLevelsStudio:       "Studio video (16–235)",
 	DisplayLevelsHigh:         "High contrast (28–218)",

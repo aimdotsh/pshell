@@ -3124,6 +3124,7 @@ var chineseDesktop = DesktopMessages{
 	ColorDepthDefaultFmt:      "%d 位色（默认）",
 	DisplayLevelsField:        "显示色阶范围",
 	DisplayLevelsFull:         "全色阶（0–255 原始色彩）",
+	DisplayLevelsClean:        "界面净色（原色保边平滑）",
 	DisplayLevelsSoft:         "柔和对比（10–242）",
 	DisplayLevelsStudio:       "视频色阶（16–235 标准对比）",
 	DisplayLevelsHigh:         "高对比度（28–218）",

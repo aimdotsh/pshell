@@ -197,6 +197,12 @@ func (frame *Frame) Present(dst Presenter) bool {
 			dst.Update(rect.X, rect.Y, rect.Width, rect.Height, frame.pix[(rect.Y*frame.width+rect.X)*4:], frame.width*4)
 			continue
 		}
+		if frame.levels.UsesSurfaceClean() {
+			rect = rect.Expand(SurfaceCleanMargin, frame.width, frame.height)
+			if rect.Empty() {
+				continue
+			}
+		}
 		need := rect.Width * rect.Height * 4
 		if cap(frame.scratch) < need {
 			frame.scratch = make([]byte, need)

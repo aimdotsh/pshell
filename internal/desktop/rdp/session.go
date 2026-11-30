@@ -624,12 +624,21 @@ func (session *Session) Present(dst desktop.Presenter) bool {
 			dst.Update(x, y, w, h, pix, stride)
 		}
 	}
+	useClean := levels.UsesSurfaceClean()
 	for _, rect := range session.presentRects {
-		need := rect.Width * rectBandRows * 4
+		bandRows := rectBandRows
+		if useClean {
+			rect = rect.Expand(desktop.SurfaceCleanMargin, width, height)
+			if rect.Empty() {
+				continue
+			}
+			bandRows = rect.Height
+		}
+		need := rect.Width * bandRows * 4
 		if cap(session.buffer) < need {
 			session.buffer = make([]byte, need)
 		}
-		session.client.ReadRectBGRA(session.buffer[:need], rect.X, rect.Y, rect.Width, rect.Height, rectBandRows, emit)
+		session.client.ReadRectBGRA(session.buffer[:need], rect.X, rect.Y, rect.Width, rect.Height, bandRows, emit)
 	}
 	return true
 }

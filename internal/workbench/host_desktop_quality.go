@@ -26,7 +26,7 @@ var (
 	vncColorDepths       = [...]int{32, 16, 8}
 	rdpColorDepths       = [...]int{32, 24, 16}
 	vncEncodings         = [...]desktop.Encoding{desktop.EncodingAuto, desktop.EncodingZRLE, desktop.EncodingHextile, desktop.EncodingRaw}
-	displayLevelsOptions = [...]desktop.DisplayLevels{desktop.DisplayLevelsFull, desktop.DisplayLevelsSoft, desktop.DisplayLevelsStudio, desktop.DisplayLevelsHigh}
+	displayLevelsOptions = [...]desktop.DisplayLevels{desktop.DisplayLevelsFull, desktop.DisplayLevelsClean, desktop.DisplayLevelsSoft, desktop.DisplayLevelsStudio, desktop.DisplayLevelsHigh}
 )
 
 // vncColorDepth is the saved color depth of a VNC host: zero for the default,
@@ -79,6 +79,8 @@ func (state *State) desktopEncodingLabel(encoding desktop.Encoding) string {
 func (state *State) displayLevelsLabel(levels desktop.DisplayLevels) string {
 	m := state.messages.Desktop
 	switch levels {
+	case desktop.DisplayLevelsClean:
+		return m.DisplayLevelsClean
 	case desktop.DisplayLevelsSoft:
 		return m.DisplayLevelsSoft
 	case desktop.DisplayLevelsStudio:

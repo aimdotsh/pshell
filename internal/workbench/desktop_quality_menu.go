@@ -92,7 +92,7 @@ func (state *State) declareDesktopQualityMenu(c ui.C, session *Session, view *de
 	}
 	ui.PopupLayer(c, dialogLayer)
 	ui.Menu(c, anchor, &view.qualityMenu, func(menu *ui.MenuItems) {
-		menu.WidthRange(268, 268)
+		menu.WidthRange(284, 284)
 		if menu.Item(m.ShareClipboard).Checked(host.Clipboard).Clicked() {
 			enabled := !host.Clipboard
 			c.After(func() { state.setDesktopQuality(session, func(host *Host) { host.Clipboard = enabled }) })
