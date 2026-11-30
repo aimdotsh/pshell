@@ -60,14 +60,14 @@
       <div class="header-actions">
         <div class="accent-swatches" role="radiogroup" aria-label="切换图标主题色" data-label="accentPickerLabel">
           <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="Mint" aria-label="薄荷绿" data-label="swatchMint"><i style="--swatch:#38dfae"></i></button>
-          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="blue" title="Blue" aria-label="经典蓝" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
-          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="red" title="China Red" aria-label="中国红" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
-          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="violet" title="Violet" aria-label="紫罗兰" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
-          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="orange" title="Orange" aria-label="活力橙" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
-          <button type="button" class="swatch" role="radio" aria-checked="false" data-accent-choice="graphite" title="Graphite" aria-label="石墨灰" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="blue" title="Blue" aria-label="经典蓝" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="red" title="China Red" aria-label="中国红" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="violet" title="Violet" aria-label="紫罗兰" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="orange" title="Orange" aria-label="活力橙" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="graphite" title="Graphite" aria-label="石墨灰" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
         </div>
-        <button class="icon-btn" type="button" id="theme-toggle" aria-label="切换深浅色主题" data-label="themeToggleLabel">◐</button>
-        <button class="language" type="button" id="language" lang="en" aria-label="Switch to English" hidden>EN</button>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="深色主题" aria-pressed="false" data-label="themeToggleLabel">◐</button>
+        <button class="language" type="button" id="language" lang="en" aria-label="EN · Switch to English" hidden>EN</button>
         <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
@@ -88,7 +88,7 @@
           <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。你可以选择启用 AI 助手，并在发送远程桌面截图前审批。</p>
           <div class="hero-actions">
             <a class="button button-primary" id="smart-download-btn" href="#download">
-              <span id="smart-download-text" data-text="getPshell">选择安装包</span>
+              <span data-text="getPshell">选择安装包</span>
             </a>
             <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener" data-text="viewSource">查看 GitHub 源码</a>
           </div>
@@ -100,7 +100,8 @@
           </ul>
         </div>
 
-        <figure class="showcase" id="workbench" aria-labelledby="preview-caption">
+        <figure class="showcase" id="workbench" aria-labelledby="preview-heading">
+          <h2 class="sr-only" id="preview-heading" data-text="previewHeading">工作台交互演示</h2>
           <div class="app-window">
             <div class="window-bar">
               <span class="window-controls" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -173,12 +174,12 @@
                         <span>ops@prod-api-01</span>
                         <span data-text="termRoute">经由 bastion-gw 跳板 · Kitty 键盘协议</span>
                       </div>
-                      <div class="osc-guard" role="region" aria-label="剪贴板防护提示">
+                      <div class="osc-guard" role="region" aria-label="剪贴板防护提示" data-label="clipboardGuardLabel">
                         <span class="guard-badge" data-text="guardBadge">OSC 52 拦截确认</span>
                         <span data-text="oscPrompt">远端程序请求向本机剪贴板写入 48 B 文本，是否允许？</span>
                         <span class="guard-pills"><em data-text="denyBtn">拒绝</em><strong data-text="allowOnceBtn">允许一次</strong></span>
                       </div>
-                      <pre class="terminal-output"><span class="comment"># SSH host certificate verified (ed25519-cert-v01)</span>
+                      <pre class="terminal-output" tabindex="0"><span class="comment"># SSH host certificate verified (ed25519-cert-v01)</span>
 <span class="prompt">ops@prod-api-01</span><span class="path"> /srv/gateway</span> $ systemctl status api-ingress --no-pager -n 3
 <span class="ok-code">●</span> api-ingress.service - Edge Gateway Worker
    Active: <span class="ok-code">active (running)</span> since Mon 2026-11-30 02:14:09 CST; 4h 35min ago
@@ -210,10 +211,10 @@
                       </div>
                       <div class="levels-control" role="group" aria-label="切换显示色阶范围" data-label="levelsGroupLabel">
                         <span class="levels-label" data-text="levelsLabel">显示色阶范围：</span>
-                        <button type="button" class="level-btn active" data-level="full" data-text="levelFull">全色阶 (0–255)</button>
-                        <button type="button" class="level-btn" data-level="soft" data-text="levelSoft">柔和 (10–242)</button>
-                        <button type="button" class="level-btn" data-level="studio" data-text="levelStudio">视频色阶 (16–235)</button>
-                        <button type="button" class="level-btn" data-level="high" data-text="levelHigh">高对比 (28–218)</button>
+                        <button type="button" class="level-btn" data-level="full" aria-pressed="true" data-text="levelFull">全色阶 (0–255)</button>
+                        <button type="button" class="level-btn" data-level="soft" aria-pressed="false" data-text="levelSoft">柔和 (10–242)</button>
+                        <button type="button" class="level-btn" data-level="studio" aria-pressed="false" data-text="levelStudio">视频色阶 (16–235)</button>
+                        <button type="button" class="level-btn" data-level="high" aria-pressed="false" data-text="levelHigh">高对比 (28–218)</button>
                       </div>
                     </div>
 
@@ -233,14 +234,12 @@
                         </div>
                         <div class="win-body">
                           <p class="win-cmd">PS C:\Ops&gt; Get-Service -Name TermService, WinRM, MSSQLSERVER</p>
-                          <pre>Status   Name               DisplayName
+                          <pre tabindex="0">Status   Name               DisplayName
 ------   ----               -----------
 Running  MSSQLSERVER        SQL Server (MSSQLSERVER)
 Running  TermService        Remote Desktop Services
 Running  WinRM              Windows Remote Management</pre>
-                          <p class="win-status-note" id="levels-live-note" data-text="levelsHintFull">
-                            当前为 0–255 原始全色阶：点击上方「视频色阶 (16–235)」或「高对比 (28–218)」实时体验客户端像素重映射，无需重连即可净化高光底纹并增强文字锐度。
-                          </p>
+                          <p class="win-status-note" id="levels-live-note" role="status">网页示意。切换色阶可查看背景和文字对比度的变化。</p>
                         </div>
                       </div>
                     </div>
@@ -263,7 +262,7 @@ Running  WinRM              Windows Remote Management</pre>
                             <span class="fake-win-btn target-btn" id="ai-target-btn" data-text="winRebindBtn">重绑新证书 (R)</span>
                             <span class="fake-win-btn" data-text="winCancelBtn">取消</span>
                           </div>
-                          <div class="ai-crosshair" id="ai-crosshair" aria-hidden="true">
+                          <div class="ai-crosshair" id="ai-crosshair" aria-hidden="true" hidden>
                             <i></i><span>(642, 318)</span>
                           </div>
                         </div>
@@ -279,14 +278,15 @@ Running  WinRM              Windows Remote Management</pre>
 
                       <div class="ai-disclosure-box" id="ai-disclosure-card">
                         <div class="disclosure-title" data-text="disclosureTitle">🔒 独立截屏共享审批 (DesktopDisclosure)</div>
-                        <p data-text="disclosureDesc">允许在本次请求中向所选视觉模型发送「win-ops-agent」的远程桌面截图吗？画面可能包含敏感信息，输出已启用自动脱敏。</p>
-                        <button type="button" class="approve-shot-btn" id="approve-shot-btn" data-text="approveShotBtn">批准本次会话截屏并继续演示</button>
+                        <p data-text="disclosureDesc">模拟授权后，查看截图共享和鼠键操作的示例记录。网页演示只使用示例数据。</p>
+                        <button type="button" class="approve-shot-btn" id="approve-shot-btn" aria-expanded="false" aria-controls="ai-trace-log" data-text="approveShotBtn">模拟批准截图</button>
                       </div>
 
-                      <div class="ai-trace" id="ai-trace-log">
-                        <div class="trace-item"><code>desktop_screenshot</code> <span data-text="traceStep1">坐标换算 1280×720 → 1920×1080，密钥自动 Redact</span></div>
-                        <div class="trace-item"><code>desktop_mouse</code> <span data-text="traceStep2">后台左键点击 (642, 318)，跟拍异常亦保留成功状态</span></div>
-                        <div class="trace-item"><code>desktop_keyboard</code> <span data-text="traceStep3">发送 Alt+R 确认并核验绑定结果</span></div>
+                      <p class="sr-only" id="ai-demo-status" role="status"></p>
+                      <div class="ai-trace" id="ai-trace-log" hidden>
+                        <div class="trace-item"><code>desktop_screenshot</code> <span data-text="traceStep1">共享已授权的远程桌面截图</span></div>
+                        <div class="trace-item"><code>desktop_mouse</code> <span data-text="traceStep2">点击远程窗口的证书绑定按钮 (642, 318)</span></div>
+                        <div class="trace-item"><code>desktop_keyboard</code> <span data-text="traceStep3">向远程桌面发送 Alt+R</span></div>
                       </div>
                     </div>
                   </div>
@@ -337,37 +337,39 @@ Running  WinRM              Windows Remote Management</pre>
                       <h3 data-text="forwardingTitle">可视化端口转发与回环防护</h3>
                       <span class="pill-ok" data-text="forwardGuardBadge">动态代理强制绑定 Loopback</span>
                     </div>
-                    <table>
-                      <caption class="sr-only" data-text="forwardList">转发规则示例</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col" data-text="rule">隧道规则</th>
-                          <th scope="col" data-text="listen">本机监听</th>
-                          <th scope="col" data-text="securityPolicy">安全策略</th>
-                          <th scope="col" data-text="status">状态</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td><strong>Grafana Internal</strong><span>prod-metrics:3000</span></td>
-                          <td><code>127.0.0.1:13000</code></td>
-                          <td data-text="policyAutoLoopback">本机回环 · 允许随会话自动启动</td>
-                          <td><span class="tunnel-state" data-text="running">运行中</span></td>
-                        </tr>
-                        <tr>
-                          <td><strong>SOCKS5 Dynamic</strong><span>bastion-gw</span></td>
-                          <td><code>127.0.0.1:1080</code></td>
-                          <td data-text="policySocksLoopback">SOCKS5/CONNECT 禁止暴露至局域网</td>
-                          <td><span class="tunnel-state" data-text="running">运行中</span></td>
-                        </tr>
-                        <tr>
-                          <td><strong>LAN Webhook Bridge</strong><span>dev-box:9000</span></td>
-                          <td><code>0.0.0.0:9000</code></td>
-                          <td data-text="policyManualExposed">非回环暴露监听 · 强制手动确认启动</td>
-                          <td><span class="tunnel-state stopped" data-text="manualWait">待手动启动</span></td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    <div class="tunnel-scroll" tabindex="0" role="region" aria-label="转发规则示例" data-label="forwardList">
+                      <table>
+                        <caption class="sr-only" data-text="forwardList">转发规则示例</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col" data-text="rule">隧道规则</th>
+                            <th scope="col" data-text="listen">本机监听</th>
+                            <th scope="col" data-text="securityPolicy">安全策略</th>
+                            <th scope="col" data-text="status">状态</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td><strong>Grafana Internal</strong><span>prod-metrics:3000</span></td>
+                            <td><code>127.0.0.1:13000</code></td>
+                            <td data-text="policyAutoLoopback">本机回环 · 允许随会话自动启动</td>
+                            <td><span class="tunnel-state" data-text="running">运行中</span></td>
+                          </tr>
+                          <tr>
+                            <td><strong>SOCKS5 Dynamic</strong><span>bastion-gw</span></td>
+                            <td><code>127.0.0.1:1080</code></td>
+                            <td data-text="policySocksLoopback">SOCKS5/CONNECT 禁止暴露至局域网</td>
+                            <td><span class="tunnel-state" data-text="running">运行中</span></td>
+                          </tr>
+                          <tr>
+                            <td><strong>LAN Webhook Bridge</strong><span>dev-box:9000</span></td>
+                            <td><code>0.0.0.0:9000</code></td>
+                            <td data-text="policyManualExposed">非回环暴露监听 · 强制手动确认启动</td>
+                            <td><span class="tunnel-state stopped" data-text="manualWait">待手动启动</span></td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -567,7 +569,7 @@ Running  WinRM              Windows Remote Management</pre>
             <strong data-text="buildCardTitle">在 macOS 上从源码打包</strong>
             <button type="button" class="copy-btn" data-copy-target="clone-command" data-text="copy">复制命令</button>
           </div>
-          <pre><code id="clone-command">git clone --branch v0.4.42 https://github.com/aimdotsh/pshell.git
+          <pre tabindex="0"><code id="clone-command">git clone --branch v0.4.42 https://github.com/aimdotsh/pshell.git
 cd pshell && bash scripts/bootstrap.sh
 viva package --format app,dmg</code></pre>
         </div>
@@ -577,7 +579,7 @@ viva package --format app,dmg</code></pre>
             <strong data-text="verifyCardTitle">核验安装包 SHA-256 校验和</strong>
             <a class="inline-link" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS</a>
           </div>
-          <pre><code id="verify-command">curl -fsSLO https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS
+          <pre tabindex="0"><code id="verify-command">curl -fsSLO https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
         </div>
       </div>

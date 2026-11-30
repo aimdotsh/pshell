@@ -14,7 +14,7 @@ const english = {
   swatchViolet: "Violet",
   swatchOrange: "Warm Orange",
   swatchGraphite: "Graphite",
-  themeToggleLabel: "Toggle dark or light theme",
+  themeToggleLabel: "Dark theme",
   productType: "Open-source desktop workbench",
   heroTitle: "Terminals, files, and remote desktops",
   heroAccent: "One native workbench",
@@ -26,6 +26,7 @@ const english = {
   metricRDP: "NLA and modern TLS by default for RDP",
   metricAI: "Authorized remote screenshot and input tools",
   metricPlatforms: "Native x64 & ARM64 builds across desktop OSes",
+  previewHeading: "Interactive workbench demo",
   previewContext: "Sample sessions",
   previewHosts: "Sample host inventory",
   hosts: "Hosts & Sessions",
@@ -38,6 +39,7 @@ const english = {
   tabSFTP: "Hardened SFTP",
   tabForwarding: "Port Forwarding",
   termRoute: "Via bastion-gw jump host · Kitty keyboard protocol",
+  clipboardGuardLabel: "Clipboard protection prompt",
   guardBadge: "OSC 52 Guard",
   oscPrompt: "Remote process requested writing 48 B to your local clipboard. Allow?",
   denyBtn: "Deny",
@@ -57,10 +59,10 @@ const english = {
   levelStudio: "Studio Video (16–235)",
   levelHigh: "High Contrast (28–218)",
   winWindowTitle: "Windows PowerShell · Service Console (win-bastion-04)",
-  levelsHintFull: "Showing raw 0–255 Full range: click Studio Video (16–235) or High Contrast (28–218) above to remap pixel levels live on the client without reconnecting.",
-  levelsHintSoft: "Soft (10–242) applied: gently trims near-white background glare while keeping mid-tones smooth.",
-  levelsHintStudio: "Studio Video (16–235) applied: cleanly clamps faint background patterns to pure white and sharpens text legibility—also ideal for clean AI OCR.",
-  levelsHintHigh: "High Contrast (28–218) applied: maximum foreground-background separation for washed-out remote desktop feeds.",
+  levelsHintFull: "Browser preview. Try another preset to compare the background and text contrast.",
+  levelsHintSoft: "Soft (10–242) reduces the intensity of the sample background.",
+  levelsHintStudio: "Studio Video (16–235) makes the sample background nearly white.",
+  levelsHintHigh: "High Contrast (28–218) gives the sample text the strongest separation.",
   aiZeroInstall: "Zero remote agent install · Never steals your physical cursor",
   winCertDialogTitle: "IIS TLS Certificate Binding (Port 443)",
   winCertDialogBody: "Current certificate expires in 3 days. Click Rebind Certificate to load the renewed PEM.",
@@ -70,12 +72,13 @@ const english = {
   codexIsolated: "Isolated Codex Profile",
   aiUserPrompt: "Inspect the active Windows dialog and complete the port 443 certificate rebinding.",
   disclosureTitle: "🔒 Session Screenshot Consent (DesktopDisclosure)",
-  disclosureDesc: "Allow sharing remote desktop screenshots of 'win-ops-agent' with your selected vision model for this request? Secrets in tool outputs are automatically redacted.",
-  approveShotBtn: "Approve session capture & simulate action",
-  approvedShotBtn: "✓ Capture approved · Action executed in background",
-  traceStep1: "Mapped 1280×720 → 1920×1080 coordinates; secrets auto-redacted",
-  traceStep2: "Injected left click at (642, 318); action result preserved even if follow-up shot lags",
-  traceStep3: "Sent Alt+R confirmation over virtual channel",
+  disclosureDesc: "Simulate consent to see sample screenshot sharing and input events. This browser demo uses sample data.",
+  approveShotBtn: "Simulate screenshot approval",
+  approvedShotBtn: "Reset demo",
+  simulationStatus: "Simulation complete. The sample actions are displayed below.",
+  traceStep1: "Shared the approved remote desktop screenshot",
+  traceStep2: "Clicked the certificate binding button at (642, 318)",
+  traceStep3: "Sent Alt+R to the remote desktop",
   thisDevice: "Local Sandboxed Folder",
   sftpLinkSafe: "Unsafe symlink targets blocked",
   localList: "Sample local files",
@@ -187,10 +190,10 @@ let activeLevel = "full";
 let shotApproved = false;
 
 const levelHintsZh = {
-  full: "当前为 0–255 原始全色阶：点击上方「视频色阶 (16–235)」或「高对比 (28–218)」实时体验客户端像素重映射，无需重连即可净化高光底纹并增强文字锐度。",
-  soft: "已应用 10–242 柔和对比：温和收敛近白高光底纹，同时保留平滑灰阶过渡。",
-  studio: "已应用 16–235 标准视频色阶：浅灰背景干扰被干净钳位至纯白，命令行文字锐利清晰，同时大幅提升视觉 AI 截屏识别率。",
-  high: "已应用 28–218 高对比度：针对色彩发灰的远程画面最大化前景色与背景分离度。"
+  full: document.querySelector("#levels-live-note").textContent,
+  soft: "柔和 (10–242) · 示例背景减淡。",
+  studio: "视频色阶 (16–235) · 示例背景接近纯白。",
+  high: "高对比 (28–218) · 示例文字与背景的对比最明显。"
 };
 
 const levelHintsEn = {
@@ -228,7 +231,7 @@ function updateDynamicText() {
   }
   const approveBtn = document.querySelector("#approve-shot-btn");
   if (approveBtn && shotApproved) {
-    approveBtn.textContent = language === "en" ? english.approvedShotBtn : "✓ 已批准本次会话截屏 · 后台鼠键已执行";
+    approveBtn.textContent = language === "en" ? english.approvedShotBtn : "重置演示";
   }
 }
 
@@ -256,7 +259,7 @@ function applyLanguage(next) {
   }
   languageButton.textContent = isEn ? "中文" : "EN";
   languageButton.lang = isEn ? "zh-CN" : "en";
-  languageButton.setAttribute("aria-label", isEn ? "切换到简体中文" : "Switch to English");
+  languageButton.setAttribute("aria-label", isEn ? "中文 · 切换到简体中文" : "EN · Switch to English");
   updateDynamicText();
 }
 
@@ -286,6 +289,7 @@ function applyTheme(theme) {
   const resolved = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = resolved;
   if (metaTheme) metaTheme.content = resolved === "dark" ? "#0a101a" : "#f6f8fa";
+  themeButton.setAttribute("aria-pressed", String(resolved === "dark"));
   themeButton.textContent = resolved === "dark" ? "☀" : "◐";
 }
 
@@ -308,7 +312,9 @@ const swatches = [...document.querySelectorAll("[data-accent-choice]")];
 function applyAccent(choice) {
   document.documentElement.dataset.accent = choice;
   for (const btn of swatches) {
-    btn.setAttribute("aria-checked", String(btn.dataset.accentChoice === choice));
+    const selected = btn.dataset.accentChoice === choice;
+    btn.setAttribute("aria-checked", String(selected));
+    btn.tabIndex = selected ? 0 : -1;
   }
 }
 try {
@@ -317,11 +323,23 @@ try {
     applyAccent(savedAccent);
   }
 } catch {}
-for (const btn of swatches) {
-  btn.addEventListener("click", () => {
-    const choice = btn.dataset.accentChoice;
-    applyAccent(choice);
-    try { window.localStorage.setItem("pshell-accent", choice); } catch {}
+function selectAccent(button) {
+  const choice = button.dataset.accentChoice;
+  applyAccent(choice);
+  try { window.localStorage.setItem("pshell-accent", choice); } catch {}
+}
+
+for (const button of swatches) {
+  button.addEventListener("click", () => selectAccent(button));
+  button.addEventListener("keydown", event => {
+    const offsets = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+    const offset = offsets[event.key];
+    if (offset === undefined) return;
+    event.preventDefault();
+    const index = swatches.indexOf(button);
+    const next = swatches[(index + offset + swatches.length) % swatches.length];
+    selectAccent(next);
+    next.focus();
   });
 }
 
@@ -374,7 +392,9 @@ for (const btn of levelButtons) {
   btn.addEventListener("click", () => {
     activeLevel = btn.dataset.level;
     if (rdpScreen) rdpScreen.dataset.displayLevel = activeLevel;
-    for (const b of levelButtons) b.classList.toggle("active", b === btn);
+    for (const button of levelButtons) {
+      button.setAttribute("aria-pressed", String(button === btn));
+    }
     updateDynamicText();
   });
 }
@@ -382,11 +402,18 @@ for (const btn of levelButtons) {
 /* AI Screenshot Disclosure Interactive Demo */
 const approveShotBtn = document.querySelector("#approve-shot-btn");
 const crosshair = document.querySelector("#ai-crosshair");
+const aiTrace = document.querySelector("#ai-trace-log");
+const aiDemoStatus = document.querySelector("#ai-demo-status");
 if (approveShotBtn) {
   approveShotBtn.addEventListener("click", () => {
     shotApproved = !shotApproved;
     approveShotBtn.classList.toggle("approved", shotApproved);
-    crosshair?.classList.toggle("pulsing", shotApproved);
+    approveShotBtn.setAttribute("aria-expanded", String(shotApproved));
+    crosshair.hidden = !shotApproved;
+    aiTrace.hidden = !shotApproved;
+    aiDemoStatus.textContent = shotApproved
+      ? (language === "en" ? english.simulationStatus : "演示完成。下方显示操作示例。")
+      : "";
     if (!shotApproved) {
       approveShotBtn.textContent = language === "en" ? english.approveShotBtn : chineseContent.get(approveShotBtn);
     } else {
@@ -412,6 +439,7 @@ for (const btn of document.querySelectorAll("[data-copy-target]")) {
       sel?.removeAllRanges();
       sel?.addRange(range);
       btn.textContent = isEn ? "Selected" : "已选中";
+      copyStatus.textContent = isEn ? "Command selected. Use your system copy shortcut." : "已选中命令，请使用系统复制快捷键。";
     }
     window.setTimeout(() => {
       btn.textContent = language === "en" ? english.copy : chineseContent.get(btn);
