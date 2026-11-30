@@ -5,6 +5,8 @@
   </p>
 </div>
 
+[官网](https://pshell.liups.com/) · [文档](https://pshell.liups.com/zh/docs/) · [下载](https://pshell.liups.com/zh/download/) · [更新日志](https://pshell.liups.com/zh/changelog/)
+
 **pshell** 是一款基于 GPU 原生渲染、离线隐私优先的跨平台桌面终端与远程运维工作台（支持 macOS、Windows、Linux）。在一个轻量原生窗口内集成 SSH/Mosh 终端、SFTP 文件管理、端口转发隧道、VNC/RDP 图形远程桌面以及多模态 AI 助手，不依赖 Electron 或内嵌浏览器运行时。
 
 ## 核心特性

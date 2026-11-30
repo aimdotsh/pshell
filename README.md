@@ -5,6 +5,8 @@
   </p>
 </div>
 
+[Website](https://pshell.liups.com/) · [Docs (中文)](https://pshell.liups.com/zh/docs/) · [Download](https://pshell.liups.com/zh/download/) · [Changelog](https://pshell.liups.com/zh/changelog/)
+
 **pshell** is a GPU-native, offline-first desktop terminal and remote access workbench for macOS, Windows, and Linux. SSH/Mosh terminals, SFTP file management, port forwarding, VNC/RDP remote desktops, and a multimodal AI assistant share a single lightweight native window without bundling a browser engine or Electron runtime.
 
 ## Highlights
