@@ -100,9 +100,7 @@ type Session struct {
 	// read out of the library's framebuffer.
 	buffer []byte
 	// picture is the size the server last made the desktop and the rectangles
-	// changed since the last Present. No pixels are kept here: Present reads
-	// them from the library's framebuffer, which is the session's one copy of
-	// the picture. Guarded by pictureMu.
+	// changed since the last Present. Guarded by pictureMu.
 	pictureMu     sync.Mutex
 	width, height int
 	sized         bool
@@ -110,7 +108,8 @@ type Session struct {
 	dirty         []desktop.Rect
 	// presentRects is the painting goroutine's copy of dirty for the Present in
 	// progress; it may keep its capacity between calls.
-	presentRects []desktop.Rect
+	presentRects  []desktop.Rect
+	surfaceFilter surfaceFilter
 }
 
 var _ desktop.Session = (*Session)(nil)
@@ -166,6 +165,11 @@ func (session *Session) SetDisplayLevels(levels desktop.DisplayLevels) {
 		return
 	}
 	session.levels = levels
+	session.surfaceFilter.version++
+	session.surfaceFilter.ready = nil
+	if !levels.UsesSurfaceClean() {
+		session.surfaceFilter.buffer = nil
+	}
 	if session.width > 0 && session.height > 0 {
 		session.dirty = append(session.dirty[:0], desktop.Rect{X: 0, Y: 0, Width: session.width, Height: session.height})
 	}
@@ -552,6 +556,8 @@ func (session *Session) syncSize() {
 		return
 	}
 	session.width, session.height = w, h
+	session.surfaceFilter.version++
+	session.surfaceFilter.ready = nil
 	session.sized = true
 	session.dirty = append(session.dirty[:0], desktop.Rect{X: 0, Y: 0, Width: w, Height: h})
 	session.pictureMu.Unlock()
@@ -574,8 +580,11 @@ func (session *Session) markDirty(x, y, width, height int) {
 	} else {
 		session.dirty = append(session.dirty, desktop.Rect{X: x, Y: y, Width: width, Height: height})
 	}
+	wake := !session.surfaceFilter.working || !session.levels.UsesSurfaceClean()
 	session.pictureMu.Unlock()
-	session.wake()
+	if wake {
+		session.wake()
+	}
 }
 
 // onBitmap is called on the receive goroutine after the library drew into its
@@ -600,10 +609,13 @@ func (session *Session) Size() (width, height int) {
 	return session.width, session.height
 }
 
-// Present brings dst up to date from the library's framebuffer: the changed
-// rectangles are read once, in rows, and no second full-screen copy is kept.
+// Present brings dst up to date from the library's framebuffer. The spatial
+// filter prepares its picture outside the display and receive loops.
 func (session *Session) Present(dst desktop.Presenter) bool {
 	session.pictureMu.Lock()
+	if session.levels.UsesSurfaceClean() {
+		return session.presentFiltered(dst, session.client.ReadRectBGRA)
+	}
 	if session.width <= 0 || session.height <= 0 || (!session.sized && len(session.dirty) == 0) {
 		session.pictureMu.Unlock()
 		return false
@@ -624,21 +636,12 @@ func (session *Session) Present(dst desktop.Presenter) bool {
 			dst.Update(x, y, w, h, pix, stride)
 		}
 	}
-	useClean := levels.UsesSurfaceClean()
 	for _, rect := range session.presentRects {
-		bandRows := rectBandRows
-		if useClean {
-			rect = rect.Expand(desktop.SurfaceCleanMargin, width, height)
-			if rect.Empty() {
-				continue
-			}
-			bandRows = rect.Height
-		}
-		need := rect.Width * bandRows * 4
+		need := rect.Width * rectBandRows * 4
 		if cap(session.buffer) < need {
 			session.buffer = make([]byte, need)
 		}
-		session.client.ReadRectBGRA(session.buffer[:need], rect.X, rect.Y, rect.Width, rect.Height, bandRows, emit)
+		session.client.ReadRectBGRA(session.buffer[:need], rect.X, rect.Y, rect.Width, rect.Height, rectBandRows, emit)
 	}
 	return true
 }
