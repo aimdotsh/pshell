@@ -13,6 +13,7 @@ import (
 	"pshell/internal/ai/llm"
 	"pshell/internal/ai/risk"
 	"pshell/internal/ai/store"
+	"pshell/internal/ai/tools"
 	"pshell/internal/desktop"
 	"pshell/internal/sshconn"
 )
@@ -62,6 +63,61 @@ func (c *capturableDesktop) SetClipboard(s string) error {
 	c.clips = append(c.clips, s)
 	c.recMu.Unlock()
 	return nil
+}
+
+func TestAIAskOnRemoteDesktopOffersEscalationInsteadOfCapture(t *testing.T) {
+	var request llm.Request
+	model := &scriptedModel{turn: func(_ int, req llm.Request) []llm.Event {
+		request = req
+		return toolTurn(tools.NameRequestAgentMode, `{"reason":"Inspecting the live desktop requires Agent mode"}`)
+	}}
+	_, options := newWorld(t)
+	options.Invalidate = func() {}
+	options.AIStorePath = filepath.Join(t.TempDir(), "ai.db")
+	options.AIProvider = func(store.Provider) llm.Provider { return model }
+	state := newTestState(t, options)
+	t.Cleanup(state.Close)
+	withModel(t, state)
+	state.ai.settings.contextLines = 8
+
+	view := newDesktopView(newCapturableDesktop(800, 600), false)
+	view.present()
+	state.sessions = append(state.sessions, Session{
+		ID: 77, Title: "Win-Desktop", phase: sshconn.PhaseConnected,
+		host: Host{Protocol: protocolRDP}, term: newTerminal(80, 24), desk: view,
+	})
+	state.activeSessionID = 77
+	state.activeSection = sectionTerminal
+
+	ask(state, "Describe the open window on the remote desktop", agent.ModeAsk)
+	pumpUntil(t, state, "Agent mode request", func() bool {
+		return len(state.ai.approvals) == 1 && state.ai.run == nil
+	})
+	if state.ai.mode != agent.ModeAsk || !state.ai.approvals[0].escalation {
+		t.Fatal("Ask must request the user's approval before switching to Agent")
+	}
+	if !strings.Contains(request.System, "[graphical remote desktop (RDP)]") ||
+		!strings.Contains(request.System, "live remote desktop operations (including screenshots) require switching to Agent") {
+		t.Fatal("Ask prompt must describe the target and explain how to request Agent mode")
+	}
+	if strings.Contains(request.System, tools.NameDesktopScreenshot) {
+		t.Fatal("Ask system prompt instructed the model to use a desktop screenshot tool")
+	}
+	hasDesktopContext := false
+	for _, msg := range request.Messages {
+		if strings.Contains(msg.Text, tools.NameDesktopScreenshot) {
+			t.Fatal("Ask session context instructed the model to use a desktop screenshot tool")
+		}
+		hasDesktopContext = hasDesktopContext || strings.Contains(msg.Text, "[Remote Desktop of Win-Desktop")
+	}
+	if !hasDesktopContext {
+		t.Fatal("Ask lost the desktop session context")
+	}
+	for _, spec := range request.Tools {
+		if spec.Name != tools.NameRequestAgentMode && spec.Name != tools.NameNoteQuery {
+			t.Fatalf("Ask offered unexpected tool %q", spec.Name)
+		}
+	}
 }
 
 func TestAIComputerUseEndToEndOnRemoteDesktop(t *testing.T) {
