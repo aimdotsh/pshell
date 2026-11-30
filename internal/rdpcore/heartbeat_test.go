@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"pshell/internal/rdpcore/protocol/sec"
 	"pshell/internal/rdpcore/protocol/tpkt"
 )
 
 // newHeartbeatClient is a client whose connection is a pipe: nothing arrives
 // from it unless a test says so, and every PDU it writes is handed to packets.
-func newHeartbeatClient(t *testing.T, timeout time.Duration) (*Client, <-chan []byte) {
+func newHeartbeatClient(t *testing.T, timeout time.Duration) (*Client, net.Conn, <-chan []byte) {
 	t.Helper()
 	server, conn := net.Pipe()
 	t.Cleanup(func() {
@@ -44,27 +45,15 @@ func newHeartbeatClient(t *testing.T, timeout time.Duration) (*Client, <-chan []
 			packets <- append([]byte(nil), buf[:n]...)
 		}
 	}()
-	return client, packets
-}
-
-func expectPacket(t *testing.T, packets <-chan []byte, what string) {
-	t.Helper()
-	select {
-	case _, ok := <-packets:
-		if !ok {
-			t.Fatalf("%s: the connection was closed", what)
-		}
-	case <-time.After(time.Second):
-		t.Fatalf("%s: no PDU was written", what)
-	}
+	return client, server, packets
 }
 
 // A hidden desktop tells the server not to send picture updates, so the server
 // may go silent indefinitely; that silence must not end the connection. Once
-// the picture is visible again the heartbeat measures silence again, and the
-// repaint the server then owes proves the link.
+// the picture is visible again the heartbeat starts a fresh silence budget.
 func TestHeartbeatWaitsWhileOutputIsSuppressed(t *testing.T) {
-	client, _ := newHeartbeatClient(t, 500*time.Millisecond)
+	client, _, _ := newHeartbeatClient(t, 500*time.Millisecond)
+	client.serverHeartbeatTimeout.Store(int64(500 * time.Millisecond))
 	ended := make(chan error, 1)
 	client.OnDisconnect(func(err error) { ended <- err })
 
@@ -73,7 +62,7 @@ func TestHeartbeatWaitsWhileOutputIsSuppressed(t *testing.T) {
 	}
 	// The server has not been heard from since long before it was suppressed.
 	client.lastReceived.Store(time.Now().Add(-time.Hour).UnixNano())
-	go client.heartbeatLoop()
+	go client.heartbeatLoop(client.done)
 
 	select {
 	case err := <-ended:
@@ -100,28 +89,65 @@ func TestHeartbeatWaitsWhileOutputIsSuppressed(t *testing.T) {
 	}
 }
 
-// The keepalive exists to measure the link, and a suppressed server must not
-// answer it: sending one would be work with nothing to prove.
-func TestKeepAlivePausesWhileOutputIsSuppressed(t *testing.T) {
-	client, packets := newHeartbeatClient(t, time.Hour)
+func TestIdleServerWithoutHeartbeatStaysConnectedUntilTransportCloses(t *testing.T) {
+	client, server, packets := newHeartbeatClient(t, 20*time.Millisecond)
+	ended := make(chan error, 1)
+	client.OnDisconnect(func(err error) { ended <- err })
+	client.lastReceived.Store(time.Now().Add(-time.Hour).UnixNano())
+	go client.receiveLoop()
+	go client.heartbeatLoop(client.done)
 
-	if err := client.SetOutputSuppressed(true); err != nil {
-		t.Fatalf("suppress output: %v", err)
-	}
-	expectPacket(t, packets, "suppress output")
-
-	client.sendKeepAlive()
 	select {
+	case err := <-ended:
+		t.Fatalf("idle server without heartbeats was disconnected: %v", err)
 	case got := <-packets:
-		t.Fatalf("a suppressed connection still sent %d bytes of keepalive", len(got))
+		t.Fatalf("heartbeat monitoring sent an unsolicited %d-byte packet", len(got))
 	case <-time.After(100 * time.Millisecond):
 	}
-
-	if err := client.SetOutputSuppressed(false); err != nil {
-		t.Fatalf("resume output: %v", err)
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
 	}
-	expectPacket(t, packets, "resume output")
+	select {
+	case err := <-ended:
+		if err == nil || errors.Is(err, ErrHeartbeatTimeout) {
+			t.Fatalf("transport closure was reported as %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("a broken transport was not detected without protocol heartbeats")
+	}
+}
 
-	client.sendKeepAlive()
-	expectPacket(t, packets, "keepalive after output resumed")
+func TestServerHeartbeatArmsTimeoutFromItsCadence(t *testing.T) {
+	client, _, _ := newHeartbeatClient(t, 100*time.Millisecond)
+	header := sec.EncodeBasicSecurityHeader(sec.BasicSecurityHeader{Flags: sec.Heartbeat})
+	if err := client.handleMessageChannel(append(header, 0, 0, 2, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if client.serverHeartbeatTimeout.Load() != 0 {
+		t.Fatal("a heartbeat with no interval armed the timeout")
+	}
+	if err := client.handleMessageChannel(append(header, 0, 5, 2, 3)); err != nil {
+		t.Fatalf("server heartbeat on the message channel: %v", err)
+	}
+	if got := time.Duration(client.serverHeartbeatTimeout.Load()); got != 25*time.Second {
+		t.Fatalf("negotiated timeout = %s, want 25s", got)
+	}
+	ended := make(chan error, 1)
+	client.OnDisconnect(func(err error) { ended <- err })
+	client.lastReceived.Store(time.Now().Add(-24 * time.Second).UnixNano())
+	go client.heartbeatLoop(client.done)
+	select {
+	case err := <-ended:
+		t.Fatalf("connection closed before the server's cadence allowed: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	client.lastReceived.Store(time.Now().Add(-26 * time.Second).UnixNano())
+	select {
+	case err := <-ended:
+		if !errors.Is(err, ErrHeartbeatTimeout) {
+			t.Fatalf("expired heartbeat ended the connection with %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no disconnect after the server heartbeat expired")
+	}
 }

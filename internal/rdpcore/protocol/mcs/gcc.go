@@ -76,6 +76,7 @@ const (
 	EarlyCapSupportMonitorLayout     uint16 = 0x0040
 	EarlyCapSupportNetCharAutodetect uint16 = 0x0080
 	EarlyCapSupportDynvcGfxProtocol  uint16 = 0x0100
+	EarlyCapSupportHeartbeatPDU      uint16 = 0x0400
 )
 
 // Keyboard types

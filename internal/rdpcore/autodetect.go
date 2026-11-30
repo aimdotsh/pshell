@@ -79,6 +79,16 @@ func (c *Client) handleMessageChannel(data []byte) error {
 			return fmt.Errorf("rdp network detection: %w", err)
 		}
 	}
+	if header.Flags&sec.Heartbeat != 0 {
+		// MS-RDPBCGR 2.2.16.1. The counts cover the warning and subsequent
+		// reconnection intervals. Allow at least three missed intervals.
+		if len(payload) == 4 && payload[0] == 0 && payload[1] != 0 && c.opts.HeartbeatTimeout > 0 {
+			interval := time.Duration(payload[1]) * time.Second
+			missed := max(3, int(payload[2])+int(payload[3]))
+			c.serverHeartbeatTimeout.Store(int64(max(c.opts.HeartbeatTimeout, interval*time.Duration(missed))))
+		}
+		return nil
+	}
 	if header.Flags&sec.AutodetectReq == 0 {
 		return fmt.Errorf("rdp network detection: unsupported security flags %#x", header.Flags)
 	}

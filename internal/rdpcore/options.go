@@ -111,9 +111,10 @@ type Options struct {
 	// Session
 	ConsoleSession bool // Connect to the console (admin) session
 
-	// Heartbeat — detects silent connection loss. Sends keepalive at half
-	// the timeout to provoke server responses. 0 = disabled.
-	HeartbeatTimeout time.Duration // Max time without server data before disconnect (default: 10s)
+	// HeartbeatTimeout is the minimum tolerated silence once the server sends
+	// a protocol heartbeat. Its advertised interval can extend the timeout.
+	// Zero disables protocol heartbeat monitoring.
+	HeartbeatTimeout time.Duration
 
 	// Auto-reconnect
 	AutoReconnect        bool // Reconnect automatically on connection loss

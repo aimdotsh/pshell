@@ -305,8 +305,9 @@ type Client struct {
 	onClipboardFilesProgress func(cliprdr.RemoteFilesProgress)
 	onClipboardFileList      func(files []cliprdr.RemoteFile, version uint64, err error)
 
-	// Heartbeat: last time we received any data from server (unix nanos)
-	lastReceived atomic.Int64
+	// The server's first heartbeat arms silence detection for this connection.
+	lastReceived           atomic.Int64
+	serverHeartbeatTimeout atomic.Int64
 	// outputSuppressed says the server was told to stop sending picture
 	// updates because nobody is looking at the desktop. Silence then proves
 	// nothing: the server is doing what it was asked.
@@ -514,6 +515,8 @@ func (c *Client) logRedirection(ri *pdu.RedirectInfo) {
 // connect establishes the connection; see Connect for the redirections.
 func (c *Client) connect() error {
 	c.setState(StateConnecting)
+	c.serverHeartbeatTimeout.Store(0)
+	c.outputSuppressed.Store(false)
 
 	// Step 1: TCP connection
 	addr := c.targetAddr()
@@ -744,13 +747,13 @@ func (c *Client) connect() error {
 	c.closeMu.Lock()
 	c.redirection = nil
 	c.reconnecting = false
+	done := c.done
 	c.closeMu.Unlock()
 	c.receiveLoopDone = make(chan struct{})
+	c.lastReceived.Store(time.Now().UnixNano())
 	go c.receiveLoop()
 	if c.opts.HeartbeatTimeout > 0 {
-		c.lastReceived.Store(time.Now().UnixNano())
-		go c.keepAliveLoop()
-		go c.heartbeatLoop()
+		go c.heartbeatLoop(done)
 	}
 
 	return nil
@@ -1056,6 +1059,9 @@ func (c *Client) mcsConnect() error {
 	coreData.EarlyCapabilityFlags |= mcs.EarlyCapSupportMonitorLayout
 	coreData.EarlyCapabilityFlags |= mcs.EarlyCapSupportNetCharAutodetect | mcs.EarlyCapValidConnectionType
 	coreData.ConnectionType = mcs.ConnectionTypeAutoDetect
+	if c.opts.HeartbeatTimeout > 0 {
+		coreData.EarlyCapabilityFlags |= mcs.EarlyCapSupportHeartbeatPDU
+	}
 	if c.opts.GFX {
 		coreData.EarlyCapabilityFlags |= mcs.EarlyCapSupportDynvcGfxProtocol
 	}
@@ -2626,62 +2632,25 @@ func (c *Client) dispatchPacket(pktType tpkt.PacketType, actionByte byte, data [
 	return false
 }
 
-// keepAliveLoop periodically sends a RefreshRect PDU to provoke server
-// responses for heartbeat detection. Runs at HeartbeatTimeout/2.
-// Uses a 0×0 refresh request — a pure protocol-level keepalive that
-// does not inject any input events (avoids triggering Sticky Keys, etc.).
-func (c *Client) keepAliveLoop() {
-	c.closeMu.Lock()
-	done := c.done
-	c.closeMu.Unlock()
-	ticker := time.NewTicker(c.opts.HeartbeatTimeout / 2)
+// heartbeatLoop uses the cadence announced by an actual Server Heartbeat PDU.
+// A server may send no graphics for an idle desktop, including when it
+// disregards a redraw request. Without heartbeats rely on transport errors.
+func (c *Client) heartbeatLoop(done <-chan struct{}) {
+	ticker := time.NewTicker(max(time.Millisecond, min(time.Second, c.opts.HeartbeatTimeout/2)))
 	defer ticker.Stop()
 	for {
 		select {
 		case <-done:
 			return
 		case <-ticker.C:
-			if c.State() != StateConnected {
-				return
-			}
-			c.sendKeepAlive()
-		}
-	}
-}
-
-// sendKeepAlive asks the server to repaint a single pixel, which proves it is
-// still reading. While output is suppressed the server was told not to send
-// picture data, so the request would have nothing to prove and nothing to show.
-func (c *Client) sendKeepAlive() {
-	if c.outputSuppressed.Load() {
-		return
-	}
-	_ = c.RefreshRect(0, 0, 0, 0)
-}
-
-// heartbeatLoop monitors lastReceived and triggers disconnect if the server
-// goes silent for longer than HeartbeatTimeout.
-func (c *Client) heartbeatLoop() {
-	c.closeMu.Lock()
-	done := c.done
-	c.closeMu.Unlock()
-	ticker := time.NewTicker(c.opts.HeartbeatTimeout / 2)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-done:
-			return
-		case <-ticker.C:
-			if c.outputSuppressed.Load() {
-				// The server was told to stop sending picture updates, so its
-				// silence is expected and says nothing about the link. The
-				// window starts again when output resumes.
+			timeout := time.Duration(c.serverHeartbeatTimeout.Load())
+			if timeout <= 0 || c.outputSuppressed.Load() {
 				continue
 			}
-			last := time.Unix(0, c.lastReceived.Load())
-			if time.Since(last) > c.opts.HeartbeatTimeout {
-				c.log.LogAttrs(context.Background(), slog.LevelWarn, "heartbeat timeout", slog.Duration("silence", time.Since(last)))
-				c.handleDisconnect(ErrHeartbeatTimeout)
+			silence := time.Since(time.Unix(0, c.lastReceived.Load()))
+			if silence > timeout {
+				c.log.LogAttrs(context.Background(), slog.LevelWarn, "heartbeat timeout", slog.Duration("silence", silence))
+				c.disconnectOnTransport(ErrHeartbeatTimeout, done)
 				return
 			}
 		}
@@ -2863,13 +2832,17 @@ func (c *Client) resizeViaReconnect() {
 // heartbeat timeout), it starts a reconnect loop; otherwise it calls the
 // onDisconnect callback.
 func (c *Client) handleDisconnect(err error) {
+	c.disconnectOnTransport(err, nil)
+}
+
+func (c *Client) disconnectOnTransport(err error, done <-chan struct{}) {
 	c.closeMu.Lock()
-	if c.closed || c.reconnecting {
+	if c.closed || c.reconnecting || (done != nil && done != c.done) {
 		c.closeMu.Unlock()
 		return
 	}
 
-	// Close done to stop receiveLoop, keepAliveLoop, heartbeatLoop.
+	// Close done to stop polling this transport.
 	close(c.done)
 
 	// A Server Redirection PDU is the server moving the session to another
@@ -6153,8 +6126,7 @@ func (c *Client) RefreshRect(x, y, width, height int) error {
 	}
 	// RefreshRect coordinates are inclusive: a w×h rect at (x,y) spans
 	// (x,y)..(x+w-1,y+h-1). A zero/negative size underflows x+width-1 to 0xFFFF,
-	// turning an "empty" request (e.g. the keepalive's RefreshRect(0,0,0,0)) into a
-	// full-screen refresh — which forces the server to repaint the whole desktop.
+	// turning an empty request into a full-screen refresh.
 	// Clamp to a minimal 1×1 so an empty request stays a single pixel.
 	if width < 1 {
 		width = 1
@@ -6325,9 +6297,8 @@ func (c *Client) SetOutputSuppressed(suppressed bool) error {
 	if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(true, 0, 0, uint16(w-1), uint16(h-1))); err != nil {
 		return err
 	}
-	// The server owes no updates until it is allowed to paint again: the
-	// silence the heartbeat measures starts now, and the repaint that follows
-	// is what proves the link is still there.
+	// Restart the silence budget after a pause. Some servers suspend their
+	// heartbeat traffic along with graphics updates.
 	c.lastReceived.Store(time.Now().UnixNano())
 	c.outputSuppressed.Store(false)
 	return nil
