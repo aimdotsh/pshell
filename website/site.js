@@ -1,21 +1,7 @@
 const english = {
-  skip: "Skip to content",
-  navLabel: "Site navigation",
-  navWorkbench: "Workbench",
-  navFeatures: "Capabilities",
-  navSecurity: "Security & Local",
   navDocs: "Docs",
   navChangelog: "Changelog",
   navGet: "Download",
-  releasePill: "v0.5.01",
-  accentPickerLabel: "Choose brand icon color",
-  swatchMint: "Mint",
-  swatchBlue: "Classic Blue",
-  swatchRed: "China Red",
-  swatchViolet: "Violet",
-  swatchOrange: "Warm Orange",
-  swatchGraphite: "Graphite",
-  themeToggleLabel: "Dark theme",
   productType: "Open-source desktop workbench",
   heroTitle: "Terminals, files, and remote desktops",
   heroAccent: "One native workbench",
@@ -137,20 +123,12 @@ const english = {
   storageUpdatesValue: "Manual install with SHA-256 verification",
   changelogTitle: "pshell v0.5.01",
   changelogSubtitle: "Choose a separate local profile at startup, load Skills in the AI assistant, and work in more responsive RDP sessions.",
-  footerDescription: "Open-source remote access workbench built with Viva.",
-  projectLinks: "Project links",
-  releasesNav: "Releases",
-  issues: "Issues",
-  noticeLink: "Notices"
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);
 
-const languageButton = document.querySelector("#language");
-const themeButton = document.querySelector("#theme-toggle");
-const metaTheme = document.querySelector("#meta-theme-color");
-const textNodes = [...document.querySelectorAll("[data-text]")];
-const labelNodes = [...document.querySelectorAll("[data-label]")];
+const textNodes = [...document.querySelectorAll("main [data-text]")];
+const labelNodes = [...document.querySelectorAll("main [data-label]")];
 const chineseContent = new Map(textNodes.map(node => [node, htmlNodes.has(node.dataset.text) ? node.innerHTML : node.textContent]));
 const chineseLabels = new Map(labelNodes.map(node => [node, node.getAttribute("aria-label")]));
 const zhTitle = document.title;
@@ -188,7 +166,7 @@ function detectClientOS() {
 
 function updateDownloadLink() {
   const os = detectClientOS();
-  document.querySelector("#smart-download-btn").href = os ? `zh/download/#download-${os}` : "zh/download/";
+  document.querySelector("#smart-download-btn").href = os ? `/zh/download/#download-${os}` : "/zh/download/";
 }
 
 function updateDynamicText() {
@@ -224,90 +202,7 @@ function applyLanguage(next) {
   for (const node of labelNodes) {
     node.setAttribute("aria-label", isEn ? english[node.dataset.label] : chineseLabels.get(node));
   }
-  languageButton.textContent = isEn ? "中文" : "EN";
-  languageButton.lang = isEn ? "zh-CN" : "en";
-  languageButton.setAttribute("aria-label", isEn ? "中文 · 切换到简体中文" : "EN · Switch to English");
   updateDynamicText();
-}
-
-function preferredLanguage() {
-  try {
-    const fromURL = new URL(window.location.href).searchParams.get("lang");
-    if (fromURL === "en" || fromURL === "zh") return fromURL;
-    return window.localStorage.getItem("pshell-language") || "zh";
-  } catch {
-    return "zh";
-  }
-}
-
-languageButton.addEventListener("click", () => {
-  const next = language === "zh" ? "en" : "zh";
-  applyLanguage(next);
-  try {
-    window.localStorage.setItem("pshell-language", next);
-    const url = new URL(window.location.href);
-    url.searchParams.set("lang", next);
-    window.history.replaceState(null, "", url);
-  } catch {}
-});
-
-/* Theme & 6-Color Brand Accent Switcher */
-function applyTheme(theme) {
-  const resolved = theme === "dark" ? "dark" : "light";
-  document.documentElement.dataset.theme = resolved;
-  if (metaTheme) metaTheme.content = resolved === "dark" ? "#0a101a" : "#f6f8fa";
-  themeButton.setAttribute("aria-pressed", String(resolved === "dark"));
-  themeButton.textContent = resolved === "dark" ? "☀" : "◐";
-}
-
-const initialTheme = (() => {
-  try {
-    const saved = window.localStorage.getItem("pshell-theme");
-    if (saved === "dark" || saved === "light") return saved;
-  } catch {}
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-})();
-applyTheme(initialTheme);
-
-themeButton.addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  applyTheme(next);
-  try { window.localStorage.setItem("pshell-theme", next); } catch {}
-});
-
-const swatches = [...document.querySelectorAll("[data-accent-choice]")];
-function applyAccent(choice) {
-  document.documentElement.dataset.accent = choice;
-  for (const btn of swatches) {
-    const selected = btn.dataset.accentChoice === choice;
-    btn.setAttribute("aria-checked", String(selected));
-    btn.tabIndex = selected ? 0 : -1;
-  }
-}
-try {
-  const savedAccent = window.localStorage.getItem("pshell-accent");
-  if (savedAccent && swatches.some(b => b.dataset.accentChoice === savedAccent)) {
-    applyAccent(savedAccent);
-  }
-} catch {}
-function selectAccent(button) {
-  const choice = button.dataset.accentChoice;
-  applyAccent(choice);
-  try { window.localStorage.setItem("pshell-accent", choice); } catch {}
-}
-
-for (const button of swatches) {
-  button.addEventListener("click", () => selectAccent(button));
-  button.addEventListener("keydown", event => {
-    const offsets = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
-    const offset = offsets[event.key];
-    if (offset === undefined) return;
-    event.preventDefault();
-    const index = swatches.indexOf(button);
-    const next = swatches[(index + offset + swatches.length) % swatches.length];
-    selectAccent(next);
-    next.focus();
-  });
 }
 
 /* Workbench Tabs & Sidebar Host Binding */
@@ -389,7 +284,8 @@ if (approveShotBtn) {
   });
 }
 
-/* Copy Buttons */
 updateDownloadLink();
-applyLanguage(preferredLanguage());
-languageButton.hidden = false;
+applyLanguage(document.documentElement.dataset.siteLanguage);
+document.addEventListener("pshell-language-change", () => {
+  applyLanguage(document.documentElement.dataset.siteLanguage);
+});

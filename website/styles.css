@@ -755,7 +755,10 @@ html[data-theme="dark"] .group-fix .change-group-head  { color: #fcd34d; backgro
 .footer-inner nav a:hover { color: var(--accent-strong); }
 
 /* Responsive */
-@media (max-width: 1120px) {
+@media (min-width: 1201px) {
+  .site-header:lang(en) .nav { column-gap: 1.15rem; }
+}
+@media (max-width: 1200px) {
   html { scroll-padding-top: 8rem; }
   .header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem 1rem; padding-block: .6rem; }
   .header-actions { justify-self: end; }

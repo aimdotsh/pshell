@@ -1,0 +1,137 @@
+(() => {
+  const english = {
+    skip: "Skip to content",
+    navLabel: "Site navigation",
+    navWorkbench: "Workbench",
+    navFeatures: "Capabilities",
+    navSecurity: "Security & Local",
+    navDocs: "Docs",
+    navChangelog: "Changelog",
+    navGet: "Download",
+    accentPickerLabel: "Choose brand icon color",
+    swatchMint: "Mint",
+    swatchBlue: "Classic Blue",
+    swatchRed: "China Red",
+    swatchViolet: "Violet",
+    swatchOrange: "Warm Orange",
+    swatchGraphite: "Graphite",
+    themeToggleLabel: "Dark theme",
+    footerDescription: "Open-source remote access workbench built with Viva.",
+    projectLinks: "Project links",
+    releasesNav: "Releases",
+    issues: "Issues",
+    noticeLink: "Notices"
+  };
+
+  const root = document.documentElement;
+  const header = document.querySelector(".site-header");
+  const footer = document.querySelector(".site-footer");
+  const skipLink = document.querySelector(".skip-link");
+  const themeButton = document.querySelector("#theme-toggle");
+  const metaTheme = document.querySelector("#meta-theme-color");
+  const languageButton = document.querySelector("#language");
+  const swatches = [...header.querySelectorAll("[data-accent-choice]")];
+  const localizedText = [skipLink, ...header.querySelectorAll("[data-text]"), ...footer.querySelectorAll("[data-text]")];
+  const localizedLabels = [...header.querySelectorAll("[data-label]"), ...footer.querySelectorAll("[data-label]")];
+  const chineseText = localizedText.map(node => node.textContent);
+  const chineseLabels = localizedLabels.map(node => node.getAttribute("aria-label"));
+  const resourcePage = document.querySelector(".resource-page");
+
+  function readPreference(name) {
+    try { return window.localStorage.getItem(name); } catch { return null; }
+  }
+
+  function writePreference(name, value) {
+    try { window.localStorage.setItem(name, value); } catch {}
+  }
+
+  function applyLanguage(language) {
+    const isEn = language === "en";
+    root.dataset.siteLanguage = isEn ? "en" : "zh";
+    for (const node of [header, footer, skipLink]) {
+      node.lang = isEn ? "en" : "zh-CN";
+    }
+    localizedText.forEach((node, index) => {
+      node.textContent = isEn ? (english[node.dataset.text] ?? chineseText[index]) : chineseText[index];
+    });
+    localizedLabels.forEach((node, index) => {
+      node.setAttribute("aria-label", isEn ? english[node.dataset.label] : chineseLabels[index]);
+    });
+    languageButton.textContent = isEn ? "中文" : "EN";
+    languageButton.lang = isEn ? "zh-CN" : "en";
+    if (resourcePage) {
+      languageButton.setAttribute("aria-label", isEn ? "中文 · 导航切换到简体中文" : "EN · Switch navigation to English");
+    } else {
+      languageButton.setAttribute("aria-label", isEn ? "中文 · 切换到简体中文" : "EN · Switch to English");
+    }
+    document.dispatchEvent(new Event("pshell-language-change"));
+  }
+
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    root.dataset.theme = isDark ? "dark" : "light";
+    metaTheme.content = isDark ? "#0a101a" : "#f6f8fa";
+    themeButton.setAttribute("aria-pressed", String(isDark));
+    themeButton.textContent = isDark ? "☀" : "◐";
+  }
+
+  function applyAccent(choice) {
+    root.dataset.accent = choice;
+    for (const button of swatches) {
+      const selected = button.dataset.accentChoice === choice;
+      button.setAttribute("aria-checked", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+  }
+
+  function selectAccent(button) {
+    const choice = button.dataset.accentChoice;
+    applyAccent(choice);
+    writePreference("pshell-accent", choice);
+  }
+
+  function restorePreferences() {
+    const requestedLanguage = new URL(window.location.href).searchParams.get("lang");
+    applyLanguage(requestedLanguage === "en" || requestedLanguage === "zh" ? requestedLanguage : readPreference("pshell-language"));
+    const savedTheme = readPreference("pshell-theme");
+    const browserTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : browserTheme);
+    const savedAccent = readPreference("pshell-accent");
+    applyAccent(swatches.some(button => button.dataset.accentChoice === savedAccent) ? savedAccent : "mint");
+  }
+
+  languageButton.addEventListener("click", () => {
+    const next = root.dataset.siteLanguage === "en" ? "zh" : "en";
+    writePreference("pshell-language", next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("lang", next);
+    window.history.replaceState(null, "", url);
+    applyLanguage(next);
+  });
+
+  themeButton.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    writePreference("pshell-theme", next);
+  });
+
+  const offsets = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+  for (const [index, button] of swatches.entries()) {
+    button.addEventListener("click", () => selectAccent(button));
+    button.addEventListener("keydown", event => {
+      const offset = offsets[event.key];
+      if (offset === undefined) return;
+      event.preventDefault();
+      const next = swatches[(index + offset + swatches.length) % swatches.length];
+      selectAccent(next);
+      next.focus();
+    });
+  }
+
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) restorePreferences();
+  });
+
+  restorePreferences();
+  languageButton.hidden = false;
+})();

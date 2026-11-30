@@ -1,28 +1,70 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-accent="mint">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="适用于 macOS、Windows 和 Linux。请选择与你的设备匹配的处理器架构。">
+  <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <script defer src="/site-chrome.js"></script>
   <title>下载 pshell v0.5.01 · pshell</title>
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到正文</a>
+  <a class="skip-link" href="#main" data-text="skip">跳到正文</a>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="pshell-glyph" viewBox="0 0 160 160">
+        <rect width="160" height="160" rx="34" fill="#0e1420"/>
+        <g transform="translate(12 13.2) scale(.84)">
+          <g transform="translate(4 8)">
+            <g fill="var(--brand-mark, #38dfae)">
+              <path fill-rule="evenodd" d="M13 55C13 25.2 37.2 1 67 1s54 24.2 54 54-24.2 54-54 54H37v30a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V55ZM67 23a32 32 0 1 0 0 64 32 32 0 1 0 0-64Z"/>
+              <path d="m49 44 12 11-12 11m22 1h14" fill="none" stroke="var(--brand-mark, #38dfae)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g fill="#edf2f8" transform="translate(17.93 106.8) scale(.55)">
+              <path d="M52.8 49.9c4 3.5 9.3 5.3 14.9 5.3 4.4 0 7-1.2 7-3.5 0-2.4-3-3.2-8.5-4.3-7.2-1.5-15.5-4.1-15.5-12.2 0-7.6 6.7-12.2 16.8-12.2 7.1 0 13.1 2 17.5 6l-5.6 6.3c-3.2-2.8-7.4-4-12.3-4-3.7 0-6 1-6 3.1 0 2.2 2.8 3 8 4.1C77 40.1 85.3 42.7 85.3 51c0 8-7.3 13-17.7 13C59.5 64 52 61.4 47.4 57l5.4-7.1Z"/>
+              <path d="M94 10h10.5v19c3-4 7.6-6 13-6 9.1 0 14.9 6.1 14.9 15.6V63h-10.5V40.5c0-5.3-2.6-8.2-7.8-8.2-5.7 0-9.6 3.9-9.6 9.4V63H94V10Z"/>
+              <path fill-rule="evenodd" d="M161.5 23c12.2 0 20.1 8.3 20.1 20.2V47h-29.9c1.3 5.3 5.5 8.1 11.1 8.1 4.8 0 8.2-1.7 11.2-4.8l6.4 5.3c-4.3 5.5-10.6 8.4-18.4 8.4-12.8 0-21.3-8.4-21.3-20.5 0-11.8 8.5-20.5 20.8-20.5Zm-9.7 16h19.5c-.8-4.7-4.4-7.4-9.7-7.4-5 0-8.7 2.8-9.8 7.4Z"/>
+              <path d="M191 10h10.5v53H191zm22 0h10.5v53H213z"/>
+            </g>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="/">
-        <img class="brand-svg" src="/assets/pshell-icon.svg" width="38" height="38" alt="">
-        <span>pshell<span class="brand-cursor">_</span></span>
-      </a>
-      <nav class="nav" aria-label="网站导航">
-        <a href="/zh/docs/">文档</a>
-        <a href="/zh/download/" aria-current="page">下载</a>
-        <a href="/zh/changelog/">更新日志</a>
+      <div class="brand-group">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.01" data-text="releasePill">v0.5.01</a>
+      </div>
+
+      <nav class="nav" aria-label="网站导航" data-label="navLabel">
+        <a href="/#workbench" data-text="navWorkbench">交互预览</a>
+        <a href="/#features" data-text="navFeatures">核心能力</a>
+        <a href="/#security" data-text="navSecurity">安全与本地</a>
+        <a href="/zh/docs/" hreflang="zh-CN" data-text="navDocs">文档</a>
+        <a href="/zh/download/" aria-current="page" hreflang="zh-CN" data-text="navGet">下载</a>
+        <a href="/zh/changelog/" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
       </nav>
+
       <div class="header-actions">
-        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+        <div class="accent-swatches" role="radiogroup" aria-label="切换图标主题色" data-label="accentPickerLabel">
+          <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="Mint" aria-label="薄荷绿" data-label="swatchMint"><i style="--swatch:#38dfae"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="blue" title="Blue" aria-label="经典蓝" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="red" title="China Red" aria-label="中国红" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="violet" title="Violet" aria-label="紫罗兰" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="orange" title="Orange" aria-label="活力橙" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="graphite" title="Graphite" aria-label="石墨灰" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
+        </div>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="深色主题" aria-pressed="false" data-label="themeToggleLabel">◐</button>
+        <button class="language" type="button" id="language" lang="en" aria-label="EN · Switch to English" hidden>EN</button>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </header>
@@ -75,11 +117,19 @@
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">
-      <a class="brand" href="/">pshell<span class="brand-cursor">_</span></a>
-      <nav aria-label="项目链接">
-        <a href="https://github.com/aimdotsh/pshell/releases">GitHub Releases</a>
-        <a href="https://github.com/aimdotsh/pshell/issues">问题反馈</a>
-        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+      <div class="footer-brand-col">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <p data-text="footerDescription">开源远程运维工作台，基于 Viva 构建。</p>
+      </div>
+      <nav aria-label="项目链接" data-label="projectLinks">
+        <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/releases" target="_blank" rel="noopener" data-text="releasesNav">版本发布</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" target="_blank" rel="noopener" data-text="issues">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/NOTICE" target="_blank" rel="noopener" data-text="noticeLink">开源致谢</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
       </nav>
     </div>
   </footer>
