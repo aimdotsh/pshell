@@ -33,6 +33,7 @@ var (
 	hitAIClose         = tree.ID(aiPanelHits, "ai-close")
 	hitAINew           = tree.ID(aiPanelHits, "ai-new")
 	hitAIHistory       = tree.ID(aiPanelHits, "ai-history")
+	hitAISkills        = tree.ID(aiPanelHits, "ai-skills")
 	hitAIMode          = tree.ID(aiPanelHits, "ai-mode")
 	hitAISetup         = tree.ID(aiPanelHits, "ai-setup")
 	hitAISend          = tree.ID(aiPanelHits, "ai-send")

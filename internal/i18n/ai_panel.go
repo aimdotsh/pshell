@@ -24,6 +24,9 @@ type AIPanelMessages struct {
 	Toggle    string
 	Close     string
 
+	Skills, SkillsEmpty, SkillsListFmt, SkillsHelp          string
+	SkillActiveFmt, SkillOff, SkillLoadFailedFmt, SkillBusy string
+
 	NewConversation       string
 	History               string
 	HistoryTitle          string

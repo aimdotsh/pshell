@@ -426,7 +426,7 @@ func (state *State) aiBuild(canvas *gfx.Canvas, view *aiRowView, item *aiItem, w
 			count := state.aiWrap(canvas, view, item.text, aiSizes.small, width-14)
 			view.height += aiReasonBody + float32(count)*aiSizes.smallLine
 		}
-	case aiNotice:
+	case aiNotice, aiLocalInfo:
 		count := state.aiWrap(canvas, view, item.text, aiSizes.small, width-2*aiNoticePadX)
 		view.height = 2*aiNoticePadY + float32(count)*aiSizes.smallLine
 	case aiTool:
@@ -848,6 +848,11 @@ func (state *State) declareAIPanelBody(c ui.C) {
 		ui.Row(c).Height(aiTitleRow).PadX(aiPad).Gap(4).Items(ui.Center).Children(func() {
 			ui.Icon(c, lucideIcons[iconBot]).Color(pal.accent).MarginSides(0, 4, 0, 0)
 			ui.Text(c, m.Title).FontSize(metrics.FontSizeM).Bold().Color(pal.text).LineHeight(22).Grow(1)
+			skillLabel := m.Skills
+			if ai.skillName != "" {
+				skillLabel = fmt.Sprintf(m.SkillActiveFmt, ai.skillName)
+			}
+			state.declareIconButton(c, hitAISkills, iconSparkles, skillLabel, ai.run != nil, historyStyle(ai.skillName != "")).Size(barToolSize, barToolSize)
 			panel.body.newChat = state.declareIconButton(c, hitAINew, iconPlus, m.NewConversation, ai.run != nil, iconButtonQuiet).Size(barToolSize, barToolSize)
 			panel.body.history = state.declareIconButton(c, hitAIHistory, iconHistory, m.History, false, historyStyle(panel.history)).Size(barToolSize, barToolSize)
 			panel.body.close = state.declareIconButton(c, hitAIClose, iconClose, m.Close, false, iconButtonQuiet).Size(barToolSize, barToolSize)
@@ -889,6 +894,8 @@ func (state *State) declareAIPanelBody(c ui.C) {
 			c.After(state.closeAIPanel)
 		case canvas.Clicked(hitAIHistory):
 			c.After(state.toggleAIHistory)
+		case canvas.Clicked(hitAISkills) && state.ai.run == nil:
+			c.After(state.aiShowSkills)
 		case canvas.Clicked(hitAINew) && state.ai.run == nil:
 			c.After(state.newAIConversationFromPanel)
 		}
@@ -1414,10 +1421,14 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 				})
 			}
 		})
-	case aiNotice:
+	case aiNotice, aiLocalInfo:
+		fill, ink := withAlpha(pal.danger, 0.12), pal.danger
+		if item.kind == aiLocalInfo {
+			fill, ink = pal.surface, pal.text
+		}
 		root.Children(func() {
-			f.Column().PadSides(aiNoticePadY, aiNoticePadX, aiNoticePadY, aiNoticePadX).Background(withAlpha(pal.danger, 0.12)).Radius(radius.control).Children(func() {
-				aiTextLines(f, view.lines, aiSizes.small, aiSizes.smallLine, pal.danger)
+			f.Column().PadSides(aiNoticePadY, aiNoticePadX, aiNoticePadY, aiNoticePadX).Background(fill).Radius(radius.control).Children(func() {
+				aiTextLines(f, view.lines, aiSizes.small, aiSizes.smallLine, ink)
 			})
 		})
 	case aiTool:

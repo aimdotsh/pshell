@@ -1391,10 +1391,18 @@ var TraditionalMessages = Messages{
 	ConnChangedShort:           "主機金鑰已變更，未傳送任何資料。",
 }
 var traditionalAIPanel = AIPanelMessages{
-	Title:     "AI 助手",
-	ToggleTip: "AI 助手",
-	Toggle:    "切換 AI 助手",
-	Close:     "關閉助手",
+	Skills:             "本機 Skill",
+	SkillsEmpty:        "尚未安裝本機 Skill。",
+	SkillsListFmt:      "本機 Skill\n%s",
+	SkillsHelp:         "輸入 /skills folder 開啟目錄。每個 Skill 放在各自的子目錄中，包含一個 SKILL.md。用 /skill <名稱> [任務] 在目前對話中啟用，用 /skills off 退出。",
+	SkillActiveFmt:     "目前的 Skill · %s",
+	SkillOff:           "目前的對話未啟用 Skill。",
+	SkillLoadFailedFmt: "無法載入 Skill %s（%v）。輸入 /skills 查看已安裝的 Skill。",
+	SkillBusy:          "目前的回覆結束後再切換 Skill。",
+	Title:              "AI 助手",
+	ToggleTip:          "AI 助手",
+	Toggle:             "切換 AI 助手",
+	Close:              "關閉助手",
 
 	NewConversation:       "新對話",
 	History:               "對話歷史",

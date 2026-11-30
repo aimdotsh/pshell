@@ -1396,6 +1396,15 @@ var chineseAIPanel = AIPanelMessages{
 	Toggle:    "切换 AI 助手",
 	Close:     "关闭助手",
 
+	Skills:             "本地 Skill",
+	SkillsEmpty:        "还没有安装本地 Skill。",
+	SkillsListFmt:      "本地 Skill\n%s",
+	SkillsHelp:         "输入 /skills folder 打开目录。每个 Skill 放在单独的子目录中，包含一个 SKILL.md。用 /skill <名称> [任务] 在当前对话中启用，用 /skills off 退出。",
+	SkillActiveFmt:     "当前 Skill · %s",
+	SkillOff:           "当前对话未启用 Skill。",
+	SkillLoadFailedFmt: "无法加载 Skill %s（%v）。输入 /skills 查看已安装的 Skill。",
+	SkillBusy:          "当前回复结束后再切换 Skill。",
+
 	NewConversation:       "新对话",
 	History:               "对话历史",
 	HistoryTitle:          "历史对话",

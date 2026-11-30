@@ -1396,6 +1396,15 @@ var englishAIPanel = AIPanelMessages{
 	Toggle:    "Toggle AI assistant",
 	Close:     "Close assistant",
 
+	Skills:             "Local Skills",
+	SkillsEmpty:        "No local Skills installed.",
+	SkillsListFmt:      "Local Skills\n%s",
+	SkillsHelp:         "Use /skills folder to open the folder. Place each Skill in its own subfolder with a SKILL.md file. Use /skill <name> [task] to select one for this conversation or /skills off to clear it.",
+	SkillActiveFmt:     "Active Skill · %s",
+	SkillOff:           "No Skill selected for this conversation.",
+	SkillLoadFailedFmt: "Could not load Skill %s (%v). Use /skills to see installed Skills.",
+	SkillBusy:          "Wait for the current reply to finish before changing Skills.",
+
 	NewConversation:       "New conversation",
 	History:               "Conversation history",
 	HistoryTitle:          "History",
