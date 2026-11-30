@@ -85,29 +85,40 @@ func Load(profile, name string) (string, error) {
 	if err := requireDirectory(root, name); err != nil {
 		return "", err
 	}
-	path := filepath.Join(name, file)
-	info, err := root.Lstat(path)
+	data, err := readSkillFile(root, filepath.Join(name, file))
 	if err != nil {
 		return "", err
 	}
+	return skillBody(data, name)
+}
+
+func readSkillFile(root *os.Root, path string) ([]byte, error) {
+	info, err := root.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
 	if !info.Mode().IsRegular() {
-		return "", errors.New("SKILL.md must be a regular file")
+		return nil, errors.New("SKILL.md must be a regular file")
 	}
 	if info.Size() > limit {
-		return "", errors.New("SKILL.md exceeds 64 KiB")
+		return nil, errors.New("SKILL.md exceeds 64 KiB")
 	}
 	f, err := root.Open(path)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(data) > limit {
-		return "", errors.New("SKILL.md exceeds 64 KiB")
+		return nil, errors.New("SKILL.md exceeds 64 KiB")
 	}
+	return data, nil
+}
+
+func skillBody(data []byte, name string) (string, error) {
 	if !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
 		return "", errors.New("SKILL.md must be UTF-8 text")
 	}

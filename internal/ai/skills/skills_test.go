@@ -1,12 +1,57 @@
 package skills
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestImportAcceptsFolderAndFileWithoutOverwriting(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "shared workflows", "wechat")
+	if err := os.MkdirAll(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const workflow = "Verify the draft before continuing."
+	path := filepath.Join(source, file)
+	if err := os.WriteFile(path, []byte(workflow), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "reference.md"), []byte("local reference"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, sourcePath := range []string{source + string(filepath.Separator), path} {
+		profile := t.TempDir()
+		name, body, err := Import(profile, sourcePath)
+		if err != nil || name != "wechat" || body != workflow {
+			t.Fatalf("Import(%q) = %q, %q, %v", sourcePath, name, body, err)
+		}
+		if names, err := List(profile); err != nil || !slices.Equal(names, []string{"wechat"}) {
+			t.Fatalf("List = %v, %v", names, err)
+		}
+		if _, _, err := Import(profile, sourcePath); err != nil {
+			t.Fatalf("re-importing the same Skill: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(profile, folder, "wechat", "reference.md")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected reference file: %v", err)
+		}
+		other := filepath.Join(t.TempDir(), "wechat")
+		if err := os.Mkdir(other, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(other, file), []byte("Different instructions."), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Import(profile, other); !errors.Is(err, ErrImportConflict) {
+			t.Fatalf("conflicting import = %v", err)
+		}
+		if got, err := Load(profile, "wechat"); err != nil || got != workflow {
+			t.Fatalf("original Skill changed: %q, %v", got, err)
+		}
+	}
+}
 
 func TestWorkflowsAreProfileLocalAndReadOnly(t *testing.T) {
 	profile, other := t.TempDir(), t.TempDir()

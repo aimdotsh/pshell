@@ -76,3 +76,35 @@ func TestSkillSelectionSurvivesFollowUpsAndAskEscalation(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillPathImportsIntoTheProfileAndKeepsTheTask(t *testing.T) {
+	model := &scriptedModel{turn: func(_ int, _ llm.Request) []llm.Event { return textTurn("Done.") }}
+	state, _ := assistantTestSession(t, model)
+	source := filepath.Join(t.TempDir(), "shared skills", "wechat")
+	if err := os.MkdirAll(source, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const instructions = "Verify the draft before taking action."
+	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte(instructions), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state.ai.input.Insert(`/skill "` + source + string(filepath.Separator) + `"`)
+	if !state.aiSend() || state.ai.skillName != "wechat" || len(model.requests) != 0 {
+		t.Fatalf("import a folder without calling the provider: skill=%q, notice=%q", state.ai.skillName, state.ai.notice)
+	}
+	if body, err := skills.Load(filepath.Dir(state.options.StatePath), "wechat"); err != nil || body != instructions {
+		t.Fatalf("installed Skill = %q, %v", body, err)
+	}
+	const question = "检查草稿"
+	ask(state, `/skill "`+filepath.Join(source, "SKILL.md")+`" `+question, agent.ModeAsk)
+	pumpUntil(t, state, "the Skill request", func() bool { return state.ai.run == nil })
+	if len(model.requests) != 1 || !strings.Contains(model.requests[0].System, instructions) {
+		t.Fatal("the installed Skill did not reach the model")
+	}
+	if got := model.requests[0].Messages[0].Text; got != question {
+		t.Fatalf("task sent to the model = %q, want %q", got, question)
+	}
+	if state.ai.skillName != "wechat" {
+		t.Fatalf("the selected name was not normalized: %q", state.ai.skillName)
+	}
+}

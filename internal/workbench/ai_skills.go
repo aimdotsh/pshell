@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -28,12 +29,19 @@ func (skill aiSkill) prompt() string {
 
 type aiSkillCommand struct {
 	verb, name, task string
+	badQuotes        bool
 }
 
 func parseAISkillCommand(question string) aiSkillCommand {
 	verb, rest := splitAICommand(question)
 	if verb != "/skill" && verb != "/skills" {
 		return aiSkillCommand{}
+	}
+	if verb == "/skill" && (strings.HasPrefix(rest, `"`) || strings.HasPrefix(rest, "'")) {
+		name, suffix, closed := strings.Cut(rest[1:], rest[:1])
+		task := strings.TrimLeftFunc(suffix, unicode.IsSpace)
+		return aiSkillCommand{verb: verb, name: name, task: task,
+			badQuotes: !closed || name == "" || (suffix != "" && suffix == task)}
 	}
 	name, task := splitAICommand(rest)
 	return aiSkillCommand{verb: verb, name: name, task: task}
@@ -47,16 +55,28 @@ func splitAICommand(line string) (string, string) {
 }
 
 func (command aiSkillCommand) local() bool {
-	return command.verb == "/skills" || command.verb == "/skill" && command.task == ""
+	return command.badQuotes || command.verb == "/skills" || command.verb == "/skill" && command.task == ""
 }
 
-func (state *State) aiLoadSkill(name string) (aiSkill, bool) {
-	if name == "" {
+func (state *State) aiLoadSkill(selection string) (aiSkill, bool) {
+	if selection == "" {
 		return aiSkill{}, true
 	}
-	value, err := skills.Load(filepath.Dir(state.options.StatePath), name)
+	profile, m := filepath.Dir(state.options.StatePath), state.messages.AIPanel
+	name := selection
+	var value string
+	var err error
+	if filepath.IsAbs(selection) {
+		name, value, err = skills.Import(profile, selection)
+	} else {
+		value, err = skills.Load(profile, name)
+	}
 	if err != nil {
-		state.ai.notice = fmt.Sprintf(state.messages.AIPanel.SkillLoadFailedFmt, name, err)
+		if errors.Is(err, skills.ErrImportConflict) {
+			state.ai.notice = fmt.Sprintf(m.SkillImportConflictFmt, name)
+		} else {
+			state.ai.notice = fmt.Sprintf(m.SkillLoadFailedFmt, selection, err)
+		}
 		return aiSkill{}, false
 	}
 	return aiSkill{name: name, instructions: value}, true
@@ -86,12 +106,16 @@ func (state *State) aiSkillInfo(message string) {
 func (state *State) aiLocalSkillCommand(command aiSkillCommand) bool {
 	ai, m := &state.ai, state.messages.AIPanel
 	switch {
+	case command.badQuotes:
+		ai.notice = m.SkillPathQuotes
+		return false
 	case command.verb == "/skill" && command.name != "":
-		if _, ok := state.aiLoadSkill(command.name); !ok {
+		skill, ok := state.aiLoadSkill(command.name)
+		if !ok {
 			return false
 		}
-		ai.skillName = command.name
-		state.aiSkillInfo(fmt.Sprintf(m.SkillActiveFmt, command.name))
+		ai.skillName = skill.name
+		state.aiSkillInfo(fmt.Sprintf(m.SkillActiveFmt, skill.name))
 	case command.verb == "/skills" && command.name == "off" && command.task == "":
 		ai.skillName = ""
 		state.aiSkillInfo(m.SkillOff)

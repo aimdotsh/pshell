@@ -26,6 +26,7 @@ type AIPanelMessages struct {
 
 	Skills, SkillsEmpty, SkillsListFmt, SkillsHelp          string
 	SkillActiveFmt, SkillOff, SkillLoadFailedFmt, SkillBusy string
+	SkillImportConflictFmt, SkillPathQuotes                 string
 
 	NewConversation       string
 	History               string
