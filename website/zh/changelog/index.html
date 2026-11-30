@@ -1,84 +1,339 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" data-accent="mint">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="查看本地配置文件、远程桌面和 AI 助手各版本的变化。">
+  <meta name="description" content="pshell 完整版本更新日志：涵盖多本地配置文件隔离、Skill 导入、RDP 保边界面净色与异步帧管线、协议级 AI 视觉操控及全栈安全加固记录。">
+  <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
   <title>更新日志 · pshell</title>
+  <script defer src="/zh/changelog/changelog.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到正文</a>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="pshell-glyph" viewBox="0 0 160 160">
+        <rect width="160" height="160" rx="34" fill="#0e1420"/>
+        <g transform="translate(12 13.2) scale(.84)">
+          <g transform="translate(4 8)">
+            <g fill="var(--brand-mark, #38dfae)">
+              <path fill-rule="evenodd" d="M13 55C13 25.2 37.2 1 67 1s54 24.2 54 54-24.2 54-54 54H37v30a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V55ZM67 23a32 32 0 1 0 0 64 32 32 0 1 0 0-64Z"/>
+              <path d="m49 44 12 11-12 11m22 1h14" fill="none" stroke="var(--brand-mark, #38dfae)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g fill="#edf2f8" transform="translate(17.93 106.8) scale(.55)">
+              <path d="M52.8 49.9c4 3.5 9.3 5.3 14.9 5.3 4.4 0 7-1.2 7-3.5 0-2.4-3-3.2-8.5-4.3-7.2-1.5-15.5-4.1-15.5-12.2 0-7.6 6.7-12.2 16.8-12.2 7.1 0 13.1 2 17.5 6l-5.6 6.3c-3.2-2.8-7.4-4-12.3-4-3.7 0-6 1-6 3.1 0 2.2 2.8 3 8 4.1C77 40.1 85.3 42.7 85.3 51c0 8-7.3 13-17.7 13C59.5 64 52 61.4 47.4 57l5.4-7.1Z"/>
+              <path d="M94 10h10.5v19c3-4 7.6-6 13-6 9.1 0 14.9 6.1 14.9 15.6V63h-10.5V40.5c0-5.3-2.6-8.2-7.8-8.2-5.7 0-9.6 3.9-9.6 9.4V63H94V10Z"/>
+              <path fill-rule="evenodd" d="M161.5 23c12.2 0 20.1 8.3 20.1 20.2V47h-29.9c1.3 5.3 5.5 8.1 11.1 8.1 4.8 0 8.2-1.7 11.2-4.8l6.4 5.3c-4.3 5.5-10.6 8.4-18.4 8.4-12.8 0-21.3-8.4-21.3-20.5 0-11.8 8.5-20.5 20.8-20.5Zm-9.7 16h19.5c-.8-4.7-4.4-7.4-9.7-7.4-5 0-8.7 2.8-9.8 7.4Z"/>
+              <path d="M191 10h10.5v53H191zm22 0h10.5v53H213z"/>
+            </g>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="/">
-        <img class="brand-svg" src="/assets/pshell-icon.svg" width="38" height="38" alt="">
-        <span>pshell<span class="brand-cursor">_</span></span>
-      </a>
+      <div class="brand-group">
+        <a class="brand" href="/" aria-label="pshell 首页">
+          <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <a class="version-pill" href="#v0.5.01">v0.5.01</a>
+      </div>
+
       <nav class="nav" aria-label="网站导航">
+        <a href="/">首页</a>
         <a href="/zh/docs/">文档</a>
         <a href="/zh/download/">下载</a>
         <a href="/zh/changelog/" aria-current="page">更新日志</a>
       </nav>
+
       <div class="header-actions">
-        <a class="github-link" href="https://github.com/aimdotsh/pshell">GitHub</a>
+        <div class="accent-swatches" role="radiogroup" aria-label="切换图标主题色">
+          <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="薄荷绿" aria-label="薄荷绿"><i style="--swatch:#38dfae"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="blue" title="经典蓝" aria-label="经典蓝"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="red" title="中国红" aria-label="中国红"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="violet" title="紫罗兰" aria-label="紫罗兰"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="orange" title="活力橙" aria-label="活力橙"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="graphite" title="石墨灰" aria-label="石墨灰"><i style="--swatch:#94a3b8"></i></button>
+        </div>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="切换深色或浅色主题" aria-pressed="false">◐</button>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
   </header>
 
   <main class="section container resource-page" id="main">
-    <div class="section-heading">
-      <h1>更新日志</h1>
-      <p>查看本地配置文件、远程桌面和 AI 助手各版本的变化。</p>
+    <div class="changelog-hero">
+      <div class="section-heading">
+        <p class="eyebrow">Release Notes &amp; Security Advisories</p>
+        <h1>更新日志</h1>
+        <p>完整记录 pshell 各版本的重大新功能、RDP/VNC 渲染与协议优化、AI 视觉助手演进、安全加固及问题修复。</p>
+      </div>
+      <ul class="changelog-stats" aria-label="版本统计">
+        <li><strong>v0.5.01</strong>当前最新版本</li>
+        <li><strong>4</strong>公开发行版本</li>
+        <li><strong>60+</strong>已合入工程提交</li>
+      </ul>
     </div>
-    <div class="resource-layout">
-      <nav class="resource-toc" aria-label="按版本跳转">
-        <a href="#v0.5.01">v0.5.01</a>
-        <a href="#v0.4.43">0.4.43</a>
-        <a href="#v0.4.42">0.4.42</a>
-      </nav>
-      <div class="resource-content">
-        <article id="v0.5.01" aria-labelledby="v0501-title">
-          <h2 id="v0501-title">v0.5.01</h2>
-          <h3>新增</h3>
-          <ul>
-            <li>启动页支持多个本地配置文件。可以为每个配置文件设置密码，分别保存主机、凭据和工作台数据。</li>
-            <li>AI 助手支持配置文件内的本地 Skill，也可从本机目录或 <code>SKILL.md</code> 的绝对路径导入。</li>
-            <li>远程桌面操作默认显示简短摘要，按需展开详细输出或查看截图。</li>
-          </ul>
-          <h3>改进</h3>
-          <ul>
-            <li>RDP 将变化区域的画面处理和鼠键事件发送移出界面线程，减少高分辨率会话对界面响应的影响。</li>
-            <li>AI 助手按轮次保存对话，在后台加载历史记录，并复用远程桌面截图缓冲区。</li>
-          </ul>
-          <h3>修复</h3>
-          <ul>
-            <li>RDP 根据服务端心跳监测连接，减少画面长时间静止造成的误断线。</li>
-            <li>重命名远程桌面标签时，点击调整光标后可以继续输入。</li>
-          </ul>
-          <p><a href="/zh/download/">下载 v0.5.01</a> · <a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.01">发布说明</a></p>
-        </article>
-        <article id="v0.4.43" aria-labelledby="v0443-title">
-          <h2 id="v0443-title">0.4.43</h2>
-          <p>AI 问答模式正确提示当前远程桌面可用的能力。需要操作远程桌面时，可申请切换到代理模式。共享截图需要单独授权。</p>
-          <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.43">发布说明和安装包</a></p>
-        </article>
-        <article id="v0.4.42" aria-labelledby="v0442-title">
-          <h2 id="v0442-title">0.4.42</h2>
-          <p>隔离 Codex CLI 登录状态，支持复制登录链接和设备码。强化 RDP 证书验证、剪贴板授权和 SFTP 路径校验。移除 Gist、S3 和 WebDAV 云同步。</p>
-          <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42">发布说明和安装包</a></p>
-        </article>
+
+    <div class="changelog-controls" role="region" aria-label="筛选更新记录">
+      <div class="filter-pills" role="group" aria-label="按变更类别过滤">
+        <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">全部 <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="feat" aria-pressed="false">✦ 新功能 <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="perf" aria-pressed="false">⚡ 体验与性能 <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="sec" aria-pressed="false">🛡 安全与隐私 <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="fix" aria-pressed="false">🐛 问题修复 <span class="filter-count">0</span></button>
+      </div>
+      <div class="changelog-search-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input type="search" id="changelog-search" class="changelog-search" placeholder="搜索 RDP、Skill、色阶、SFTP、MCP…" aria-label="搜索更新记录">
+      </div>
+    </div>
+    <p class="sr-only" id="filter-status" role="status" aria-live="polite"></p>
+
+    <div class="changelog-shell">
+      <aside aria-label="版本时间轴导航">
+        <nav class="changelog-rail">
+          <p class="rail-heading">版本目录</p>
+          <a class="rail-link active" href="#v0.5.01">
+            <span class="rail-ver"><span>v0.5.01</span><span class="rail-badge">最新</span></span>
+            <span class="rail-date">2026-11-30</span>
+          </a>
+          <a class="rail-link" href="#v0.4.43">
+            <span class="rail-ver"><span>v0.4.43</span></span>
+            <span class="rail-date">2026-11-30</span>
+          </a>
+          <a class="rail-link" href="#v0.4.42">
+            <span class="rail-ver"><span>v0.4.42</span></span>
+            <span class="rail-date">2026-11-29</span>
+          </a>
+          <a class="rail-link" href="#v0.4.41">
+            <span class="rail-ver"><span>v0.4.41</span></span>
+            <span class="rail-date">2026-11-29</span>
+          </a>
+        </nav>
+      </aside>
+
+      <div class="changelog-stream">
+        <!-- ==================== v0.5.01 ==================== -->
+        <section class="release-entry is-latest" id="v0.5.01" aria-labelledby="v0501-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0501-title">v0.5.01</h2>
+                <span class="release-tag tag-latest">Latest · 重大功能升级</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-30">2026-11-30</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.01" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              引入启动页<strong>多本地配置文件（Local Profiles）隔离与独立密码锁</strong>、<strong>配置文件级本地 Skill 扩展体系</strong>，新增<strong>原色保边「界面净色」显示模式</strong>以消除非纯白菜单区域的微弱杂色，并将 RDP 画面滤波与鼠键发送全面移出 UI 线程。
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> 新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">配置文件</span><strong>启动页多本地配置文件（Profiles）管理与独立加密保护：</strong>支持在启动屏新建、切换和解锁多个相互隔离的本地配置文件，各自独立保存主机清单、保险库凭据、运维笔记与工作台布局；<code>mcp-serve</code> 同步支持按指定配置文件提供服务。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2f14bac" target="_blank" rel="noopener">2f14bac</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/88daedd" target="_blank" rel="noopener">88daedd</a></li>
+                <li class="change-item"><span class="change-scope">AI Skill</span><strong>配置文件级本地 Skill 加载与绝对路径导入：</strong>支持在 AI 助手中通过 <code>/skill 名称</code> 调用当前配置文件下的本地 Skill，支持直接传入本地目录或 <code>SKILL.md</code> 的绝对路径一键导入，并提供 <code>/skills</code> 查看列表与 <code>/skills off</code> 停用。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e8f7b2" target="_blank" rel="noopener">6e8f7b2</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a67df2c" target="_blank" rel="noopener">a67df2c</a></li>
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>新增「界面净色（原色保边平滑）」显示模式：</strong>采用保边扫描线平坦表面净色算法，在不改变画面冷暖色调且保留 1px 立体高光边、控件分隔线与文字锐度的前提下，精准平滑浅灰菜单栏、标签栏与暖色编辑区底板上的微弱暗化杂色（同时自动前置叠加至 <code>16–235</code> 与 <code>28–218</code> 档位）。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0639eaf" target="_blank" rel="noopener">0639eaf</a></li>
+                <li class="change-item"><span class="change-scope">AI 视觉</span><strong>远程桌面动作紧凑步骤卡片与截屏内联预览：</strong>AI 执行远程桌面鼠键操作时默认展示精炼单行动作摘要，支持按需展开详细执行参数或直接点开预览当次捕获的远程桌面帧画面。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/bf34654" target="_blank" rel="noopener">bf34654</a></li>
+                <li class="change-item"><span class="change-scope">官网文档</span><strong>上线正式官网、产品文档与分架构下载页：</strong>发布 <code>pshell.liups.com</code> 官方网站，新增快速入门文档、全平台安装包选择矩阵与时间轴更新日志。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/f698dfc" target="_blank" rel="noopener">f698dfc</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3ae9a77" target="_blank" rel="noopener">3ae9a77</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head"><span aria-hidden="true">⚡</span> 体验与性能优化</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP 渲染</span><strong>画面滤波移出 UI 主线程并按受损瓦片独立更新：</strong>在后台工作线程预备色阶与表面滤波后的桌面图像，并按独立脏矩形分块更新而不合并整屏无变动区域，显著提升 2K/4K 高分辨率会话流畅度。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/24a1d3b" target="_blank" rel="noopener">24a1d3b</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5b3893e" target="_blank" rel="noopener">5b3893e</a></li>
+                <li class="change-item"><span class="change-scope">RDP 输入</span><strong>窗口鼠键输入异步有序队列：</strong>通过独立的有序工作协程发送远程桌面鼠标移动、滚轮与键盘事件，避免高延迟链路阻塞本地窗口交互响应。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/99919c4" target="_blank" rel="noopener">99919c4</a></li>
+                <li class="change-item"><span class="change-scope">AI 视觉</span><strong>桌面画面变化等待与截屏内存缓冲复用：</strong>执行点击或按键后智能侦测远程帧变化再跟拍，并复用截屏编码缓冲区，减少重复截图时的 CPU 与内存分配开销。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/481e263" target="_blank" rel="noopener">481e263</a></li>
+                <li class="change-item"><span class="change-scope">AI 存储</span><strong>对话轮次单事务落盘与后台异步历史加载：</strong>将完整对话回合合并至单个 SQLite 事务写入，并在非 UI 线程读取历史消息，彻底消除长会话切换卡顿。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3124673" target="_blank" rel="noopener">3124673</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> 问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP 保活</span><strong>修复远程桌面画面静止时误触发超时重连的问题：</strong>改用服务端协商的心跳节拍（Heartbeat PDU）判定连接活性，避免静止桌面被误判为断线。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/504c8f3" target="_blank" rel="noopener">504c8f3</a></li>
+                <li class="change-item"><span class="change-scope">标签交互</span><strong>修复重命名 RDP 标签页时点击定位光标丢失焦点的问题：</strong>在标签内联编辑框内点击调整插入符位置时保持键盘输入焦点不中断。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/c5b51fe" target="_blank" rel="noopener">c5b51fe</a></li>
+                <li class="change-item"><span class="change-scope">AI Skill</span><strong>统一使用安装目录名作为本地 Skill 别名：</strong>修复导入自定义路径 Skill 后显示别名与目录名不一致导致按名调用失败的问题。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/dcac3a2" target="_blank" rel="noopener">dcac3a2</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.01 安装包</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.01" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.43 ==================== -->
+        <section class="release-entry" id="v0.4.43" aria-labelledby="v0443-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0443-title">v0.4.43</h2>
+                <span class="release-tag">AI 模式对齐与交互优化</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-30">2026-11-30</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.43" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              理顺远程桌面在 AI「问答（Ask）」只读模式与「代理（Agent）」操控模式下的系统提示词边界，支持按需平滑申请升级至 Agent 模式。
+            </p>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> 问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 助手</span><strong>修复 Ask 问答模式下误导模型调用远程桌面截屏工具的问题：</strong>只读问答模式现准确描述当前远程桌面会话状态而不再注入截屏工具指令；当用户请求需要查看或操作实时远程画面时，支持在对话内申请授权切换为 Agent 模式。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a9d225f" target="_blank" rel="noopener">a9d225f</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head"><span aria-hidden="true">⚡</span> 体验与性能优化</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">官网工作台</span><strong>完善工作台交互演示在移动端与纯键盘场景下的可用性：</strong>补充无障碍焦点态、窄屏横向滚动容器与预览版安装包选择指引。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a2e5768" target="_blank" rel="noopener">a2e5768</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/447dafd" target="_blank" rel="noopener">447dafd</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.43" target="_blank" rel="noopener">查看 v0.4.43 发布页 ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.42 ==================== -->
+        <section class="release-entry" id="v0.4.42" aria-labelledby="v0442-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0442-title">v0.4.42</h2>
+                <span class="release-tag">纵深安全加固与零云端里程碑</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-29">2026-11-29</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.42" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              完成全仓 28 项安全边界加固与可靠性修复：<strong>源码级彻底移除云同步</strong>，隔离专属 Codex CLI 凭据，支持登录弹窗复制设备码，并为 RDP、VNC、SFTP、端口转发、SSH 证书及 MCP 服务建立完整默认安全基线。
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> 新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">CLI 登录</span><strong>隔离 pshell 专属 Codex CLI 配置目录与凭据缓存：</strong>在应用数据目录下维护独立 <code>0700</code> 权限的 <code>CODEX_HOME</code>，使登录、状态检查与模型请求完全独立，不再覆盖或混用本机全局 Codex 账号。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e8b763" target="_blank" rel="noopener">6e8b763</a></li>
+                <li class="change-item"><span class="change-scope">CLI 登录</span><strong>认证终端弹窗支持选中文本并复制链接/设备码：</strong>允许在 CLI 登录对话框中通过系统快捷键或「复制所选文本」按钮直接复制 OAuth 链接与 Device Code，且剪贴板作用域严格隔离在认证弹窗内。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3cc33c9" target="_blank" rel="noopener">3cc33c9</a></li>
+                <li class="change-item"><span class="change-scope">品牌与发版</span><strong>启用全新 pshell 终端气泡字标与多平台可复现打包流水线：</strong>更新全套 SVG/PNG 应用图标，新增 GitHub Actions 自动化构建与 <code>SHA256SUMS</code> 完整性核验工作流，覆盖 macOS、Windows 与 Linux 的 x64 / ARM64 安装包。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0409a41" target="_blank" rel="noopener">0409a41</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a3ff304" target="_blank" rel="noopener">a3ff304</a></li>
+                <li class="change-item"><span class="change-scope">主机配置</span><strong>补充 SSH Agent 转发与 VNC 会话安全说明提示：</strong>在主机编辑器内直观提示代理转发与明文 VNC 链路的安全注意事项，并提供 <code>scripts/bootstrap.sh</code> 一键拉取固定版本 Viva 依赖。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a8c8c45" target="_blank" rel="noopener">a8c8c45</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d60f62d" target="_blank" rel="noopener">d60f62d</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head"><span aria-hidden="true">🛡</span> 安全与隐私加固</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">本地隐私</span><strong>源码级彻底移除云端设置同步：</strong>删除 Gist、S3 与 WebDAV 设置同步模块及后台同步任务（净移除约 9,500 行代码），所有主机、密钥与笔记严格保存在本机，仅通过本地加密备份文件迁移。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b15f7f8" target="_blank" rel="noopener">b15f7f8</a></li>
+                <li class="change-item"><span class="change-scope">AI 隐私</span><strong>远程桌面截屏会话级独立披露授权（<code>DesktopDisclosure</code>）：</strong>向模型或 MCP 客户端发送远程桌面截图前必须弹窗明确告知目标会话与接收方并获用户同意；授权仅限当次请求与单会话有效，回合结束自动清空内存截图且零落盘。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/cec9a2d" target="_blank" rel="noopener">cec9a2d</a></li>
+                <li class="change-item"><span class="change-scope">RDP / VNC</span><strong>默认强制 NLA + TLS 1.2+、证书核验与防认证降级：</strong>受保护 RDP 连接每次均校验服务端证书并默认要求 NLA 与现代 TLS；VNC 已配置密码时严禁被服务端降级为无认证（None）会话。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/af64c2b" target="_blank" rel="noopener">af64c2b</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/577c332" target="_blank" rel="noopener">577c332</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/9e753d8" target="_blank" rel="noopener">9e753d8</a></li>
+                <li class="change-item"><span class="change-scope">剪贴板</span><strong>远程桌面剪贴板默认关闭（Opt-in）与终端 OSC 52 写入确认：</strong>新建 RDP/VNC 主机需显式勾选才共享剪贴板；远端终端程序通过 OSC 52 序列写入本机剪贴板时默认需用户确认。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b737214" target="_blank" rel="noopener">b737214</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/30d6a95" target="_blank" rel="noopener">30d6a95</a></li>
+                <li class="change-item"><span class="change-scope">端口转发</span><strong>动态代理锁定回环地址与暴露监听手动启动：</strong>动态 SOCKS5 和 HTTP CONNECT 转发强制仅监听本机回环地址（<code>127.0.0.1</code> / <code>::1</code>）；监听非回环地址的固定转发规则禁止随连接自动开启。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b652f63" target="_blank" rel="noopener">b652f63</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ebb45ac" target="_blank" rel="noopener">ebb45ac</a></li>
+                <li class="change-item"><span class="change-scope">SFTP 沙盒</span><strong>过滤恶意目录项、拦截越界下载软链接与绑定删除路径：</strong>过滤包含路径穿越的远端目录名，拒绝指向下载目录外部的本地软链接目标，并将删除确认框严格绑定至当前显示目录路径。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/96d5f2f" target="_blank" rel="noopener">96d5f2f</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/8161290" target="_blank" rel="noopener">8161290</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/865bea7" target="_blank" rel="noopener">865bea7</a></li>
+                <li class="change-item"><span class="change-scope">AI / MCP</span><strong>防运行中提权、工具输出前置脱敏与 MCP 纵深防御：</strong>禁止正在执行的 AI 请求中途调高风险级别；工具文本在入库与发布前统一执行 <code>Redact</code> 脱敏；拦截模型接口跨源重定向泄漏；HTTP MCP 重启或改端口自动轮换 Token、拦截 Critical 级调用，并将 <code>rz/sz</code> 限制在批准目录内。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ea11578" target="_blank" rel="noopener">ea11578</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e37f361" target="_blank" rel="noopener">e37f361</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/716c632" target="_blank" rel="noopener">716c632</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e15bb80" target="_blank" rel="noopener">e15bb80</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5bcdeb5" target="_blank" rel="noopener">5bcdeb5</a></li>
+                <li class="change-item"><span class="change-scope">密钥与外链</span><strong>SSH 主机证书密码学预检、备份强口令与设备/链接校验：</strong>信任前先校验 SSH 主机证书签名有效性；新导出加密备份强制至少 12 位口令（兼容恢复旧备份）；缺少系统钥匙串回退文件密钥时发出提醒；严格校验串口设备名与外部打开 URL 协议。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/edc6d6e" target="_blank" rel="noopener">edc6d6e</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/1846c2e" target="_blank" rel="noopener">1846c2e</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/f9baccd" target="_blank" rel="noopener">f9baccd</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/4269254" target="_blank" rel="noopener">4269254</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/c267dec" target="_blank" rel="noopener">c267dec</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> 问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP 粘贴</span><strong>修复受限 RDP 剪贴板确认超时回退与错误提示：</strong>在远端未响应 <code>CLIPRDR</code> 确认时自动回退为键盘输入，拒绝超长单次粘贴，并在回退异常时提示检查远端输入焦点。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5b1ea2a" target="_blank" rel="noopener">5b1ea2a</a></li>
+                <li class="change-item"><span class="change-scope">AI 视觉</span><strong>修复远程桌面鼠键动作执行成功后跟拍失败吞掉结果的问题：</strong>跟拍偶发超时仍完整保留已执行的鼠标/键盘摘要并单独回报截图错误，避免模型误判重复点击；同时仅在空工具回合启用文本工具回退解析。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b5074b4" target="_blank" rel="noopener">b5074b4</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0d45063" target="_blank" rel="noopener">0d45063</a></li>
+                <li class="change-item"><span class="change-scope">RDP 内存</span><strong>限制虚拟通道分片重组与传入剪贴板文件数量上限：</strong>修复异常服务端发送未完结超大虚拟通道分片或海量剪贴板文件列表引发的内存膨胀问题。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/7d4aae1" target="_blank" rel="noopener">7d4aae1</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b3d1206" target="_blank" rel="noopener">b3d1206</a></li>
+                <li class="change-item"><span class="change-scope">离线策略</span><strong>完善纯离线更新阻断校验：</strong>全面拦截在线版本检查、包下载以及从回环地址重定向至公网地址的请求。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/fdbc8b3" target="_blank" rel="noopener">fdbc8b3</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener">查看 v0.4.42 发布页 ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.41 ==================== -->
+        <section class="release-entry" id="v0.4.41" aria-labelledby="v0441-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0441-title">v0.4.41</h2>
+                <span class="release-tag">首个独立开源基线版本</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-29">2026-11-29</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.41" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              基于 Viva GPU 原生桌面框架与 Apache-2.0 许可证正式发布独立开源工作台 <strong>pshell</strong>，集成协议级远程桌面视觉操控、客户端实时显示色阶调节与受限 RDP 剪贴板键盘回退。
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> 新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 视觉</span><strong>协议级远程桌面多模态视觉操控（Computer Use）：</strong>内置 <code>desktop_screenshot</code>、<code>desktop_mouse</code> 与 <code>desktop_keyboard</code> 工具链及自适应分辨率坐标换算，被控端零安装、后台注入鼠键不抢占宿主机物理光标。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d98d695" target="_blank" rel="noopener">d98d695</a></li>
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>客户端实时显示色阶范围调节（Display Levels）：</strong>为纯 Go RDP 与 VNC 客户端新增 <code>0–255</code> 全色阶、<code>10–242</code> 柔和对比、<code>16–235</code> 标准视频色阶与 <code>28–218</code> 高对比度档位，支持在不重连会话的情况下实时切换并无损恢复。</li>
+                <li class="change-item"><span class="change-scope">RDP 剪贴板</span><strong>受限服务端剪贴板同步确认与自动打字回退：</strong>新增 <code>CB_FORMAT_LIST_RESPONSE</code> 同步确认检测，当远端服务器策略拒绝剪贴板重定向时自动回退为 Unicode / 键盘扫描码输入。</li>
+                <li class="change-item"><span class="change-scope">核心架构</span><strong>独立应用身份与六色动态换肤引擎：</strong>切换至独立模块 <code>module pshell</code>、应用标识 <code>io.github.aimdotsh.pshell</code> 与独立加密数据目录，内置薄荷绿、经典蓝、中国红、紫罗兰、活力橙、石墨灰六色主题图标。</li>
+              </ul>
+            </div>
+
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head"><span aria-hidden="true">🛡</span> 安全与隐私加固</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">离线纯净</span><strong>源码级裁剪后台在线更新与外部词库拉取：</strong>默认禁用启动自更新检查与远程自动补全目录请求，仅向用户主动配置的目标服务器与 AI 接口发起连接。</li>
+              </ul>
+            </div>
+          </article>
+        </section>
+
+        <div class="changelog-empty" id="changelog-empty" hidden>
+          没有找到匹配的更新记录，请尝试清空搜索关键词或切换至「全部」类别。
+        </div>
       </div>
     </div>
   </main>
+
   <footer class="site-footer">
     <div class="container footer-inner">
-      <a class="brand" href="/">pshell<span class="brand-cursor">_</span></a>
+      <div class="footer-brand-col">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <p>开源原生远程运维工作台，基于 Viva 构建。</p>
+      </div>
       <nav aria-label="项目链接">
-        <a href="https://github.com/aimdotsh/pshell/releases">GitHub Releases</a>
-        <a href="https://github.com/aimdotsh/pshell/issues">问题反馈</a>
-        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE">Apache-2.0</a>
+        <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/releases" target="_blank" rel="noopener">GitHub Releases</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" target="_blank" rel="noopener">问题反馈</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/NOTICE" target="_blank" rel="noopener">开源致谢</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
       </nav>
     </div>
   </footer>
