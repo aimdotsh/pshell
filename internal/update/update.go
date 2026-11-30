@@ -26,7 +26,7 @@ import (
 )
 
 // Current is the version of this build. A test keeps it equal to viva.toml's.
-const Current = "0.4.43"
+const Current = "0.5.01"
 
 // 离线安全定制版已清空全部在线更新源地址，确保编译产物不含外部更新域名。
 const Feed = ""
@@ -291,8 +291,15 @@ func checkVivaPackageAt(ctx context.Context, client *http.Client, feedURL string
 		}
 		publicKeys = append(publicKeys, key)
 	}
+	// Viva requires SemVer numbers without leading zeros. Keep Current as the
+	// published version and normalize it for the feed comparison only.
+	parts, ok := parse(Current)
+	if !ok {
+		return Release{}, fmt.Errorf("update: invalid current version %q", Current)
+	}
+	comparisonVersion := fmt.Sprintf("%d.%d.%d", parts[0], parts[1], parts[2])
 	vivaClient, err := vivaupdate.New(vivaupdate.Config{
-		FeedURL: feedURL, PublicKeys: publicKeys, Current: Current, HTTP: client,
+		FeedURL: feedURL, PublicKeys: publicKeys, Current: comparisonVersion, HTTP: client,
 	})
 	if err != nil {
 		return Release{}, err
