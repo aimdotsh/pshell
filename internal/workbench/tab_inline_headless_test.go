@@ -249,3 +249,65 @@ func TestTabMenuRenameTakesFocusFromTerminal(t *testing.T) {
 		t.Fatal("typing and Enter did not rename the terminal tab")
 	}
 }
+
+func TestTabRenameKeepsFocusWhenClickingTitleOverDesktop(t *testing.T) {
+	remote := newFileDesktop()
+	state, _ := fileDesktopState(t, remote, false, Options{})
+	session := openTabInlineSession(t, state)
+	desktopHit := state.activeTerminalFocusHit()
+	x, y := tabHitCenter(t, session, desktopHit)
+	if err := session.Click(x, y); err != nil {
+		t.Fatal(err)
+	}
+	if session.Snapshot().Focused != desktopHit || !state.desktopHoldsTheKeyboard() {
+		t.Fatal("the desktop did not receive initial focus")
+	}
+
+	workspace := state.deck.ActiveWorkspace()
+	x, y = tabHitCenter(t, session, hitTabList.At(int(workspace)))
+	if err := session.RightClick(x, y); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.ClickLabel(state.messages.MenuRenameTab); err != nil {
+		t.Fatal(err)
+	}
+	if session.Snapshot().Focused != hitTabInline {
+		t.Fatal("rename did not take focus from the desktop")
+	}
+	if err := session.Type("发布站点"); err != nil {
+		t.Fatal(err)
+	}
+
+	x, y = tabHitCenter(t, session, hitTabInline)
+	if err := session.Press(x, y); err != nil {
+		t.Fatal(err)
+	}
+	// A native single-line field reports the new caret position on mouse down.
+	if err := session.Driver().SelectText(2, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Release(x, y); err != nil {
+		t.Fatal(err)
+	}
+	if session.Snapshot().Focused != hitTabInline {
+		t.Fatal("clicking to place the caret returned focus to the desktop")
+	}
+	if state.desktopHoldsTheKeyboard() {
+		t.Fatal("the desktop still holds the keyboard during rename")
+	}
+	if err := session.Type("测试"); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Keys("Enter"); err != nil {
+		t.Fatal(err)
+	}
+	if got := state.tabLabel(state.workspaceTabs[0]); state.tabInlineActive() || got != "发布测试站点" {
+		t.Fatalf("saved tab label = %q, want %q", got, "发布测试站点")
+	}
+	if !state.desktopHoldsTheKeyboard() {
+		t.Fatal("saving the name did not restore desktop keyboard capture")
+	}
+	if typed := remote.typedTexts(); len(typed) != 0 {
+		t.Fatalf("rename text reached the desktop: %q", typed)
+	}
+}

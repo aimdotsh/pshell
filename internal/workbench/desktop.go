@@ -958,11 +958,10 @@ func (state *State) toggleCapture(view *desktopView) {
 	}
 }
 
-// desktopHoldsTheKeyboard reports whether a remote desktop is what the user is typing into: the
-// session in front is a live desktop whose keyboard has not been handed back to Motty, in a
-// window that is showing, with no dialog of Motty's over it.
+// desktopHoldsTheKeyboard reports whether the visible remote desktop owns keyboard input.
 func (state *State) desktopHoldsTheKeyboard() bool {
-	if state.activeSection != sectionTerminal || state.modal != modalNone || state.winChrome.minimized ||
+	if state.activeSection != sectionTerminal || state.modal != modalNone || state.tabInlineActive() ||
+		state.winChrome.minimized ||
 		(state.windowVisible != nil && !state.windowVisible()) {
 		return false
 	}
