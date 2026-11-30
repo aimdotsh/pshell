@@ -53,6 +53,7 @@ type AIPanelMessages struct {
 	RunToolFmt              string
 	RunApproval             string
 	RunStopping             string
+	RunSaving               string
 	RunCompleted            string
 	RunStopped              string
 	RunElapsedFmt           string

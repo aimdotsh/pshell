@@ -27,6 +27,34 @@ func openTemp(t testing.TB) (*Store, string) {
 	return s, path
 }
 
+func TestSaveTurnKeepsMessageOrderAndRejectsTheWholeInvalidBatch(t *testing.T) {
+	db, _ := openTemp(t)
+	batch := []StoredMessage{
+		{Role: "user", Text: "question"},
+		{Role: "assistant", Text: "answer"},
+	}
+	id, err := db.SaveTurn(0, "test conversation", "desktop", batch)
+	if err != nil || id == 0 {
+		t.Fatalf("SaveTurn = %d, %v", id, err)
+	}
+	invalid := []StoredMessage{
+		{Role: "user", Text: "this must not be saved"},
+		{Role: "assistant", Text: strings.Repeat("x", MaxTextBytes+1)},
+	}
+	if _, err := db.SaveTurn(id, "", "", invalid); err == nil {
+		t.Fatal("SaveTurn accepted an oversized message")
+	}
+	messages, err := db.Messages(id)
+	if err != nil || len(messages) != len(batch) {
+		t.Fatalf("Messages = %v, %v", messages, err)
+	}
+	for i, message := range messages {
+		if message.Text != batch[i].Text || message.ID == 0 {
+			t.Fatalf("stored message %d = %+v", i, message)
+		}
+	}
+}
+
 func TestFileModes(t *testing.T) {
 	s, path := openTemp(t)
 	if runtime.GOOS == "windows" {

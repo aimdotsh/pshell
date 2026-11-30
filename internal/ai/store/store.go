@@ -809,16 +809,22 @@ func (s *Store) CreateConversation(title, sessionLabel string) (Conversation, er
 		return Conversation{}, err
 	}
 	now := time.Now()
-	res, err := s.db.Exec(`INSERT INTO conversations(title,session_label,created,updated) VALUES(?,?,?,?)`,
-		title, sessionLabel, now.UnixNano(), now.UnixNano())
+	id, err := insertConversation(s.db, title, sessionLabel, now.UnixNano())
 	if err != nil {
-		return Conversation{}, wrapDB(err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Conversation{}, wrapDB(err)
+		return Conversation{}, err
 	}
 	return Conversation{ID: id, Title: title, SessionLabel: sessionLabel, Created: toTime(now.UnixNano()), Updated: toTime(now.UnixNano())}, nil
+}
+
+func insertConversation(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, title, label string, now int64) (int64, error) {
+	res, err := db.Exec(`INSERT INTO conversations(title,session_label,created,updated) VALUES(?,?,?,?)`, title, label, now, now)
+	if err != nil {
+		return 0, wrapDB(err)
+	}
+	id, err := res.LastInsertId()
+	return id, wrapDB(err)
 }
 
 // RenameConversation changes a title without touching Updated.
@@ -896,7 +902,17 @@ func (s *Store) Conversations(query string, limit int) ([]Conversation, error) {
 
 // Messages returns a conversation's messages in insertion order.
 func (s *Store) Messages(conversationID int64) ([]StoredMessage, error) {
-	rows, err := s.stMsgs.Query(conversationID)
+	return readMessages(s.stMsgs.Query(conversationID))
+}
+
+// MessagePage returns the next messages after afterID in insertion order.
+func (s *Store) MessagePage(ctx context.Context, conversationID, afterID int64, limit int) ([]StoredMessage, error) {
+	return readMessages(s.db.QueryContext(ctx,
+		`SELECT id, role, text, reasoning, tool_json, created FROM messages WHERE conversation_id=? AND id>? ORDER BY id LIMIT ?`,
+		conversationID, afterID, limit))
+}
+
+func readMessages(rows *sql.Rows, err error) ([]StoredMessage, error) {
 	if err != nil {
 		return nil, wrapDB(err)
 	}
@@ -917,30 +933,17 @@ func (s *Store) Messages(conversationID int64) ([]StoredMessage, error) {
 // AppendMessage adds a message and bumps the conversation's Updated time. The
 // stored message (with ID and Created filled in) is returned.
 func (s *Store) AppendMessage(conversationID int64, m StoredMessage) (StoredMessage, error) {
-	for _, f := range []struct {
-		name string
-		n    int
-	}{{"text", len(m.Text)}, {"reasoning", len(m.Reasoning)}, {"tool json", len(m.ToolJSON)}} {
-		if f.n > MaxTextBytes {
-			return StoredMessage{}, &LimitError{Field: f.name, Size: f.n, Max: MaxTextBytes}
-		}
+	if err := checkMessage(m); err != nil {
+		return StoredMessage{}, err
 	}
 	now := time.Now().UnixNano()
 	err := s.tx(func(tx *sql.Tx) error {
-		res, err := tx.Stmt(s.stBump).Exec(now, conversationID)
+		if err := s.bumpConversation(tx, conversationID, now); err != nil {
+			return err
+		}
+		res, err := insertMessage(tx.Stmt(s.stAppend), conversationID, m, now)
 		if err != nil {
-			return wrapDB(err)
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrNotFound
-		}
-		var tj any
-		if m.ToolJSON != nil {
-			tj = m.ToolJSON
-		}
-		res, err = tx.Stmt(s.stAppend).Exec(conversationID, m.Role, m.Text, m.Reasoning, tj, now)
-		if err != nil {
-			return wrapDB(err)
+			return err
 		}
 		m.ID, err = res.LastInsertId()
 		return wrapDB(err)
@@ -950,4 +953,80 @@ func (s *Store) AppendMessage(conversationID int64, m StoredMessage) (StoredMess
 	}
 	m.Created = toTime(now)
 	return m, nil
+}
+
+// SaveTurn saves all messages in one transaction. A zero conversation ID
+// first creates the conversation in that same transaction.
+func (s *Store) SaveTurn(conversationID int64, title, label string, messages []StoredMessage) (int64, error) {
+	if len(messages) == 0 {
+		return conversationID, nil
+	}
+	if conversationID == 0 {
+		if err := checkTitle(title); err != nil {
+			return 0, err
+		}
+		if err := checkTitle(label); err != nil {
+			return 0, err
+		}
+	}
+	for _, message := range messages {
+		if err := checkMessage(message); err != nil {
+			return 0, err
+		}
+	}
+	var err error
+	now := time.Now().UnixNano()
+	err = s.tx(func(tx *sql.Tx) error {
+		if conversationID == 0 {
+			conversationID, err = insertConversation(tx, title, label, now)
+			if err != nil {
+				return err
+			}
+		} else if err := s.bumpConversation(tx, conversationID, now); err != nil {
+			return err
+		}
+		stmt := tx.Stmt(s.stAppend)
+		for _, message := range messages {
+			if _, err := insertMessage(stmt, conversationID, message, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return conversationID, nil
+}
+
+func checkMessage(m StoredMessage) error {
+	for _, f := range []struct {
+		name string
+		n    int
+	}{{"text", len(m.Text)}, {"reasoning", len(m.Reasoning)}, {"tool json", len(m.ToolJSON)}} {
+		if f.n > MaxTextBytes {
+			return &LimitError{Field: f.name, Size: f.n, Max: MaxTextBytes}
+		}
+	}
+	return nil
+}
+
+func (s *Store) bumpConversation(tx *sql.Tx, conversationID, now int64) error {
+	res, err := tx.Stmt(s.stBump).Exec(now, conversationID)
+	if err != nil {
+		return wrapDB(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func insertMessage(stmt *sql.Stmt, conversationID int64, m StoredMessage, now int64) (sql.Result, error) {
+	var toolJSON any
+	if m.ToolJSON != nil {
+		toolJSON = m.ToolJSON
+	}
+	res, err := stmt.Exec(conversationID, m.Role, m.Text, m.Reasoning, toolJSON, now)
+	return res, wrapDB(err)
 }

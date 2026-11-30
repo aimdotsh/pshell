@@ -513,7 +513,7 @@ func TestHeadlessHistoryRowsOpenRenameAndDelete(t *testing.T) {
 	if state.modal != modalAIRename || state.ai.rename.id != first.ID {
 		t.Fatalf("the rename button opened modal %v for conversation %v", state.modal, state.ai.rename.id)
 	}
-	state.modal = modalNone
+	click(hitAIRenameCancel)
 
 	click(hitAIHistoryDelete.At(1))
 	list, err := db.Conversations("", 10)

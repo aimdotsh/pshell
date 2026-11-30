@@ -747,8 +747,7 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 		}
 	case id.Scope() == hitAIHistoryOpen:
 		if index, _ := id.In(hitAIHistoryOpen); index < len(ai.conversations) && ai.run == nil {
-			state.aiPanelReset()
-			state.aiOpenConversation(ai.conversations[index].ID)
+			state.aiReadHistory(ai.conversations[index].ID)
 		}
 	case id.Scope() == hitAIHistoryRename:
 		if index, ok := id.In(hitAIHistoryRename); ok && index < len(ai.conversations) {
@@ -787,6 +786,7 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 // closeAIPanel closes the panel from inside itself: the keyboard goes back to
 // the terminal the panel covered.
 func (state *State) closeAIPanel() {
+	state.cancelAIHistoryRead()
 	state.ai.panel.focusBack = true
 	state.setAIPanelOpen(false)
 }
@@ -805,6 +805,7 @@ func (state *State) newAIConversationFromPanel() {
 // is, so the page drops its scroll state; the panel remembers where the reader
 // was and puts them back when the conversation returns.
 func (state *State) toggleAIHistory() {
+	state.cancelAIHistoryRead()
 	panel := &state.ai.panel
 	if !panel.history && panel.messageScroll != nil {
 		panel.restoreOffset = panel.messageScroll.Offset
@@ -864,6 +865,7 @@ func (state *State) aiPanelLoadHistory() {
 }
 
 func (state *State) aiPanelDeleteConversation(index int) {
+	state.cancelAIHistoryRead()
 	ai := &state.ai
 	st, err := state.aiStore()
 	if err != nil || st == nil {

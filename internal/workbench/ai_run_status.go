@@ -21,6 +21,7 @@ const (
 	aiRunStopped
 	aiRunFailed
 	aiRunNeedsApproval
+	aiRunSaving
 )
 
 type aiRunStats struct {
@@ -48,7 +49,7 @@ func (state *State) aiRunStatusText() (status, usage string) {
 	phase := stats.phase
 	if active {
 		duration = max(state.now()-stats.startedAt, 0)
-		if phase != aiRunStopping && len(ai.approvals) > 0 {
+		if phase != aiRunStopping && phase != aiRunSaving && len(ai.approvals) > 0 {
 			phase = aiRunNeedsApproval
 		}
 	} else if phase == aiRunNeedsApproval {
@@ -74,6 +75,8 @@ func (state *State) aiRunStatusText() (status, usage string) {
 		label = fmt.Sprintf(messages.RunToolFmt, aiToolTitle(messages, stats.tool))
 	case aiRunStopping:
 		label = messages.RunStopping
+	case aiRunSaving:
+		label = messages.RunSaving
 	case aiRunCompleted:
 		label = messages.RunCompleted
 	case aiRunStopped:

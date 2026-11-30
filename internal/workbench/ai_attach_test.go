@@ -564,10 +564,12 @@ func TestAHistoryWriteFailureDoesNotAppendLaterMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.ai.conv = conversation.ID
+	saved := false
 	state.aiPersist([]llm.Message{
 		{Role: llm.RoleUser, Text: strings.Repeat("x", store.MaxTextBytes+1)},
 		{Role: llm.RoleAssistant, Text: "must not be stored"},
-	}, gate.SessionInfo{}, nil, "", nil)
+	}, gate.SessionInfo{}, nil, "", nil, func(*State) { saved = true })
+	pumpUntil(t, state, "the history save attempt", func() bool { return saved })
 	if !strings.Contains(state.ai.notice, strings.TrimSuffix(state.messages.AIPanel.HistorySaveFailedFmt, "%s")) {
 		t.Fatalf("notice = %q", state.ai.notice)
 	}

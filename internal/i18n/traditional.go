@@ -1429,6 +1429,7 @@ var traditionalAIPanel = AIPanelMessages{
 	RunToolFmt:              "正在執行：%s…",
 	RunApproval:             "等待你的確認",
 	RunStopping:             "正在停止…",
+	RunSaving:               "正在儲存對話…",
 	RunCompleted:            "已完成",
 	RunStopped:              "已停止",
 	RunElapsedFmt:           "已用時 %s",

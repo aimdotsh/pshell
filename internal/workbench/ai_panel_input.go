@@ -237,7 +237,7 @@ func (state *State) declareAIComposerRow(c ui.C, body *aiBody) {
 	running := ai.run != nil
 	_, hasModel := state.aiModelText()
 	localSkillCommand := parseAISkillCommand(strings.TrimSpace(ai.input.String())).local()
-	disabled := !running && !localSkillCommand && (!state.aiCanSend() || !hasModel)
+	disabled := running && ai.run.savingHistory || !running && !localSkillCommand && (!state.aiCanSend() || !hasModel)
 	_, _, hasReasoning := state.aiCurrentModelReasoning()
 	wrap := ai.panel.pageScratch.wrapComposerOptions
 	if wrap {

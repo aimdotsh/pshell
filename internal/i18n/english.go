@@ -1430,6 +1430,7 @@ var englishAIPanel = AIPanelMessages{
 	RunToolFmt:              "Running: %s…",
 	RunApproval:             "Waiting for your approval",
 	RunStopping:             "Stopping…",
+	RunSaving:               "Saving conversation…",
 	RunCompleted:            "Completed",
 	RunStopped:              "Stopped",
 	RunElapsedFmt:           "Elapsed %s",

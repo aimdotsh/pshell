@@ -1430,6 +1430,7 @@ var chineseAIPanel = AIPanelMessages{
 	RunToolFmt:              "正在执行：%s…",
 	RunApproval:             "等待你的确认",
 	RunStopping:             "正在停止…",
+	RunSaving:               "正在保存对话…",
 	RunCompleted:            "已完成",
 	RunStopped:              "已停止",
 	RunElapsedFmt:           "已用时 %s",

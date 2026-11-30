@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vivaui/viva/text"
@@ -114,8 +115,10 @@ type aiRun struct {
 	stopTimer *time.Timer
 	// steers hands interjections to the agent; steerable says the run's
 	// provider takes them (a native agent loop in Agent mode).
-	steers    aiSteers
-	steerable bool
+	steers           aiSteers
+	steerable        bool
+	savingHistory    bool
+	deferredApproval *bool
 	// scope is the conversation's approval scope as the run's gate reads it;
 	// picking another scope while the run goes moves it for the next action.
 	scope *gate.Scope
@@ -215,12 +218,15 @@ type aiState struct {
 	// rename is the conversation-rename dialog's state.
 	rename aiRenameDialog
 
-	store      *store.Store
-	storeErr   error
-	storeTried bool
-	settings   aiSettings
-	providers  []store.Provider
-	models     []store.Model
+	store         *store.Store
+	storeErr      error
+	storeTried    bool
+	historyWrites sync.WaitGroup
+	historyRead   context.CancelFunc
+	historyReadID uint64
+	settings      aiSettings
+	providers     []store.Provider
+	models        []store.Model
 	// modelProvider and modelName are the model this conversation asks. They
 	// follow the settings' default until the user picks one in the workspace;
 	// the pick is never stored, so the workspace never changes the settings.
@@ -268,6 +274,7 @@ func (state *State) closeAI() {
 	if state.ai.run != nil {
 		state.ai.run.cancel()
 	}
+	state.cancelAIHistoryRead()
 	state.aiStopCLILogin()
 	for _, check := range state.ai.authChecks {
 		check.cancel()
@@ -282,6 +289,7 @@ func (state *State) closeAI() {
 	state.ai.inbox.close()
 	state.ai.backend.closeAll()
 	if state.ai.store != nil {
+		state.ai.historyWrites.Wait()
 		_ = state.ai.store.Close()
 		state.ai.store = nil
 	}
@@ -691,6 +699,10 @@ func (state *State) aiAnswerApproval(approved bool) {
 		return // the word is not typed yet
 	}
 	if approval.escalation {
+		if ai.run != nil && ai.run.savingHistory {
+			ai.run.deferredApproval = &approved
+			return
+		}
 		ai.approvals = slices.Delete(ai.approvals, 0, 1)
 		ai.confirm = text.Editor{}
 		if approved {
@@ -903,6 +915,7 @@ func (state *State) aiSend() bool {
 		}
 		return state.aiInterject()
 	}
+	state.cancelAIHistoryRead()
 	if skillCommand.local() {
 		return state.aiLocalSkillCommand(skillCommand)
 	}
@@ -1109,7 +1122,7 @@ const aiStopGrace = 5 * time.Second
 // every way a run can be cancelled — the Stop button or the target going away —
 // finishes locally if the transport never answers.
 func (state *State) aiCancelRun(run *aiRun) {
-	if run == nil || state.ai.run != run {
+	if run == nil || state.ai.run != run || run.savingHistory {
 		return
 	}
 	run.stats.phase = aiRunStopping
@@ -1136,7 +1149,7 @@ func (state *State) aiStop() {
 // end-of-run bookkeeping; the late result, if it ever arrives, is ignored
 // because ai.run is no longer this run.
 func (state *State) aiStopExpired(run *aiRun) {
-	if state.ai.run != run {
+	if state.ai.run != run || run.savingHistory {
 		return
 	}
 	// The request's goroutine may never return, so its deferred closeAll never
@@ -1312,6 +1325,31 @@ func errorText(s string) string { return strings.TrimSpace(s) }
 // aiFinished ends a request: the messages it made join the history and, if the
 // user keeps history, the database.
 func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
+	if state.ai.run != run || run.savingHistory {
+		return
+	}
+	if run.stopTimer != nil {
+		run.stopTimer.Stop()
+	}
+	run.stats.duration = max(state.now()-run.stats.startedAt, 0)
+	// Desktop approval applies to the recipient of this run. Retain only the
+	// text of tool results before they join history or the save starts.
+	for index := range messages {
+		if messages[index].Role == llm.RoleTool {
+			messages[index].Images = nil
+		}
+	}
+	complete := func(s *State) { s.aiCompleteRun(run, messages, err) }
+	if state.aiPersist(messages, run.target, run.extras, run.targetKey, run.attachments, complete) {
+		run.savingHistory = true
+		run.steerable = false
+		run.stats.phase = aiRunSaving
+		return
+	}
+	complete(state)
+}
+
+func (state *State) aiCompleteRun(run *aiRun, messages []llm.Message, err error) {
 	ai := &state.ai
 	if ai.run != run {
 		return
@@ -1319,10 +1357,6 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	// Messages still waiting never reached the model; they are settled after
 	// this run's own messages are in the history.
 	pending := state.aiTakePending()
-	if run.stopTimer != nil {
-		run.stopTimer.Stop()
-	}
-	run.stats.duration = max(state.now()-run.stats.startedAt, 0)
 	run.stats.usageIncomplete = run.stats.usageIncomplete || err != nil
 	pendingApproval := false
 	switch {
@@ -1375,42 +1409,33 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 			ai.items = append(ai.items, aiItem{kind: aiNotice, text: state.aiCLIError(err.Error())})
 		}
 	}
-	// Desktop approval applies to the recipient of this run. Keep the text
-	// result in history and drop the images before a later run can reuse it.
-	for index := range messages {
-		if messages[index].Role == llm.RoleTool {
-			messages[index].Images = nil
-		}
-	}
 	ai.history = append(ai.history, messages...)
-	state.aiPersist(messages, run.target, run.extras, run.targetKey, run.attachments)
 	state.aiFinishPending(pending, err == nil && !pendingApproval)
+	if pendingApproval && run.deferredApproval != nil {
+		state.aiAnswerApproval(*run.deferredApproval)
+	}
 }
 
-func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, extras []gate.SessionInfo, key string, attachments []aiAttachmentRef) {
+func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, extras []gate.SessionInfo, key string, attachments []aiAttachmentRef, complete func(*State)) bool {
 	ai := &state.ai
 	if !ai.settings.keepHistory || ai.store == nil || len(messages) == 0 {
-		return
+		return false
 	}
+	var title, label string
 	if ai.conv == 0 {
-		title := strings.TrimSpace(stripContext(messages[0].Text))
+		title = strings.TrimSpace(stripContext(messages[0].Text))
 		if title == "" && len(attachments) > 0 {
 			title = attachments[0].Name
 		}
 		if r := []rune(title); len(r) > 40 {
 			title = string(r[:40])
 		}
-		label := target.Title
+		label = target.Title
 		for _, extra := range extras {
 			label += ", " + extra.Title
 		}
-		conversation, err := ai.store.CreateConversation(strings.TrimSpace(title), label)
-		if err != nil {
-			ai.notice = fmt.Sprintf(state.messages.AIPanel.HistorySaveFailedFmt, err)
-			return
-		}
-		ai.conv = conversation.ID
 	}
+	batch := make([]store.StoredMessage, 0, len(messages))
 	asked := false
 	for _, message := range messages {
 		stored := toStored(message)
@@ -1439,11 +1464,23 @@ func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, e
 			}
 			stored.ToolJSON, _ = json.Marshal(metadata)
 		}
-		if _, err := ai.store.AppendMessage(ai.conv, stored); err != nil {
-			ai.notice = fmt.Sprintf(state.messages.AIPanel.HistorySaveFailedFmt, err)
-			return
-		}
+		batch = append(batch, stored)
 	}
+	db, conversation, invalidate := ai.store, ai.conv, state.options.Invalidate
+	ai.historyWrites.Add(1)
+	go func() {
+		id, err := db.SaveTurn(conversation, strings.TrimSpace(title), label, batch)
+		ai.historyWrites.Done()
+		state.aiPostWithInvalidator(func(s *State) {
+			if err != nil {
+				s.ai.notice = fmt.Sprintf(s.messages.AIPanel.HistorySaveFailedFmt, err)
+			} else {
+				s.ai.conv = id
+			}
+			complete(s)
+		}, invalidate)
+	}()
+	return true
 }
 
 // aiItemTargetLabel finds the connection a tool item recorded, by call id, so
@@ -1483,23 +1520,13 @@ func toStored(message llm.Message) store.StoredMessage {
 	return stored
 }
 
-func fromStored(stored store.StoredMessage) llm.Message {
-	message := llm.Message{Role: llm.Role(stored.Role), Text: stored.Text}
-	if len(stored.ToolJSON) > 0 {
-		var tools storedTools
-		if json.Unmarshal(stored.ToolJSON, &tools) == nil {
-			message.ToolCalls, message.ToolCallID = tools.Calls, tools.CallID
-		}
-	}
-	return message
-}
-
 // aiNewConversation starts over; the old one stays in the database.
 func (state *State) aiNewConversation() {
 	ai := &state.ai
 	if ai.run != nil {
 		return
 	}
+	state.cancelAIHistoryRead()
 	ai.target, ai.extras, ai.targetSet = gate.SessionInfo{}, nil, false
 	ai.panel.targetOpen = false
 	ai.panel.autoMenu = false
@@ -1531,6 +1558,11 @@ func (state *State) aiOpenConversation(id int64) {
 		ai.notice = err.Error()
 		return
 	}
+	state.aiShowConversation(id, appendAIHistoryRows(make([]aiSavedMessage, 0, len(stored)), stored))
+}
+
+func (state *State) aiShowConversation(id int64, stored []aiSavedMessage) {
+	ai := &state.ai
 	ai.items, ai.history, ai.conv, ai.session = nil, nil, id, ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	ai.skillName, ai.requestSkill = "", aiSkill{}
@@ -1553,9 +1585,7 @@ func (state *State) aiOpenConversation(id int64) {
 	state.aiPanelResetMessages()
 	ai.panel.clearAITextSelection()
 	for _, row := range stored {
-		var metadata storedTools
-		_ = json.Unmarshal(row.ToolJSON, &metadata)
-		message := fromStored(row)
+		message, metadata := row.message, row.metadata
 		ai.history = append(ai.history, message)
 		switch message.Role {
 		case llm.RoleUser:
