@@ -36,6 +36,19 @@ func runMCPServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: motty mcp-serve [--data-dir directory] [--transfer-root directory ...]")
 		return 2
 	}
+	profileDir := *dir
+	if profileDir == "" {
+		var err error
+		profileDir, err = defaultDataDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "pshell mcp-serve:", err)
+			return 1
+		}
+	}
+	if workbench.ProfilePasswordRequired(profileDir) {
+		fmt.Fprintln(os.Stderr, "pshell mcp-serve: unlock the profile in pshell and use the in-app MCP endpoint")
+		return 1
+	}
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 	ctx, cancel := context.WithCancel(ctx)

@@ -54,6 +54,8 @@ type applicationProtection struct {
 	record             lockVerifier
 	openErr            error
 	locked             atomic.Bool
+	passwordRequired   bool
+	profileName        string
 	busy               bool
 	generation         uint64
 	method             systemauth.VerificationMethod
@@ -66,8 +68,16 @@ func newApplicationProtection(config string) *applicationProtection {
 	if config == "" {
 		return p
 	}
-	p.verifierPath = filepath.Join(filepath.Dir(config), "app-lock.json")
+	dir := filepath.Dir(config)
+	p.verifierPath = filepath.Join(dir, profileLockFile)
 	p.record, p.openErr = readLockVerifier(p.verifierPath)
+	p.passwordRequired = IsManagedProfile(dir)
+	if p.passwordRequired {
+		p.profileName, _ = readProfileName(dir)
+	}
+	if p.passwordRequired && p.record.Version == 0 && p.openErr == nil {
+		p.openErr = errLockCorrupt
+	}
 	p.locked.Store(p.openErr != nil || p.record.Version != 0)
 	return p
 }
@@ -129,6 +139,9 @@ func (s *State) appLocked() bool        { return s.appProtection != nil && s.app
 func (s *State) appAccessBlocked() bool { return s.appLocked() }
 func (s *State) ProfileLocked() bool    { return s.appLocked() }
 func (s *State) appLockCold() bool      { return s.profileDeferred }
+
+// ProfileName identifies a named profile in the native window title.
+func (s *State) ProfileName() string { return s.appProtection.profileName }
 
 func (s *State) appSystemEnabled() bool {
 	// Reading the OS credential store can display a prompt or block.
@@ -202,6 +215,9 @@ func (s *State) resumeApplication(windows []*State) {
 		if w.profileDeferred {
 			w.loadApplicationProfile()
 			w.profileDeferred = false
+			if run := w.options.ProfileUnlocked; run != nil {
+				run()
+			}
 		}
 		for _, child := range w.protectedChildren {
 			child.SetConcealed(false)
@@ -224,13 +240,19 @@ func (s *State) drainAppLockResults() {
 
 func (s *State) runAppLockAction(action appLockAction, current, next string, done func(error)) {
 	p := s.appProtection
-	if p == nil || p.busy || p.verifierPath == "" {
+	if p == nil || p.busy || p.verifierPath == "" || (p.passwordRequired && action == appLockDisable) {
 		done(errAppLocked)
 		return
 	}
 	if p.openErr != nil {
 		done(p.openErr)
 		return
+	}
+	if p.passwordRequired && action == appLockChange {
+		if err := validateProfilePassword(next); err != nil {
+			done(err)
+			return
+		}
 	}
 	unlock := action == appLockUnlock || action == appLockSystemUnlock
 	if unlock != s.appLocked() || (action == appLockEnable) == s.appLockEnabled() {

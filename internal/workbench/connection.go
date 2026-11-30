@@ -377,6 +377,8 @@ type Options struct {
 	AIStorePath string
 	// AISettingsChanged is called after the user changed an assistant setting.
 	AISettingsChanged func()
+	// ProfileUnlocked is called when a cold-start profile finishes opening.
+	ProfileUnlocked func()
 	// AIProvider builds the client for a configured provider. Nil talks to the
 	// real service; tests supply a fake.
 	AIProvider func(store.Provider) llm.Provider
