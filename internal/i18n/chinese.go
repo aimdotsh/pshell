@@ -5,6 +5,20 @@ package i18n
 // The Chinese catalog lives here, one file per language.
 
 var ChineseMessages = Messages{
+	Profiles: ProfileMessages{
+		Title:            "打开配置文件",
+		Description:      "每个配置文件独立保存连接、笔记、设置和凭据。",
+		Default:          "默认配置",
+		Create:           "新建配置文件",
+		Name:             "配置名称",
+		NameInvalid:      "配置名称须为 1 至 48 个字符。",
+		Duplicate:        "此配置名称已被使用。",
+		CannotRead:       "无法读取部分本地配置文件。",
+		CannotCreate:     "无法新建本地配置文件。",
+		CannotOpen:       "无法打开本地配置文件。",
+		PasswordRequired: "此配置文件需要密码。",
+		Created:          "已新建配置文件，打开后可解锁。",
+	},
 	AppLock: AppLockMessages{
 		Protection:           "主密码保护",
 		ChangeAction:         "修改",

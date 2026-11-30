@@ -5,6 +5,20 @@ package i18n
 // The English catalog lives here, one file per language.
 
 var EnglishMessages = Messages{
+	Profiles: ProfileMessages{
+		Title:            "Open a profile",
+		Description:      "Each profile has its own connections, notes, settings, and credentials.",
+		Default:          "Default profile",
+		Create:           "Create profile",
+		Name:             "Profile name",
+		NameInvalid:      "Use a profile name between 1 and 48 characters.",
+		Duplicate:        "That profile name is already in use.",
+		CannotRead:       "Some local profiles could not be read.",
+		CannotCreate:     "Could not create the local profile.",
+		CannotOpen:       "Could not open the local profile.",
+		PasswordRequired: "This profile requires a password.",
+		Created:          "Profile created. Open it to unlock.",
+	},
 	AppLock: AppLockMessages{
 		Protection:           "Master-password protection",
 		ChangeAction:         "Change",

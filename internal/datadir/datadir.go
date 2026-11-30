@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"pshell/internal/buildinfo"
 )
@@ -59,14 +60,22 @@ func Resolve(explicit, executable string) Location {
 }
 
 var (
-	detectOnce sync.Once
-	detected   Location
+	detectOnce    sync.Once
+	detected      Location
+	activeProfile atomic.Pointer[Location]
 )
+
+// UseProfile sets the selected workbench directory for this process. A process
+// uses one profile until it exits. Its instance claim still uses the root.
+func UseProfile(location Location) { activeProfile.Store(&location) }
 
 // Current resolves for the running process. The variable is read on every call;
 // whether the copy is portable is looked up once, since it cannot change while
 // the program runs.
 func Current() Location {
+	if profile := activeProfile.Load(); profile != nil {
+		return *profile
+	}
 	if explicit := os.Getenv(Variable); explicit != "" {
 		return Location{Dir: explicit}
 	}

@@ -5,6 +5,20 @@
 package i18n
 
 var TraditionalMessages = Messages{
+	Profiles: ProfileMessages{
+		Title:            "開啟設定檔",
+		Description:      "每個設定檔獨立儲存連線、筆記、設定和認證資訊。",
+		Default:          "預設設定",
+		Create:           "新增設定檔",
+		Name:             "設定名稱",
+		NameInvalid:      "設定名稱須為 1 至 48 個字元。",
+		Duplicate:        "此設定名稱已被使用。",
+		CannotRead:       "無法讀取部分本機設定檔。",
+		CannotCreate:     "無法新增本機設定檔。",
+		CannotOpen:       "無法開啟本機設定檔。",
+		PasswordRequired: "此設定檔需要密碼。",
+		Created:          "已新增設定檔，開啟後可解鎖。",
+	},
 	AppLock: AppLockMessages{
 		Protection:           "主密碼保護",
 		ChangeAction:         "修改",

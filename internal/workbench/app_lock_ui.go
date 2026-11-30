@@ -149,6 +149,9 @@ func (state *State) declareAppLockPage(c ui.C) {
 		ui.Column(c).Width(width).MarginTop(top).Children(func() {
 			u.logo = ui.Slot(c).Size(55*scale, 55*scale).Self(ui.Center)
 			ui.Text(c, m.Title).FillWidth().TextCenter().FontSize(30 * scale).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(40 * scale).MarginTop(34 * scale)
+			if name := state.appProtection.profileName; name != "" {
+				ui.Text(c, name).FillWidth().TextCenter().FontSize(metrics.FontSizeM).Color(pal.muted).LineHeight(24)
+			}
 			if system {
 				label := fmt.Sprintf(m.UnlockSystem, state.appLockSystemName())
 				if busy {
@@ -469,8 +472,12 @@ func (state *State) paintAppLockSettings(page *settingsPage) {
 		if enabled {
 			description = m.SettingsDescription
 		}
+		required := state.appProtection.passwordRequired
+		if required {
+			description = state.messages.Profiles.PasswordRequired
+		}
 		page.lineFor(hitAppLockToggle, m.Protection, description, aiSwitchWidth, func() {
-			page.switchSlot(hitAppLockToggle, enabled, busy, m.Protection)
+			page.switchSlot(hitAppLockToggle, enabled, busy || required, m.Protection)
 		})
 		page.actionRow(m.ChangePassword, "", busy || !enabled, components.ButtonAction{ID: hitAppLockChange, Label: m.ChangeAction, Variant: components.ButtonOutline})
 		description = m.SystemDisabled

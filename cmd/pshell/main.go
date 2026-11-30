@@ -67,14 +67,15 @@ func main() {
 		os.Exit(runInstallDeb(os.Args[2:]))
 	}
 	args, background := launchArguments(os.Args[1:])
+	location := datadir.Current()
 	// A second launch hands what it was asked to open to the copy that runs, and
 	// exits. A headless test run is its own world and never meets the real one.
 	if os.Getenv("VIVA_HEADLESS") != "" {
-		if err := headlessClaim(datadir.Current().Dir); err != nil {
+		if err := headlessClaim(location.Dir); err != nil {
 			fatal(err)
 		}
 	} else {
-		primary, claim, err := claimLaunch(datadir.Current().Dir, handoffArguments(args, background), func(more []string) {
+		primary, claim, err := claimLaunch(location.Dir, handoffArguments(args, background), func(more []string) {
 			windows.launch(more)
 		})
 		if err != nil {
@@ -86,13 +87,23 @@ func main() {
 			defer claim.Close()
 		}
 	}
-	// Only the copy that owns the data directory writes its files.
-	startLogging()
-	defer stopLogging()
 	if len(args) > 0 {
 		windows.launch(args)
 	}
-	hub := workbench.NewAIHub(aiDatabasePath(datadir.Current().Dir))
+	var hub *workbench.AIHub
+	var closeProfileClaim func()
+	defer func() {
+		if closeProfileClaim != nil {
+			closeProfileClaim()
+		}
+	}()
+	defer stopLogging()
+	var unregisterFont func()
+	defer func() {
+		if unregisterFont != nil {
+			unregisterFont()
+		}
+	}()
 	// Security-key agents started for a connection are stopped on quit; a
 	// connection normally does this itself, but a quit can outrun one.
 	defer workbench.ShutdownSecurityKeyAgents()
@@ -106,90 +117,71 @@ func main() {
 			log.Printf("pshell: icon font: %v", fontErr)
 		} else {
 			terminalSymbolFontFamily = family
-			defer unregister()
+			// The picker can return from setup before the workbench is open.
+			unregisterFont = unregister
 		}
 		application.OnQuitRequest(windows.quitWithDocuments)
-		status := newTray(application)
-		// The icon is the user's choice in General settings; read it before the
-		// first window so one turned off is never put up, even for a moment.
-		trayIcon := !workbench.TrayIconHidden(stateDatabasePath())
-		// The icon the desktop shows stands for the whole program, so the
-		// windows report the work they are doing together, through one bar.
-		// A fraction below zero is the end of the work.
-		windowGroup.SetTransferProgress(func(_ int, fraction float32) {
-			application.SetProgress(fraction)
-		})
-		firstWindow := true
-		// openWindowAt opens the window filed under id. A new window takes the
-		// next number, which is what the New Window command and a torn-off tab
-		// do; a window restored at start keeps the number its record is under.
-		var openWindowAt func(int) error
-		openWindowAt = func(id int) error {
-			// A window restored at start is numbered by its record; the counter
-			// follows it, so the next new window takes a number no record has.
-			windowIDs = max(windowIDs, id)
-			// Only the first window starts out of sight and carries the crash
-			// report. Every window opened at start keeps its own place.
-			hidden := background
-			background = false
-			first := firstWindow
-			firstWindow = false
-			return openWorkbenchWindow(application, status, hub, func() error {
-				return openWindowAt(nextWindowID())
-			}, hidden, placement{windowID: id, rememberFrame: first})
-		}
-		if err := hub.Reconfigure(); err != nil {
-			log.Printf("pshell: external agent access: %v", err)
-		}
-		// macOS hands links to the running program; elsewhere they are arguments.
+		// OS handoffs queue until the selected profile has a workbench window.
 		application.OnOpenURL(func(url string) { windows.launch([]string{url}) })
-		// macOS hands registered document types to the running program. Windows
-		// and Linux start a second process whose path is carried here as an
-		// argument by single-instance handoff.
 		application.OnOpenFile(func(path string) { windows.launch([]string{path}) })
-		if background && trayIcon {
-			// Started at login: the first window opens hidden, so the icon can
-			// go up first and closing it still leaves the application running.
-			// Without an icon there is nothing to hide behind, so the window
-			// opens in view instead.
-			status.show(application)
+		open := func(profile workbench.LocalProfile, hidden bool) error {
+			selected := location
+			if profile.Name != "" {
+				primary, claim, err := claimLaunch(profile.Dir, nil, func(more []string) { windows.launch(more) })
+				if err != nil {
+					return err
+				}
+				if !primary {
+					return errors.New("this profile is already open")
+				}
+				closeProfileClaim = claim.Close
+				selected.Dir = profile.Dir
+			}
+			datadir.UseProfile(selected)
+			startLogging()
+			hub = workbench.NewAIHub(aiDatabasePath(selected.Dir))
+			if err := startWorkbench(application, hub, len(args) == 0, hidden); err != nil {
+				hub.Close()
+				hub = nil
+				stopLogging()
+				recentLog = diag.NewLog(400, 64<<10)
+				log.SetOutput(io.MultiWriter(os.Stderr, recentLog))
+				datadir.UseProfile(location)
+				if closeProfileClaim != nil {
+					closeProfileClaim()
+					closeProfileClaim = nil
+				}
+				return err
+			}
+			return nil
 		}
-		// Every window the last run left open comes back with its own tabs and
-		// its own place. A launch that was asked to open something, and one at
-		// login, open a single window: autostart must not put a screenful of
-		// hidden windows up.
-		restored := 1
-		if !background && len(args) == 0 {
-			count, err := workbench.RestoreWindowCount(stateDatabasePath())
+
+		root := location.Dir
+		if root == "" {
+			var err error
+			root, err = defaultDataDir()
 			if err != nil {
-				log.Printf("pshell: windows of the last run: %v", err)
-			} else {
-				restored = count
+				return err
 			}
 		}
-		err := openWindowAt(1)
-		reportStarted(err)
+		root, err := filepath.Abs(root)
 		if err != nil {
 			return err
 		}
-		for id := 2; id <= restored; id++ {
-			if openErr := openWindowAt(id); openErr != nil {
-				log.Printf("pshell: restore window %d: %v", id, openErr)
-			}
+		if os.Getenv("VIVA_HEADLESS") != "" || workbench.IsManagedProfile(root) ||
+			(background && !workbench.HasAdditionalProfiles(root)) {
+			err = open(workbench.LocalProfile{Dir: root}, background)
+		} else {
+			err = workbench.OpenLocalProfilePicker(application, root, preferredLanguages(), func(profile workbench.LocalProfile) error {
+				return open(profile, false)
+			})
 		}
-		// A development copy is told apart on its Dock icon, where every window
-		// shows it, rather than by renaming the product in the interface.
-		if buildinfo.DockBadge != "" {
-			application.SetDockBadge(buildinfo.DockBadge)
-		}
-		// Putting the icon in the status area costs about 60 ms, which would
-		// otherwise be part of how long the window takes to appear.
-		if trayIcon {
-			status.show(application)
-		}
-		return nil
+		reportStarted(err)
+		return err
 	})
-	hub.Close()
+	if hub != nil {
+		hub.Close()
+	}
 	// fatal exits without running deferred functions; stop the agents here as
 	// well so a failed shutdown does not leave one running.
 	workbench.ShutdownSecurityKeyAgents()
@@ -197,6 +189,67 @@ func main() {
 		fatal(err)
 	}
 	log.Print("pshell: exiting normally")
+}
+
+// startWorkbench loads only the selected profile. Starting its external agent
+// and restoring additional windows both wait for cold-start unlock.
+func startWorkbench(application *app.Application, hub *workbench.AIHub, restore, background bool) error {
+	status := newTray(application)
+	path := stateDatabasePath()
+	trayIcon := !workbench.TrayIconHidden(path)
+	locked := workbench.ProfilePasswordRequired(filepath.Dir(path))
+	windowGroup.SetTransferProgress(func(_ int, fraction float32) {
+		application.SetProgress(fraction)
+	})
+
+	var openWindowAt func(int) error
+	ready := func() {
+		if err := hub.Reconfigure(); err != nil {
+			log.Printf("pshell: external agent access: %v", err)
+		}
+		if !restore || background {
+			return
+		}
+		count, err := workbench.RestoreWindowCount(path)
+		if err != nil {
+			log.Printf("pshell: windows of the last run: %v", err)
+			return
+		}
+		for id := 2; id <= count; id++ {
+			if err := openWindowAt(id); err != nil {
+				log.Printf("pshell: restore window %d: %v", id, err)
+			}
+		}
+	}
+	openWindowAt = func(id int) error {
+		windowIDs = max(windowIDs, id)
+		first := id == 1
+		place := placement{windowID: id, rememberFrame: first}
+		if first && locked {
+			place.afterUnlock = ready
+		}
+		return openWorkbenchWindow(application, status, hub, func() error {
+			return openWindowAt(nextWindowID())
+		}, first && background, place)
+	}
+
+	if background && trayIcon {
+		status.show(application)
+	}
+	if err := openWindowAt(1); err != nil {
+		status.hide()
+		return err
+	}
+	if !locked {
+		ready()
+	}
+	if buildinfo.DockBadge != "" {
+		application.SetDockBadge(buildinfo.DockBadge)
+	}
+	if trayIcon {
+		status.show(application)
+	}
+	return nil
 }
 
 func mainWindowTitle() string { return buildinfo.ProductName }
@@ -368,6 +421,7 @@ type placement struct {
 	// rememberFrame makes this window keep its own place and size. Every window
 	// opened at start does; a torn-off one belongs to one session and does not.
 	rememberFrame bool
+	afterUnlock   func()
 }
 
 // windowIDs numbers the windows of this run. The first is 1, and each window
@@ -478,9 +532,10 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 			}
 			status.setIcon(icon)
 		},
-		SetTrayIcon: func(visible bool) { status.setVisible(application, visible) },
-		Updater:     updater(),
-		Quit:        func() { windows.quitWithDocuments(application.Quit) },
+		SetTrayIcon:     func(visible bool) { status.setVisible(application, visible) },
+		Updater:         updater(),
+		ProfileUnlocked: place.afterUnlock,
+		Quit:            func() { windows.quitWithDocuments(application.Quit) },
 		AISettingsChanged: func() {
 			if err := hub.Reconfigure(); err != nil {
 				log.Printf("pshell: external agent access: %v", err)
@@ -554,8 +609,12 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 	}
 
 	var err error
+	title := mainWindowTitle()
+	if name := state.ProfileName(); name != "" {
+		title += " · " + name
+	}
 	config := app.Config{
-		Title:          mainWindowTitle(),
+		Title:          title,
 		Class:          desktopWindowClass(),
 		Icon:           desktopWindowIcon(state.WindowIcon()),
 		Tree:           workbench.Tree(),
@@ -651,6 +710,8 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 		// Wake once now that connections can reach the window: this is when
 		// restored tabs are connected (see workbench.State.Wake).
 		invalidator.Invalidate()
+	} else {
+		state.Close()
 	}
 	return err
 }

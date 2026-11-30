@@ -633,7 +633,11 @@ func (state *State) chooseLanguage(language i18n.Language) bool {
 // systemLanguage is the catalog for the first of the system's preferred languages
 // that has one, and English when none does.
 func (state *State) systemLanguage() i18n.Language {
-	for _, tag := range state.options.PreferredLanguages() {
+	return languageForTags(state.options.PreferredLanguages())
+}
+
+func languageForTags(tags []string) i18n.Language {
+	for _, tag := range tags {
 		primary, _, _ := strings.Cut(strings.ToLower(tag), "-")
 		switch primary {
 		case "zh":
