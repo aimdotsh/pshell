@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="不止于 Shell —— 从字符终端到像素级 AI 驾驶舱。pshell 在一个纯本地离线的 GPU 原生窗口中集成 SSH/Mosh、SFTP、安全隧道、RDP/VNC 实时色阶调节与远端零安装的协议级 AI 视觉操控。">
+  <meta name="description" content="面向 macOS、Windows 和 Linux 的开源原生远程运维工作台，集成 SSH / Mosh、SFTP、端口转发、RDP / VNC 及可选的 AI 助手。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="pshell · 不止于 Shell — 从字符终端到像素级 AI 驾驶舱">
-  <meta property="og:description" content="Pixel × Pilot × Private：接管字符流与像素帧的开源 GPU 原生远程运维工作台。">
-  <meta property="og:image" content="assets/og-banner.svg">
+  <meta property="og:title" content="pshell · 原生终端与远程运维工作台">
+  <meta property="og:description" content="面向 macOS、Windows 和 Linux 的开源原生远程运维工作台，集成 SSH / Mosh、SFTP、端口转发、RDP / VNC 及可选的 AI 助手。">
+  <meta property="og:image" content="https://raw.githubusercontent.com/aimdotsh/pshell/main/website/assets/pshell-icon.png">
   <link rel="icon" type="image/svg+xml" href="assets/pshell-icon.svg">
   <link rel="stylesheet" href="styles.css">
-  <title>pshell · 不止于 Shell — 从字符终端到像素级 AI 驾驶舱</title>
+  <title>pshell · 原生终端与远程运维工作台</title>
   <script defer src="site.js"></script>
 </head>
 <body>
@@ -46,7 +46,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="#changelog" title="pshell v0.4.42">v0.4.42</a>
+        <a class="version-pill" href="#changelog" data-text="releasePill">v0.4.42 预览</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -79,25 +79,23 @@
         <div class="hero-intro">
           <p class="product-type">
             <span class="pulse-dot" aria-hidden="true"></span>
-            <span data-text="productType">Pixel × Pilot × Private · Viva GPU 原生 · 100% 本地离线</span>
+            <span data-text="productType">跨平台开源远程运维工作台</span>
           </p>
           <h1 id="hero-title">
-            <span data-text="heroTitle">不止于 Shell，</span><br>
-            <span class="highlight" data-text="heroAccent">从字符终端到像素级 AI 驾驶舱</span>
+            <span data-text="heroTitle">终端、文件和远程桌面</span><br>
+            <span class="highlight" data-text="heroAccent">一个原生工作台</span>
           </h1>
-          <p class="hero-description" data-text="heroDescription">
-            名字克制，能力越界。pshell 在一个零 Electron 的轻量 GPU 原生窗口内，同时接管 SSH/Mosh 字符流、SFTP 双栏传输、安全隧道、纯 Go RDP/VNC 实时色阶净化，以及远端零安装的协议级 AI 视觉操控。
-          </p>
+          <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。你可以选择启用 AI 助手，并在发送远程桌面截图前审批。</p>
           <div class="hero-actions">
             <a class="button button-primary" id="smart-download-btn" href="#download">
-              <span id="smart-download-text" data-text="getPshell">下载 pshell v0.4.42</span>
+              <span id="smart-download-text" data-text="getPshell">选择安装包</span>
             </a>
             <a class="button button-secondary" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener" data-text="viewSource">查看 GitHub 源码</a>
           </div>
           <ul class="hero-metrics" aria-label="核心架构指标" data-label="metricsLabel">
-            <li><strong>0</strong> <span data-text="metricZeroCloud">云同步与后台遥测请求</span></li>
-            <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">默认安全 RDP 与实时色阶调节</span></li>
-            <li><strong>AI-KVM</strong> <span data-text="metricAI">协议级远程桌面截屏授权与鼠键操控</span></li>
+            <li><strong>0</strong> <span data-text="metricZeroCloud">云同步服务</span></li>
+            <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">RDP 默认启用 NLA 和现代 TLS</span></li>
+            <li><strong>AI-KVM</strong> <span data-text="metricAI">经授权使用远程桌面截图和鼠键工具</span></li>
             <li><strong>macOS · Win · Linux</strong> <span data-text="metricPlatforms">x64 与 ARM64 全平台原生构建</span></li>
           </ul>
         </div>
@@ -110,7 +108,7 @@
                 <svg width="18" height="18" aria-hidden="true"><use href="#pshell-glyph"/></svg>
                 <span>pshell</span>
               </span>
-              <span class="window-context" data-text="previewContext">本地加密保险库 · 离线模式已锁定</span>
+              <span class="window-context" data-text="previewContext">示例会话</span>
             </div>
 
             <div class="app-layout">
@@ -375,7 +373,7 @@ Running  WinRM              Windows Remote Management</pre>
               </div>
             </div>
           </div>
-          <figcaption id="preview-caption" data-text="previewCaption">可交互原生工作台示意 · 点击上方标签页或色阶按钮即可实时体验最新特性</figcaption>
+          <figcaption id="preview-caption" data-text="previewCaption">交互演示使用示例会话。切换标签页可查看工作台功能。</figcaption>
         </figure>
       </div>
     </section>
@@ -383,9 +381,9 @@ Running  WinRM              Windows Remote Management</pre>
     <!-- Core Capabilities Grid -->
     <section class="section container" id="features" aria-labelledby="features-title">
       <div class="section-heading">
-        <p class="eyebrow" data-text="featuresEyebrow">全栈远程连接 · 零浏览器包袱</p>
-        <h2 id="features-title" data-text="featuresTitle">为严苛生产与内网运维打磨的六大核心模块</h2>
-        <p data-text="featuresSubtitle">基于 Viva GPU 渲染引擎与纯 Go 协议栈构建，启动迅速、内存占用远低于 Electron 套壳终端。</p>
+        <p class="eyebrow" data-text="featuresEyebrow">工作台功能</p>
+        <h2 id="features-title" data-text="featuresTitle">从连接主机到管理远程桌面</h2>
+        <p data-text="featuresSubtitle">使用 Viva 渲染的原生桌面应用，支持 macOS、Windows 和 Linux。</p>
       </div>
 
       <div class="features-grid">
@@ -398,13 +396,13 @@ Running  WinRM              Windows Remote Management</pre>
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">▣</div>
           <h3 data-text="f2Title">纯 Go RDP / VNC 与实时显示色阶</h3>
-          <p data-text="f2Desc">内置 SSH 隧道穿透、NLA 与 TLS 1.2+ 证书指纹核验。支持客户端实时切换 0–255 / 10–242 / 16–235 / 28–218 四档显示色阶，并针对禁用剪贴板的受限服务器提供自动键盘输入回退。</p>
+          <p data-text="f2Desc">RDP 和 VNC 支持 SSH 隧道和客户端显示色阶。RDP 默认启用 NLA 和 TLS 1.2+，并校验服务器证书。受限的 RDP 剪贴板可回退到键盘输入。</p>
         </article>
 
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">✦</div>
           <h3 data-text="f3Title">协议级 AI 视觉操控 (Computer Use)</h3>
-          <p data-text="f3Desc">远端 Windows/Linux 桌面无需安装任何 Agent 或联网，AI 直接通过本地协议帧缓冲截屏感知并注入鼠键指令，不抢占本机物理鼠标，兼容 Claude、OpenAI、Gemini 与本地视觉模型。</p>
+          <p data-text="f3Desc">远端启用 RDP 或 VNC 后，无需额外安装 AI 代理。你可以授权所选模型查看远程画面，鼠键指令通过远程桌面会话发送。</p>
         </article>
 
         <article class="feature">
@@ -416,87 +414,40 @@ Running  WinRM              Windows Remote Management</pre>
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">⇄</div>
           <h3 data-text="f5Title">可视化隧道与暴露面收敛</h3>
-          <p data-text="f5Desc">集中编排本地转发、远程转发、SOCKS5 与 HTTP CONNECT 动态代理。动态代理强制锁定回环地址，监听局域网/公网的固定转发规则需人工确认启动，杜绝静默端口暴露。</p>
+          <p data-text="f5Desc">在同一界面管理本地转发、远程转发、SOCKS5 和 HTTP CONNECT。动态代理仅监听回环地址，允许外部访问的固定转发需要手动启动。</p>
         </article>
 
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">⌘</div>
           <h3 data-text="f6Title">MCP 服务与独立 Codex 账号隔离</h3>
-          <p data-text="f6Desc">可将已授权主机通过 pshell-hosts MCP 桥接给 Claude Code、Codex 或 VS Code。内置 CLI 登录支持直接选中复制设备码，并为 Codex 维护独立加密配置目录，不污染全局终端登录态。</p>
+          <p data-text="f6Desc">通过 pshell-hosts MCP 向 Claude Code、Codex 或 VS Code 提供已授权的主机。认证弹窗支持选中复制设备码，pshell 的 Codex 登录使用独立的配置和凭据。</p>
         </article>
       </div>
 
-      <!-- Comparison Table: Protocol-level AI-KVM vs Others -->
-      <div class="compare-card">
-        <div class="compare-head">
-          <h3 data-text="compareTitle">为什么「协议级远程桌面 AI」在企业内网不可替代？</h3>
-          <p data-text="compareSubtitle">对比传统终端 AI 与本机桌面自动化工具，pshell 像一台纯软件 AI-KVM 一样在本地协议层直接闭环。</p>
-        </div>
-        <div class="table-scroll">
-          <table class="compare-table">
-            <thead>
-              <tr>
-                <th scope="col" data-text="colCapability">运维场景维度</th>
-                <th scope="col" class="col-pshell">pshell (协议级 AI-KVM)</th>
-                <th scope="col" data-text="colGuiAgent">本机 GUI Agent (UI-TARS 等)</th>
-                <th scope="col" data-text="colTermAI">传统终端 AI 客户端</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td data-text="rowZeroInstall">被控 Windows 内网断网 / 禁止安装软件</td>
-                <td class="col-pshell"><strong data-text="yesZeroInstall">✓ 原生支持（远端 100% 零安装）</strong></td>
-                <td data-text="noNeedInstall">✗ 需在目标机装运行环境或抢占本机屏幕</td>
-                <td data-text="noGui">✗ 仅支持 SSH 命令行，无法操作图形界面</td>
-              </tr>
-              <tr>
-                <td data-text="rowCursor">后台执行时不抢占你的物理鼠标焦点</td>
-                <td class="col-pshell"><strong data-text="yesBgInject">✓ 虚拟通道直发鼠键包，后台并行工作</strong></td>
-                <td data-text="noStealMouse">✗ 直接移动宿主机真实鼠标光标</td>
-                <td>—</td>
-              </tr>
-              <tr>
-                <td data-text="rowRestricted">受限桌面（禁剪贴板 / 满屏背景干扰）</td>
-                <td class="col-pshell"><strong data-text="yesLevelsFallback">✓ 本地色阶实时净化 + 自动扫描码打字回退</strong></td>
-                <td data-text="noLevels">✗ 易受底纹干扰 OCR，无法粘贴长文本</td>
-                <td>—</td>
-              </tr>
-              <tr>
-                <td data-text="rowPrivacyGate">截屏外发与高危操作隐私门禁</td>
-                <td class="col-pshell"><strong data-text="yesGate">✓ 会话级截屏披露审批 + 输出自动脱敏</strong></td>
-                <td data-text="partialGate">△ 全局屏幕捕获，缺少单会话隔离门禁</td>
-                <td data-text="termGateOnly">△ 仅针对 Shell 命令审批</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
     </section>
 
     <!-- Deep Security & Local-First Section -->
     <section class="section container" id="security" aria-labelledby="security-title">
       <div class="local-panel">
         <div class="local-copy">
-          <p class="section-label" data-text="localLabel">零云端架构 · 源码级离线纯净</p>
-          <h2 id="security-title" data-text="localTitle">你的主机、密钥与运维笔记，永远只留在你的设备上</h2>
-          <p data-text="localDescription">
-            pshell 已在源码层彻底移除云端设置同步（Gist / WebDAV / S3）、后台自动检查更新与外部在线词库拉取逻辑。除你主动发起的目标服务器连接和自选 AI 接口请求外，应用保持静默零外联。
-          </p>
+          <p class="section-label" data-text="localLabel">本地存储与访问授权</p>
+          <h2 id="security-title" data-text="localTitle">主机配置、凭据和笔记保存在本机</h2>
+          <p data-text="localDescription">pshell 不使用云同步。连接远程主机和使用在线 AI 模型时会联网。向所选模型发送远程桌面截图前，需要为当前会话授权。</p>
           <ul class="security-checklist">
-            <li data-text="secItem1"><strong>凭据硬件级保护：</strong>密码与私钥口令经 AES-256-GCM 加密，主密钥托管于系统钥匙串；若回退至文件密钥将主动发出安全提示。</li>
-            <li data-text="secItem2"><strong>强口令离线备份：</strong>迁移设备时可导出 Argon2id 派生的加密备份包（新导出强制 ≥12 位口令，无缝兼容旧备份恢复）。</li>
-            <li data-text="secItem3"><strong>AI 上下文最小化披露：</strong>远程桌面画面发送前须经会话级独立授权，终端与工具返回中的私钥、Token、密码在送往模型前自动打码脱敏。</li>
+            <li data-text="secItem1"><strong>凭据加密</strong> · 密码和私钥口令使用 AES-256-GCM 加密。主密钥优先由系统钥匙串保护，回退到本地文件时会提示。</li>
+            <li data-text="secItem2"><strong>加密备份</strong> · 导出使用 Argon2id 派生密钥，新备份口令至少 12 个字符。旧备份仍可用原口令恢复。</li>
+            <li data-text="secItem3"><strong>截图授权</strong> · 向模型发送远程画面需要按会话授权。工具文本输出使用脱敏规则，截图仍可能包含敏感信息。</li>
             <li data-text="secItem4"><strong>MCP 与重定向纵深防御：</strong>HTTP MCP 端口变更或重启时自动轮换 Bearer Token 并强制拦截 Critical 高危操作；模型请求跨源重定向自动防泄漏。</li>
           </ul>
         </div>
 
         <dl class="storage-list">
-          <div><dt data-text="storageData">配置与笔记存储</dt><dd data-text="storageDataValue">100% 本机 SQLite 与本地目录</dd></div>
-          <div><dt data-text="storageCloud">云端设置同步</dt><dd data-text="storageCloudValue">源码级移除（零后台任务）</dd></div>
+          <div><dt data-text="storageData">配置与笔记存储</dt><dd data-text="storageDataValue">本机 SQLite 与数据目录</dd></div>
+          <div><dt data-text="storageCloud">云端设置同步</dt><dd data-text="storageCloudValue">已移除</dd></div>
           <div><dt data-text="storageCredentials">凭据加密算法</dt><dd>OS Keychain + AES-256-GCM</dd></div>
           <div><dt data-text="storageBackups">离线迁移备份</dt><dd data-text="storageBackupsValue">Argon2id 密封文件 (≥12 位口令)</dd></div>
-          <div><dt data-text="storageRDP">RDP / VNC 默认基线</dt><dd data-text="storageRDPValue">强制证书校验 · NLA + TLS 1.2+ · 剪贴板默认关闭</dd></div>
-          <div><dt data-text="storageUpdates">版本升级策略</dt><dd data-text="storageUpdatesValue">纯手动安装 + SHA256SUMS 校验</dd></div>
+          <div><dt data-text="storageRDP">RDP 默认设置</dd></div>
+          <div><dt data-text="storageUpdates">版本升级策略</dt><dd data-text="storageUpdatesValue">手动安装，可核对 SHA-256</dd></div>
         </dl>
       </div>
     </section>
@@ -504,17 +455,17 @@ Running  WinRM              Windows Remote Management</pre>
     <!-- What's New in v0.4.42 (Latest Repository Fixes & Hardening) -->
     <section class="section container" id="changelog" aria-labelledby="changelog-title">
       <div class="section-heading">
-        <p class="eyebrow" data-text="changelogEyebrow">最新工程演进 · 40+ 项定向修复已合入</p>
-        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.4.42 安全加固与体验修复重点</h2>
-        <p data-text="changelogSubtitle">基于全仓深度代码审计，v0.4.42 完成了从协议栈边界、AI 授权门禁到 CLI 登录隔离的系统性升级。</p>
+        <p class="eyebrow" data-text="changelogEyebrow">预览版更新</p>
+        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.4.42 更新</h2>
+        <p data-text="changelogSubtitle">这一版改进了远程连接安全、AI 截图授权和 CLI 认证。</p>
       </div>
 
       <div class="changelog-grid">
         <article class="log-card">
           <span class="log-tag" data-text="logTagAI">AI 助手 · CLI · MCP</span>
           <ul>
-            <li data-text="logAI1"><strong>独立 Codex 配置隔离：</strong>在 pshell 数据目录下使用专属 <code>CODEX_HOME</code> (0700)，登录与状态检测不再覆盖本机全局 Codex 账号。</li>
-            <li data-text="logAI2"><strong>CLI 登录弹窗便捷复制：</strong>支持在认证终端弹窗内选中并用快捷键或按钮一键复制登录链接与设备码，且不向外部会话泄露。</li>
+            <li data-text="logAI1"><strong>独立 Codex 登录</strong> · pshell 使用专属 <code>CODEX_HOME</code>。升级后请在 pshell 中重新授权一次。</li>
+            <li data-text="logAI2"><strong>CLI 登录信息可复制</strong> · 在认证弹窗选中登录链接或设备码，用复制快捷键或按钮复制。</li>
             <li data-text="logAI3"><strong>远程桌面截屏独立审批与动作防丢：</strong>新增 <code>DesktopDisclosure</code> 会话级截屏授权；鼠键执行成功后即使跟拍失败也完整保留成功结果，防止重复点击。</li>
             <li data-text="logAI4"><strong>防提权与 MCP 加固：</strong>禁止运行中请求动态提权；输出统一先脱敏再入库；MCP 重启/改端口自动轮换 Token，并将 <code>rz/sz</code> 限制在批准目录内。</li>
           </ul>
@@ -523,9 +474,9 @@ Running  WinRM              Windows Remote Management</pre>
         <article class="log-card">
           <span class="log-tag" data-text="logTagDesktop">RDP · VNC 远程桌面</span>
           <ul>
-            <li data-text="logRDP1"><strong>默认开启 NLA 与 TLS 1.2+：</strong>每次受保护 RDP 连接强制核验服务端证书指纹；VNC 配置密码后拒绝降级为无认证会话。</li>
+            <li data-text="logRDP1"><strong>远程桌面连接</strong> · RDP 默认开启 NLA 和 TLS 1.2+，并校验服务端证书。已配置密码的 VNC 连接会拒绝无认证会话。</li>
             <li data-text="logRDP2"><strong>剪贴板确认超时回退与默认关闭：</strong>新建主机默认关闭剪贴板共享（需显式开启）；修复 RDP 粘贴确认超时检测，自动回退键盘输入并明确报错提示。</li>
-            <li data-text="logRDP3"><strong>通道内存与文件数量封顶：</strong>严格限制虚拟通道分片重组大小与传入剪贴板文件选择上限，消除异常服务端导致的资源耗尽隐患。</li>
+            <li data-text="logRDP3"><strong>通道大小限制</strong> · 限制虚拟通道分片重组大小和传入的剪贴板文件数量。</li>
           </ul>
         </article>
 
@@ -534,7 +485,7 @@ Running  WinRM              Windows Remote Management</pre>
           <ul>
             <li data-text="logNet1"><strong>SFTP 三重边界防护：</strong>过滤非法目录项文件名、拦截越界本地下载软链接，并将删除确认弹窗严格绑定至当前显示目录路径。</li>
             <li data-text="logNet2"><strong>SSH 证书预检与 OSC 52 确认：</strong>展示信任弹窗前先完成 SSH 主机证书密码学校验；远端终端通过 OSC 52 写入本机剪贴板默认需用户确认。</li>
-            <li data-text="logNet3"><strong>彻底移除云同步与收敛监听：</strong>净移除近万行 Gist / S3 / WebDAV 同步代码；动态 SOCKS5/CONNECT 仅绑回环，暴露端口转发强制手动启动。</li>
+            <li data-text="logNet3"><strong>云同步与端口转发</strong> · 移除 Gist、S3 和 WebDAV 同步。动态代理仅监听回环地址，对外监听的固定转发需要手动启动。</li>
           </ul>
         </article>
       </div>
@@ -543,62 +494,68 @@ Running  WinRM              Windows Remote Management</pre>
     <!-- Download v0.4.42 & Build from Source -->
     <section class="section container get-section" id="download" aria-labelledby="get-title">
       <div class="section-heading">
-        <p class="eyebrow" data-text="downloadEyebrow">GitHub Actions 透明构建 · 附 SHA256SUMS 校验清单</p>
-        <h2 id="get-title" data-text="downloadTitle">下载 pshell v0.4.42 或从源码构建</h2>
-        <p data-text="getDescription">所有安装包均由公开 GitHub Actions 工作流基于固定 Viva 提交（ab697bf1）可复现构建，下载后请对照 SHA256SUMS 核验完整性。</p>
+        <p class="eyebrow" data-text="downloadEyebrow">GitHub Actions 构建</p>
+        <h2 id="get-title" data-text="downloadTitle">下载 pshell v0.4.42 预览版</h2>
+        <p data-text="getDescription">按操作系统和处理器架构选择安装包。本次预览版安装包未签名，下载后可通过 SHA256SUMS 核验完整性。</p>
       </div>
 
       <div class="platform-grid">
-        <article class="platform" data-os-card="mac">
+        <article class="platform" id="download-mac" data-os-card="mac">
           <div class="platform-head">
             <h3>macOS</h3>
-            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
+            <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统</span>
           </div>
-          <p data-text="macPackage">macOS 12.0+ · Apple Silicon 与 Intel 原生支持</p>
+          <p data-text="macPackage">Apple 芯片选 ARM64，Intel Mac 选 x64。</p>
           <div class="pkg-links">
-            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-arm64.dmg">
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-arm64.dmg">
               <span>Apple Silicon (.dmg)</span><code>arm64</code>
             </a>
             <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-darwin-amd64.dmg">
-              <span>Intel Mac (.dmg)</span><code>x86_64</code>
+              <span>Intel Mac (.dmg)</span><code>x64</code>
             </a>
           </div>
         </article>
 
-        <article class="platform" data-os-card="windows">
+        <article class="platform" id="download-windows" data-os-card="windows">
           <div class="platform-head">
             <h3>Windows</h3>
             <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
           </div>
-          <p data-text="windowsPackage">Windows 10/11 · Direct3D 11 原生渲染安装程序与便携包</p>
+          <p data-text="windowsPackage">安装程序（EXE）和便携版（ZIP）均提供 x64 和 ARM64。</p>
           <div class="pkg-links">
-            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64-setup.exe">
-              <span data-text="winSetupX64">安装程序 (.exe)</span><code>x64</code>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64-setup.exe">
+              <span data-text="winSetup">安装程序 (.exe)</span><code>x64</code>
             </a>
             <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-amd64.zip">
-              <span data-text="winZipX64">免安装便携版 (.zip)</span><code>x64</code>
+              <span data-text="winZip">免安装便携版 (.zip)</span><code>x64</code>
             </a>
             <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-arm64-setup.exe">
-              <span data-text="winSetupArm">安装程序 (.exe)</span><code>ARM64</code>
+              <span data-text="winSetup">安装程序 (.exe)</span><code>ARM64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-windows-arm64.zip">
+              <span data-text="winZip">免安装便携版 (.zip)</span><code>ARM64</code>
             </a>
           </div>
         </article>
 
-        <article class="platform" data-os-card="linux">
+        <article class="platform" id="download-linux" data-os-card="linux">
           <div class="platform-head">
             <h3>Linux</h3>
             <span class="os-rec-badge" hidden data-text="recommendedForYou">当前系统推荐</span>
           </div>
-          <p data-text="linuxPackage">Debian / Ubuntu (.deb)、通用归档 (.tar.gz) 与 Arch PKGBUILD</p>
+          <p data-text="linuxPackage">Debian / Ubuntu 使用 DEB，其他发行版可选 tar.gz。</p>
           <div class="pkg-links">
-            <a class="pkg-btn primary-pkg" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_amd64.deb">
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_amd64.deb">
               <span>Debian / Ubuntu (.deb)</span><code>amd64</code>
             </a>
             <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-linux-amd64.tar.gz">
-              <span>Linux Archive (.tar.gz)</span><code>amd64</code>
+              <span>Linux (.tar.gz)</span><code>amd64</code>
             </a>
             <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell_0.4.42_arm64.deb">
               <span>Debian / Ubuntu (.deb)</span><code>arm64</code>
+            </a>
+            <a class="pkg-btn" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/pshell-0.4.42-linux-arm64.tar.gz">
+              <span>Linux (.tar.gz)</span><code>arm64</code>
             </a>
           </div>
         </article>
@@ -607,10 +564,10 @@ Running  WinRM              Windows Remote Management</pre>
       <div class="build-cards">
         <div class="code-card">
           <div class="code-card-head">
-            <strong data-text="buildCardTitle">从源码复现构建 (Go 1.26+)</strong>
+            <strong data-text="buildCardTitle">在 macOS 上从源码打包</strong>
             <button type="button" class="copy-btn" data-copy-target="clone-command" data-text="copy">复制命令</button>
           </div>
-          <pre><code id="clone-command">git clone https://github.com/aimdotsh/pshell.git
+          <pre><code id="clone-command">git clone --branch v0.4.42 https://github.com/aimdotsh/pshell.git
 cd pshell && bash scripts/bootstrap.sh
 viva package --format app,dmg</code></pre>
         </div>
@@ -618,7 +575,7 @@ viva package --format app,dmg</code></pre>
         <div class="code-card">
           <div class="code-card-head">
             <strong data-text="verifyCardTitle">核验安装包 SHA-256 校验和</strong>
-            <a class="inline-link" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS ↗</a>
+            <a class="inline-link" href="https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS" target="_blank" rel="noopener">SHA256SUMS</a>
           </div>
           <pre><code id="verify-command">curl -fsSLO https://github.com/aimdotsh/pshell/releases/download/v0.4.42/SHA256SUMS
 shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
@@ -626,7 +583,7 @@ shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
       </div>
 
       <div class="get-actions">
-        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener" data-text="viewReleases">前往 GitHub Releases 全部安装包</a>
+        <a class="button button-primary" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener" data-text="viewReleases">查看全部安装包和发行说明</a>
         <a class="button button-secondary" href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md" target="_blank" rel="noopener" data-text="buildGuide">阅读构建与校验文档</a>
       </div>
       <p class="sr-only" id="copy-status" role="status"></p>
@@ -640,7 +597,7 @@ shasum -a 256 --ignore-missing -c SHA256SUMS</code></pre>
           <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <p data-text="footerDescription">不止于 Shell：接管字符流与像素帧的 GPU 原生运维驾驶舱 · 基于 Viva 构建 (Apache-2.0)</p>
+        <p data-text="footerDescription">开源远程运维工作台，基于 Viva 构建。</p>
       </div>
       <nav aria-label="项目链接" data-label="projectLinks">
         <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>

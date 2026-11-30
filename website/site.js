@@ -6,6 +6,7 @@ const english = {
   navSecurity: "Security & Local",
   navChangelog: "v0.4.42 Notes",
   navGet: "Download",
+  releasePill: "v0.4.42 preview",
   accentPickerLabel: "Choose brand icon color",
   swatchMint: "Mint",
   swatchBlue: "Classic Blue",
@@ -14,18 +15,18 @@ const english = {
   swatchOrange: "Warm Orange",
   swatchGraphite: "Graphite",
   themeToggleLabel: "Toggle dark or light theme",
-  productType: "Pixel × Pilot × Private · Viva GPU-Native · 100% Local-First",
-  heroTitle: "Beyond the Shell —",
-  heroAccent: "From PTY Streams to Pixel-Level AI",
-  heroDescription: "Modest in name, boundless in reach. In one zero-Electron GPU-native window, pshell commands SSH/Mosh streams, dual-pane SFTP, hardened tunnels, pure-Go RDP/VNC live display levels, and zero-install protocol-level AI Computer Use.",
-  getPshell: "Download pshell v0.4.42",
+  productType: "Open-source desktop workbench",
+  heroTitle: "Terminals, files, and remote desktops",
+  heroAccent: "One native workbench",
+  heroDescription: "Connect to SSH or Mosh hosts, manage files over SFTP, configure tunnels, and open RDP or VNC desktops in one window. The optional AI assistant asks for consent before sharing a remote desktop screenshot.",
+  getPshell: "Choose an installer",
   viewSource: "View on GitHub",
   metricsLabel: "Key architecture highlights",
-  metricZeroCloud: "Cloud sync or background telemetry calls",
-  metricRDP: "Default NLA/TLS RDP & live display levels",
-  metricAI: "Protocol-level desktop disclosure & mouse/key control",
+  metricZeroCloud: "cloud sync services",
+  metricRDP: "NLA and modern TLS by default for RDP",
+  metricAI: "Authorized remote screenshot and input tools",
   metricPlatforms: "Native x64 & ARM64 builds across desktop OSes",
-  previewContext: "Local AES-256 Vault · Offline Mode Locked",
+  previewContext: "Sample sessions",
   previewHosts: "Sample host inventory",
   hosts: "Hosts & Sessions",
   infrastructure: "Linux Infrastructure",
@@ -96,91 +97,71 @@ const english = {
   policyManualExposed: "Non-loopback listener · Manual start required",
   running: "Running",
   manualWait: "Manual start",
-  previewCaption: "Interactive native workbench preview · Click any tab or display-level preset above to try it live",
-  featuresEyebrow: "Full-Stack Remote Access · Zero Browser Bloat",
-  featuresTitle: "Six hardened modules engineered for production & internal infrastructure",
-  featuresSubtitle: "Built on the Viva GPU renderer and pure-Go protocol stacks for instant startup and a fraction of Electron memory usage.",
+  previewCaption: "This demo uses sample sessions. Switch tabs to explore the workbench.",
+  featuresEyebrow: "Workbench features",
+  featuresTitle: "Connect to and manage remote hosts",
+  featuresSubtitle: "A native desktop app rendered with Viva for macOS, Windows, and Linux.",
   f1Title: "SSH / Mosh & 10+ Client Importers",
   f1Desc: "Multi-hop jump hosts, 24-bit color, ligatures, Kitty keyboard protocol and Mosh roaming. Import hosts offline from OpenSSH, Xshell, SecureCRT, FinalShell, Termius, Tabby, WindTerm, MobaXterm or .rdp files.",
   f2Title: "Pure-Go RDP / VNC & Live Display Levels",
-  f2Desc: "Built-in SSH tunneling, default NLA + TLS 1.2+ certificate verification, live 0–255 / 10–242 / 16–235 / 28–218 display-level remapping, and automatic keyboard-typing fallback when server clipboard channels are disabled.",
+  f2Desc: "RDP and VNC support SSH tunnels and client-side display levels. RDP defaults to NLA and TLS 1.2+ with server certificate verification. Restricted RDP clipboard sessions can fall back to keyboard input.",
   f3Title: "Protocol-Level AI Computer Use",
-  f3Desc: "No Python or agent needed on the remote Windows/Linux host. AI inspects local framebuffer snapshots and injects virtual mouse/keyboard events in the background without moving your physical cursor.",
+  f3Desc: "With RDP or VNC enabled, the remote machine needs no extra AI agent. You can authorize your selected model to receive remote screenshots. Mouse and keyboard input goes through the remote desktop session.",
   f4Title: "Dual-Pane SFTP & ZMODEM Containment",
   f4Desc: "Side-by-side local and remote browser, transfer queue and built-in editor. Filters traversal entry names, rejects unsafe local download symlinks, and confines MCP rz/sz transfers to approved folders.",
   f5Title: "Visual Tunneling & Exposure Guards",
-  f5Desc: "Manage local, remote, SOCKS5 and HTTP CONNECT tunnels in one view. Dynamic proxies bind strictly to loopback, while non-loopback listeners require explicit manual start.",
+  f5Desc: "Manage local and remote forwards plus SOCKS5 and HTTP CONNECT. Dynamic proxies listen on loopback. Fixed forwards that allow outside access require manual start.",
   f6Title: "MCP Bridge & Isolated Codex Profile",
-  f6Desc: "Expose selected hosts via pshell-hosts MCP to Claude Code, Codex or VS Code. Copy device codes directly from the sign-in dialog while keeping an isolated CODEX_HOME under pshell data.",
-  compareTitle: "Why protocol-level remote desktop AI stands apart in enterprise networks",
-  compareSubtitle: "Unlike local screen clickers or shell-only AI terminals, pshell closes the loop inside the RDP/VNC client protocol like a software AI-KVM.",
-  colCapability: "Operational Dimension",
-  colGuiAgent: "Local GUI Agents (UI-TARS, etc.)",
-  colTermAI: "Traditional AI Terminals",
-  rowZeroInstall: "Air-gapped / locked-down Windows server",
-  yesZeroInstall: "✓ Native support (100% zero remote install)",
-  noNeedInstall: "✗ Needs runtime on target or hijacks host screen",
-  noGui: "✗ SSH shell only; blind to GUI apps",
-  rowCursor: "Background execution without stealing cursor",
-  yesBgInject: "✓ Virtual-channel input; keep using your Mac/PC",
-  noStealMouse: "✗ Moves your physical OS mouse pointer",
-  rowRestricted: "Disabled clipboard & noisy background overlays",
-  yesLevelsFallback: "✓ Live display-level cleanup + scancode typing fallback",
-  noLevels: "✗ OCR degraded by overlays; paste blocked",
-  rowPrivacyGate: "Screenshot disclosure & secret redaction gates",
-  yesGate: "✓ Per-session disclosure consent + auto Redact",
-  partialGate: "△ Full-desktop capture without session scoping",
-  termGateOnly: "△ Shell command approval only",
-  localLabel: "Zero-Cloud Architecture · Source-Level Offline Privacy",
-  localTitle: "Your hosts, keys and ops notes stay strictly on your machine",
-  localDescription: "Cloud settings sync (Gist / WebDAV / S3), background auto-updaters and remote completion fetches have been removed at the source level. pshell makes zero network connections except to the servers and AI endpoints you explicitly invoke.",
-  secItem1: "Hardware-backed Vault: Passwords and key passphrases are encrypted with AES-256-GCM under your OS keychain, with explicit warnings if file-backed keys are used.",
-  secItem2: "Strong Encrypted Backups: Export portable Argon2id-sealed archives (12+ character minimum on new exports; backward-compatible with existing backups).",
-  secItem3: "Minimal AI Disclosure: Remote desktop screenshots require explicit per-session consent, and private keys, tokens and passwords are redacted before leaving the tool layer.",
+  f6Desc: "Make authorized hosts available to Claude Code, Codex, or VS Code through pshell-hosts MCP. Select and copy device codes in the sign-in dialog. pshell uses a separate Codex profile and credentials.",
+  localLabel: "Local storage and consent",
+  localTitle: "Host settings, credentials, and notes are stored locally",
+  localDescription: "pshell stores its data locally without cloud sync. Remote connections and online AI providers use the network. Sharing a remote desktop screenshot with your selected model requires consent for that session.",
+  secItem1: "Credential encryption · Passwords and key passphrases use AES-256-GCM. pshell prefers the OS keychain for the master key and warns when it uses a local file.",
+  secItem2: "Encrypted backups · Exports use an Argon2id-derived key and a passphrase of at least 12 characters. Existing backups open with their original passphrase.",
+  secItem3: "Screenshot consent · Sending remote screenshots requires per-session consent. The app applies redaction rules to tool text. Screenshots can still contain sensitive information.",
   secItem4: "MCP & Redirect Hardening: HTTP MCP rotates bearer tokens on port/toggle changes and blocks critical-risk calls; model requests guard against cross-origin redirect leaks.",
   storageData: "Settings & Notes",
-  storageDataValue: "100% Local SQLite & Data Dir",
+  storageDataValue: "Local SQLite and data directory",
   storageCloud: "Cloud Settings Sync",
-  storageCloudValue: "Removed at source (zero background jobs)",
+  storageCloudValue: "Removed",
   storageCredentials: "Vault Encryption",
   storageBackups: "Portable Backup",
   storageBackupsValue: "Argon2id sealed file (≥12 chars)",
-  storageRDP: "RDP / VNC Baseline",
+  storageRDP: "RDP defaults",
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
-  storageUpdatesValue: "Manual install + SHA256SUMS",
-  changelogEyebrow: "Latest Engineering Milestone · 40+ Targeted Fixes Merged",
-  changelogTitle: "What's new & hardened in pshell v0.4.42",
-  changelogSubtitle: "Following a comprehensive security and reliability audit, v0.4.42 upgrades protocol boundaries, AI consent gates and CLI account isolation.",
+  storageUpdatesValue: "Manual install with SHA-256 verification",
+  changelogEyebrow: "Preview release notes",
+  changelogTitle: "What’s new in pshell v0.4.42",
+  changelogSubtitle: "This release improves connection security, AI screenshot consent, and CLI sign-in.",
   logTagAI: "AI Assistant · CLI · MCP",
-  logAI1: "Isolated Codex Profile: Uses a dedicated 0700 CODEX_HOME inside pshell data so sign-in and status checks never clobber your global Codex CLI account.",
-  logAI2: "CLI Sign-In Copy Support: Select and copy OAuth URLs or device codes directly inside the CLI authentication terminal without leaking clipboard state.",
+  logAI1: "Isolated Codex sign-in · pshell uses a dedicated CODEX_HOME. Sign in again within pshell after upgrading.",
+  logAI2: "Copy CLI sign-in details · Select a sign-in link or device code and copy it with the keyboard shortcut or button.",
   logAI3: "Screenshot Consent & Action Preservation: Added per-session DesktopDisclosure prompts, and preserved completed mouse/keyboard summaries even if follow-up capture fails.",
   logAI4: "No Mid-Run Escalation & MCP Guards: Locked risk gates during active runs, redacted tool outputs before storage, rotated HTTP MCP tokens, and confined rz/sz to approved folders.",
   logTagDesktop: "RDP · VNC Remote Desktop",
-  logRDP1: "Default NLA & Modern TLS: Enforces certificate verification on protected RDP sessions with NLA + TLS 1.2+ by default; blocks unauthenticated VNC downgrade when a password is set.",
+  logRDP1: "Remote desktop connections · RDP defaults to NLA and TLS 1.2+ with server certificate verification. VNC connections configured with a password reject unauthenticated sessions.",
   logRDP2: "Clipboard Timeout Fallback & Opt-In: New desktop hosts require opt-in clipboard sharing; timed-out RDP paste acknowledgements cleanly fall back or surface actionable errors.",
-  logRDP3: "Bounded Channels & File Selections: Capped virtual-channel fragment reassembly and inbound clipboard file lists to prevent memory exhaustion.",
+  logRDP3: "Channel limits · Caps virtual-channel reassembly size and inbound clipboard file lists.",
   logTagNet: "SSH · SFTP · Tunnels · Privacy",
   logNet1: "Triple SFTP Guards: Filtered unsafe remote entry names, rejected out-of-tree local download symlinks, and bound delete confirmations to the displayed folder path.",
   logNet2: "SSH Cert Validation & OSC 52 Prompt: Validated SSH host certificates before trust prompts and required confirmation for remote OSC 52 clipboard writes.",
-  logNet3: "Cloud Sync Removed & Listener Guards: Removed ~9,500 lines of Gist/S3/WebDAV sync code; locked dynamic proxies to loopback and required manual start for exposed forwards.",
-  downloadEyebrow: "Reproducible GitHub Actions Builds · Verified with SHA256SUMS",
-  downloadTitle: "Download pshell v0.4.42 or build from source",
-  getDescription: "All release packages are built reproducibly on GitHub Actions against the pinned Viva revision (ab697bf1). Verify your download against SHA256SUMS.",
-  recommendedForYou: "Recommended for your OS",
-  macPackage: "macOS 12.0+ · Native Apple Silicon & Intel bundles",
-  windowsPackage: "Windows 10/11 · Native Direct3D 11 installers & portable zips",
-  winSetupX64: "Installer (.exe)",
-  winZipX64: "Portable (.zip)",
-  winSetupArm: "Installer (.exe)",
-  linuxPackage: "Debian / Ubuntu (.deb), tar.gz archives & Arch PKGBUILD",
-  buildCardTitle: "Build from source (Go 1.26+)",
+  logNet3: "Cloud sync and forwarding · Gist, S3, and WebDAV sync were removed. Dynamic proxies listen on loopback and exposed fixed forwards require a manual start.",
+  downloadEyebrow: "Built on GitHub Actions",
+  downloadTitle: "Download pshell v0.4.42 preview",
+  getDescription: "Choose a package for your operating system and processor. These preview packages are unsigned. Verify the download against SHA256SUMS.",
+  recommendedForYou: "Your operating system",
+  macPackage: "Choose ARM64 for Apple silicon or x64 for Intel Macs.",
+  windowsPackage: "Installers (EXE) and portable builds (ZIP) are available for x64 and ARM64.",
+  winSetup: "Installer (.exe)",
+  winZip: "Portable (.zip)",
+  linuxPackage: "Use DEB for Debian or Ubuntu, or choose the tar.gz archive.",
+  buildCardTitle: "Build the macOS package from source",
   copy: "Copy",
   verifyCardTitle: "Verify package SHA-256 checksum",
-  viewReleases: "All v0.4.42 Assets on GitHub Releases",
+  viewReleases: "All packages and release notes",
   buildGuide: "Release & Verification Docs",
-  footerDescription: "Beyond the Shell: GPU-native cockpit from PTY streams to pixels · Built with Viva (Apache-2.0)",
+  footerDescription: "Open-source remote access workbench built with Viva.",
   projectLinks: "Project links",
   releasesNav: "Releases",
   issues: "Issues",
@@ -222,35 +203,22 @@ const levelHintsEn = {
 function detectClientOS() {
   const ua = navigator.userAgent.toLowerCase();
   const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  if (navigator.userAgentData?.mobile || /android|iphone|ipad|ipod/.test(ua)) return null;
+  if (platform === "macintel" && navigator.maxTouchPoints > 1) return null;
   if (platform.includes("mac") || ua.includes("macintosh")) return "mac";
   if (platform.includes("win") || ua.includes("windows")) return "windows";
   if (platform.includes("linux") || ua.includes("linux")) return "linux";
   return null;
 }
 
-function updateSmartDownload() {
+function updateDownloadLink() {
   const os = detectClientOS();
-  const smartBtn = document.querySelector("#smart-download-btn");
-  const smartText = document.querySelector("#smart-download-text");
-  const baseRelease = "https://github.com/aimdotsh/pshell/releases/download/v0.4.42/";
-  document.querySelectorAll("[data-os-card]").forEach(card => {
+  for (const card of document.querySelectorAll("[data-os-card]")) {
     const match = card.dataset.osCard === os;
     card.classList.toggle("recommended", match);
-    const badge = card.querySelector(".os-rec-badge");
-    if (badge) badge.hidden = !match;
-  });
-  if (!os || !smartBtn || !smartText) return;
-  const isEn = language === "en";
-  if (os === "mac") {
-    smartBtn.href = baseRelease + "pshell-0.4.42-darwin-arm64.dmg";
-    smartText.textContent = isEn ? "Download for macOS (.dmg · v0.4.42)" : "下载 macOS 版 (.dmg · v0.4.42)";
-  } else if (os === "windows") {
-    smartBtn.href = baseRelease + "pshell-0.4.42-windows-amd64-setup.exe";
-    smartText.textContent = isEn ? "Download for Windows (.exe · v0.4.42)" : "下载 Windows 版 (.exe · v0.4.42)";
-  } else if (os === "linux") {
-    smartBtn.href = baseRelease + "pshell_0.4.42_amd64.deb";
-    smartText.textContent = isEn ? "Download for Linux (.deb · v0.4.42)" : "下载 Linux 版 (.deb · v0.4.42)";
+    card.querySelector(".os-rec-badge").hidden = !match;
   }
+  document.querySelector("#smart-download-btn").href = os ? `#download-${os}` : "#download";
 }
 
 function updateDynamicText() {
@@ -262,16 +230,15 @@ function updateDynamicText() {
   if (approveBtn && shotApproved) {
     approveBtn.textContent = language === "en" ? english.approvedShotBtn : "✓ 已批准本次会话截屏 · 后台鼠键已执行";
   }
-  updateSmartDownload();
 }
 
 function applyLanguage(next) {
   language = next === "en" ? "en" : "zh";
   const isEn = language === "en";
   document.documentElement.lang = isEn ? "en" : "zh-CN";
-  document.title = isEn ? "pshell · Beyond the Shell — From PTY Streams to Pixel-Level AI" : zhTitle;
+  document.title = isEn ? "pshell · Native terminal and remote access workbench" : zhTitle;
   descriptionMeta.content = isEn
-    ? "Beyond the Shell — From PTY streams to pixel-level AI. pshell unifies SSH/Mosh, SFTP, hardened tunnels, pure-Go RDP/VNC live display levels and zero-install AI Computer Use in one local-first native window."
+    ? "Open-source native remote access workbench for macOS, Windows, and Linux with SSH, Mosh, SFTP, tunneling, RDP, VNC, and optional AI assistance."
     : zhDescription;
 
   for (const node of textNodes) {
@@ -453,5 +420,6 @@ for (const btn of document.querySelectorAll("[data-copy-target]")) {
   });
 }
 
+updateDownloadLink();
 applyLanguage(preferredLanguage());
 languageButton.hidden = false;

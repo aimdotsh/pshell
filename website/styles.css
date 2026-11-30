@@ -466,25 +466,6 @@ h1 {
 .feature h3 { margin-bottom: .5rem; font-size: 1.08rem; letter-spacing: -.02em; }
 .feature p { margin: 0; color: var(--body); line-height: 1.65; font-size: .93rem; }
 
-/* Comparison Card */
-.compare-card {
-  margin-top: 2rem; padding: clamp(1.25rem, 3vw, 2rem);
-  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
-}
-.compare-head { margin-bottom: 1.15rem; }
-.compare-head h3 { margin-bottom: .4rem; font-size: 1.22rem; }
-.compare-head p { margin: 0; color: var(--muted); font-size: .93rem; }
-.table-scroll { overflow-x: auto; }
-.compare-table { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 640px; }
-.compare-table th, .compare-table td {
-  padding: .8rem .85rem; text-align: left; border-bottom: 1px solid var(--line);
-}
-.compare-table th { color: var(--muted); font-weight: 640; font-size: .82rem; }
-.compare-table .col-pshell {
-  background: var(--accent-soft); color: var(--ink);
-}
-.compare-table td.col-pshell strong { color: var(--accent-strong); }
-
 /* Security & Local-First */
 .local-panel {
   display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr);
