@@ -16,8 +16,8 @@ import (
 var ErrImportConflict = errors.New("a different Skill with this name is already installed")
 
 // Import copies the SKILL.md selected by the user into the profile. source is
-// the absolute path of a Skill directory or its SKILL.md. Re-importing the same
-// data succeeds, while a different file with the same name is left in place.
+// the absolute path of a Skill directory or its SKILL.md. The directory name
+// becomes the local name. A different Skill already under that name stays in place.
 func Import(profile, source string) (name, body string, err error) {
 	if !filepath.IsAbs(source) {
 		return "", "", errors.New("use an absolute path to the Skill folder or SKILL.md")
@@ -39,7 +39,7 @@ func Import(profile, source string) (name, body string, err error) {
 	if err != nil {
 		return name, "", err
 	}
-	body, err = skillBody(data, name)
+	body, err = skillBody(data)
 	if err != nil {
 		return name, "", err
 	}

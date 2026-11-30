@@ -15,8 +15,9 @@ func TestImportAcceptsFolderAndFileWithoutOverwriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	const workflow = "Verify the draft before continuing."
+	const sourceFile = "---\nname: wechat-mp-publish\ndescription: Verify a draft.\n---\n" + workflow
 	path := filepath.Join(source, file)
-	if err := os.WriteFile(path, []byte(workflow), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(sourceFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(source, "reference.md"), []byte("local reference"), 0o600); err != nil {
@@ -30,6 +31,9 @@ func TestImportAcceptsFolderAndFileWithoutOverwriting(t *testing.T) {
 		}
 		if names, err := List(profile); err != nil || !slices.Equal(names, []string{"wechat"}) {
 			t.Fatalf("List = %v, %v", names, err)
+		}
+		if data, err := os.ReadFile(filepath.Join(profile, folder, "wechat", file)); err != nil || string(data) != sourceFile {
+			t.Fatalf("imported copy differs from the source: %v", err)
 		}
 		if _, _, err := Import(profile, sourcePath); err != nil {
 			t.Fatalf("re-importing the same Skill: %v", err)

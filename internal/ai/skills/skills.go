@@ -71,8 +71,8 @@ func List(profile string) ([]string, error) {
 	return names, nil
 }
 
-// Load reads the Markdown instructions of one named skill. Frontmatter may
-// describe the workflow, but may never change the application's tool access.
+// Load reads a skill by its profile directory name. Frontmatter describes the
+// workflow without changing its local name or tool access.
 func Load(profile, name string) (string, error) {
 	if !validName(name) {
 		return "", errors.New("use up to 64 lowercase letters, digits and single hyphens for the skill name")
@@ -89,7 +89,7 @@ func Load(profile, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return skillBody(data, name)
+	return skillBody(data)
 }
 
 func readSkillFile(root *os.Root, path string) ([]byte, error) {
@@ -118,11 +118,11 @@ func readSkillFile(root *os.Root, path string) ([]byte, error) {
 	return data, nil
 }
 
-func skillBody(data []byte, name string) (string, error) {
+func skillBody(data []byte) (string, error) {
 	if !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
 		return "", errors.New("SKILL.md must be UTF-8 text")
 	}
-	body, err := instructions(strings.TrimPrefix(strings.ReplaceAll(string(data), "\r\n", "\n"), "\ufeff"), name)
+	body, err := instructions(strings.TrimPrefix(strings.ReplaceAll(string(data), "\r\n", "\n"), "\ufeff"))
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +155,7 @@ func requireDirectory(root *os.Root, path string) error {
 	return nil
 }
 
-func instructions(value, name string) (string, error) {
+func instructions(value string) (string, error) {
 	value, hasFrontmatter := strings.CutPrefix(value, "---\n")
 	if !hasFrontmatter {
 		return value, nil
@@ -164,14 +164,9 @@ func instructions(value, name string) (string, error) {
 	if !found {
 		return "", errors.New("SKILL.md frontmatter is missing its closing ---")
 	}
-	var metadata struct {
-		Name string `yaml:"name"`
-	}
+	var metadata map[string]yaml.Node
 	if err := yaml.Unmarshal([]byte(frontmatter), &metadata); err != nil {
 		return "", errors.New("SKILL.md frontmatter is invalid YAML")
-	}
-	if metadata.Name != "" && metadata.Name != name {
-		return "", errors.New("SKILL.md name must match its folder name")
 	}
 	return body, nil
 }
