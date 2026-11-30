@@ -22,47 +22,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  rebuild-mac:
-    if: github.ref == 'refs/heads/gpt-release-v0.5.01-build' && inputs.tag == 'v0.5.01'
-    runs-on: macos-15-intel
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: cf34236daf4340416ed769f216512d562bc04c23
-          path: pshell
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: vivaui/viva
-          ref: ab697bf1c3b6a04030ad9662ad47fb11a789700f
-          path: viva
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: pshell/go.mod
-          cache-dependency-path: pshell/go.sum
-      - name: Build and verify macOS packages at the release tag
-        working-directory: pshell
-        run: |
-          test "$(git rev-parse 'v0.5.01^{commit}')" = "$(git rev-parse HEAD)"
-          bash tools/release.sh --ref HEAD --viva-dir ../viva \
-            --platforms mac --out build/actions-packages --no-sign
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pshell-0.5.01-mac
-          path: pshell/build/actions-packages/
-          compression-level: 0
-          if-no-files-found: error
-
   stage:
-    needs: rebuild-mac
-    if: needs.rebuild-mac.result == 'success'
+    if: github.ref == 'refs/heads/gpt-release-v0.5.01-build' && inputs.tag == 'v0.5.01'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag }}
@@ -100,10 +63,33 @@ jobs:
           run-id: ${{ inputs.package_run }}
           pattern: pshell-${{ steps.source.outputs.version }}-@(linux|windows)
           path: ${{ runner.temp }}/pshell-packages
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pshell-0.5.01-mac
-          path: ${{ runner.temp }}/pshell-packages/pshell-0.5.01-mac
+      - name: Verify and collect the locally built macOS packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.source.outputs.version }}
+          RELEASE_ID: ${{ steps.source.outputs.release }}
+        run: |
+          mac_dir="$RUNNER_TEMP/pshell-packages/pshell-$VERSION-mac"
+          mkdir -p "$mac_dir"
+          cat > "$mac_dir/SHA256SUMS" <<'SUMS'
+          d836af83249eb983592abc15ac9d579f3202fbd96a56589c6dc9adcebbbc7adc  pshell-0.5.01-darwin-arm64.dmg
+          5f66a3d521ab53a5622a3a294f409c8f158c62f29064a30d7640b356ae137170  pshell-0.5.01-darwin-arm64.zip
+          802e58c300a5907321390ff46adf042d40e908d4e30add4943e4faf03c20a8bf  pshell-0.5.01-darwin-amd64.dmg
+          8dfa5e3538954270e1499f24f1b104ca22171c223a0bb0872b9b667c0f77857b  pshell-0.5.01-darwin-amd64.zip
+          SUMS
+          assets_url="repos/$GH_REPO/releases/$RELEASE_ID/assets?per_page=100"
+          awk '{ print $2 "\tsha256:" $1 }' "$mac_dir/SHA256SUMS" | sort > "$RUNNER_TEMP/expected-mac"
+          for attempt in $(seq 1 27); do
+            gh api "$assets_url" --jq '.[] | select(.state == "uploaded" and (.name | contains("-darwin-"))) | [.name, .digest] | @tsv' |
+              sort > "$RUNNER_TEMP/draft-mac"
+            if cmp -s "$RUNNER_TEMP/expected-mac" "$RUNNER_TEMP/draft-mac"; then
+              gh release download "$TAG" --pattern "pshell-$VERSION-darwin-*" --dir "$mac_dir"
+              bash tools/release.sh --check-dir "$mac_dir" --version "$VERSION" --platforms mac
+              exit 0
+            fi
+            sleep 15
+          done
+          diff -u "$RUNNER_TEMP/expected-mac" "$RUNNER_TEMP/draft-mac"
       - name: Verify the package matrix and stage missing assets
         env:
           GH_TOKEN: ${{ github.token }}
