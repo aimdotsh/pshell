@@ -69,52 +69,131 @@
     </div>
   </header>
 
-  <main class="section container resource-page" id="main">
-    <div class="section-heading">
-      <h1>pshell 文档</h1>
-      <p>安装 pshell、建立第一个连接，并在本地管理不同工作环境。</p>
-    </div>
+  <main class="section container resource-page docs-page" id="main">
     <div class="resource-layout">
-      <nav class="resource-toc" aria-label="本页目录">
-        <a href="#start">快速开始</a>
-        <a href="#connections">SSH 与 SFTP</a>
-        <a href="#desktop">RDP 与 VNC</a>
-        <a href="#assistant">AI 助手与 Skill</a>
-        <a href="#profiles">配置文件与备份</a>
+      <div class="section-heading docs-intro">
+        <h1>pshell 文档</h1>
+        <p>从安装和首次连接开始，查阅 SSH、SFTP、远程桌面和 AI 助手的操作步骤。</p>
+      </div>
+      <nav class="resource-toc docs-toc" aria-label="文档目录">
+        <div class="docs-toc-group">
+          <p>入门</p>
+          <ul>
+            <li><a href="#install">安装与升级</a></li>
+            <li><a href="#start">添加第一台主机</a></li>
+          </ul>
+        </div>
+        <div class="docs-toc-group">
+          <p>连接与传输</p>
+          <ul>
+            <li><a href="#connections">SSH 与终端</a></li>
+            <li><a href="#files">SFTP 文件传输</a></li>
+            <li><a href="#network">端口转发</a></li>
+            <li><a href="#desktop">RDP 与 VNC</a></li>
+          </ul>
+        </div>
+        <div class="docs-toc-group">
+          <p>AI 与本地数据</p>
+          <ul>
+            <li><a href="#assistant">AI 助手与 Skill</a></li>
+            <li><a href="#profiles">配置文件与备份</a></li>
+            <li><a href="#troubleshooting">常见问题</a></li>
+          </ul>
+        </div>
       </nav>
-      <div class="resource-content">
-        <section id="start" aria-labelledby="start-title">
-          <h2 id="start-title">快速开始</h2>
-          <ol>
-            <li>在<a href="/zh/download/">下载页</a>选择系统和处理器架构，安装并启动 pshell。</li>
-            <li>在启动页选择配置文件。需要将工作环境分开时，点击「新建配置文件」并设置密码。</li>
-            <li>在「主机」栏新建连接，填写地址、端口和凭据。也可以点击「导入」，迁移 OpenSSH、Xshell、SecureCRT 或标准 RDP 文件中的连接。</li>
-          </ol>
-        </section>
-        <section id="connections" aria-labelledby="connections-title">
-          <h2 id="connections-title">SSH 与 SFTP</h2>
-          <p>打开 SSH 会话前，请将首次连接提示中的主机指纹与管理员提供的指纹核对。需要传输文件时，从同一主机打开 SFTP，选择本地和远端目录，再上传或下载。</p>
-          <p>可在主机设置中配置跳板机。使用 Mosh 前，请先确认远端已安装 Mosh，且目标 UDP 端口可达。</p>
-          <p><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh 配置</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH 密钥</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/troubleshooting.md">连接排查</a></p>
-        </section>
-        <section id="desktop" aria-labelledby="desktop-title">
-          <h2 id="desktop-title">RDP 与 VNC</h2>
-          <p>连接 Windows 时选择 RDP，连接 VNC 服务时选择 VNC。RDP 默认校验服务器证书。需要剪贴板共享时，可在主机配置里开启，实际方向和内容以远端策略为准。</p>
-          <p>需要跳板时可配置 SSH 隧道，画面偏灰时可在远程桌面里调整显示色阶。</p>
-          <p><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">远程桌面设置</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC 兼容说明</a></p>
-        </section>
-        <section id="assistant" aria-labelledby="assistant-title">
-          <h2 id="assistant-title">AI 助手与 Skill</h2>
-          <p>在设置中添加模型服务商，打开 AI 助手并选中会话。执行操作或共享远程桌面截图时，按界面提示确认授权。</p>
-          <p>发送 <code>/skills folder</code> 打开当前配置文件的 Skill 目录。用 <code>/skill 名称</code> 启用已安装的 Skill，也可直接输入 Skill 目录或 <code>SKILL.md</code> 的绝对路径导入。路径含空格时请加引号。</p>
-          <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
-          <p>输入 <code>/skills</code> 查看已安装的 Skill，输入 <code>/skills off</code> 清除当前会话选用的 Skill。</p>
-        </section>
-        <section id="profiles" aria-labelledby="profiles-title">
-          <h2 id="profiles-title">配置文件与备份</h2>
-          <p>不同配置文件各自保存主机、凭据、笔记和本地 Skill。退出后可从启动页切换到别的配置文件。</p>
-          <p>在当前配置文件的「设置 → 备份」中，可以导出或恢复加密备份。换设备前请保留备份文件及其口令。pshell 的配置数据保存在本机。</p>
-        </section>
+      <div class="docs-main">
+        <ul class="docs-guides" aria-label="常用指南">
+          <li><a href="#install"><strong>安装与升级</strong><span>为 macOS、Windows 或 Linux 选择安装包。</span></a></li>
+          <li><a href="#start"><strong>建立 SSH 会话</strong><span>添加主机、选择认证方式并核对指纹。</span></a></li>
+          <li><a href="#desktop"><strong>连接远程桌面</strong><span>配置 RDP、VNC、跳板和剪贴板。</span></a></li>
+          <li><a href="#assistant"><strong>在 AI 助手中使用 Skill</strong><span>导入本地步骤，在对话中调用。</span></a></li>
+        </ul>
+
+        <div class="resource-content docs-content">
+          <section id="install" aria-labelledby="install-title">
+            <h2 id="install-title">安装与升级</h2>
+            <p>在<a href="/zh/download/">下载页</a>选择对应系统和处理器的安装包。先下载 <code>SHA256SUMS</code>，按下载页的命令核对文件校验和。</p>
+            <ul>
+              <li><strong>macOS</strong> 上，Apple 芯片选 ARM64，Intel Mac 选 x64。打开 DMG，把 pshell 拖到“应用程序”。</li>
+              <li><strong>Windows</strong> 上，选 EXE 安装包，或解压 ZIP 后运行 <code>pshell.exe</code>。更新便携版时保留 <code>pshell-data</code> 目录。</li>
+              <li><strong>Linux</strong> 上，Debian 和 Ubuntu 可用 DEB。其他发行版可解压 <code>tar.gz</code> 后启动。</li>
+            </ul>
+            <p>升级前可导出<a href="#profiles">加密备份</a>。版本变化见<a href="/zh/changelog/">更新日志</a>。</p>
+          </section>
+
+          <section id="start" aria-labelledby="start-title">
+            <h2 id="start-title">添加第一台主机</h2>
+            <ol>
+              <li>启动 pshell，打开要使用的本地配置文件。</li>
+              <li>在“主机”栏点“新建主机”，选择 SSH，填写地址、端口和用户名。默认 SSH 端口为 <code>22</code>。</li>
+              <li>选择密码或密钥认证。保存主机后，从主机列表打开会话。</li>
+              <li>首次连接时，先与管理员核对主机密钥指纹，再确认信任。</li>
+            </ol>
+            <p>已有连接时，可在“主机”栏用“导入”读取 OpenSSH 的 <code>~/.ssh/config</code>、Xshell 或 SecureCRT 等来源。</p>
+          </section>
+
+          <section id="connections" aria-labelledby="connections-title">
+            <h2 id="connections-title">SSH 与终端</h2>
+            <p>如果目标主机需要经跳板访问，先添加并验证跳板连接，再在目标主机配置里选择它。使用 Mosh 时，请确认远端已安装 Mosh，且所用 UDP 端口可达。</p>
+            <p>可在设置里的“快捷键”查找分屏、切换标签和清屏操作。遇到密钥或终端输入问题，可阅读项目里的专项说明。</p>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh 说明</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH 密钥</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/terminal-input-compatibility.md">终端输入兼容性</a></p>
+          </section>
+
+          <section id="files" aria-labelledby="files-title">
+            <h2 id="files-title">SFTP 文件传输</h2>
+            <ol>
+              <li>在已连接的 SSH 会话里打开“文件”面板。</li>
+              <li>在本地和远端面板分别定位目录，再选择上传或下载。覆盖同名文件前，核对目标路径。</li>
+              <li>如果传输失败，先检查目标目录的写入权限和剩余空间，再查看传输任务的错误信息。</li>
+            </ol>
+          </section>
+
+          <section id="network" aria-labelledby="network-title">
+            <h2 id="network-title">端口转发</h2>
+            <p>本地转发适合从本机访问 SSH 主机能访问的内网服务。在“端口转发”里添加规则，选择 SSH 主机，填写本地监听地址和远端目标地址，再启动规则。</p>
+            <p>例如，把本机的 <code>127.0.0.1:15432</code> 转发到 SSH 主机可访问的数据库地址。应用连本机的 <code>15432</code> 端口，目标地址从 SSH 主机一侧解析。</p>
+          </section>
+
+          <section id="desktop" aria-labelledby="desktop-title">
+            <h2 id="desktop-title">RDP 与 VNC</h2>
+            <p>新建主机时，连接 Windows 远程桌面选 RDP，连接 VNC 服务选 VNC。需要经 SSH 转发时，在远程桌面主机配置里选择 SSH 跳板。</p>
+            <ul>
+              <li>RDP 首次提示信任证书时，先核对服务端证书指纹。如果证书变了，向管理员确认更新原因。</li>
+              <li>画面过亮、过暗或偏灰时，可以在远程桌面中调整显示色阶。</li>
+              <li>需要复制和粘贴时，可在主机配置里开启剪贴板共享。可用方向和内容取决于远端策略。</li>
+            </ul>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">远程桌面说明</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC 兼容说明</a></p>
+          </section>
+
+          <section id="assistant" aria-labelledby="assistant-title">
+            <h2 id="assistant-title">AI 助手与 Skill</h2>
+            <p>在“设置 → AI 助手”里配置模型服务商，再在助手中选中要处理的会话。用 Ask 模式提问，需要让助手操作会话时切换到 Agent，并核对命令、目标和截图授权。</p>
+            <h3>加载本地 Skill</h3>
+            <p>用 <code>/skills folder</code> 打开当前配置文件的 Skill 目录。可以按名称启用已安装的 Skill，也可以传入文件夹或 <code>SKILL.md</code> 的绝对路径，将其导入当前配置文件。</p>
+            <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
+            <p>路径中有空格时请加引号。用 <code>/skills</code> 列出已安装的 Skill，用 <code>/skills off</code> 清除当前会话选用的 Skill。</p>
+          </section>
+
+          <section id="profiles" aria-labelledby="profiles-title">
+            <h2 id="profiles-title">配置文件与备份</h2>
+            <p>用“新建配置文件”分开工作和个人环境。每份配置独立保存主机、凭据、笔记、设置和 Skill。重新打开 pshell 时可以在启动页选择配置文件。</p>
+            <p>在“设置 → 备份”导出加密文件，并妥善保管备份密码。恢复会替换当前配置中的共享配置，恢复前可先导出一份。配置数据保存在本机。</p>
+          </section>
+
+          <section id="troubleshooting" aria-labelledby="troubleshooting-title">
+            <h2 id="troubleshooting-title">常见问题</h2>
+            <dl class="docs-faq">
+              <dt>SSH 连接超时</dt>
+              <dd>核对地址、端口和跳板。若目标只在内网开放，先确认 VPN 或跳板连接正常。</dd>
+              <dt>SSH 指纹或 RDP 证书突然变更</dt>
+              <dd>先暂停连接，向管理员核对新的指纹。</dd>
+              <dt>Skill 找不到或加载失败</dt>
+              <dd>用 <code>/skills</code> 检查当前配置文件。按路径导入时，使用包含 <code>SKILL.md</code> 的文件夹或绝对文件路径。</dd>
+            </dl>
+            <p>提交故障报告时，请附上 pshell 版本、操作系统、使用的协议、复现步骤和脱敏后的错误信息。</p>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">报告问题</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
+          </section>
+        </div>
       </div>
     </div>
   </main>
