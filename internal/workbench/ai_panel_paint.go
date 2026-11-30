@@ -123,8 +123,11 @@ type aiRowView struct {
 	textSlots   [aiTextPartCount]ui.Box
 	textSlotSet [aiTextPartCount]bool
 
-	detail  string // the command or path a tool card shows
-	excerpt string // the first line of a tool's output
+	detail                     string // the command or path a tool card shows
+	excerpt                    string // the first line of a tool's output
+	desktopLabel, desktopIssue string
+	hasScreenshot              bool
+	previewSize                gfx.Size
 }
 
 func (v *aiRowView) current(item *aiItem, width, cell float32, title string) bool {
@@ -442,7 +445,18 @@ func aiBlockHeight(count int, cellHeight, pad float32) float32 {
 // aiLayoutTool measures a tool card: header, the command, and the output.
 func (state *State) aiLayoutTool(view *aiRowView, item *aiItem, width, cell, cellHeight float32) {
 	view.detail = aiToolDetail(item)
-	view.excerpt = aiExcerpt(item.result)
+	desktop := aiDesktopTool(item.call.Name)
+	if desktop {
+		m := state.messages.AIPanel
+		view.desktopLabel = aiDesktopActionTitle(m, item.call)
+		if aiDesktopScreenshotFailed(item.result) {
+			view.desktopIssue = m.DesktopPreviewFailed
+		} else if item.status == aiToolFailed || item.status == aiToolDenied {
+			view.desktopIssue = aiExcerpt(item.result)
+		}
+	} else {
+		view.excerpt = aiExcerpt(item.result)
+	}
 	command, output := &view.plain[aiTextPrimary], &view.plain[aiTextOutput]
 	command.reset("")
 	output.reset("")
@@ -451,14 +465,29 @@ func (state *State) aiLayoutTool(view *aiRowView, item *aiItem, width, cell, cel
 	if view.targetLabel != "" {
 		height += aiSizes.smallLine + aiToolAfterTarget
 	}
-	if view.detail != "" {
+	if view.desktopIssue != "" {
+		height += aiSizes.smallLine
+	}
+	view.hasScreenshot = len(item.screenshot) > 0
+	if view.hasScreenshot {
+		height += aiToolHeader
+		if preview := state.aiScreenshotPreview(item); preview != nil && preview.bitmap.Width > 0 {
+			w, h := float32(preview.bitmap.Width), float32(preview.bitmap.Height)
+			scale := min(max(width-2*aiToolPad, 1)/w, 300/h, 1)
+			view.previewSize = gfx.Size{Width: w * scale, Height: h * scale}
+			height += view.previewSize.Height + aiToolAfterOut
+		}
+	}
+	if view.detail != "" && (!desktop || view.expanded) {
 		command.layoutMono(view.detail, cols, aiMaxDetail, cell, cellHeight)
 		view.lines = command.appendLines(view.lines)
 		view.commandLines = len(view.lines)
 		height += aiBlockHeight(view.commandLines, cellHeight, aiBoxPad) + aiToolAfterCmd
 	}
 	if item.result != "" {
-		height += aiToolHeader
+		if !desktop {
+			height += aiToolHeader
+		}
 		if view.expanded {
 			shown := item.result
 			if len(shown) > aiMaxOutBytes {
@@ -1174,7 +1203,10 @@ func (state *State) declareAIMessageRow(row ui.ListRow) {
 		title = aiToolTitle(m, item.call.Name)
 	}
 	lastAnswer := index == len(ai.items)-1 && item.kind == aiAssistant
-	if !view.current(item, panel.rowWidth, panel.cell, title) || view.actions != lastAnswer {
+	preview := state.aiScreenshotPreview(item)
+	previewReady := preview != nil && preview.bitmap.Width > 0
+	if !view.current(item, panel.rowWidth, panel.cell, title) || view.actions != lastAnswer ||
+		view.hasScreenshot != (len(item.screenshot) > 0) || previewReady != (view.previewSize.Width > 0) {
 		ends := panel.selectionEnds(index)
 		state.aiBuild(row.C.Canvas(), view, item, panel.rowWidth, panel.cell, panel.cellHeight, title)
 		view.actions = lastAnswer
@@ -1432,6 +1464,11 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 			})
 		})
 	case aiTool:
+		desktop := view.desktopLabel != ""
+		title := view.title
+		if desktop {
+			title = view.desktopLabel
+		}
 		border := pal.line
 		if item.status == aiToolWaiting {
 			border = pal.warning
@@ -1442,7 +1479,7 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 				// The name and the risk at the left, the status at the right.
 				f.Row().Height(aiToolHeader).Items(ui.Center).Children(func() {
 					f.Icon(lucideIcons[aiToolIcon(item.call.Name)]).Size(14, 14).Color(pal.muted).MarginSides(0, 8, 0, 0)
-					f.Text(view.title).FontSize(aiSizes.small).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(20).Ellipsis()
+					f.Text(title).FontSize(aiSizes.small).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(20).Ellipsis()
 					if item.call.Name == tools.NameTerminalExec || item.call.Name == tools.NameTerminalExecMany {
 						foreground, fill := state.aiRiskColors(item.risk)
 						f.Row().Height(16).PadX(6).Center().Shrink(0).MarginSides(0, 0, 0, 8).Background(fill).Radius(radius.control).Children(func() {
@@ -1465,12 +1502,28 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 						}
 						f.Text(statusText).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(statusColor).LineHeight(aiToolHeader)
 					})
+					if desktop && index < aiMaxRowHits && (view.detail != "" || item.result != "") {
+						label := m.DesktopShowDetails
+						if view.expanded {
+							label = m.DesktopHideDetails
+						}
+						f.Row().Size(aiToolHeader, aiToolHeader).Shrink(0).Center().Radius(radius.item).
+							Hover(ui.Look{}.Background(pal.surfaceSoft)).HitWith(hitAIRows.At(index), label, gfx.HitOptions{Role: gfx.RoleButton, Expanded: view.expanded}).Children(func() {
+							f.Icon(lucideIcons[iconEllipsis]).Size(14, 14).Color(pal.muted)
+						})
+					}
 				})
 				// A call the risk policy ran on another connection says which
 				// one, whether or not it was approved to do so.
 				if view.targetLabel != "" {
 					f.Text(m.Target+": "+view.targetLabel).FontSize(aiSizes.small).Weight(gfx.WeightRegular).Color(pal.muted).
 						LineHeight(aiSizes.smallLine).Ellipsis().MarginSides(0, 0, aiToolAfterTarget, 0)
+				}
+				if view.desktopIssue != "" {
+					f.Text(view.desktopIssue).FontSize(aiSizes.small).Color(pal.muted).LineHeight(aiSizes.smallLine).Ellipsis()
+				}
+				if view.hasScreenshot && index < aiMaxRowHits {
+					state.declareAIDesktopScreenshot(f, index, view, item)
 				}
 				if view.commandLines > 0 {
 					f.Column().Pad(aiBoxPad).MarginSides(0, 0, aiToolAfterCmd, 0).Background(pal.terminal).Radius(radius.item).Children(func() {
@@ -1492,17 +1545,19 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 				if view.expanded {
 					label, icon = m.HideOutput, iconChevronDown
 				}
-				strip := f.Row().Height(aiToolHeader).MarginSides(0, -4, 0, -4).PadX(4).Gap(6).Items(ui.Center).Radius(radius.item).Children(func() {
-					f.Icon(lucideIcons[icon]).Size(12, 12).Color(pal.muted)
-					f.Text(label).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(16).Shrink(0).MarginSides(0, 4, 0, 0)
-					if !view.expanded && view.excerpt != "" {
-						f.Text(view.excerpt).FontSize(metrics.FontSizeS).MonoFace(state.terminalFontFace).Color(pal.faint)
-					}
-				})
-				if index < aiMaxRowHits {
-					strip.Hover(ui.Look{}.Background(pal.surfaceSoft)).HitWith(hitAIRows.At(index), view.title, gfx.HitOptions{
-						Role: gfx.RoleButton, Expanded: view.expanded, Value: statusText, Hint: label,
+				if !desktop {
+					strip := f.Row().Height(aiToolHeader).MarginSides(0, -4, 0, -4).PadX(4).Gap(6).Items(ui.Center).Radius(radius.item).Children(func() {
+						f.Icon(lucideIcons[icon]).Size(12, 12).Color(pal.muted)
+						f.Text(label).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(16).Shrink(0).MarginSides(0, 4, 0, 0)
+						if !view.expanded && view.excerpt != "" {
+							f.Text(view.excerpt).FontSize(metrics.FontSizeS).MonoFace(state.terminalFontFace).Color(pal.faint)
+						}
 					})
+					if index < aiMaxRowHits {
+						strip.Hover(ui.Look{}.Background(pal.surfaceSoft)).HitWith(hitAIRows.At(index), view.title, gfx.HitOptions{
+							Role: gfx.RoleButton, Expanded: view.expanded, Value: statusText, Hint: label,
+						})
+					}
 				}
 				if view.expanded {
 					f.Column().Pad(aiBoxPad).MarginSides(0, 0, aiToolAfterOut, 0).Background(pal.terminal).Radius(radius.item).Children(func() {

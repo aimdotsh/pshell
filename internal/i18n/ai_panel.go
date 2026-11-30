@@ -147,6 +147,12 @@ type AIPanelMessages struct {
 	ToolDesktopMouse      string
 	ToolDesktopKeyboard   string
 
+	DesktopClick, DesktopDoubleClick, DesktopRightClick, DesktopMiddleClick   string
+	DesktopMove, DesktopMouseDown, DesktopMouseUp, DesktopDrag, DesktopScroll string
+	DesktopType, DesktopPaste, DesktopKeyFmt                                  string
+	DesktopShowScreenshot, DesktopHideScreenshot, DesktopPreviewFailed        string
+	DesktopShowDetails, DesktopHideDetails                                    string
+
 	StatusRunning string
 	StatusWaiting string
 	StatusDone    string

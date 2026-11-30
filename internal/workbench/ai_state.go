@@ -60,6 +60,7 @@ type aiItem struct {
 	call        llm.ToolCall
 	status      aiToolStatus
 	result      string
+	screenshot  []byte // encoded desktop image, kept only with the open conversation
 	risk        risk.Level
 	// attachments are the files a user message was sent with, by name.
 	attachments []aiAttachmentRef
@@ -1235,6 +1236,9 @@ func (state *State) aiEvent(run *aiRun, event agent.Event) {
 				item.status = aiToolFailed
 			default:
 				item.status = aiToolDone
+				if aiDesktopTool(item.call.Name) {
+					state.keepAIDesktopScreenshot(item, event.Result.Images)
+				}
 			}
 			break
 		}

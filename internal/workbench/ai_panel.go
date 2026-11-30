@@ -75,6 +75,7 @@ var (
 	hitAICopies         = tree.Sub(aiPanelHits, tree.Name("ai-copies"))           // copy buttons of code blocks
 	hitAIAnswerText     = tree.Sub(aiPanelHits, tree.Name("ai-answer-text"))      // selectable primary text of a conversation row
 	hitAIToolOutputText = tree.Sub(aiPanelHits, tree.Name("ai-tool-output-text")) // selectable output of a tool row
+	hitAIScreenshots    = tree.Sub(aiPanelHits, tree.Name("ai-screenshots"))      // desktop tool preview toggles
 	hitAICopyAnswer     = tree.ID(aiPanelHits, "ai-copy-answer")                  // copy the last answer
 	hitAILinks          = tree.Sub(aiPanelHits, tree.Name("ai-links"))            // links in the assistant's answers
 	hitAIMentions       = tree.Sub(aiPanelHits, tree.Name("ai-mentions"))         // sessions an @ can name
@@ -296,6 +297,7 @@ type aiPanel struct {
 	targetTitle, targetValue    string
 	targetWidth, targetFontSize float32
 	rows                        []aiRowView
+	desktopPreview              *aiDesktopPreview
 
 	// history shows the saved conversations in place of the messages.
 	history      bool
@@ -647,6 +649,7 @@ func (state *State) aiPanelReset() {
 // and asks the next paint to put the reader at its end.
 func (state *State) aiPanelResetMessages() {
 	panel := &state.ai.panel
+	panel.desktopPreview = nil
 	panel.messageList = ui.ListState{}
 	state.aiMessagesToEnd()
 }
@@ -758,6 +761,10 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 	case id.Scope() == hitAIRows:
 		if index, _ := id.In(hitAIRows); index < len(panel.rows) {
 			panel.rows[index].expanded = !panel.rows[index].expanded
+		}
+	case id.Scope() == hitAIScreenshots:
+		if index, ok := id.In(hitAIScreenshots); ok {
+			state.aiToggleScreenshot(index)
 		}
 	case id.Scope() == hitAILinks:
 		if index, ok := id.In(hitAILinks); ok {
