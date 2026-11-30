@@ -66,7 +66,8 @@ type Session struct {
 	opts           desktop.Options
 	info           desktop.Info
 
-	done chan struct{}
+	done  chan struct{}
+	input inputQueue
 
 	mu          sync.Mutex
 	err         error

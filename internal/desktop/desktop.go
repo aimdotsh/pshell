@@ -205,6 +205,12 @@ type Session interface {
 	Close() error
 }
 
+// InputScheduler accepts input from the window without waiting for transport.
+// Only neighbouring pointer moves may replace one another in the queue.
+type InputScheduler interface {
+	ScheduleInput(move bool, send func()) error
+}
+
 // FileClipboard is a Session that can give files from this computer to the
 // remote system's clipboard, so that the remote user pastes them: RDP does, as
 // a clipboard file transfer; VNC has no such transfer and does not implement it.

@@ -63,19 +63,22 @@ const (
 )
 
 type desktopView struct {
-	session   desktop.Session
-	surface   gfx.Surface
-	clipboard bool
+	session        desktop.Session
+	inputScheduler desktop.InputScheduler
+	surface        gfx.Surface
+	clipboard      bool
 	// fit scales the picture to the pane; off shows it at its own size, panning
 	// with the pointer when it is larger than the pane.
 	fit bool
 	// released hands the keyboard back to Motty (its shortcuts work, nothing is
 	// sent) until the escape chord takes it again.
-	released bool
-	ended    bool
-	active   bool
-	pointer  gfx.Point // the pointer in page coordinates, last seen over the picture
-	buttons  desktop.Buttons
+	released         bool
+	ended            bool
+	active           bool
+	pointer          gfx.Point // the pointer in page coordinates, last seen over the picture
+	buttons          desktop.Buttons
+	remoteX, remoteY int
+	hasRemotePointer bool
 	// held is the keys pressed on the remote side and not yet released, so a
 	// release is sent only for a press that was.
 	held  []heldKey
@@ -164,11 +167,28 @@ func desktopTargetFor(area gfx.Rect, scale float32) desktopTarget {
 
 func newDesktopView(session desktop.Session, clipboard bool) *desktopView {
 	view := &desktopView{session: session, clipboard: clipboard, fit: true, active: true}
+	view.inputScheduler, _ = session.(desktop.InputScheduler)
 	view.resizer, _ = session.(desktop.Resizer)
 	view.cursorAt = view.cursorImageAt
 	view.files.remote, _ = session.(desktop.FileClipboard)
 	trackDesktopPicture(view)
 	return view
+}
+
+func (view *desktopView) scheduleInput(move bool, send func()) error {
+	if view.inputScheduler != nil {
+		return view.inputScheduler.ScheduleInput(move, send)
+	}
+	send()
+	return nil
+}
+
+func (view *desktopView) sendPointer(x, y int, buttons desktop.Buttons, move bool) {
+	_ = view.scheduleInput(move, func() { _ = view.session.SendPointer(x, y, buttons) })
+}
+
+func (view *desktopView) sendKey(event desktop.KeyEvent) {
+	_ = view.scheduleInput(false, func() { _ = view.session.SendKey(event) })
 }
 
 // desktopPictures tracks the remote desktops open in this process so the heap
@@ -780,7 +800,7 @@ func (view *desktopView) press(local gfx.Key, text string, event desktop.KeyEven
 		}
 		view.held = append(view.held, heldKey{local: local, text: text, remote: event})
 		event.Down = true
-		_ = view.session.SendKey(event)
+		view.sendKey(event)
 		return
 	}
 	if !event.Repeat {
@@ -789,7 +809,7 @@ func (view *desktopView) press(local gfx.Key, text string, event desktop.KeyEven
 	repeat := view.held[index].remote
 	repeat.Down = true
 	repeat.Repeat = true
-	_ = view.session.SendKey(repeat)
+	view.sendKey(repeat)
 }
 
 // release sends the end of a key that press sent, and nothing for any other.
@@ -803,7 +823,7 @@ func (view *desktopView) release(local gfx.Key, text string) {
 	view.held = slices.Delete(view.held, index, index+1)
 	if !shared {
 		event.Down = false
-		_ = view.session.SendKey(event)
+		view.sendKey(event)
 	}
 }
 
@@ -811,6 +831,9 @@ func (view *desktopView) release(local gfx.Key, text string) {
 // first: a key or button left down by an interrupted gesture would stay down
 // there.
 func (view *desktopView) releaseInput() {
+	if view.buttons != 0 && view.hasRemotePointer {
+		view.sendPointer(view.remoteX, view.remoteY, 0, false)
+	}
 	view.buttons = 0
 	for len(view.held) > 0 {
 		last := view.held[len(view.held)-1]
@@ -821,14 +844,14 @@ func (view *desktopView) releaseInput() {
 // tap presses and releases a chord that has no physical keys behind it.
 func (view *desktopView) tap(mods []desktop.Key, event desktop.KeyEvent) {
 	for _, key := range mods {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: key, Down: true})
+		view.sendKey(desktop.KeyEvent{Key: key, Down: true})
 	}
 	event.Down = true
-	_ = view.session.SendKey(event)
+	view.sendKey(event)
 	event.Down = false
-	_ = view.session.SendKey(event)
+	view.sendKey(event)
 	for index := len(mods) - 1; index >= 0; index-- {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: mods[index]})
+		view.sendKey(desktop.KeyEvent{Key: mods[index]})
 	}
 }
 
@@ -852,7 +875,7 @@ func (view *desktopView) releaseRemoteModifier(key desktop.Key) {
 	}
 	view.held = kept
 	if released {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: key})
+		view.sendKey(desktop.KeyEvent{Key: key})
 	}
 }
 
@@ -864,13 +887,13 @@ func (view *desktopView) releaseRemoteModifier(key desktop.Key) {
 func (view *desktopView) remoteControlChord(r rune) {
 	controlHeld := view.remoteHolds(desktop.KeyEvent{Key: desktop.KeyControl}, -1)
 	if !controlHeld {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: desktop.KeyControl, Down: true})
+		view.sendKey(desktop.KeyEvent{Key: desktop.KeyControl, Down: true})
 	}
 	view.releaseRemoteModifier(desktop.KeyMeta)
-	_ = view.session.SendKey(desktop.KeyEvent{Rune: r, Down: true})
-	_ = view.session.SendKey(desktop.KeyEvent{Rune: r})
+	view.sendKey(desktop.KeyEvent{Rune: r, Down: true})
+	view.sendKey(desktop.KeyEvent{Rune: r})
 	if !controlHeld {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: desktop.KeyControl})
+		view.sendKey(desktop.KeyEvent{Key: desktop.KeyControl})
 	}
 }
 
@@ -889,11 +912,11 @@ func (view *desktopView) releaseMetaBeforeTyping() {
 	}
 	controlHeld := view.remoteHolds(desktop.KeyEvent{Key: desktop.KeyControl}, -1)
 	if !controlHeld {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: desktop.KeyControl, Down: true})
+		view.sendKey(desktop.KeyEvent{Key: desktop.KeyControl, Down: true})
 	}
 	view.releaseRemoteModifier(desktop.KeyMeta)
 	if !controlHeld {
-		_ = view.session.SendKey(desktop.KeyEvent{Key: desktop.KeyControl})
+		view.sendKey(desktop.KeyEvent{Key: desktop.KeyControl})
 	}
 }
 
@@ -1125,7 +1148,8 @@ func (state *State) desktopPointer(session *Session, event gfx.PointerEvent) gfx
 	case gfx.PointerUp:
 		view.buttons &^= button
 	}
-	_ = view.session.SendPointer(x, y, view.buttons)
+	view.remoteX, view.remoteY, view.hasRemotePointer = x, y, true
+	view.sendPointer(x, y, view.buttons, event.Kind == gfx.PointerMove)
 	return gfx.EventResult{Handled: event.Kind != gfx.PointerMove, Repaint: panned && view.width > 0}
 }
 
@@ -1146,7 +1170,8 @@ func (state *State) desktopScroll(session *Session, event gfx.ScrollEvent) gfx.E
 	wheel := desktop.Wheel{X: notches(&view.wheel.X), Y: notches(&view.wheel.Y)}
 	if wheel != (desktop.Wheel{}) {
 		x, y := view.remote(state.desktopGeometryAtSize(session, event.Viewport).area, event.X, event.Y)
-		_ = view.session.SendWheel(x, y, wheel, view.buttons)
+		buttons := view.buttons
+		_ = view.scheduleInput(false, func() { _ = view.session.SendWheel(x, y, wheel, buttons) })
 	}
 	return gfx.EventResult{Handled: true}
 }
@@ -1187,7 +1212,7 @@ func (state *State) desktopText(sessionID uint32, event app.TextEvent) app.TextS
 		t.preedit = app.TextState{}
 		if typing {
 			view.releaseMetaBeforeTyping()
-			_ = view.session.SendText(event.Text)
+			_ = view.scheduleInput(false, func() { _ = view.session.SendText(event.Text) })
 		}
 	case app.TextPaste, app.TextPasteNoText:
 		if !typing {
@@ -1238,6 +1263,22 @@ func (state *State) syncTextBeforePaste(view *desktopView, text string) bool {
 }
 
 func (state *State) typeDesktopPaste(view *desktopView, text string) bool {
+	if view.inputScheduler != nil {
+		err := view.scheduleInput(false, func() {
+			if err := view.session.SendText(text); err != nil {
+				state.aiPost(func(s *State) {
+					if view.sentClip == text {
+						view.sentClip = ""
+					}
+					s.showActionFailure(s.messages.MenuPaste, err, s.messages.Desktop.PasteFailed)
+				})
+			}
+		})
+		if err != nil {
+			state.showActionFailure(state.messages.MenuPaste, err, state.messages.Desktop.PasteFailed)
+		}
+		return err == nil
+	}
 	if err := view.session.SendText(text); err != nil {
 		state.showActionFailure(state.messages.MenuPaste, err, state.messages.Desktop.PasteFailed)
 		return false

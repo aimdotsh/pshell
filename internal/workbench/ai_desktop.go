@@ -198,6 +198,9 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	btn := desktopButtonFor(args.Button)
 	buttons := target.buttons
 	var summary string
+	if err := waitForDesktopInput(ctx, target.remote); err != nil {
+		return gate.DesktopActionResult{}, err
+	}
 
 	switch args.Action {
 	case tools.MouseMove:
@@ -280,6 +283,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	_, _ = aiCall(b.state, ctx, func() (struct{}, error) {
 		if session, err := b.session(args.Session); err == nil && session.desk != nil {
 			session.desk.buttons = buttons
+			session.desk.remoteX, session.desk.remoteY, session.desk.hasRemotePointer = rx, ry, true
 		}
 		if b.state.options.Invalidate != nil {
 			b.state.options.Invalidate()
@@ -320,6 +324,9 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		return gate.DesktopActionResult{}, err
 	}
 
+	if err := waitForDesktopInput(ctx, target.remote); err != nil {
+		return gate.DesktopActionResult{}, err
+	}
 	var summary string
 	switch args.Action {
 	case tools.KeyboardType:
@@ -384,6 +391,25 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 	})
 
 	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS), nil
+}
+
+func waitForDesktopInput(ctx context.Context, session desktop.Session) error {
+	scheduler, ok := session.(desktop.InputScheduler)
+	if !ok {
+		return ctx.Err()
+	}
+	ready := make(chan struct{})
+	if err := scheduler.ScheduleInput(false, func() { close(ready) }); err != nil {
+		return err
+	}
+	select {
+	case <-ready:
+		return ctx.Err()
+	case <-session.Done():
+		return errNoDesktopSession
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary string, screenshot bool, settleMS int) gate.DesktopActionResult {
