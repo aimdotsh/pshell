@@ -29,6 +29,16 @@ type ScreenCapturer interface {
 	CaptureScreen() (width, height int, bgra []byte, err error)
 }
 
+// ScratchCapturer can reuse the caller's pixel buffer between screenshots.
+type ScratchCapturer interface {
+	CaptureScreenInto(scratch []byte) (width, height int, bgra []byte, err error)
+}
+
+// PictureChangeSource provides a signal for the next change to the framebuffer.
+type PictureChangeSource interface {
+	NextPictureChange() <-chan struct{}
+}
+
 // Screenshot 保存编码后的远程桌面截图及其在缩放前后的尺寸元数据。
 type Screenshot struct {
 	JPEG          []byte

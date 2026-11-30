@@ -40,6 +40,8 @@ type aiBackend struct {
 	mu            sync.Mutex
 	sftp          map[uint32]sftpclient.Remote // one per session, opened when first needed
 	desktopScales map[uint32]aiDesktopScale    // 每个远程桌面会话最近一次截图缩放状态
+	captureMu     sync.Mutex
+	capturePixels []byte // reused by desktop screenshot encodes in this request
 }
 
 type aiSessionBinding struct {

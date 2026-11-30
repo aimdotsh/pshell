@@ -52,6 +52,7 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 		width    int
 		height   int
 		bgra     []byte
+		activate bool
 	}
 	target, err := aiCall(b.state, ctx, func() (rawTarget, error) {
 		session, err := b.session(handle)
@@ -62,17 +63,17 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 			return rawTarget{}, errNoDesktopSession
 		}
 		view := session.desk
-		if !view.active {
-			view.session.SetActive(true)
-		}
-		view.present()
 		proto := view.session.Info().Protocol
 		if proto == "" {
 			proto = strings.ToUpper(string(session.host.Protocol))
 		}
 		if _, ok := view.session.(desktop.ScreenCapturer); ok {
-			return rawTarget{id: session.ID, protocol: proto, remote: view.session}, nil
+			return rawTarget{id: session.ID, protocol: proto, remote: view.session, activate: !view.active}, nil
 		}
+		if !view.active {
+			view.session.SetActive(true)
+		}
+		view.present()
 		// 对未实现 ScreenCapturer 的自定义或测试桌面会话，回退从 UI surface 读取像素。
 		w, h := view.surface.Size()
 		if w <= 0 || h <= 0 {
@@ -96,8 +97,19 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 	}
 	width, height, bgra := target.width, target.height, target.bgra
 	if target.remote != nil {
-		capturer := target.remote.(desktop.ScreenCapturer)
-		width, height, bgra, err = capturer.CaptureScreen()
+		if target.activate {
+			target.remote.SetActive(true)
+		}
+		if capturer, ok := target.remote.(desktop.ScratchCapturer); ok {
+			b.captureMu.Lock()
+			defer b.captureMu.Unlock()
+			width, height, bgra, err = capturer.CaptureScreenInto(b.capturePixels)
+			if err == nil && cap(bgra) <= 64<<20 {
+				b.capturePixels = bgra[:0]
+			}
+		} else {
+			width, height, bgra, err = target.remote.(desktop.ScreenCapturer).CaptureScreen()
+		}
 		if err != nil {
 			return gate.DesktopShot{}, err
 		}
@@ -201,6 +213,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
 	}
+	frame := observeDesktopChange(target.remote, args.Screenshot && args.AdaptiveSettle)
 
 	switch args.Action {
 	case tools.MouseMove:
@@ -291,7 +304,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 		return struct{}{}, nil
 	})
 
-	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS), nil
+	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
 }
 
 // DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。
@@ -327,6 +340,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
 	}
+	frame := observeDesktopChange(target.remote, args.Screenshot && args.AdaptiveSettle)
 	var summary string
 	switch args.Action {
 	case tools.KeyboardType:
@@ -390,7 +404,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		return struct{}{}, nil
 	})
 
-	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS), nil
+	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
 }
 
 func waitForDesktopInput(ctx context.Context, session desktop.Session) error {
@@ -412,12 +426,47 @@ func waitForDesktopInput(ctx context.Context, session desktop.Session) error {
 	}
 }
 
-func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary string, screenshot bool, settleMS int) gate.DesktopActionResult {
+type desktopFrameObservation struct {
+	source  desktop.PictureChangeSource
+	changed <-chan struct{}
+}
+
+func observeDesktopChange(session desktop.Session, enabled bool) desktopFrameObservation {
+	if source, ok := session.(desktop.PictureChangeSource); enabled && ok {
+		return desktopFrameObservation{source: source, changed: source.NextPictureChange()}
+	}
+	return desktopFrameObservation{}
+}
+
+func (frame desktopFrameObservation) settle(ctx context.Context, limit time.Duration) error {
+	if frame.source == nil || limit <= 0 {
+		return sleepWithContext(ctx, limit)
+	}
+	deadline := time.NewTimer(limit)
+	defer deadline.Stop()
+	quiet := time.NewTimer(limit)
+	defer quiet.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return nil
+		case <-quiet.C:
+			return nil
+		case <-frame.changed:
+			frame.changed = frame.source.NextPictureChange()
+			quiet.Reset(45 * time.Millisecond)
+		}
+	}
+}
+
+func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary string, screenshot bool, settleMS int, frame desktopFrameObservation) gate.DesktopActionResult {
 	out := gate.DesktopActionResult{Summary: summary}
 	if !screenshot {
 		return out
 	}
-	if err := sleepWithContext(ctx, time.Duration(settleMS)*time.Millisecond); err != nil {
+	if err := frame.settle(ctx, time.Duration(settleMS)*time.Millisecond); err != nil {
 		out.ShotError = err
 		return out
 	}

@@ -111,6 +111,7 @@ type Session struct {
 	// progress; it may keep its capacity between calls.
 	presentRects  []desktop.Rect
 	surfaceFilter surfaceFilter
+	pictureChange chan struct{}
 }
 
 var _ desktop.Session = (*Session)(nil)
@@ -123,6 +124,10 @@ var _ desktop.FileLister = (*Session)(nil)
 
 // CaptureScreen 从 RDP 客户端帧缓冲读取当前完整画面副本，并在启用显示色阶模式时同步应用映射。
 func (session *Session) CaptureScreen() (width, height int, bgra []byte, err error) {
+	return session.CaptureScreenInto(nil)
+}
+
+func (session *Session) CaptureScreenInto(scratch []byte) (width, height int, bgra []byte, err error) {
 	select {
 	case <-session.done:
 		return 0, 0, nil, desktop.ErrNoScreen
@@ -135,10 +140,15 @@ func (session *Session) CaptureScreen() (width, height int, bgra []byte, err err
 	if width <= 0 || height <= 0 {
 		return 0, 0, nil, desktop.ErrNoScreen
 	}
-	bgra = make([]byte, width*height*4)
-	band := make([]byte, width*rectBandRows*4)
+	pictureBytes := width * height * 4
+	need := pictureBytes + width*min(height, rectBandRows)*4
+	if cap(scratch) < need {
+		scratch = make([]byte, need)
+	}
+	scratch = scratch[:need]
+	bgra, band := scratch[:pictureBytes], scratch[pictureBytes:]
 	copied := 0
-	session.client.ReadRectBGRA(band, 0, 0, width, height, rectBandRows, func(x, y, w, h int, pix []byte, stride int) {
+	session.client.ReadRectBGRA(band, 0, 0, width, height, min(height, rectBandRows), func(x, y, w, h int, pix []byte, stride int) {
 		rowBytes := w * 4
 		for row := 0; row < h; row++ {
 			dstRow := y + row
@@ -149,13 +159,29 @@ func (session *Session) CaptureScreen() (width, height int, bgra []byte, err err
 			copied += rowBytes
 		}
 	})
-	if copied == 0 {
+	if copied != pictureBytes {
 		return 0, 0, nil, desktop.ErrNoScreen
 	}
 	if levels != desktop.DisplayLevelsFull {
 		levels.ApplyBGRA(bgra, width, height, width*4)
 	}
 	return width, height, bgra, nil
+}
+
+func (session *Session) NextPictureChange() <-chan struct{} {
+	session.pictureMu.Lock()
+	defer session.pictureMu.Unlock()
+	if session.pictureChange == nil {
+		session.pictureChange = make(chan struct{})
+	}
+	return session.pictureChange
+}
+
+func (session *Session) signalPictureChange() {
+	if session.pictureChange != nil {
+		close(session.pictureChange)
+		session.pictureChange = nil
+	}
 }
 
 // SetDisplayLevels 动态切换 RDP 画面的显示色阶范围并立即触发全屏重绘，无需断开重连。
@@ -556,6 +582,7 @@ func (session *Session) syncSize() {
 		return
 	}
 	session.width, session.height = w, h
+	session.signalPictureChange()
 	session.surfaceFilter.reset()
 	session.sized = true
 	session.dirty = append(session.dirty[:0], desktop.Rect{X: 0, Y: 0, Width: w, Height: h})
@@ -570,6 +597,7 @@ func (session *Session) markDirty(x, y, width, height int) {
 		return
 	}
 	session.pictureMu.Lock()
+	session.signalPictureChange()
 	damage := desktop.Rect{X: x, Y: y, Width: width, Height: height}
 	if session.levels.UsesSurfaceClean() && session.width > 0 && session.height > 0 {
 		session.surfaceFilter.damage(damage, session.width, session.height)

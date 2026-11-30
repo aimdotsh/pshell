@@ -63,32 +63,34 @@ type DesktopScreenshotArgs struct {
 
 // DesktopMouseArgs 定义远程桌面鼠标控制工具的参数。
 type DesktopMouseArgs struct {
-	Session     string `json:"session,omitempty"`
-	Action      string `json:"action"`
-	X           int    `json:"x,omitempty"`
-	Y           int    `json:"y,omitempty"`
-	HasTarget   bool   `json:"-"`
-	FromX       int    `json:"from_x,omitempty"`
-	FromY       int    `json:"from_y,omitempty"`
-	HasFrom     bool   `json:"-"`
-	ImageWidth  int    `json:"image_width,omitempty"`
-	ImageHeight int    `json:"image_height,omitempty"`
-	Button      string `json:"button,omitempty"`
-	ScrollX     int    `json:"scroll_x,omitempty"`
-	ScrollY     int    `json:"scroll_y,omitempty"`
-	Screenshot  bool   `json:"screenshot"`
-	SettleMS    int    `json:"settle_ms,omitempty"`
+	Session        string `json:"session,omitempty"`
+	Action         string `json:"action"`
+	X              int    `json:"x,omitempty"`
+	Y              int    `json:"y,omitempty"`
+	HasTarget      bool   `json:"-"`
+	FromX          int    `json:"from_x,omitempty"`
+	FromY          int    `json:"from_y,omitempty"`
+	HasFrom        bool   `json:"-"`
+	ImageWidth     int    `json:"image_width,omitempty"`
+	ImageHeight    int    `json:"image_height,omitempty"`
+	Button         string `json:"button,omitempty"`
+	ScrollX        int    `json:"scroll_x,omitempty"`
+	ScrollY        int    `json:"scroll_y,omitempty"`
+	Screenshot     bool   `json:"screenshot"`
+	SettleMS       int    `json:"settle_ms,omitempty"`
+	AdaptiveSettle bool   `json:"-"`
 }
 
 // DesktopKeyboardArgs 定义远程桌面键盘与文本输入工具的参数。
 type DesktopKeyboardArgs struct {
-	Session    string `json:"session,omitempty"`
-	Action     string `json:"action"`
-	Text       string `json:"text,omitempty"`
-	Key        string `json:"key,omitempty"`
-	Repeat     int    `json:"repeat,omitempty"`
-	Screenshot bool   `json:"screenshot"`
-	SettleMS   int    `json:"settle_ms,omitempty"`
+	Session        string `json:"session,omitempty"`
+	Action         string `json:"action"`
+	Text           string `json:"text,omitempty"`
+	Key            string `json:"key,omitempty"`
+	Repeat         int    `json:"repeat,omitempty"`
+	Screenshot     bool   `json:"screenshot"`
+	SettleMS       int    `json:"settle_ms,omitempty"`
+	AdaptiveSettle bool   `json:"-"`
 }
 
 // DesktopKeyChord 表示解析后的单个按键或修饰键组合。
@@ -200,9 +202,10 @@ func DecodeDesktopMouse(raw []byte) (DesktopMouseArgs, error) {
 		return DesktopMouseArgs{}, err
 	}
 	args := DesktopMouseArgs{
-		Button:     MouseButtonLeft,
-		Screenshot: true,
-		SettleMS:   DefaultDesktopSettleMS,
+		Button:         MouseButtonLeft,
+		Screenshot:     true,
+		SettleMS:       DefaultDesktopSettleMS,
+		AdaptiveSettle: w.SettleMS == nil,
 	}
 	var err error
 	if args.Session, err = session(w.Session); err != nil {
@@ -300,9 +303,10 @@ func DecodeDesktopKeyboard(raw []byte) (DesktopKeyboardArgs, error) {
 		return DesktopKeyboardArgs{}, err
 	}
 	args := DesktopKeyboardArgs{
-		Repeat:     1,
-		Screenshot: true,
-		SettleMS:   DefaultDesktopSettleMS,
+		Repeat:         1,
+		Screenshot:     true,
+		SettleMS:       DefaultDesktopSettleMS,
+		AdaptiveSettle: w.SettleMS == nil,
 	}
 	var err error
 	if args.Session, err = session(w.Session); err != nil {
