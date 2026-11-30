@@ -124,3 +124,30 @@ func TestSurfaceFilterDropsOldModeAfterSwitch(t *testing.T) {
 		t.Fatal("switching to full range leaked a filtered frame or lost the resize")
 	}
 }
+
+func TestSurfaceFilterKeepsDistantDamageInSeparateTiles(t *testing.T) {
+	const width, height = 3840, 2160
+	session := &Session{width: width, height: height, levels: desktop.DisplayLevelsClean}
+	session.markDirty(80, 80, 2, 2)
+	session.markDirty(width-80, height-80, 2, 2)
+	session.pictureMu.Lock()
+	defer session.pictureMu.Unlock()
+	filter := &session.surfaceFilter
+	first := filter.take(width, height)
+	if first != (desktop.Rect{X: 0, Y: 0, Width: surfaceTileSize, Height: surfaceTileSize}) {
+		t.Fatalf("first tile = %+v", first)
+	}
+	// Even if the first tile changes continuously, the next turn must show the
+	// far tile rather than preparing the first one again.
+	filter.damage(desktop.Rect{X: 80, Y: 80, Width: 2, Height: 2}, width, height)
+	last := filter.take(width, height)
+	if last.X+last.Width != width || last.Y+last.Height != height || last.Width > surfaceTileSize || last.Height > surfaceTileSize {
+		t.Fatalf("far tile = %+v", last)
+	}
+	if next := filter.take(width, height); next != first {
+		t.Fatalf("updated first tile was lost: %+v", next)
+	}
+	if next := filter.take(width, height); !next.Empty() {
+		t.Fatalf("unchanged pixels between the tiles were queued: %+v", next)
+	}
+}

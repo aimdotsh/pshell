@@ -165,8 +165,7 @@ func (session *Session) SetDisplayLevels(levels desktop.DisplayLevels) {
 		return
 	}
 	session.levels = levels
-	session.surfaceFilter.version++
-	session.surfaceFilter.ready = nil
+	session.surfaceFilter.reset()
 	if !levels.UsesSurfaceClean() {
 		session.surfaceFilter.buffer = nil
 	}
@@ -556,8 +555,7 @@ func (session *Session) syncSize() {
 		return
 	}
 	session.width, session.height = w, h
-	session.surfaceFilter.version++
-	session.surfaceFilter.ready = nil
+	session.surfaceFilter.reset()
 	session.sized = true
 	session.dirty = append(session.dirty[:0], desktop.Rect{X: 0, Y: 0, Width: w, Height: h})
 	session.pictureMu.Unlock()
@@ -571,14 +569,17 @@ func (session *Session) markDirty(x, y, width, height int) {
 		return
 	}
 	session.pictureMu.Lock()
-	if len(session.dirty) >= maxDirty {
-		union := desktop.Rect{X: x, Y: y, Width: width, Height: height}
+	damage := desktop.Rect{X: x, Y: y, Width: width, Height: height}
+	if session.levels.UsesSurfaceClean() && session.width > 0 && session.height > 0 {
+		session.surfaceFilter.damage(damage, session.width, session.height)
+	} else if len(session.dirty) >= maxDirty {
+		union := damage
 		for _, other := range session.dirty {
 			union = union.Union(other)
 		}
 		session.dirty = append(session.dirty[:0], union)
 	} else {
-		session.dirty = append(session.dirty, desktop.Rect{X: x, Y: y, Width: width, Height: height})
+		session.dirty = append(session.dirty, damage)
 	}
 	wake := !session.surfaceFilter.working || !session.levels.UsesSurfaceClean()
 	session.pictureMu.Unlock()
