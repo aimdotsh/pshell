@@ -1822,7 +1822,7 @@ var englishAISettings = AISettingsMessages{
 	ContextOff:              "Off",
 	Redact:                  "Hide secrets",
 	DesktopOCR:              "Local desktop OCR",
-	DesktopOCRDesc:          "Read remote desktop text on this Mac and share text and click references with the model.",
+	DesktopOCRDesc:          "On by default. Share recognized text and click references. Turn off to allow screenshot sharing after approval.",
 	RedactDesc:              "Mask passwords, keys and tokens before text is sent to the model.",
 	History:                 "Keep history",
 	HistoryDesc:             "Conversations stay on this computer.",

@@ -18,7 +18,7 @@ import (
 
 var (
 	errNoDesktopSession = errors.New("this session is not a connected graphical remote desktop")
-	errDesktopNotShell  = errors.New("this session is a graphical remote desktop (no shell terminal); use desktop_screenshot, desktop_mouse and desktop_keyboard instead")
+	errDesktopNotShell  = errors.New("this session is a graphical remote desktop (no shell terminal); use the available desktop tools")
 )
 
 var _ gate.DesktopBackend = (*aiBackend)(nil)

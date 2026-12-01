@@ -313,7 +313,7 @@ func aiToolIcon(name string) uint8 {
 		return iconTerminal
 	case tools.NameListSessions:
 		return iconHosts
-	case tools.NameDesktopScreenshot, tools.NameDesktopInspect:
+	case tools.NameDesktopScreenshot:
 		return iconImage
 	case tools.NameDesktopKeyboard, tools.NameDesktopMouse, tools.NameDesktopClick:
 		return iconKeyboard

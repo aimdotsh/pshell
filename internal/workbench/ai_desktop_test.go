@@ -151,6 +151,9 @@ func TestAIComputerUseEndToEndOnRemoteDesktop(t *testing.T) {
 	t.Cleanup(state.Close)
 	withModel(t, state)
 	state.aiSetAutoUpTo(risk.Medium)
+	if !state.aiPut("ai.desktop_ocr", "off") || state.ai.settings.desktopOCR {
+		t.Fatal("could not switch to the screenshot mode")
+	}
 
 	remote := newCapturableDesktop(1920, 1080)
 	deskSession := Session{

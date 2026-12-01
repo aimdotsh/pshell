@@ -116,7 +116,7 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 							imageTool = true
 						}
 					}
-					offered = inspect && click && !imageTool
+					offered = inspect && click && !imageTool && strings.Contains(request.System, "start with desktop_inspect")
 					return toolTurn(tools.NameDesktopInspect, "{}")
 				case 1:
 					var labels []desktopOCRLabel
@@ -152,8 +152,8 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 			state := newTestState(t, options)
 			t.Cleanup(state.Close)
 			withModel(t, state)
-			if !state.aiPut("ai.desktop_ocr", "on") || !state.ai.settings.desktopOCR {
-				t.Fatal("could not enable the local OCR setting")
+			if !state.ai.settings.desktopOCR {
+				t.Fatal("local OCR should be enabled by default on macOS")
 			}
 			state.aiSetAutoUpTo(risk.Medium)
 			view := newDesktopView(remote, true)
