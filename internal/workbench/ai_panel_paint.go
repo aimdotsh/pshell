@@ -126,6 +126,7 @@ type aiRowView struct {
 	detail                     string // the command or path a tool card shows
 	excerpt                    string // the first line of a tool's output
 	desktopLabel, desktopIssue string
+	desktopVerification        string
 	hasScreenshot              bool
 	previewSize                gfx.Size
 }
@@ -455,6 +456,9 @@ func (state *State) aiLayoutTool(view *aiRowView, item *aiItem, width, cell, cel
 	if desktop {
 		m := state.messages.AIPanel
 		view.desktopLabel = aiDesktopActionTitle(m, item.call)
+		if item.status == aiToolDone && (item.call.Name == tools.NameDesktopClick || item.call.Name == tools.NameDesktopMouse) {
+			view.desktopVerification = desktopClickVerification(item.result)
+		}
 		if aiDesktopScreenshotFailed(item.result) {
 			view.desktopIssue = m.DesktopPreviewFailed
 		} else if item.status == aiToolFailed || item.status == aiToolDenied {
@@ -1480,6 +1484,17 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 			border = pal.warning
 		}
 		statusText, statusColor := state.aiStatusText(item.status)
+		statusIcon := iconCircleCheck
+		switch view.desktopVerification {
+		case "confirmed":
+			statusText = m.DesktopClickVerified
+		case "screen_changed":
+			statusText, statusColor, statusIcon = m.DesktopClickScreenChanged, pal.warning, iconAlert
+		case "unconfirmed", "already_visible", "not_requested":
+			statusText, statusColor, statusIcon = m.DesktopClickUnconfirmed, pal.warning, iconAlert
+		case "dispatch_uncertain":
+			statusText, statusColor, statusIcon = m.DesktopClickDispatchUncertain, pal.warning, iconAlert
+		}
 		root.Children(func() {
 			f.Column().Border(1, border).PadSides(aiToolPadY-1, aiToolPad-1, aiToolPadY-1, aiToolPad-1).Background(pal.surface).Radius(radius.control).Children(func() {
 				// The name and the risk at the left, the status at the right.
@@ -1496,7 +1511,7 @@ func (state *State) declareAIRow(root ui.Box, f aiRowFrame, index int, view *aiR
 					f.Row().Shrink(0).Items(ui.Center).Children(func() {
 						switch item.status {
 						case aiToolDone:
-							f.Icon(lucideIcons[iconCircleCheck]).Size(13, 13).Color(statusColor).MarginSides(0, 4, 0, 0)
+							f.Icon(lucideIcons[statusIcon]).Size(13, 13).Color(statusColor).MarginSides(0, 4, 0, 0)
 						case aiToolFailed, aiToolDenied:
 							f.Icon(lucideIcons[iconAlert]).Size(13, 13).Color(statusColor).MarginSides(0, 4, 0, 0)
 						default:

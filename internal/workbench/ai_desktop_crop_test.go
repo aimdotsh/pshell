@@ -24,10 +24,20 @@ import (
 
 type cropTestDesktop struct {
 	*capturableDesktop
-	changed image.Point
-	wheel   desktop.Wheel
-	wheelX  int
-	wheelY  int
+	changed       image.Point
+	changeOnClick bool
+	wheel         desktop.Wheel
+	wheelX        int
+	wheelY        int
+}
+
+func (d *cropTestDesktop) SendPointer(x, y int, buttons desktop.Buttons) error {
+	if d.changeOnClick && buttons&desktop.ButtonLeft != 0 {
+		d.recMu.Lock()
+		d.changed = image.Pt(x, y)
+		d.recMu.Unlock()
+	}
+	return d.capturableDesktop.SendPointer(x, y, buttons)
 }
 
 func (d *cropTestDesktop) CaptureScreen() (int, int, []byte, error) {
@@ -51,9 +61,9 @@ func TestAIDesktopOCRScrollAndApprovedCrop(t *testing.T) {
 	if !ocr.Available {
 		t.Skip("requires macOS OCR")
 	}
-	for _, mode := range []string{"unchanged", "changed", "keyboard invalidated"} {
+	for _, mode := range []string{"unchanged", "changed after click", "changed", "keyboard invalidated"} {
 		t.Run(mode, func(t *testing.T) {
-			remote := &cropTestDesktop{capturableDesktop: newCapturableDesktop(640, 360)}
+			remote := &cropTestDesktop{capturableDesktop: newCapturableDesktop(640, 360), changeOnClick: mode == "changed after click"}
 			var cropClick, answer, retryAnswer string
 			var imageOK, scrollOK bool
 			turnAfterCrop := 2
@@ -132,9 +142,16 @@ func TestAIDesktopOCRScrollAndApprovedCrop(t *testing.T) {
 			remote.mu.Lock()
 			points := append([][2]int(nil), remote.pointer...)
 			remote.mu.Unlock()
-			if mode == "unchanged" {
+			if mode == "unchanged" || mode == "changed after click" {
 				if len(points) != 3 || points[1] != [2]int{160, 115} || !strings.Contains(answer, `"dispatched":true`) {
 					t.Fatalf("wrong click translation: points=%v answer=%s", points, answer)
+				}
+				want := "unconfirmed"
+				if remote.changeOnClick {
+					want = "screen_changed"
+				}
+				if got := desktopClickVerification(answer); got != want {
+					t.Fatalf("click verification = %q, want %q", got, want)
 				}
 			} else if len(points) != 0 || !strings.Contains(answer, "stale") {
 				t.Fatalf("stale crop was clicked: points=%v answer=%s", points, answer)

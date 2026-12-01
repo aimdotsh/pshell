@@ -143,6 +143,8 @@ func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMous
 	x, y := desktop.ScalePointToDesktop(local.X, local.Y, target.imageSize.X, target.imageSize.Y, target.bounds.Dx(), target.bounds.Dy())
 	point := target.bounds.Min.Add(image.Pt(x, y))
 	var dispatchError error
+	var evidence desktopClickEvidence
+	var remote desktop.Session
 	err := b.withDesktopFrame(ctx, args.Session, func(frame aiDesktopFrame) error {
 		if !target.unchanged(frame, point) {
 			return errDesktopImageStale
@@ -150,7 +152,9 @@ func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMous
 		if w, h := frame.remote.Size(); image.Pt(w, h) != target.frame.size {
 			return errDesktopImageStale
 		}
-		dispatchError = clickOnce(ctx, frame.remote, point.X, point.Y, desktop.ButtonLeft)
+		remote = frame.remote
+		evidence = captureDesktopClickEvidence(frame, point)
+		dispatchError = clickOnce(ctx, remote, point.X, point.Y, desktop.ButtonLeft)
 		return nil
 	})
 	if err != nil {
@@ -160,5 +164,5 @@ func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMous
 		return desktopOCRClickResult{Verification: "dispatch_uncertain", Detail: "Click may have been sent. Inspect before another action."}.text(), nil
 	}
 	b.noteDesktopPointer(ctx, args.Session, target.frame.view, point.X, point.Y, 0)
-	return desktopOCRClickResult{Dispatched: true, Verification: "not_requested", Detail: "Inspect the new desktop state before another action."}.text(), nil
+	return b.verifyDesktopClick(ctx, args.Session, remote, evidence).text(), nil
 }

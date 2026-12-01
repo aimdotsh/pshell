@@ -222,6 +222,7 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 
 	var remote desktop.Session
 	var dispatchError error
+	var evidence desktopClickEvidence
 	point := bounds.Min.Add(image.Pt(bounds.Dx()/2, bounds.Dy()/2))
 	err = b.withDesktopFrame(ctx, args.Session, func(frame aiDesktopFrame) error {
 		if !inspection.matches(frame) || desktopRegionDigest(frame, region) != digest {
@@ -230,6 +231,9 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 		remote = frame.remote
 		if w, h := remote.Size(); image.Pt(w, h) != inspection.size {
 			return errDesktopRefStale
+		}
+		if args.ExpectText == "" {
+			evidence = captureDesktopClickEvidence(frame, point)
 		}
 		dispatchError = clickOnce(ctx, remote, point.X, point.Y, desktop.ButtonLeft)
 		return nil
@@ -241,12 +245,15 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 		return desktopOCRClickResult{Verification: "dispatch_uncertain", Detail: "Click may have been sent. Inspect before another action."}.text(), nil
 	}
 	b.noteDesktopPointer(ctx, args.Session, inspection.view, point.X, point.Y, 0)
-	result := desktopOCRClickResult{Dispatched: true, Verification: "not_requested"}
-	if args.ExpectText != "" {
-		if alreadyVisible {
-			result.Verification = "already_visible"
-		} else {
-			result.Verification = b.verifyDesktopText(ctx, args, inspection, remote)
+	if args.ExpectText == "" {
+		return b.verifyDesktopClick(ctx, args.Session, remote, evidence).text(), nil
+	}
+	result := desktopOCRClickResult{Dispatched: true, Verification: "already_visible", Detail: "Expected text was visible before the click. Inspect the current state before repeating the action."}
+	if !alreadyVisible {
+		result.Verification = b.verifyDesktopText(ctx, args, inspection, remote)
+		result.Detail = ""
+		if result.Verification != "confirmed" {
+			result.Detail = "Expected text was not observed. Inspect the current state before repeating the action."
 		}
 	}
 	return result.text(), nil

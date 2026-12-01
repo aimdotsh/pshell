@@ -157,6 +157,8 @@ type AIPanelMessages struct {
 	DesktopType, DesktopPaste, DesktopKeyFmt                                  string
 	DesktopShowScreenshot, DesktopHideScreenshot, DesktopPreviewFailed        string
 	DesktopShowDetails, DesktopHideDetails                                    string
+	DesktopClickVerified, DesktopClickScreenChanged                           string
+	DesktopClickUnconfirmed, DesktopClickDispatchUncertain                    string
 
 	StatusRunning string
 	StatusWaiting string
