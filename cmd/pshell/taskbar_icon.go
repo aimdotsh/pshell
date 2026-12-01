@@ -21,6 +21,8 @@ func windowsTaskbarIcon(icon app.WindowIcon) app.WindowIcon {
 	inset := icon.Size / 12
 	side := icon.Size - 2*inset
 	cropped := image.NewNRGBA(image.Rect(0, 0, side, side))
-	draw.Draw(cropped, cropped.Bounds(), source, image.Pt(inset, inset), draw.Src)
+	// The wordmark reaches farther right after the optical centering. Bias
+	// this tight crop so the letters also have a margin in a 16 px frame.
+	draw.Draw(cropped, cropped.Bounds(), source, image.Pt(icon.Size/8, inset), draw.Src)
 	return app.WindowIcon{Size: side, RGBA: cropped.Pix}
 }
