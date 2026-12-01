@@ -41,7 +41,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.10" data-text="releasePill">v0.5.10</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.12" data-text="releasePill">v0.5.12</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -87,7 +87,7 @@
           <p>连接与传输</p>
           <ul>
             <li><a href="#connections">SSH 与终端</a></li>
-            <li><a href="#ssh-logs">SSH 自动日志</a></li>
+            <li><a href="#ssh-logs">SSH 会话日志</a></li>
             <li><a href="#files">SFTP 文件传输</a></li>
             <li><a href="#network">端口转发</a></li>
             <li><a href="#desktop">RDP 与 VNC</a></li>
@@ -142,13 +142,20 @@
           </section>
 
           <section id="ssh-logs" aria-labelledby="ssh-logs-title">
-            <h2 id="ssh-logs-title">SSH 自动日志</h2>
-            <p>从 v0.5.09 开始，可以为指定主机自动保存 SSH 终端输出。这个选项默认关闭。</p>
+            <h2 id="ssh-logs-title">SSH 会话日志</h2>
+            <p>日志以 UTF-8 文本保存，包含终端输出和远程主机回显的命令。</p>
+            <h3>已连接时记录</h3>
+            <p>在 v0.5.11 或更新版本中，先选中 SSH 会话。在 macOS 的“文件”菜单或终端右键菜单里，点“开始记录 SSH 日志”。需要结束时，点“停止记录 SSH 日志”。SSH 会话继续运行。</p>
+            <h3>连接后自动记录</h3>
+            <p>从 v0.5.09 开始，可以按主机开启自动记录。默认关闭。</p>
             <ol>
               <li>编辑 SSH 主机，在“高级 → 会话”中勾选“连接后自动保存 SSH 终端日志”。</li>
-              <li>保存配置并重新连接。每次连接成功后，pshell 会在当前配置文件的 <code>ssh-logs</code> 目录中创建一份 UTF-8 <code>.log</code> 文件。</li>
-              <li>打开“会话日志 → ⋯ → 打开 SSH 日志目录”查看文件。日志记录终端输出，包括远程主机在终端里回显的命令。</li>
+              <li>从 v0.5.12 开始，可以点“选择日志目录”，再填写“日志文件名”，例如 <code>运维记录.log</code>。手动记录也使用这两个设置。</li>
+              <li>保存配置。下次连接成功后，pshell 会新建一份 <code>.log</code>。文件名留空时自动生成。遇到同名文件时，会为新文件加后缀。</li>
             </ol>
+            <h3>打开日志目录</h3>
+            <p>选中 SSH 会话，在 macOS 的“文件”菜单或终端右键菜单里选择“打开 SSH 日志目录”。保存目录留空时，使用当前配置文件的 <code>ssh-logs</code> 目录。</p>
+            <p>在 macOS 上，默认配置的目录是 <code>~/Library/Application Support/pshell/ssh-logs/</code>。可从“会话日志 → ⋯ → 打开 SSH 日志目录”打开默认位置。</p>
           </section>
 
           <section id="files" aria-labelledby="files-title">

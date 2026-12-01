@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="查看 pshell 公开版本和本地体验版的更新记录，包括 SSH 自动日志、AI 笔记搜索和 macOS 本地 OCR。">
+  <meta name="description" content="查看 pshell 公开版本和本地体验版的更新记录，包括 SSH 会话日志、AI 笔记搜索和 macOS 本地 OCR。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.10" data-text="releasePill">v0.5.10</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.12" data-text="releasePill">v0.5.12</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -79,7 +79,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.10</strong>最新本地体验版</li>
+        <li><strong>v0.5.12</strong>最新本地体验版</li>
         <li><strong>v0.5.01</strong>当前公开下载</li>
       </ul>
     </div>
@@ -103,8 +103,16 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.10">
-            <span class="rail-ver"><span>v0.5.10</span><span class="rail-badge">体验版</span></span>
+          <a class="rail-link active" href="#v0.5.12">
+            <span class="rail-ver"><span>v0.5.12</span><span class="rail-badge">体验版</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.11">
+            <span class="rail-ver"><span>v0.5.11</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.10">
+            <span class="rail-ver"><span>v0.5.10</span></span>
             <span class="rail-date">2026-12-01</span>
           </a>
           <a class="rail-link" href="#v0.5.09">
@@ -159,13 +167,68 @@
       </aside>
 
       <div class="changelog-stream">
+        <section class="release-entry" id="v0.5.12" aria-labelledby="v0512-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0512-title">v0.5.12</h2>
+                <span class="release-tag tag-latest">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.12" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">可为每台 SSH 主机指定日志保存目录和文件名。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH 日志</span><strong>自定义保存目录和文件名。</strong>自动记录和手动记录共用这两个设置。遇到同名文件时，新文件会加后缀。</li>
+                <li class="change-item"><span class="change-scope">会话菜单</span><strong>打开 SSH 日志目录。</strong>从 macOS 的“文件”菜单或终端右键菜单，打开当前会话的日志目录。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#ssh-logs">SSH 日志设置</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/cd0df355e533d0aa1dfa2a431e488633c01a0e0a/docs/releases/0.5.12.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.11" aria-labelledby="v0511-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0511-title">v0.5.11</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.11" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">SSH 连上后，可以随时开始或停止记录终端输出。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH 日志</span><strong>从当前会话菜单开始或停止记录。</strong>选择“开始记录 SSH 日志”后，后续输出会写入本机的文本日志。停止记录后，SSH 会话继续运行。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#ssh-logs">SSH 日志设置</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/603e970558b9ef02451a2e81d0dc96cc88b8ef10/docs/releases/0.5.11.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
         <section class="release-entry" id="v0.5.10" aria-labelledby="v0510-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0510-title">v0.5.10</h2>
-                <span class="release-tag tag-latest">本地体验版</span>
+                <span class="release-tag">本地体验版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-01">2026-12-01</time>

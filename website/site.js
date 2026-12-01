@@ -121,8 +121,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogTitle: "v0.5.10 Local Preview",
-  changelogSubtitle: "Search notes with multiple keywords, turn on SSH terminal logs per host, and pick up where you left off in a saved AI conversation. Public installers are available for v0.5.01.",
+  changelogTitle: "v0.5.12 Local Preview",
+  changelogSubtitle: "Start or stop logging while an SSH session is connected. Choose the log folder and file name for each host. Public installers are available for v0.5.01.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);
