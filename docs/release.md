@@ -4,7 +4,7 @@
 
 ## Feature versions
 
-Increment the last version component by one when adding a feature. Keep at least two digits in that component, as in `v0.5.01` to `v0.5.02`. Set the same version without the leading `v` in `viva.toml` and `internal/update/update.go`, and add the feature to `docs/releases/<version>.md`.
+Increment the last version component by one when adding a feature. Keep at least two digits in that component, as in `v0.5.01` to `v0.5.02`. Set the same version without the leading `v` in `viva.toml` and `internal/update/update.go`. Add the feature to `docs/releases/<version>.md` and the website changelog. Update the homepage and user guide when the feature changes what users see or do. Label a local build as a preview and update public download links once the matching assets are available in GitHub Releases.
 
 ## Local packages
 

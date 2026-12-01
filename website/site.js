@@ -5,13 +5,13 @@ const english = {
   productType: "Open-source desktop workbench",
   heroTitle: "Terminals, files, and remote desktops",
   heroAccent: "One native workbench",
-  heroDescription: "Connect to SSH or Mosh hosts, manage files over SFTP, configure tunnels, and open RDP or VNC desktops in one window. The optional AI assistant asks for consent before sharing a remote desktop screenshot.",
+  heroDescription: "Connect to SSH or Mosh hosts, manage files over SFTP, configure tunnels, and open RDP or VNC desktops in one window. The macOS preview adds on-device text recognition for the AI assistant.",
   getPshell: "Choose an installer",
   viewSource: "View on GitHub",
   metricsLabel: "Key architecture highlights",
   metricZeroCloud: "cloud sync services",
   metricRDP: "NLA and modern TLS by default for RDP",
-  metricAI: "Authorized remote screenshot and input tools",
+  metricAI: "Local OCR by default in the macOS preview",
   metricPlatforms: "Native x64 & ARM64 builds across desktop OSes",
   previewHeading: "Interactive workbench demo",
   previewContext: "Sample sessions",
@@ -22,7 +22,7 @@ const english = {
   previewTabs: "Interactive workbench preview",
   tabTerminal: "SSH / Mosh",
   tabRDP: "RDP Display Levels",
-  tabAI: "AI Computer Use",
+  tabAI: "AI Desktop Controls",
   tabSFTP: "Hardened SFTP",
   tabForwarding: "Port Forwarding",
   termRoute: "Via bastion-gw jump host · Kitty keyboard protocol",
@@ -50,22 +50,22 @@ const english = {
   levelsHintSoft: "Soft (10–242) reduces the intensity of the sample background.",
   levelsHintStudio: "Studio Video (16–235) makes the sample background nearly white.",
   levelsHintHigh: "High Contrast (28–218) gives the sample text the strongest separation.",
-  aiZeroInstall: "Zero remote agent install · Never steals your physical cursor",
-  winCertDialogTitle: "IIS TLS Certificate Binding (Port 443)",
-  winCertDialogBody: "Current certificate expires in 3 days. Click Rebind Certificate to load the renewed PEM.",
-  winRebindBtn: "Rebind Certificate (R)",
+  aiZeroInstall: "No remote software to install",
+  connectionDialogTitle: "Connection Settings",
+  connectionDialogBody: "Open the details to see the current session's display settings.",
+  viewDetailsBtn: "View Details",
   winCancelBtn: "Cancel",
+  connectionResult: "Connection Details · Display resolution 1920×1080",
   aiPanelTitle: "AI Assistant · Agent Mode",
-  codexIsolated: "Isolated Codex Profile",
-  aiUserPrompt: "Inspect the active Windows dialog and complete the port 443 certificate rebinding.",
-  disclosureTitle: "🔒 Session Screenshot Consent (DesktopDisclosure)",
-  disclosureDesc: "Simulate consent to see sample screenshot sharing and input events. This browser demo uses sample data.",
-  approveShotBtn: "Simulate screenshot approval",
-  approvedShotBtn: "Reset demo",
-  simulationStatus: "Simulation complete. The sample actions are displayed below.",
-  traceStep1: "Shared the approved remote desktop screenshot",
-  traceStep2: "Clicked the certificate binding button at (642, 318)",
-  traceStep3: "Sent Alt+R to the remote desktop",
+  localOCRBadge: "Local OCR on macOS",
+  aiUserPrompt: "Open the connection details for this session.",
+  disclosureTitle: "Approve sharing recognized text",
+  disclosureDesc: "Simulate approval to see how the assistant finds the button by text and checks the result.",
+  approveTextBtn: "Simulate text sharing approval",
+  resetOCRDemo: "Reset demo",
+  simulationStatus: "The sample OCR actions are displayed below.",
+  traceStep1: "Read View Details and returned the text and its reference",
+  traceStep2: "Checked the button's position, clicked it, and confirmed that Connection Details appeared",
   thisDevice: "Local Sandboxed Folder",
   sftpLinkSafe: "Unsafe symlink targets blocked",
   localList: "Sample local files",
@@ -95,8 +95,8 @@ const english = {
   f1Desc: "Multi-hop jump hosts, 24-bit color, ligatures, Kitty keyboard protocol and Mosh roaming. Import hosts offline from OpenSSH, Xshell, SecureCRT, FinalShell, Termius, Tabby, WindTerm, MobaXterm or .rdp files.",
   f2Title: "Pure-Go RDP / VNC & Live Display Levels",
   f2Desc: "RDP and VNC support SSH tunnels and client-side display levels. RDP defaults to NLA and TLS 1.2+ with server certificate verification. Restricted RDP clipboard sessions can fall back to keyboard input.",
-  f3Title: "Protocol-Level AI Computer Use",
-  f3Desc: "With RDP or VNC enabled, the remote machine needs no extra AI agent. You can authorize your selected model to receive remote screenshots. Mouse and keyboard input goes through the remote desktop session.",
+  f3Title: "AI Desktop Controls and Local OCR",
+  f3Desc: "The v0.5.03 macOS preview reads RDP and VNC desktop text on your Mac by default. With your approval, the model receives text, locations, and click references. The remote machine needs no extra software. Switch to screenshot mode and approve sharing when you need images.",
   f4Title: "Dual-Pane SFTP & ZMODEM Containment",
   f4Desc: "Side-by-side local and remote browser, transfer queue and built-in editor. Filters traversal entry names, rejects unsafe local download symlinks, and confines MCP rz/sz transfers to approved folders.",
   f5Title: "Visual Tunneling & Exposure Guards",
@@ -105,10 +105,10 @@ const english = {
   f6Desc: "Make authorized hosts available to Claude Code, Codex, or VS Code through pshell-hosts MCP. Select and copy device codes in the sign-in dialog. pshell uses a separate Codex profile and credentials.",
   localLabel: "Local storage and consent",
   localTitle: "Host settings, credentials, and notes are stored locally",
-  localDescription: "pshell stores its data locally without cloud sync. Remote connections and online AI providers use the network. Sharing a remote desktop screenshot with your selected model requires consent for that session.",
+  localDescription: "pshell stores settings on your device. Remote connections and online AI providers use the network. The macOS preview reads remote desktop text locally and sends the recognized text to your selected model after you approve.",
   secItem1: "Credential encryption · Passwords and key passphrases use AES-256-GCM. pshell prefers the OS keychain for the master key and warns when it uses a local file.",
   secItem2: "Encrypted backups · Exports use an Argon2id-derived key and a passphrase of at least 12 characters. Existing backups open with their original passphrase.",
-  secItem3: "Screenshot consent · Sending remote screenshots requires per-session consent. The app applies redaction rules to tool text. Screenshots can still contain sensitive information.",
+  secItem3: "Desktop sharing consent. Confirm the session and recipient before sharing recognized text or screenshots. Approval only covers the current request.",
   secItem4: "MCP & Redirect Hardening: HTTP MCP rotates bearer tokens on port/toggle changes and blocks critical-risk calls; model requests guard against cross-origin redirect leaks.",
   storageData: "Settings & Notes",
   storageDataValue: "Local SQLite and data directory",
@@ -121,8 +121,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogTitle: "pshell v0.5.01",
-  changelogSubtitle: "Choose a separate local profile at startup, load Skills in the AI assistant, and work in more responsive RDP sessions.",
+  changelogTitle: "v0.5.03 macOS Preview",
+  changelogSubtitle: "The AI assistant reads desktop text by default, then finds and checks the intended click target. Public downloads are available for v0.5.01.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);
@@ -137,7 +137,7 @@ const zhDescription = descriptionMeta.content;
 
 let language = "zh";
 let activeLevel = "full";
-let shotApproved = false;
+let ocrDemoExpanded = false;
 
 const levelHintsZh = {
   full: document.querySelector("#levels-live-note").textContent,
@@ -174,9 +174,14 @@ function updateDynamicText() {
   if (liveNote) {
     liveNote.textContent = language === "en" ? levelHintsEn[activeLevel] : levelHintsZh[activeLevel];
   }
-  const approveBtn = document.querySelector("#approve-shot-btn");
-  if (approveBtn && shotApproved) {
-    approveBtn.textContent = language === "en" ? english.approvedShotBtn : "重置演示";
+  const approveBtn = document.querySelector("#approve-text-btn");
+  if (approveBtn) {
+    approveBtn.textContent = ocrDemoExpanded
+      ? (language === "en" ? english.resetOCRDemo : "重置演示")
+      : (language === "en" ? english.approveTextBtn : chineseContent.get(approveBtn));
+    document.querySelector("#ai-demo-status").textContent = ocrDemoExpanded
+      ? (language === "en" ? english.simulationStatus : "下方显示本地 OCR 操作示例。")
+      : "";
   }
 }
 
@@ -261,28 +266,19 @@ for (const btn of levelButtons) {
   });
 }
 
-/* AI Screenshot Disclosure Interactive Demo */
-const approveShotBtn = document.querySelector("#approve-shot-btn");
-const crosshair = document.querySelector("#ai-crosshair");
+/* Local OCR Interactive Demo */
+const approveTextBtn = document.querySelector("#approve-text-btn");
+const aiTargetBtn = document.querySelector("#ai-target-btn");
+const aiDemoResult = document.querySelector("#ai-demo-result");
 const aiTrace = document.querySelector("#ai-trace-log");
-const aiDemoStatus = document.querySelector("#ai-demo-status");
-if (approveShotBtn) {
-  approveShotBtn.addEventListener("click", () => {
-    shotApproved = !shotApproved;
-    approveShotBtn.classList.toggle("approved", shotApproved);
-    approveShotBtn.setAttribute("aria-expanded", String(shotApproved));
-    crosshair.hidden = !shotApproved;
-    aiTrace.hidden = !shotApproved;
-    aiDemoStatus.textContent = shotApproved
-      ? (language === "en" ? english.simulationStatus : "演示完成。下方显示操作示例。")
-      : "";
-    if (!shotApproved) {
-      approveShotBtn.textContent = language === "en" ? english.approveShotBtn : chineseContent.get(approveShotBtn);
-    } else {
-      updateDynamicText();
-    }
-  });
-}
+approveTextBtn.addEventListener("click", () => {
+  ocrDemoExpanded = !ocrDemoExpanded;
+  approveTextBtn.setAttribute("aria-expanded", String(ocrDemoExpanded));
+  aiTargetBtn.toggleAttribute("data-recognized", ocrDemoExpanded);
+  aiDemoResult.hidden = !ocrDemoExpanded;
+  aiTrace.hidden = !ocrDemoExpanded;
+  updateDynamicText();
+});
 
 updateDownloadLink();
 applyLanguage(document.documentElement.dataset.siteLanguage);

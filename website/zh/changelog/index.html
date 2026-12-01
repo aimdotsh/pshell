@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 完整版本更新日志：涵盖多本地配置文件隔离、Skill 导入、RDP 保边界面净色与异步帧管线、协议级 AI 视觉操控及全栈安全加固记录。">
+  <meta name="description" content="查看 pshell 公开版本和 macOS 体验版的更新记录，包括本地 OCR、RDP 渲染、配置文件隔离和 Skill 导入。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -76,12 +76,11 @@
       <div class="section-heading">
         <p class="eyebrow">Release Notes &amp; Security Advisories</p>
         <h1>更新日志</h1>
-        <p>完整记录 pshell 各版本的重大新功能、RDP/VNC 渲染与协议优化、AI 视觉助手演进、安全加固及问题修复。</p>
+        <p>查看 pshell 公开版本和 macOS 体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.01</strong>当前最新版本</li>
-        <li><strong>4</strong>公开发行版本</li>
-        <li><strong>60+</strong>已合入工程提交</li>
+        <li><strong>v0.5.03</strong>macOS 体验版</li>
+        <li><strong>v0.5.01</strong>当前公开下载</li>
       </ul>
     </div>
 
@@ -95,7 +94,7 @@
       </div>
       <div class="changelog-search-wrap">
         <span class="search-icon" aria-hidden="true">⌕</span>
-        <input type="search" id="changelog-search" class="changelog-search" placeholder="搜索 RDP、Skill、色阶、SFTP、MCP…" aria-label="搜索更新记录">
+        <input type="search" id="changelog-search" class="changelog-search" placeholder="搜索 OCR、RDP、Skill、SFTP……" aria-label="搜索更新记录">
       </div>
     </div>
     <p class="sr-only" id="filter-status" role="status" aria-live="polite"></p>
@@ -104,8 +103,16 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.01">
-            <span class="rail-ver"><span>v0.5.01</span><span class="rail-badge">最新</span></span>
+          <a class="rail-link active" href="#v0.5.03">
+            <span class="rail-ver"><span>v0.5.03</span><span class="rail-badge">体验版</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.02">
+            <span class="rail-ver"><span>v0.5.02</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.01">
+            <span class="rail-ver"><span>v0.5.01</span><span class="rail-badge">公开下载</span></span>
             <span class="rail-date">2026-11-30</span>
           </a>
           <a class="rail-link" href="#v0.4.43">
@@ -124,6 +131,68 @@
       </aside>
 
       <div class="changelog-stream">
+        <section class="release-entry" id="v0.5.03" aria-labelledby="v0503-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0503-title">v0.5.03</h2>
+                <span class="release-tag">macOS 本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.03" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">macOS 上的 AI 助手默认用本地 OCR 读取 RDP 和 VNC 桌面文字。远端免装组件。</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 助手</span><strong>默认开启本地 OCR。</strong>助手先读取桌面文字。按键和输入操作也只返回文本。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/1ec91bfeb12b7d87643593c60fcc567725de6c26">1ec91bf</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>截图共享需要切换模式和单独授权。</strong>启用 OCR 时，助手共享识别出的文字及其定位信息。关闭 OCR 后，可以在批准共享后发送截图。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#desktop-ocr">使用本地 OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/1ec91bfeb12b7d87643593c60fcc567725de6c26/docs/releases/0.5.03.md">版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.02" aria-labelledby="v0502-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0502-title">v0.5.02</h2>
+                <span class="release-tag">macOS 本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.02" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">首个支持本地 OCR 的 macOS 体验版。在“助手行为”中手动开启。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 助手</span><strong>新增 macOS 本地 OCR。</strong><code>desktop_inspect</code> 用 Vision 识别桌面文字，返回文字、位置和定位编号。<code>desktop_click</code> 点击前核对文字位置，也可确认点击后是否出现指定文字。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/7db86bceb7a671d9decf833fa878c83ff020cd84">7db86bc</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">界面体验</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">应用图标</span>调整 macOS Dock 图标的视觉重心，放大 Windows 任务栏的小尺寸图标。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0481651">0481651</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d461451">d461451</a></li>
+              </ul>
+            </div>
+          </article>
+        </section>
+
         <!-- ==================== v0.5.01 ==================== -->
         <section class="release-entry is-latest" id="v0.5.01" aria-labelledby="v0501-title">
           <span class="release-dot" aria-hidden="true"></span>
@@ -131,7 +200,7 @@
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0501-title">v0.5.01</h2>
-                <span class="release-tag tag-latest">Latest · 重大功能升级</span>
+                <span class="release-tag tag-latest">当前公开下载</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-11-30">2026-11-30</time>

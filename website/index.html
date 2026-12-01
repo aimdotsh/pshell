@@ -87,7 +87,7 @@
             <span data-text="heroTitle">终端、文件和远程桌面</span><br>
             <span class="highlight" data-text="heroAccent">一个原生工作台</span>
           </h1>
-          <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。你可以选择启用 AI 助手，并在发送远程桌面截图前审批。</p>
+          <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。macOS 体验版的 AI 助手可在本机识别远程桌面文字。</p>
           <div class="hero-actions">
             <a class="button button-primary" id="smart-download-btn" href="/zh/download/" hreflang="zh-CN">
               <span data-text="getPshell">选择安装包</span>
@@ -97,7 +97,7 @@
           <ul class="hero-metrics" aria-label="核心架构指标" data-label="metricsLabel">
             <li><strong>0</strong> <span data-text="metricZeroCloud">云同步服务</span></li>
             <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">RDP 默认启用 NLA 和现代 TLS</span></li>
-            <li><strong>AI-KVM</strong> <span data-text="metricAI">经授权使用远程桌面截图和鼠键工具</span></li>
+            <li><strong>AI</strong> <span data-text="metricAI">macOS 体验版默认使用本地 OCR</span></li>
             <li><strong>macOS · Win · Linux</strong> <span data-text="metricPlatforms">x64 与 ARM64 全平台原生构建</span></li>
           </ul>
         </div>
@@ -158,7 +158,7 @@
                     <span aria-hidden="true">▣</span><span data-text="tabRDP">RDP 色阶实验室</span>
                   </button>
                   <button type="button" id="tab-ai" role="tab" aria-selected="false" aria-controls="demo-ai" tabindex="-1">
-                    <span aria-hidden="true">✦</span><span data-text="tabAI">AI 视觉操控</span>
+                    <span aria-hidden="true">✦</span><span data-text="tabAI">AI 桌面操控</span>
                   </button>
                   <button type="button" id="tab-files" role="tab" aria-selected="false" aria-controls="demo-files" tabindex="-1">
                     <span aria-hidden="true">▱</span><span data-text="tabSFTP">安全 SFTP</span>
@@ -248,25 +248,23 @@ Running  WinRM              Windows Remote Management</pre>
                   </div>
                 </div>
 
-                <!-- Tab 3: Multimodal AI Computer Use & Disclosure Gate -->
+                <!-- Tab 3: Local OCR -->
                 <div class="demo-view" id="demo-ai" role="tabpanel" aria-labelledby="tab-ai" tabindex="0" hidden>
                   <div class="ai-split">
                     <div class="ai-remote-stage">
                       <div class="stage-header">
                         <span>win-ops-agent · 1920×1080 RDP</span>
-                        <span class="stage-tag" data-text="aiZeroInstall">被控端零安装 · 不抢本机物理鼠标</span>
+                        <span class="stage-tag" data-text="aiZeroInstall">远端免装组件</span>
                       </div>
                       <div class="stage-screen">
                         <div class="stage-dialog">
-                          <strong data-text="winCertDialogTitle">IIS 证书绑定管理器 (443)</strong>
-                          <p data-text="winCertDialogBody">当前证书将于 3 天后到期，点击「重绑新证书」以加载最新 PEM。</p>
+                          <strong data-text="connectionDialogTitle">连接设置</strong>
+                          <p data-text="connectionDialogBody">可以在详情中查看当前会话的显示设置。</p>
                           <div class="stage-btn-row">
-                            <span class="fake-win-btn target-btn" id="ai-target-btn" data-text="winRebindBtn">重绑新证书 (R)</span>
+                            <span class="fake-win-btn target-btn" id="ai-target-btn" data-text="viewDetailsBtn">查看详情</span>
                             <span class="fake-win-btn" data-text="winCancelBtn">取消</span>
                           </div>
-                          <div class="ai-crosshair" id="ai-crosshair" aria-hidden="true" hidden>
-                            <i></i><span>(642, 318)</span>
-                          </div>
+                          <p class="stage-result" id="ai-demo-result" data-text="connectionResult" hidden>连接详情 · 显示分辨率 1920×1080</p>
                         </div>
                       </div>
                     </div>
@@ -274,21 +272,20 @@ Running  WinRM              Windows Remote Management</pre>
                     <div class="ai-chat-panel">
                       <div class="ai-panel-head">
                         <strong data-text="aiPanelTitle">AI 助手 · Agent 模式</strong>
-                        <span class="codex-badge" data-text="codexIsolated">独立 Codex Profile</span>
+                        <span class="codex-badge" data-text="localOCRBadge">macOS 本地 OCR</span>
                       </div>
-                      <div class="ai-msg user-msg" data-text="aiUserPrompt">帮我检查当前远程 Windows 窗口并完成 443 端口证书重绑。</div>
+                      <div class="ai-msg user-msg" data-text="aiUserPrompt">帮我打开当前会话的连接详情。</div>
 
                       <div class="ai-disclosure-box" id="ai-disclosure-card">
-                        <div class="disclosure-title" data-text="disclosureTitle">🔒 独立截屏共享审批 (DesktopDisclosure)</div>
-                        <p data-text="disclosureDesc">模拟授权后，查看截图共享和鼠键操作的示例记录。网页演示只使用示例数据。</p>
-                        <button type="button" class="approve-shot-btn" id="approve-shot-btn" aria-expanded="false" aria-controls="ai-trace-log" data-text="approveShotBtn">模拟批准截图</button>
+                        <div class="disclosure-title" data-text="disclosureTitle">授权共享识别出的文字</div>
+                        <p data-text="disclosureDesc">模拟批准后，查看助手如何通过文字定位按钮并核对结果。</p>
+                        <button type="button" class="approve-text-btn" id="approve-text-btn" aria-expanded="false" aria-controls="ai-trace-log" data-text="approveTextBtn">模拟批准文字共享</button>
                       </div>
 
                       <p class="sr-only" id="ai-demo-status" role="status"></p>
                       <div class="ai-trace" id="ai-trace-log" hidden>
-                        <div class="trace-item"><code>desktop_screenshot</code> <span data-text="traceStep1">共享已授权的远程桌面截图</span></div>
-                        <div class="trace-item"><code>desktop_mouse</code> <span data-text="traceStep2">点击远程窗口的证书绑定按钮 (642, 318)</span></div>
-                        <div class="trace-item"><code>desktop_keyboard</code> <span data-text="traceStep3">向远程桌面发送 Alt+R</span></div>
+                        <div class="trace-item"><code>desktop_inspect</code> <span data-text="traceStep1">识别“查看详情”，返回文字和定位编号</span></div>
+                        <div class="trace-item"><code>desktop_click</code> <span data-text="traceStep2">核对按钮位置后点击，并确认“连接详情”出现</span></div>
                       </div>
                     </div>
                   </div>
@@ -405,8 +402,8 @@ Running  WinRM              Windows Remote Management</pre>
 
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">✦</div>
-          <h3 data-text="f3Title">协议级 AI 视觉操控 (Computer Use)</h3>
-          <p data-text="f3Desc">远端启用 RDP 或 VNC 后，无需额外安装 AI 代理。你可以授权所选模型查看远程画面，鼠键指令通过远程桌面会话发送。</p>
+          <h3 data-text="f3Title">AI 桌面操控与本地 OCR</h3>
+          <p data-text="f3Desc">v0.5.03 macOS 体验版默认在本机识别 RDP 和 VNC 桌面文字。经授权后，模型收到文字、位置和定位编号。远端免装组件。需要看图时可以切换到截图模式，再批准共享。</p>
         </article>
 
         <article class="feature">
@@ -436,11 +433,11 @@ Running  WinRM              Windows Remote Management</pre>
         <div class="local-copy">
           <p class="section-label" data-text="localLabel">本地存储与访问授权</p>
           <h2 id="security-title" data-text="localTitle">主机配置、凭据和笔记保存在本机</h2>
-          <p data-text="localDescription">pshell 不使用云同步。连接远程主机和使用在线 AI 模型时会联网。向所选模型发送远程桌面截图前，需要为当前会话授权。</p>
+          <p data-text="localDescription">pshell 的设置保存在本机。连接远程主机和使用在线 AI 模型时会联网。macOS 体验版在本机识别远程桌面画面，识别结果经授权后发给所选模型。</p>
           <ul class="security-checklist">
             <li data-text="secItem1"><strong>凭据加密</strong> · 密码和私钥口令使用 AES-256-GCM 加密。主密钥优先由系统钥匙串保护，回退到本地文件时会提示。</li>
             <li data-text="secItem2"><strong>加密备份</strong> · 导出使用 Argon2id 派生密钥，新备份口令至少 12 个字符。旧备份仍可用原口令恢复。</li>
-            <li data-text="secItem3"><strong>截图授权</strong> · 向模型发送远程画面需要按会话授权。工具文本输出使用脱敏规则，截图仍可能包含敏感信息。</li>
+            <li data-text="secItem3"><strong>桌面共享授权</strong> · 共享识别出的文字或截图前，需确认目标会话与接收方。授权只对当前请求有效。</li>
             <li data-text="secItem4"><strong>MCP 与重定向纵深防御：</strong>HTTP MCP 端口变更或重启时自动轮换 Bearer Token 并强制拦截 Critical 高危操作；模型请求跨源重定向自动防泄漏。</li>
           </ul>
         </div>
@@ -458,13 +455,13 @@ Running  WinRM              Windows Remote Management</pre>
 
     <section class="section container" id="changelog" aria-labelledby="changelog-title">
       <div class="section-heading">
-        <h2 id="changelog-title" data-text="changelogTitle">pshell v0.5.01</h2>
-        <p data-text="changelogSubtitle">启动时选择独立的本地配置文件，在 AI 助手中使用本地 Skill，并获得更流畅的 RDP 会话体验。</p>
+        <h2 id="changelog-title" data-text="changelogTitle">v0.5.03 macOS 体验版</h2>
+        <p data-text="changelogSubtitle">AI 助手默认先读取远程桌面文字，再按识别结果定位和核对点击目标。公开下载提供 v0.5.01。</p>
       </div>
       <div class="get-actions" id="download">
         <a class="button button-primary" href="/zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
-        <a class="button button-secondary" href="/zh/changelog/" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
-        <a class="button button-secondary" href="/zh/docs/" hreflang="zh-CN" data-text="navDocs">文档</a>
+        <a class="button button-secondary" href="/zh/changelog/#v0.5.03" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
+        <a class="button button-secondary" href="/zh/docs/#desktop-ocr" hreflang="zh-CN" data-text="navDocs">文档</a>
       </div>
     </section>
   </main>

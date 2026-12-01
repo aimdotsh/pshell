@@ -96,6 +96,7 @@
           <p>AI 与本地数据</p>
           <ul>
             <li><a href="#assistant">AI 助手与 Skill</a></li>
+            <li><a href="#desktop-ocr">远程桌面本地 OCR</a></li>
             <li><a href="#profiles">配置文件与备份</a></li>
             <li><a href="#troubleshooting">常见问题</a></li>
           </ul>
@@ -167,11 +168,23 @@
 
           <section id="assistant" aria-labelledby="assistant-title">
             <h2 id="assistant-title">AI 助手与 Skill</h2>
-            <p>在“设置 → AI 助手”里配置模型服务商，再在助手中选中要处理的会话。用 Ask 模式提问，需要让助手操作会话时切换到 Agent，并核对命令、目标和截图授权。</p>
+            <p>在“设置 → AI 助手”里配置模型服务商，再选中要处理的会话。用 Ask 模式提问。需要助手操作会话时切换到 Agent，并核对操作目标和共享授权。</p>
             <h3>加载本地 Skill</h3>
             <p>用 <code>/skills folder</code> 打开当前配置文件的 Skill 目录。可以按名称启用已安装的 Skill，也可以传入文件夹或 <code>SKILL.md</code> 的绝对路径，将其导入当前配置文件。</p>
             <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
             <p>路径中有空格时请加引号。用 <code>/skills</code> 列出已安装的 Skill，用 <code>/skills off</code> 清除当前会话选用的 Skill。</p>
+          </section>
+
+          <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
+            <h2 id="desktop-ocr-title">远程桌面本地 OCR</h2>
+            <p>这项功能适用于 macOS 体验版的内置 AI 助手。pshell 用 macOS Vision 识别 RDP 或 VNC 画面。远程主机使用原有的 RDP 或 VNC 服务即可。</p>
+            <ol>
+              <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启。v0.5.03 默认开启，v0.5.02 需要手动开启。</li>
+              <li>选中已连接的 RDP 或 VNC 会话，切到 Agent 模式。发一条新请求，例如“查看连接窗口的文字”。</li>
+              <li>确认授权提示中的会话和接收方。批准后，助手显示“读取远程桌面文字”，模型收到识别出的文字、位置和定位编号。</li>
+            </ol>
+            <p>助手点击前会核对文字位置。遇到纯图标或无法区分的同名按钮，可以手动定位目标。如果需要用图像识别，可关闭本地 OCR，再批准当前请求的截图共享。</p>
+            <p class="docs-links"><a href="/zh/changelog/#v0.5.03">v0.5.03 更新日志</a></p>
           </section>
 
           <section id="profiles" aria-labelledby="profiles-title">
@@ -189,6 +202,8 @@
               <dd>先暂停连接，向管理员核对新的指纹。</dd>
               <dt>Skill 找不到或加载失败</dt>
               <dd>用 <code>/skills</code> 检查当前配置文件。按路径导入时，使用包含 <code>SKILL.md</code> 的文件夹或绝对文件路径。</dd>
+              <dt>找不到 OCR 开关，或新请求仍显示“远程桌面截屏”</dt>
+              <dd>先确认运行的是 macOS 体验版。v0.5.01 没有这个开关。在 v0.5.02 或 v0.5.03 中，可开启本地 OCR 后发一条新请求。</dd>
             </dl>
             <p>提交故障报告时，请附上 pshell 版本、操作系统、使用的协议、复现步骤和脱敏后的错误信息。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">报告问题</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
