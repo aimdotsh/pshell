@@ -67,7 +67,7 @@ func (g Gate) runDesktopCropClick(ctx context.Context, args tools.DesktopMouseAr
 		return Result{Text: "local OCR crop click is unavailable for this request", IsError: true, Denied: true}
 	}
 	assessment := ClassifyDesktopMouse(args)
-	summary := fmt.Sprintf("Click approved remote desktop crop at (%d, %d)", args.X, args.Y)
+	summary := fmt.Sprintf("Click approved remote desktop image at (%d, %d)", args.X, args.Y)
 	if denied := g.ask(ctx, tools.NameDesktopMouse, tools.Exec, args.Session, summary, assessment); denied != nil {
 		return *denied
 	}

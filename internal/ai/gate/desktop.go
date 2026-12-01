@@ -24,6 +24,7 @@ type DesktopShot struct {
 	DesktopWidth  int
 	DesktopHeight int
 	Protocol      string
+	ClickRef      string
 }
 
 // DesktopActionResult 描述一次远程桌面鼠标或键盘操作的执行摘要与可选跟拍画面。
@@ -221,6 +222,7 @@ func formatDesktopShot(actionSummary string, shot *DesktopShot) Result {
 		DesktopWidth   int    `json:"desktop_width"`
 		DesktopHeight  int    `json:"desktop_height"`
 		Protocol       string `json:"protocol,omitempty"`
+		ClickRef       string `json:"crop_ref,omitempty"`
 		CoordinateNote string `json:"coordinate_note"`
 	}{
 		Action:         actionSummary,
@@ -229,7 +231,11 @@ func formatDesktopShot(actionSummary string, shot *DesktopShot) Result {
 		DesktopWidth:   shot.DesktopWidth,
 		DesktopHeight:  shot.DesktopHeight,
 		Protocol:       shot.Protocol,
+		ClickRef:       shot.ClickRef,
 		CoordinateNote: "Use x in [0, image_width-1] and y in [0, image_height-1] for desktop_mouse; coordinates are automatically scaled to desktop_width x desktop_height.",
+	}
+	if shot.ClickRef != "" {
+		meta.CoordinateNote = "Full desktop image. To click, use desktop_mouse with crop_ref and x/y measured in this image, up to image_width - 1 and image_height - 1."
 	}
 	structured, _ := json.Marshal(meta)
 	var images []llm.Image
@@ -265,9 +271,6 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 	if name == tools.NameDesktopCrop {
 		return g.runDesktopCrop(ctx, raw), true
 	}
-	if g.DesktopOCR && name == tools.NameDesktopScreenshot {
-		return Result{Text: "local OCR mode uses desktop_inspect or an approved desktop_crop for a specific region", IsError: true, Denied: true}, true
-	}
 	switch name {
 	case tools.NameDesktopScreenshot, tools.NameDesktopMouse, tools.NameDesktopKeyboard:
 	default:
@@ -279,14 +282,24 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 	}
 	switch name {
 	case tools.NameDesktopScreenshot:
-		args, err := tools.DecodeDesktopScreenshot(raw)
+		decode := tools.DecodeDesktopScreenshot
+		if g.DesktopOCR {
+			decode = tools.DecodeDesktopOCRScreenshot
+		}
+		args, err := decode(raw)
 		if err != nil {
 			return failure(err), true
 		}
 		if args.Session, err = g.targetSession(args.Session); err != nil {
 			return failure(err), true
 		}
-		if denied := g.approveDesktopDisclosure(ctx, args.Session); denied != nil {
+		var denied *Result
+		if g.DesktopOCR {
+			denied = g.approveDesktopSharing(ctx, args.Session, name, "a full-screen image", false)
+		} else {
+			denied = g.approveDesktopDisclosure(ctx, args.Session)
+		}
+		if denied != nil {
 			return *denied, true
 		}
 		shot, err := desktopBackend.DesktopScreenshot(ctx, args)
@@ -314,7 +327,7 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 			case args.Action == tools.MouseClick && args.CropRef != "":
 				return g.runDesktopCropClick(ctx, args), true
 			default:
-				return Result{Text: "local OCR mouse uses scroll or a click with crop_ref from desktop_crop; use desktop_click for text refs", IsError: true, Denied: true}, true
+				return Result{Text: "local OCR mouse uses scroll or a click with crop_ref from an approved desktop image; use desktop_click for text refs", IsError: true, Denied: true}, true
 			}
 		}
 		assessment := ClassifyDesktopMouse(args)

@@ -17,13 +17,17 @@ import (
 
 var _ gate.DesktopCropBackend = (*aiBackend)(nil)
 
-var errDesktopCropStale = errors.New("desktop crop is stale or changed; inspect again before clicking")
+var errDesktopImageStale = errors.New("desktop image is stale or the target has changed; inspect again before clicking")
 
-type desktopCrop struct {
-	ref    string
-	frame  desktopInspection
-	bounds image.Rectangle
-	digest [32]byte
+const desktopTargetTileSize = 64
+
+type desktopImageTarget struct {
+	ref       string
+	frame     desktopInspection
+	bounds    image.Rectangle
+	imageSize image.Point
+	digest    [32]byte
+	tiles     [][32]byte
 }
 
 func desktopRegionBounds(frame aiDesktopFrame, region *tools.DesktopRegion) (image.Rectangle, error) {
@@ -55,13 +59,53 @@ func (b *aiBackend) clearDesktopTargets(session string) {
 	b.ocrMu.Lock()
 	defer b.ocrMu.Unlock()
 	delete(b.inspections, session)
-	delete(b.crops, session)
+	delete(b.desktopImages, session)
+}
+
+// rememberDesktopImage holds fingerprints instead of the pixels of the approved image.
+// A full-screen image checks the target tile so unrelated animation need not block a click.
+// The caller holds ocrMu.
+func (b *aiBackend) rememberDesktopImage(session string, frame aiDesktopFrame, bounds image.Rectangle, size image.Point, full bool) string {
+	target := desktopImageTarget{
+		ref: rand.Text(), bounds: bounds, imageSize: size,
+		frame: desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height)},
+	}
+	if full {
+		for y := bounds.Min.Y; y < bounds.Max.Y; y += desktopTargetTileSize {
+			for x := bounds.Min.X; x < bounds.Max.X; x += desktopTargetTileSize {
+				tile := image.Rect(x, y, x+desktopTargetTileSize, y+desktopTargetTileSize).Intersect(bounds)
+				target.tiles = append(target.tiles, desktopRegionDigest(frame, tile))
+			}
+		}
+	} else {
+		target.digest = desktopRegionDigest(frame, bounds)
+	}
+	if b.desktopImages == nil {
+		b.desktopImages = make(map[string]desktopImageTarget)
+	}
+	b.desktopImages[session] = target
+	return target.ref
+}
+
+func (target desktopImageTarget) unchanged(frame aiDesktopFrame, point image.Point) bool {
+	if !target.frame.matches(frame) {
+		return false
+	}
+	if len(target.tiles) == 0 {
+		return desktopRegionDigest(frame, target.bounds) == target.digest
+	}
+	relative := point.Sub(target.bounds.Min)
+	col, row := relative.X/desktopTargetTileSize, relative.Y/desktopTargetTileSize
+	cols := (target.bounds.Dx() + desktopTargetTileSize - 1) / desktopTargetTileSize
+	x, y := target.bounds.Min.X+col*desktopTargetTileSize, target.bounds.Min.Y+row*desktopTargetTileSize
+	tile := image.Rect(x, y, x+desktopTargetTileSize, y+desktopTargetTileSize).Intersect(target.bounds)
+	return desktopRegionDigest(frame, tile) == target.tiles[row*cols+col]
 }
 
 func (b *aiBackend) DesktopCrop(ctx context.Context, args tools.DesktopInspectArgs) (out gate.DesktopCrop, err error) {
 	b.ocrMu.Lock()
 	defer b.ocrMu.Unlock()
-	delete(b.crops, args.Session)
+	delete(b.desktopImages, args.Session)
 	err = b.withDesktopFrame(ctx, args.Session, func(frame aiDesktopFrame) error {
 		bounds, err := desktopRegionBounds(frame, args.Region)
 		if err != nil {
@@ -76,14 +120,7 @@ func (b *aiBackend) DesktopCrop(ctx context.Context, args tools.DesktopInspectAr
 		if err != nil {
 			return err
 		}
-		ref := rand.Text()
-		if b.crops == nil {
-			b.crops = make(map[string]desktopCrop)
-		}
-		b.crops[args.Session] = desktopCrop{
-			ref: ref, bounds: bounds, digest: desktopRegionDigest(frame, bounds),
-			frame: desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height)},
-		}
+		ref := b.rememberDesktopImage(args.Session, frame, bounds, image.Pt(encoded.ImageWidth, encoded.ImageHeight), false)
 		out = gate.DesktopCrop{Ref: ref, Image: llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG}}
 		return nil
 	})
@@ -93,24 +130,25 @@ func (b *aiBackend) DesktopCrop(ctx context.Context, args tools.DesktopInspectAr
 func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMouseArgs) (string, error) {
 	b.ocrMu.Lock()
 	defer b.ocrMu.Unlock()
-	crop, ok := b.crops[args.Session]
-	if !ok || crop.ref != args.CropRef {
-		return "", errDesktopCropStale
+	target, ok := b.desktopImages[args.Session]
+	if !ok || target.ref != args.CropRef {
+		return "", errDesktopImageStale
 	}
 	local := image.Pt(args.X, args.Y)
-	if !args.HasTarget || !local.In(image.Rectangle{Max: crop.bounds.Size()}) {
+	if !args.HasTarget || !local.In(image.Rectangle{Max: target.imageSize}) {
 		return "", errors.New("click coordinates must be inside the approved image")
 	}
-	delete(b.crops, args.Session)
+	delete(b.desktopImages, args.Session)
 	delete(b.inspections, args.Session)
-	point := crop.bounds.Min.Add(local)
+	x, y := desktop.ScalePointToDesktop(local.X, local.Y, target.imageSize.X, target.imageSize.Y, target.bounds.Dx(), target.bounds.Dy())
+	point := target.bounds.Min.Add(image.Pt(x, y))
 	var dispatchError error
 	err := b.withDesktopFrame(ctx, args.Session, func(frame aiDesktopFrame) error {
-		if !crop.frame.matches(frame) || desktopRegionDigest(frame, crop.bounds) != crop.digest {
-			return errDesktopCropStale
+		if !target.unchanged(frame, point) {
+			return errDesktopImageStale
 		}
-		if w, h := frame.remote.Size(); image.Pt(w, h) != crop.frame.size {
-			return errDesktopCropStale
+		if w, h := frame.remote.Size(); image.Pt(w, h) != target.frame.size {
+			return errDesktopImageStale
 		}
 		dispatchError = clickOnce(ctx, frame.remote, point.X, point.Y, desktop.ButtonLeft)
 		return nil
@@ -121,6 +159,6 @@ func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMous
 	if dispatchError != nil {
 		return desktopOCRClickResult{Verification: "dispatch_uncertain", Detail: "Click may have been sent. Inspect before another action."}.text(), nil
 	}
-	b.noteDesktopPointer(ctx, args.Session, crop.frame.view, point.X, point.Y, 0)
+	b.noteDesktopPointer(ctx, args.Session, target.frame.view, point.X, point.Y, 0)
 	return desktopOCRClickResult{Dispatched: true, Verification: "not_requested", Detail: "Inspect the new desktop state before another action."}.text(), nil
 }

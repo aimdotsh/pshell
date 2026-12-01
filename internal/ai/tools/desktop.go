@@ -56,9 +56,10 @@ const (
 
 // DesktopScreenshotArgs 定义远程桌面截屏工具的参数。
 type DesktopScreenshotArgs struct {
-	Session string `json:"session,omitempty"`
-	WaitMS  int    `json:"wait_ms,omitempty"`
-	MaxEdge int    `json:"max_edge,omitempty"`
+	Session      string `json:"session,omitempty"`
+	WaitMS       int    `json:"wait_ms,omitempty"`
+	MaxEdge      int    `json:"max_edge,omitempty"`
+	WithClickRef bool   `json:"-"`
 }
 
 // DesktopMouseArgs 定义远程桌面鼠标控制工具的参数。
@@ -155,6 +156,16 @@ func isDesktopTool(name string) bool {
 
 // DecodeDesktopScreenshot 校验并解码 desktop_screenshot 参数。
 func DecodeDesktopScreenshot(raw []byte) (DesktopScreenshotArgs, error) {
+	return decodeDesktopScreenshot(raw, DefaultScreenshotEdge)
+}
+
+func DecodeDesktopOCRScreenshot(raw []byte) (DesktopScreenshotArgs, error) {
+	args, err := decodeDesktopScreenshot(raw, MaxScreenshotEdge)
+	args.WithClickRef = true
+	return args, err
+}
+
+func decodeDesktopScreenshot(raw []byte, defaultEdge int) (DesktopScreenshotArgs, error) {
 	var w struct {
 		Session *string `json:"session"`
 		WaitMS  *int    `json:"wait_ms"`
@@ -163,7 +174,7 @@ func DecodeDesktopScreenshot(raw []byte) (DesktopScreenshotArgs, error) {
 	if err := decode(raw, &w); err != nil {
 		return DesktopScreenshotArgs{}, err
 	}
-	args := DesktopScreenshotArgs{MaxEdge: DefaultScreenshotEdge}
+	args := DesktopScreenshotArgs{MaxEdge: defaultEdge}
 	var err error
 	if args.Session, err = session(w.Session); err != nil {
 		return args, err
@@ -227,7 +238,7 @@ func decodeDesktopMouse(raw []byte, allowCrop bool) (DesktopMouseArgs, error) {
 			return args, errors.New("crop_ref is available only in local OCR mode")
 		}
 		if !validDesktopRef(*w.CropRef) {
-			return args, errors.New("crop_ref must be the exact identifier from desktop_crop")
+			return args, errors.New("crop_ref must be the exact identifier from the approved desktop image")
 		}
 		args.CropRef = *w.CropRef
 	}

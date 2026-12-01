@@ -76,7 +76,7 @@ var desktopOCRSpecs = []Spec{
 
 var desktopOCRMouseSpec = Spec{
 	Name: NameDesktopMouse, Kind: Exec,
-	Description: "Scroll without an image or click a specific control in a freshly approved desktop_crop. Scroll at x/y in native desktop pixels from a fresh OCR box or omit them to scroll at the pointer. For click, pass the exact crop_ref and x/y measured from the top left of that crop. Never guess a click position, retry a stale click, or press Enter on an unknown focus. This tool returns only text. Inspect again after an action.",
+	Description: "Scroll without an image or click a specific control in the latest approved desktop_crop or desktop_screenshot. Scroll at x/y in native desktop pixels from a fresh OCR box or omit them to scroll at the pointer. For click, pass the exact crop_ref and x/y measured from the top left of the returned image. Never guess a click position, retry a stale click, or press Enter on an unknown focus. This tool returns only text. Inspect again after an action.",
 	Schema: json.RawMessage(`{"type":"object","properties":{
 		"session":{"type":"string","maxLength":256},
 		"action":{"type":"string","enum":["scroll","click"]},
@@ -88,13 +88,23 @@ var desktopOCRMouseSpec = Spec{
 	},"required":["action"],"additionalProperties":false}`),
 }
 
-// DesktopOCRInApp exposes OCR, text-only input, and the approved crop fallback.
+var desktopOCRScreenshotSpec = Spec{
+	Name: NameDesktopScreenshot, Kind: Read,
+	Description: "Request separate approval to share the entire RDP or VNC desktop as one image. Use when the user asks for a complete screenshot or the layout across the screen is needed. Do not assemble a full screen from multiple crops. Always preserve the whole frame, scaling its longer edge only if needed. To click, use crop_ref and x/y in the returned image. Continue to prefer desktop_inspect for text.",
+	Schema: json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{
+		"session":{"type":"string","maxLength":256,"description":"Uses the locked primary session when omitted."},
+		"wait_ms":{"type":"integer","minimum":0,"maximum":%d},
+		"max_edge":{"type":"integer","minimum":%d,"maximum":%d,"default":%d,"description":"Limit the longest image edge while retaining the entire screen."}
+	},"additionalProperties":false}`, MaxDesktopWaitMS, MinScreenshotEdge, MaxScreenshotEdge, MaxScreenshotEdge)),
+}
+
+// DesktopOCRInApp exposes OCR, text-only input, and explicitly approved images.
 func DesktopOCRInApp() []Spec {
 	var catalog []Spec
 	for _, spec := range InApp() {
 		switch spec.Name {
 		case NameDesktopScreenshot:
-			continue
+			spec = desktopOCRScreenshotSpec
 		case NameDesktopMouse:
 			spec = desktopOCRMouseSpec
 		case NameDesktopKeyboard:

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"strings"
 	"time"
 
@@ -41,7 +42,7 @@ func (b *aiBackend) DesktopScreenshot(ctx context.Context, args tools.DesktopScr
 			return gate.DesktopShot{}, err
 		}
 	}
-	return b.captureDesktopShot(ctx, args.Session, args.MaxEdge)
+	return b.captureDesktopShot(ctx, args.Session, args.MaxEdge, args.WithClickRef)
 }
 
 type aiDesktopFrame struct {
@@ -124,11 +125,30 @@ func (b *aiBackend) withDesktopFrame(ctx context.Context, handle string, use fun
 	return use(target)
 }
 
-func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEdge int) (shot gate.DesktopShot, err error) {
+func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEdge int, withClickRef bool) (shot gate.DesktopShot, err error) {
+	if withClickRef {
+		b.ocrMu.Lock()
+		defer b.ocrMu.Unlock()
+		delete(b.desktopImages, handle)
+	}
 	err = b.withDesktopFrame(ctx, handle, func(frame aiDesktopFrame) error {
 		encoded, err := desktop.EncodeScreenshotJPEG(frame.width, frame.height, frame.bgra, maxEdge, desktop.DefaultScreenshotJPEGQuality)
 		if err != nil {
 			return err
+		}
+		shot = gate.DesktopShot{
+			Image:      llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG},
+			ImageWidth: encoded.ImageWidth, ImageHeight: encoded.ImageHeight,
+			DesktopWidth: encoded.DesktopWidth, DesktopHeight: encoded.DesktopHeight,
+			Protocol: frame.protocol,
+		}
+		if withClickRef {
+			bounds, err := desktopRegionBounds(frame, nil)
+			if err != nil {
+				return err
+			}
+			shot.ClickRef = b.rememberDesktopImage(handle, frame, bounds, image.Pt(encoded.ImageWidth, encoded.ImageHeight), true)
+			return nil
 		}
 		b.mu.Lock()
 		if b.desktopScales == nil {
@@ -141,13 +161,6 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 		prev.desktopHeight = encoded.DesktopHeight
 		b.desktopScales[frame.id] = prev
 		b.mu.Unlock()
-
-		shot = gate.DesktopShot{
-			Image:      llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG},
-			ImageWidth: encoded.ImageWidth, ImageHeight: encoded.ImageHeight,
-			DesktopWidth: encoded.DesktopWidth, DesktopHeight: encoded.DesktopHeight,
-			Protocol: frame.protocol,
-		}
 		return nil
 	})
 	return shot, err
@@ -509,7 +522,7 @@ func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary st
 		out.ShotError = err
 		return out
 	}
-	shot, err := b.captureDesktopShot(ctx, session, tools.DefaultScreenshotEdge)
+	shot, err := b.captureDesktopShot(ctx, session, tools.DefaultScreenshotEdge, false)
 	if err != nil {
 		out.ShotError = err
 		return out

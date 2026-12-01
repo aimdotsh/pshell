@@ -151,7 +151,7 @@ type Gate struct {
 	// DesktopDisclosure is scoped to a single in-app request and recipient.
 	// A client without one requires approval for each screenshot request.
 	DesktopDisclosure *DesktopDisclosure
-	// DesktopOCR uses text by default and permits crops only after separate approval.
+	// DesktopOCR uses text by default and requires separate approval for each image.
 	DesktopOCR bool
 }
 

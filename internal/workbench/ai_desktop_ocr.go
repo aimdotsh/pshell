@@ -81,7 +81,7 @@ func (b *aiBackend) DesktopInspect(ctx context.Context, args tools.DesktopInspec
 	b.ocrMu.Lock()
 	defer b.ocrMu.Unlock()
 	delete(b.inspections, args.Session)
-	delete(b.crops, args.Session)
+	delete(b.desktopImages, args.Session)
 	if args.WaitMS > 0 {
 		if err := sleepWithContext(ctx, time.Duration(args.WaitMS)*time.Millisecond); err != nil {
 			return "", err
@@ -187,7 +187,7 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 	}
 	// Every attempt consumes this inspection. A later action needs fresh refs.
 	delete(b.inspections, args.Session)
-	delete(b.crops, args.Session)
+	delete(b.desktopImages, args.Session)
 
 	var bounds, region image.Rectangle
 	var digest [32]byte

@@ -118,7 +118,7 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 							scroll = true
 						}
 					}
-					offered = inspect && click && scroll && !fullScreenshot && strings.Contains(request.System, "start with desktop_inspect")
+					offered = inspect && click && scroll && fullScreenshot && strings.Contains(request.System, "start with desktop_inspect")
 					return toolTurn(tools.NameDesktopInspect, `{"region":{"x":40,"y":100,"width":230,"height":110}}`)
 				case 1:
 					var labels []desktopOCRLabel
