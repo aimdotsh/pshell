@@ -96,7 +96,7 @@ const english = {
   f2Title: "Pure-Go RDP / VNC & Live Display Levels",
   f2Desc: "RDP and VNC support SSH tunnels and client-side display levels. RDP defaults to NLA and TLS 1.2+ with server certificate verification. Restricted RDP clipboard sessions can fall back to keyboard input.",
   f3Title: "AI Desktop Controls and Local OCR",
-  f3Desc: "The v0.5.03 macOS preview reads RDP and VNC desktop text on your Mac by default. With your approval, the model receives text, locations, and click references. The remote machine needs no extra software. Switch to screenshot mode and approve sharing when you need images.",
+  f3Desc: "The macOS preview reads RDP and VNC desktop text on your Mac by default. With your approval, the model receives text and locations. Keep OCR on and approve image sharing when the assistant needs to see an icon or the full desktop. The remote machine needs no extra software.",
   f4Title: "Dual-Pane SFTP & ZMODEM Containment",
   f4Desc: "Side-by-side local and remote browser, transfer queue and built-in editor. Filters traversal entry names, rejects unsafe local download symlinks, and confines MCP rz/sz transfers to approved folders.",
   f5Title: "Visual Tunneling & Exposure Guards",
@@ -121,8 +121,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogTitle: "v0.5.03 macOS Preview",
-  changelogSubtitle: "The AI assistant reads desktop text by default, then finds and checks the intended click target. Public downloads are available for v0.5.01.",
+  changelogTitle: "v0.5.10 Local Preview",
+  changelogSubtitle: "Search notes with multiple keywords, turn on SSH terminal logs per host, and pick up where you left off in a saved AI conversation. Public installers are available for v0.5.01.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

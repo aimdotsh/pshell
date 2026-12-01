@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="查看 pshell 公开版本和 macOS 体验版的更新记录，包括本地 OCR、RDP 渲染、配置文件隔离和 Skill 导入。">
+  <meta name="description" content="查看 pshell 公开版本和本地体验版的更新记录，包括 SSH 自动日志、AI 笔记搜索和 macOS 本地 OCR。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.01" data-text="releasePill">v0.5.01</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.10" data-text="releasePill">v0.5.10</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -76,10 +76,10 @@
       <div class="section-heading">
         <p class="eyebrow">Release Notes &amp; Security Advisories</p>
         <h1>更新日志</h1>
-        <p>查看 pshell 公开版本和 macOS 体验版的功能、性能与修复记录。</p>
+        <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.03</strong>macOS 体验版</li>
+        <li><strong>v0.5.10</strong>最新本地体验版</li>
         <li><strong>v0.5.01</strong>当前公开下载</li>
       </ul>
     </div>
@@ -103,8 +103,36 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.03">
-            <span class="rail-ver"><span>v0.5.03</span><span class="rail-badge">体验版</span></span>
+          <a class="rail-link active" href="#v0.5.10">
+            <span class="rail-ver"><span>v0.5.10</span><span class="rail-badge">体验版</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.09">
+            <span class="rail-ver"><span>v0.5.09</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.08">
+            <span class="rail-ver"><span>v0.5.08</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.07">
+            <span class="rail-ver"><span>v0.5.07</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.06">
+            <span class="rail-ver"><span>v0.5.06</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.05">
+            <span class="rail-ver"><span>v0.5.05</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.04">
+            <span class="rail-ver"><span>v0.5.04</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.03">
+            <span class="rail-ver"><span>v0.5.03</span></span>
             <span class="rail-date">2026-12-01</span>
           </a>
           <a class="rail-link" href="#v0.5.02">
@@ -131,6 +159,217 @@
       </aside>
 
       <div class="changelog-stream">
+        <section class="release-entry" id="v0.5.10" aria-labelledby="v0510-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0510-title">v0.5.10</h2>
+                <span class="release-tag tag-latest">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.10" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">修复 AI 助手搜索笔记时漏掉多关键词结果的问题。</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 笔记</span><strong>多关键词搜索。</strong>搜索 <code>公众号 文章 发布</code> 时，三个词可以出现在标题、正文、标签或关联主机信息中，顺序不限。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.10.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.09" aria-labelledby="v0509-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0509-title">v0.5.09</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.09" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">SSH 会话可在连接成功后自动把终端输出保存到本机。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH 日志</span><strong>按主机启用自动日志。</strong>在主机的高级选项中开启后，每次连接生成一份 UTF-8 日志。从“会话日志”菜单打开日志目录。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#ssh-logs">SSH 日志设置</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.09.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.08" aria-labelledby="v0508-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0508-title">v0.5.08</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.08" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">重新打开保存的对话时，可以接着上次的进度继续。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI 助手</span><strong>恢复任务进度。</strong>继续时使用当前连接并先检查状态。可查看最近一次记录的动作和最后确认的桌面结果。</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">本地 Skill</span><strong>保留对话选用的 Skill。</strong>重新打开对话时，恢复此前选用的 Skill 或停用状态。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.08.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.07" aria-labelledby="v0507-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0507-title">v0.5.07</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.07" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">点击后在本机检查目标附近的画面。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>报告点击核对结果。</strong>助手区分结果已确认、画面有变化和结果待确认。核对结果以文字返回。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#desktop-ocr">使用本地 OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.07.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.06" aria-labelledby="v0506-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0506-title">v0.5.06</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.06" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">使用截图定位后，助手会先回到文字识别。</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>避免重复截图。</strong>助手分享截图后，先用 OCR 检查当前桌面，再决定是否需要另一张图。</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">截图授权</span><strong>复用当前请求内的授权。</strong>同一远程会话和相同截图范围可以复用授权。不同裁剪区域单独授权。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#desktop-ocr">使用本地 OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.06.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.05" aria-labelledby="v0505-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0505-title">v0.5.05</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.05" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">开启本地 OCR 时，也可以按需请求完整的远程桌面截图。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>保留完整画面。</strong>默认最长边为 2,560 像素。批准分享后，助手可以用图像定位点击位置。</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>检查图像与当前桌面是否一致。</strong>点击前，pshell 把图像坐标换算为桌面坐标，并检查目标区域。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#desktop-ocr">使用本地 OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.05.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.04" aria-labelledby="v0504-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0504-title">v0.5.04</h2>
+                <span class="release-tag">本地体验版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.04" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">本地 OCR 可以识别指定区域，也可以在滚动后读取文字。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>按区域识别文字。</strong>遇到纯图标时，助手可请求分享局部截图，用图内坐标定位目标。</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>识别结果跟随界面变化。</strong>键盘输入或滚动后，助手需要重新识别，再使用新的目标编号。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/docs/#desktop-ocr">使用本地 OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.04.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
         <section class="release-entry" id="v0.5.03" aria-labelledby="v0503-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">

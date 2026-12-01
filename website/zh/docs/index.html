@@ -41,7 +41,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.01" data-text="releasePill">v0.5.01</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.10" data-text="releasePill">v0.5.10</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -87,6 +87,7 @@
           <p>连接与传输</p>
           <ul>
             <li><a href="#connections">SSH 与终端</a></li>
+            <li><a href="#ssh-logs">SSH 自动日志</a></li>
             <li><a href="#files">SFTP 文件传输</a></li>
             <li><a href="#network">端口转发</a></li>
             <li><a href="#desktop">RDP 与 VNC</a></li>
@@ -140,6 +141,16 @@
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh 说明</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH 密钥</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/terminal-input-compatibility.md">终端输入兼容性</a></p>
           </section>
 
+          <section id="ssh-logs" aria-labelledby="ssh-logs-title">
+            <h2 id="ssh-logs-title">SSH 自动日志</h2>
+            <p>从 v0.5.09 开始，可以为指定主机自动保存 SSH 终端输出。这个选项默认关闭。</p>
+            <ol>
+              <li>编辑 SSH 主机，在“高级 → 会话”中勾选“连接后自动保存 SSH 终端日志”。</li>
+              <li>保存配置并重新连接。每次连接成功后，pshell 会在当前配置文件的 <code>ssh-logs</code> 目录中创建一份 UTF-8 <code>.log</code> 文件。</li>
+              <li>打开“会话日志 → ⋯ → 打开 SSH 日志目录”查看文件。日志记录终端输出，包括远程主机在终端里回显的命令。</li>
+            </ol>
+          </section>
+
           <section id="files" aria-labelledby="files-title">
             <h2 id="files-title">SFTP 文件传输</h2>
             <ol>
@@ -173,18 +184,22 @@
             <p>用 <code>/skills folder</code> 打开当前配置文件的 Skill 目录。可以按名称启用已安装的 Skill，也可以传入文件夹或 <code>SKILL.md</code> 的绝对路径，将其导入当前配置文件。</p>
             <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
             <p>路径中有空格时请加引号。用 <code>/skills</code> 列出已安装的 Skill，用 <code>/skills off</code> 清除当前会话选用的 Skill。</p>
+            <h3>继续任务和查找笔记</h3>
+            <p>从 v0.5.08 开始，重新打开历史对话会恢复已选用的 Skill。继续任务时，助手可以查阅上次记录的进度，并检查当前连接状态。</p>
+            <p>从 v0.5.10 开始，可请助手用空格分隔的多个关键词查笔记。关键词可以分布在同一篇笔记的标题、正文、标签或关联主机信息中。</p>
           </section>
 
           <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
             <h2 id="desktop-ocr-title">远程桌面本地 OCR</h2>
             <p>这项功能适用于 macOS 体验版的内置 AI 助手。pshell 用 macOS Vision 识别 RDP 或 VNC 画面。远程主机使用原有的 RDP 或 VNC 服务即可。</p>
             <ol>
-              <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启。v0.5.03 默认开启，v0.5.02 需要手动开启。</li>
+              <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启。v0.5.03 起默认开启。</li>
               <li>选中已连接的 RDP 或 VNC 会话，切到 Agent 模式。发一条新请求，例如“查看连接窗口的文字”。</li>
               <li>确认授权提示中的会话和接收方。批准后，助手显示“读取远程桌面文字”，模型收到识别出的文字、位置和定位编号。</li>
             </ol>
-            <p>助手点击前会核对文字位置。遇到纯图标或无法区分的同名按钮，可以手动定位目标。如果需要用图像识别，可关闭本地 OCR，再批准当前请求的截图共享。</p>
-            <p class="docs-links"><a href="/zh/changelog/#v0.5.03">v0.5.03 更新日志</a></p>
+            <p>助手点击前会核对目标位置。遇到纯图标或需要查看完整布局时，可保留 OCR 并批准分享局部或全屏截图。分享后，助手会先回到文字识别。</p>
+            <p>同一请求内，相同远程会话和截图范围可以复用授权。按范围仔细核对授权提示。</p>
+            <p class="docs-links"><a href="/zh/changelog/#v0.5.06">截图与授权更新记录</a></p>
           </section>
 
           <section id="profiles" aria-labelledby="profiles-title">
@@ -200,10 +215,12 @@
               <dd>核对地址、端口和跳板。若目标只在内网开放，先确认 VPN 或跳板连接正常。</dd>
               <dt>SSH 指纹或 RDP 证书突然变更</dt>
               <dd>先暂停连接，向管理员核对新的指纹。</dd>
+              <dt>RDP 提示 <code>heartbeat timeout</code></dt>
+              <dd>pshell 在对端通告的等待时间内没有收到 RDP 数据包。检查 Mac 是否刚从睡眠恢复，以及 Wi-Fi、VPN 或跳板是否中断。两层远程桌面连接时，先检查 pshell 直接连接的那台 Windows。</dd>
               <dt>Skill 找不到或加载失败</dt>
               <dd>用 <code>/skills</code> 检查当前配置文件。按路径导入时，使用包含 <code>SKILL.md</code> 的文件夹或绝对文件路径。</dd>
               <dt>找不到 OCR 开关，或新请求仍显示“远程桌面截屏”</dt>
-              <dd>先确认运行的是 macOS 体验版。v0.5.01 没有这个开关。在 v0.5.02 或 v0.5.03 中，可开启本地 OCR 后发一条新请求。</dd>
+              <dd>macOS 体验版从 v0.5.02 起提供 OCR 开关。在“助手行为”中开启后，发一条新请求。遇到无法识别的图标时，助手仍可请求分享截图。</dd>
             </dl>
             <p>提交故障报告时，请附上 pshell 版本、操作系统、使用的协议、复现步骤和脱敏后的错误信息。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">报告问题</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
