@@ -138,6 +138,26 @@ func (t *Terminal) inString() bool {
 	return false
 }
 
+// PendingEscapePrefix returns the shortest prefix that represents the parser's
+// current escape state. A consumer joining the stream can use it to recognize
+// the rest of a control sequence that started before it joined.
+func (t *Terminal) PendingEscapePrefix() string {
+	switch t.state {
+	case stEscape:
+		return "\x1b"
+	case stEscapeInter:
+		return "\x1b "
+	case stCSIEntry, stCSIParam, stCSIInter, stCSIIgnore:
+		return "\x1b["
+	case stOSC:
+		return "\x1b]"
+	case stDCS, stAPC, stString:
+		return "\x1bP"
+	default:
+		return ""
+	}
+}
+
 // stringRun appends a printable run of a control string in one copy and
 // returns how many bytes it took, or zero when the byte needs the per-byte
 // state machine (a terminator, a C0 control, or an OSC whose limit still

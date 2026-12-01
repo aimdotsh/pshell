@@ -3,11 +3,14 @@
 package workbench
 
 import (
+	"errors"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"github.com/vivaui/viva/ui"
@@ -54,6 +57,9 @@ var (
 	hitDialogInteractiveOnly      = tree.ID(hostProtocolUiHits, "dialog-interactive-only")
 	hitDialogNoHistory            = tree.ID(hostProtocolUiHits, "dialog-no-history")
 	hitDialogAutoSSHLog           = tree.ID(hostProtocolUiHits, "dialog-auto-ssh-log")
+	hitDialogSSHLogDir            = tree.ID(hostProtocolUiHits, "dialog-ssh-log-dir")
+	hitDialogSSHLogBrowse         = tree.ID(hostProtocolUiHits, "dialog-ssh-log-browse")
+	hitDialogSSHLogName           = tree.ID(hostProtocolUiHits, "dialog-ssh-log-name")
 	hitDialogIdentitiesOnly       = tree.ID(hostProtocolUiHits, "dialog-identities-only")
 	hitDialogIdentitiesOnlyHelp   = tree.ID(hostProtocolUiHits, "dialog-identities-only-help")
 	hitDialogAgentAccess          = tree.ID(hostProtocolUiHits, "dialog-agent-access")
@@ -621,6 +627,9 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.noHistory = !editor.noHistory
 	case id == hitDialogAutoSSHLog:
 		editor.autoSSHLog = !editor.autoSSHLog
+	case id == hitDialogSSHLogBrowse:
+		state.chooseSSHLogDirectory()
+		return true
 	case id == hitDialogLoginCommandPolicy:
 		if editor.loginFailurePolicy == loginFailureStop {
 			editor.loginFailurePolicy = loginFailureContinue
@@ -646,6 +655,28 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 	}
 	state.dialogError = ""
 	return true
+}
+
+func (state *State) chooseSSHLogDirectory() {
+	editor, labels := &state.editor, state.messages.SessionLogs
+	if editor.protocol != protocolSSH || editor.moshTerminal() {
+		return
+	}
+	initial := editor.value(fieldSSHLogDir)
+	if initial == "" || !validSSHLogDir(initial) {
+		initial = filepath.Dir(state.options.StatePath)
+	}
+	dir, err := state.options.OpenDirectory(app.OpenDirectoryOptions{Title: labels.SSHLogBrowse, InitialDirectory: initial})
+	if errors.Is(err, app.ErrCanceled) || err == nil && dir == "" {
+		return
+	}
+	if err != nil {
+		state.dialogError = state.messages.ActionFeedback.FilePickerFailed
+		return
+	}
+	editor.sshLogDir = text.Editor{}
+	editor.sshLogDir.Insert(dir)
+	state.dialogError = ""
 }
 
 // hostFormRowHeight is the height of one labelled row of the host dialog.
@@ -748,7 +779,7 @@ const (
 func (state *State) sshSwitchRowsHeight() float32 {
 	height := float32(groupHeadingHeight + (4 + 20) + 3*(12+20) + groupHeadingHeight + (4 + 20) + 16)
 	if !state.editor.moshTerminal() {
-		height += 12 + 20
+		height += 12 + 20 + 2*hostFormRowHeight
 	}
 	if state.editor.auth == authAutomatic {
 		height += 12 + 20
@@ -882,6 +913,7 @@ type hostVNCRowsBody struct {
 type hostAlgoRowsBody struct {
 	algo, custom, login, loginPolicy, backspace, otp, scan, paste, remove ui.Box
 	identitiesOnlyHelp, agentForwardHelp, agentHelp                       ui.Box
+	sshLogBrowse                                                          ui.Box
 }
 
 // paintAlgorithmRows draws the SSH algorithm choice and, for a custom one, the
@@ -892,6 +924,9 @@ func (state *State) paintAlgorithmRows(canvas *gfx.Canvas) {
 	b := &editor.form.algoBody
 	state.rememberHostControl(hitDialogOTPScan, b.scan.Rect())
 	state.rememberHostControl(hitDialogOTPPaste, b.paste.Rect())
+	if !editor.moshTerminal() {
+		state.rememberHostControl(hitDialogSSHLogBrowse, b.sshLogBrowse.Rect())
+	}
 	if editor.otpSaved {
 		state.rememberHostControl(hitDialogOTPRemove, b.remove.Rect())
 	}
@@ -964,7 +999,15 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 		_, b.agentForwardHelp = state.declareDialogCheckHelp(c, hitDialogAgentForward, m.AgentForward, editor.agentForward, 12, 0)
 		state.declareDialogCheck(c, hitDialogNoHistory, state.messages.History.HostNoRecord, editor.noHistory, 12, 0)
 		if !editor.moshTerminal() {
-			state.declareDialogCheck(c, hitDialogAutoSSHLog, state.messages.SessionLogs.AutoSSHLog, editor.autoSSHLog, 12, 0)
+			labels := state.messages.SessionLogs
+			state.declareDialogCheck(c, hitDialogAutoSSHLog, labels.AutoSSHLog, editor.autoSSHLog, 12, 0)
+			ui.Row(c).Height(rowHeight).Gap(8).Items(ui.End).Children(func() {
+				field := ui.Slot(c).Grow(1)
+				state.declareHostTextField(c, field, &form.fieldSSHLogDir, hitDialogSSHLogDir, &editor.sshLogDir, labels.SSHLogDir, labels.SSHLogDefaultDir, false, rowHeight)
+				b.sshLogBrowse = ui.Button(c, labels.SSHLogBrowse).Small().Outline().Hit(hitDialogSSHLogBrowse, labels.SSHLogBrowse).Height(32).MarginSides(0, 0, dialogRowGap, 0)
+			})
+			name := ui.Slot(c).Height(rowHeight)
+			state.declareHostTextField(c, name, &form.fieldSSHLogName, hitDialogSSHLogName, &editor.sshLogName, labels.SSHLogName, labels.SSHLogDefaultName, false, rowHeight)
 		}
 		state.declareDialogCheck(c, hitDialogInteractiveOnly, m.InteractiveOnly, editor.interactiveOnly, 12, 0)
 		if editor.auth == authAutomatic {

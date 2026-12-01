@@ -25,12 +25,13 @@ var terminalMenuHits = tree.Feature("terminal-menu")
 
 // Two more rows of the menu, outside the range the window's other menus use.
 var (
-	hitTerminalMenuFolder  = tree.ID(terminalMenuHits, "terminal-menu-folder")
-	hitTerminalMenuSave    = tree.ID(terminalMenuHits, "terminal-menu-save")
-	hitTerminalMenuSSHLog  = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
-	hitTerminalMenuSearch  = tree.ID(terminalMenuHits, "terminal-menu-search")
-	hitTerminalMenuHistory = tree.ID(terminalMenuHits, "terminal-menu-history")
-	hitTerminalMenuRename  = tree.ID(terminalMenuHits, "terminal-menu-rename")
+	hitTerminalMenuFolder       = tree.ID(terminalMenuHits, "terminal-menu-folder")
+	hitTerminalMenuSave         = tree.ID(terminalMenuHits, "terminal-menu-save")
+	hitTerminalMenuSSHLog       = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
+	hitTerminalMenuSSHLogFolder = tree.ID(terminalMenuHits, "terminal-menu-ssh-log-folder")
+	hitTerminalMenuSearch       = tree.ID(terminalMenuHits, "terminal-menu-search")
+	hitTerminalMenuHistory      = tree.ID(terminalMenuHits, "terminal-menu-history")
+	hitTerminalMenuRename       = tree.ID(terminalMenuHits, "terminal-menu-rename")
 )
 
 // maxMenuActions bounds what the menu offers for the text under the pointer.
@@ -289,6 +290,7 @@ func (state *State) declareTerminalMenu(c ui.C) {
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuSave, Label: messages.Tools.MenuSaveOutput, Icon: icon(iconSave)})
 	if state.canToggleSSHLog(session) {
 		rows.add(components.ContextMenuItem{ID: hitTerminalMenuSSHLog, Label: state.sshLogMenuLabel(session), Icon: icon(iconRecord)})
+		rows.add(components.ContextMenuItem{ID: hitTerminalMenuSSHLogFolder, Label: messages.SessionLogs.OpenSSHLogFolder, Icon: icon(iconFolderOpen)})
 	}
 	rows.separate()
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuSplitRight, Label: messages.PaneSplitHorizontal, Icon: icon(iconColumns2)})
@@ -392,6 +394,8 @@ func (state *State) chooseTerminalMenu(id gfx.ID) {
 		state.saveTerminalOutput(session)
 	case hitTerminalMenuSSHLog:
 		state.toggleSSHOutputLog(session)
+	case hitTerminalMenuSSHLogFolder:
+		state.openSSHSessionLogFolder(session)
 	case hitTerminalMenuSearch:
 		state.searchSelection(session)
 	case hitTerminalMenuHistory:

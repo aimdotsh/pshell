@@ -117,6 +117,8 @@ func menuLabelOf(state *State, id gfx.ID) string {
 	case hitTerminalMenuSSHLog:
 		session, _ := state.terminalMenuTarget()
 		return state.sshLogMenuLabel(session)
+	case hitTerminalMenuSSHLogFolder:
+		return m.SessionLogs.OpenSSHLogFolder
 	case hitTerminalMenuSplitRight:
 		return m.PaneSplitHorizontal
 	case hitTerminalMenuSplitDown:

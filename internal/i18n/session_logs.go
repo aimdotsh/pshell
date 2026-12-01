@@ -82,22 +82,25 @@ type SessionLogsMessages struct {
 	OpenSession, SessionClosed           string
 
 	// Actions, their confirmations and their results.
-	Favorite, Unfavorite                    string
-	Delete, DeleteTitle                     string
-	DeletePromptFmt, DeleteConfirm          string
-	Deleted                                 string
-	ClearUnfavorited, ClearUnfavoritedTitle string
-	ClearUnfavoritedPrompt                  string
-	ClearUnfavoritedConfirm                 string
-	ClearedUnfavorited                      string
-	ClearAll, ClearAllTitle                 string
-	ClearAllPrompt, ClearAllConfirm         string
-	ClearedAll                              string
-	FavoritedStatus, UnfavoritedStatus      string
-	WriteFailed                             string
-	AutoSSHLog, OpenSSHLogFolder            string
-	StartSSHLog, StopSSHLog                 string
-	SSHLogWriteFailedFmt                    string
+	Favorite, Unfavorite                      string
+	Delete, DeleteTitle                       string
+	DeletePromptFmt, DeleteConfirm            string
+	Deleted                                   string
+	ClearUnfavorited, ClearUnfavoritedTitle   string
+	ClearUnfavoritedPrompt                    string
+	ClearUnfavoritedConfirm                   string
+	ClearedUnfavorited                        string
+	ClearAll, ClearAllTitle                   string
+	ClearAllPrompt, ClearAllConfirm           string
+	ClearedAll                                string
+	FavoritedStatus, UnfavoritedStatus        string
+	WriteFailed                               string
+	AutoSSHLog, OpenSSHLogFolder              string
+	StartSSHLog, StopSSHLog                   string
+	SSHLogDir, SSHLogDefaultDir, SSHLogBrowse string
+	SSHLogName, SSHLogDefaultName             string
+	SSHLogInvalidDir, SSHLogInvalidName       string
+	SSHLogWriteFailedFmt                      string
 
 	// Settings > Security: the local capture switch and what the journal holds.
 	SettingsGroup                                                              string
@@ -121,6 +124,13 @@ var chineseSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "连接后自动保存 SSH 终端日志",
 	StartSSHLog:          "开始记录 SSH 日志",
 	StopSSHLog:           "停止记录 SSH 日志",
+	SSHLogDir:            "日志保存目录",
+	SSHLogDefaultDir:     "留空时使用当前配置文件的 ssh-logs 目录",
+	SSHLogBrowse:         "选择日志目录",
+	SSHLogName:           "日志文件名",
+	SSHLogDefaultName:    "例如 运维记录.log（留空时自动命名）",
+	SSHLogInvalidDir:     "请选择日志目录，或输入本机目录的绝对路径。",
+	SSHLogInvalidName:    "请输入有效的日志文件名。文件名最多 160 字节。",
 	OpenSSHLogFolder:     "打开 SSH 日志目录",
 	SSHLogWriteFailedFmt: "SSH 终端日志保存失败（%s）。",
 	ApplyRange:           "应用范围",
@@ -277,6 +287,13 @@ var englishSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "Log SSH terminal text on connect",
 	StartSSHLog:          "Start SSH Session Log",
 	StopSSHLog:           "Stop SSH Session Log",
+	SSHLogDir:            "Log directory",
+	SSHLogDefaultDir:     "Leave blank to use this profile’s ssh-logs folder",
+	SSHLogBrowse:         "Choose log folder",
+	SSHLogName:           "Log file name",
+	SSHLogDefaultName:    "For example, maintenance.log. Leave blank to name it automatically.",
+	SSHLogInvalidDir:     "Choose a log folder or enter an absolute local directory path.",
+	SSHLogInvalidName:    "Enter a valid log file name up to 160 bytes.",
 	OpenSSHLogFolder:     "Open SSH log folder",
 	SSHLogWriteFailedFmt: "Could not save the SSH terminal log (%s).",
 	ApplyRange:           "Apply range",

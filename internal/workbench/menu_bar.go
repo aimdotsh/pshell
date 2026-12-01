@@ -35,6 +35,7 @@ func (state *State) MenuBar() []app.Menu {
 			item(shortcutCloseTab, !hasSession),
 			{Separator: true},
 			{Title: state.sshLogMenuLabel(session), Disabled: !state.canToggleSSHLog(session), OnSelect: state.runSSHLogMenuAction},
+			{Title: state.messages.SessionLogs.OpenSSHLogFolder, Disabled: !state.canToggleSSHLog(session), OnSelect: state.runSSHLogFolderMenuAction},
 			{Separator: true},
 			item(shortcutSettings, false),
 		}},
@@ -86,6 +87,12 @@ func (state *State) runSSHLogMenuAction() gfx.EventResult {
 	session, _ := state.sessionByIDPointer(state.activeSessionID)
 	changed := !state.callbacksClosed.Load() && state.toggleSSHOutputLog(session)
 	return gfx.EventResult{Handled: changed, Repaint: changed}
+}
+
+func (state *State) runSSHLogFolderMenuAction() gfx.EventResult {
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
+	handled := !state.callbacksClosed.Load() && state.openSSHSessionLogFolder(session)
+	return gfx.EventResult{Handled: handled, Repaint: handled}
 }
 
 // runMenuAction runs one of the window's own shortcut actions from a menu

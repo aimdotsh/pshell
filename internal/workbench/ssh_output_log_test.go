@@ -44,7 +44,7 @@ func TestSSHLogMenusStartAndStopAnExistingShell(t *testing.T) {
 	conn.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
 	state.Wake()
 	shell := conn.shell(t)
-	shell.say("before enabling\r\n")
+	shell.say("before enabling\r\n\x1b]52;c;")
 	state.Wake()
 	start := menuItem(labels.StartSSHLog)
 	if start.Disabled || !start.OnSelect().Handled || menuItem(labels.StopSSHLog).Disabled {
@@ -52,7 +52,7 @@ func TestSSHLogMenusStartAndStopAnExistingShell(t *testing.T) {
 	}
 	session := &state.sessions[0]
 	log := session.term.sshLog
-	shell.say("during logging\r\n")
+	shell.say("split-control-payload\x1b\\during logging\r\n")
 	state.Wake()
 	state.Paint(&gfx.Canvas{}, gfx.Size{Width: 1400, Height: 900})
 	if result := rightClick(state, session, 400, 300); !result.Handled {
@@ -79,8 +79,95 @@ func TestSSHLogMenusStartAndStopAnExistingShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := string(data)
-	if !strings.Contains(result, "during logging") || strings.Contains(result, "before enabling") || strings.Contains(result, "after stopping") {
+	if !strings.Contains(result, "during logging") || !strings.Contains(result, "SSH log stopped") ||
+		strings.Contains(result, "before enabling") || strings.Contains(result, "after stopping") ||
+		strings.Contains(result, "split-control-payload") {
 		t.Fatalf("manual log has the wrong capture window: %q", result)
+	}
+}
+
+func TestSSHLogCustomDestinationIsPersistedAndNeverOverwritten(t *testing.T) {
+	world, options := newWorld(t)
+	var opened string
+	options.OpenFolder = func(directory string) error { opened = directory; return nil }
+	state := newTestState(t, options)
+	dir := t.TempDir()
+	name := "运维记录"
+	previous := filepath.Join(dir, name+".log")
+	if err := os.WriteFile(previous, []byte("earlier log"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initial := state.hosts[0]
+	editor := &state.editor
+	editor.load(initial)
+	editor.autoSSHLog = true
+	editor.sshLogDir.Insert(dir)
+	editor.sshLogName.Insert(name)
+	host := editor.host(initial.ID)
+	host.CatalogID = initial.CatalogID
+	state.hosts[0] = host
+	state.save()
+	reopened := newTestState(t, state.options)
+	if got := reopened.hosts[0]; got.SSHLogDir != dir || got.SSHLogName != name || !got.AutoSSHLog {
+		t.Fatalf("saved log settings: %q %q %v", got.SSHLogDir, got.SSHLogName, got.AutoSSHLog)
+	}
+
+	conn := connect(t, state, world)
+	conn.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	shell := conn.shell(t)
+	shell.say("first session output\r\n")
+	state.Wake()
+	session := &state.sessions[0]
+	log := session.term.sshLog
+	nextDir := t.TempDir()
+	session.host.SSHLogDir = nextDir
+	if !state.runSSHLogFolderMenuAction().Handled || opened != dir {
+		t.Fatalf("the menu opened %q while the log is still in %q", opened, dir)
+	}
+	if !state.toggleSSHOutputLog(session) || !state.toggleSSHOutputLog(session) {
+		t.Fatal("failed to restart session logging")
+	}
+	nextLog := session.term.sshLog
+	shell.say("second session output\r\n")
+	state.Wake()
+	state.closeSession(session.ID)
+	waitSSHOutputLog(t, log)
+	waitSSHOutputLog(t, nextLog)
+
+	if data, err := os.ReadFile(previous); err != nil || string(data) != "earlier log" {
+		t.Fatalf("existing log was overwritten: %q %v", data, err)
+	}
+	conflicts, err := filepath.Glob(filepath.Join(dir, name+"-*.log"))
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("expected one uniquely named log, got %v %v", conflicts, err)
+	}
+	if data, err := os.ReadFile(conflicts[0]); err != nil || !strings.Contains(string(data), "first session output") {
+		t.Fatalf("automatic log was not saved to the chosen directory: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(nextDir, name+".log")); err != nil || !strings.Contains(string(data), "second session output") {
+		t.Fatalf("manual log was not saved under the chosen name: %q %v", data, err)
+	}
+	if _, err := os.Stat(state.sshLogFolder()); !os.IsNotExist(err) {
+		t.Fatalf("custom logging unexpectedly created the default folder: %v", err)
+	}
+}
+
+func TestSSHLogDestinationRejectsInvalidPaths(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"../outside", `nested\file`, "control\nfile", "glob*.log", ".", "name.", strings.Repeat("中", 55)} {
+		if file, err := openSSHLogFile(dir, "test", name, time.Now(), false); err == nil {
+			_ = file.Close()
+			t.Fatalf("accepted an invalid log name %q", name)
+		}
+	}
+	missing := filepath.Join(dir, "missing")
+	if file, err := openSSHLogFile(missing, "test", "chosen.log", time.Now(), false); err == nil {
+		_ = file.Close()
+		t.Fatal("created a custom directory that did not exist")
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("invalid destinations left files or directories: %v %v", files, err)
 	}
 }
 

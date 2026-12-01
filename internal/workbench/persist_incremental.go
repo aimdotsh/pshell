@@ -309,6 +309,7 @@ func sameSavedHost(left, right savedHost) bool {
 		left.ForwardX11 == right.ForwardX11 && left.AgentForward == right.AgentForward &&
 		left.InteractiveOnly == right.InteractiveOnly &&
 		left.NoHistory == right.NoHistory && left.AutoSSHLog == right.AutoSSHLog && left.LoginCommand == right.LoginCommand &&
+		left.SSHLogDir == right.SSHLogDir && left.SSHLogName == right.SSHLogName &&
 		left.LoginCommandPolicy == right.LoginCommandPolicy && left.Transfer == right.Transfer &&
 		left.IdleKeepAliveSeconds == right.IdleKeepAliveSeconds && left.IdleInput == right.IdleInput &&
 		left.IdleInputCustom == right.IdleInputCustom &&
