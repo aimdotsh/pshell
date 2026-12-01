@@ -563,7 +563,20 @@ h1 {
   border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
 }
 .platform:target { border-color: var(--accent-strong); }
+.platform.is-current-platform {
+  border-color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-strong);
+}
 .platform h2 { margin: 0 0 .75rem; font-size: 1.3rem; }
+.resource-packages .platform h2 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .65rem;
+}
+.platform-match {
+  display: inline-flex; align-items: center;
+  padding: .18rem .55rem; border: 1px solid var(--accent-border); border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-strong);
+  font-size: .875rem; font-weight: 650; line-height: 1.4;
+}
 .package-choices { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
 .package-choices li + li { padding-top: .85rem; border-top: 1px solid var(--line); }
 .package-choices li > div { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .5rem; }
