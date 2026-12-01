@@ -225,9 +225,13 @@ func (lib *noteLibrary) query(a tools.NoteQueryArgs) (string, error) {
 	contains := func(v string) bool { return strings.Contains(strings.ToLower(v), strings.ToLower(a.Query)) }
 	switch a.Action {
 	case "search":
+		query := newNoteSearch(a.Query, true)
 		for _, n := range lib.notes {
+			if !query.matches(lib.browseNote(n)) {
+				continue
+			}
 			item := lib.noteSnapshot(n)
-			if !matches(item) || !noteMatchesSearch(n, a.Query, lib.browseNote) {
+			if !matches(item) {
 				continue
 			}
 			title := noteSummary(item.Title, 160)
@@ -796,54 +800,6 @@ func noteFolderWithin(folders []savedNoteFolder, id, ancestor string) bool {
 			}
 		}
 		id = parent
-	}
-	return false
-}
-
-// noteMatchesSearch matches a note's title, body and tags. browse applies the
-// caller's unsaved text first.
-func noteMatchesSearch(note savedNote, query string, browse func(savedNote) savedNote) bool {
-	query = strings.ToLower(query)
-	if query == "" {
-		return true
-	}
-	terms := []string{query}
-	if strings.Contains(query, "|") {
-		terms = nil
-		for _, term := range strings.Split(query, "|") {
-			if term = strings.TrimSpace(term); term != "" {
-				terms = append(terms, term)
-			}
-		}
-		if len(terms) == 0 {
-			return true
-		}
-	}
-	note = browse(note)
-	contains := func(value string) bool {
-		value = strings.ToLower(value)
-		for _, term := range terms {
-			if strings.Contains(value, term) {
-				return true
-			}
-		}
-		return false
-	}
-	if contains(note.Title + "\n" + note.Body) {
-		return true
-	}
-	for _, tag := range note.Tags {
-		if host, ok := parseNoteHost(tag); ok {
-			if contains(host.Label) || contains(host.Address) || contains(host.User) {
-				return true
-			}
-		} else if path, ok := parseNoteHostGroup(tag); ok {
-			if contains(path) {
-				return true
-			}
-		} else if contains(tag) {
-			return true
-		}
 	}
 	return false
 }

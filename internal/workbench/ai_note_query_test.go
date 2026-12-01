@@ -27,6 +27,38 @@ func queryNoteTest(t *testing.T, s *State, a tools.NoteQueryArgs) string {
 	return raw
 }
 
+func TestNoteQueryMatchesKeywordsAcrossFields(t *testing.T) {
+	s := newTestState(t, freshOptions(t))
+	for _, note := range []map[string]any{
+		{"title": "微信公众号发布手册", "body": "先核对文章在草稿箱中的预览。", "tags": []string{"实操"}},
+		{"title": "微信公众号运营", "body": "账号登录说明。"},
+	} {
+		aiNotesEditTest(t, s, aiNotesArgs(t, "create", "", "", note))
+	}
+	for _, tc := range []struct {
+		query string
+		total int
+	}{
+		{"公众号 文章 发布", 1},
+		{"发布\u3000公众号\t实操", 1},
+		{"微信公众号发布手册", 1},
+		{"不存在 | 发布 文章", 1},
+		{"公众号 不存在", 0},
+		{"公众号 | | 登录", 2},
+		{"", 2},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			var page struct {
+				Total int `json:"total"`
+			}
+			raw := queryNoteTest(t, s, tools.NoteQueryArgs{Action: "search", Query: tc.query})
+			if err := json.Unmarshal([]byte(raw), &page); err != nil || page.Total != tc.total {
+				t.Fatalf("want %d matches, got %s (%v)", tc.total, raw, err)
+			}
+		})
+	}
+}
+
 func TestNoteQueryReferenceSelectionAndMetadata(t *testing.T) {
 	s := newTestState(t, freshOptions(t))
 	s.hosts = []Host{{CatalogID: "h1", Label: "same", Address: "a", Group: "Prod/DB"}, {CatalogID: "h2", Label: "same", Address: "b", Group: "Prod/DB2"}}
