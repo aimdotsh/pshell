@@ -3499,6 +3499,8 @@ var traditionalRemoteLogs = RemoteLogMessages{
 
 var traditionalSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "連線後自動儲存 SSH 終端機日誌",
+	StartSSHLog:          "開始記錄 SSH 日誌",
+	StopSSHLog:           "停止記錄 SSH 日誌",
 	OpenSSHLogFolder:     "開啟 SSH 日誌資料夾",
 	SSHLogWriteFailedFmt: "無法儲存 SSH 終端機日誌（%s）。",
 	ApplyRange:           "應用範圍",

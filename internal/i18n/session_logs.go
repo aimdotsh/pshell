@@ -96,6 +96,7 @@ type SessionLogsMessages struct {
 	FavoritedStatus, UnfavoritedStatus      string
 	WriteFailed                             string
 	AutoSSHLog, OpenSSHLogFolder            string
+	StartSSHLog, StopSSHLog                 string
 	SSHLogWriteFailedFmt                    string
 
 	// Settings > Security: the local capture switch and what the journal holds.
@@ -118,6 +119,8 @@ type SessionLogsMessages struct {
 
 var chineseSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "连接后自动保存 SSH 终端日志",
+	StartSSHLog:          "开始记录 SSH 日志",
+	StopSSHLog:           "停止记录 SSH 日志",
 	OpenSSHLogFolder:     "打开 SSH 日志目录",
 	SSHLogWriteFailedFmt: "SSH 终端日志保存失败（%s）。",
 	ApplyRange:           "应用范围",
@@ -272,6 +275,8 @@ var chineseSessionLogs = SessionLogsMessages{
 
 var englishSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "Log SSH terminal text on connect",
+	StartSSHLog:          "Start SSH Session Log",
+	StopSSHLog:           "Stop SSH Session Log",
 	OpenSSHLogFolder:     "Open SSH log folder",
 	SSHLogWriteFailedFmt: "Could not save the SSH terminal log (%s).",
 	ApplyRange:           "Apply range",

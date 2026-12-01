@@ -13,8 +13,76 @@ import (
 	"unicode/utf8"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"pshell/internal/sshconn"
 )
+
+func TestSSHLogMenusStartAndStopAnExistingShell(t *testing.T) {
+	world, options := newWorld(t)
+	var fileMenu []app.MenuBarItem
+	options.SetMenuBar = func(menus []app.Menu) error {
+		fileMenu = menus[0].Items
+		return nil
+	}
+	state := newTestState(t, options)
+	menuItem := func(label string) app.MenuBarItem {
+		t.Helper()
+		for _, item := range fileMenu {
+			if item.Title == label {
+				return item
+			}
+		}
+		t.Fatalf("File menu missing %q", label)
+		return app.MenuBarItem{}
+	}
+	labels := state.messages.SessionLogs
+	state.SyncMenuBar()
+	if !menuItem(labels.StartSSHLog).Disabled {
+		t.Fatal("a window without an SSH shell can start logging")
+	}
+	conn := connect(t, state, world)
+	conn.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	shell := conn.shell(t)
+	shell.say("before enabling\r\n")
+	state.Wake()
+	start := menuItem(labels.StartSSHLog)
+	if start.Disabled || !start.OnSelect().Handled || menuItem(labels.StopSSHLog).Disabled {
+		t.Fatal("File menu did not start logging and update")
+	}
+	session := &state.sessions[0]
+	log := session.term.sshLog
+	shell.say("during logging\r\n")
+	state.Wake()
+	state.Paint(&gfx.Canvas{}, gfx.Size{Width: 1400, Height: 900})
+	if result := rightClick(state, session, 400, 300); !result.Handled {
+		t.Fatalf("right click = %+v", result)
+	}
+	var canvas gfx.Canvas
+	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
+	if hit, ok := menuHit(&canvas, state, hitTerminalMenuSSHLog); !ok || hit.Label != labels.StopSSHLog {
+		t.Fatalf("terminal menu did not offer Stop: %+v", hit)
+	}
+	chooseMenu(t, state, hitTerminalMenuSSHLog)
+	if session.term.shell != shell || session.term.sshLog != nil || session.host.AutoSSHLog || menuItem(labels.StartSSHLog).Disabled {
+		t.Fatal("manual stop affected the shell, the saved setting, or the menu")
+	}
+	shell.say("after stopping\r\n")
+	state.Wake()
+	waitSSHOutputLog(t, log)
+	files := sshLogFiles(t, state)
+	if len(files) != 1 {
+		t.Fatalf("manual logging produced %d files", len(files))
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := string(data)
+	if !strings.Contains(result, "during logging") || strings.Contains(result, "before enabling") || strings.Contains(result, "after stopping") {
+		t.Fatalf("manual log has the wrong capture window: %q", result)
+	}
+}
 
 func TestSSHLogsOnlyStartAfterAnEnabledHostOpensItsShell(t *testing.T) {
 	for _, enabled := range []bool{false, true} {

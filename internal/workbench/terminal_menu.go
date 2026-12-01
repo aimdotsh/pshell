@@ -27,6 +27,7 @@ var terminalMenuHits = tree.Feature("terminal-menu")
 var (
 	hitTerminalMenuFolder  = tree.ID(terminalMenuHits, "terminal-menu-folder")
 	hitTerminalMenuSave    = tree.ID(terminalMenuHits, "terminal-menu-save")
+	hitTerminalMenuSSHLog  = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
 	hitTerminalMenuSearch  = tree.ID(terminalMenuHits, "terminal-menu-search")
 	hitTerminalMenuHistory = tree.ID(terminalMenuHits, "terminal-menu-history")
 	hitTerminalMenuRename  = tree.ID(terminalMenuHits, "terminal-menu-rename")
@@ -286,6 +287,9 @@ func (state *State) declareTerminalMenu(c ui.C) {
 	rows.chord(chord(shortcutClearScreen))
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuClear, Label: messages.MenuClearScrollback, Icon: icon(iconEraser), Disabled: session.term.screen.Scrollback() == 0})
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuSave, Label: messages.Tools.MenuSaveOutput, Icon: icon(iconSave)})
+	if state.canToggleSSHLog(session) {
+		rows.add(components.ContextMenuItem{ID: hitTerminalMenuSSHLog, Label: state.sshLogMenuLabel(session), Icon: icon(iconRecord)})
+	}
 	rows.separate()
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuSplitRight, Label: messages.PaneSplitHorizontal, Icon: icon(iconColumns2)})
 	rows.chord(chord(shortcutPaneSplitHorizontal))
@@ -386,6 +390,8 @@ func (state *State) chooseTerminalMenu(id gfx.ID) {
 		session.term.selection.trim(session.term.screen)
 	case hitTerminalMenuSave:
 		state.saveTerminalOutput(session)
+	case hitTerminalMenuSSHLog:
+		state.toggleSSHOutputLog(session)
 	case hitTerminalMenuSearch:
 		state.searchSelection(session)
 	case hitTerminalMenuHistory:
