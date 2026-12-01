@@ -148,6 +148,7 @@ type AIPanelMessages struct {
 	ToolDesktopInspect    string
 	ToolDesktopClick      string
 	ToolDesktopScreenshot string
+	ToolDesktopCrop       string
 	ToolDesktopMouse      string
 	ToolDesktopKeyboard   string
 

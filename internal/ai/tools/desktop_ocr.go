@@ -6,17 +6,30 @@ package tools
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
 
 const (
-	NameDesktopInspect = "desktop_inspect"
-	NameDesktopClick   = "desktop_click"
+	NameDesktopInspect   = "desktop_inspect"
+	NameDesktopClick     = "desktop_click"
+	NameDesktopCrop      = "desktop_crop"
+	MaxDesktopCropWidth  = 640
+	MaxDesktopCropHeight = 480
 )
+
+type DesktopRegion struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
 
 type DesktopInspectArgs struct {
 	Session string
+	Region  *DesktopRegion
+	WaitMS  int
 }
 
 type DesktopClickArgs struct {
@@ -25,12 +38,21 @@ type DesktopClickArgs struct {
 	ExpectText string
 }
 
+var desktopRegionSchema = fmt.Sprintf(`{"type":"object","properties":{
+	"x":{"type":"integer","minimum":0,"maximum":%d},
+	"y":{"type":"integer","minimum":0,"maximum":%d},
+	"width":{"type":"integer","minimum":1,"maximum":%d},
+	"height":{"type":"integer","minimum":1,"maximum":%d}
+},"required":["x","y","width","height"],"additionalProperties":false}`, MaxDesktopCoordinate, MaxDesktopCoordinate, MaxDesktopCropWidth, MaxDesktopCropHeight)
+
 var desktopOCRSpecs = []Spec{
 	{
 		Name: NameDesktopInspect, Kind: Read,
-		Description: "Read visible text from the selected RDP or VNC desktop using local OCR. Returns text labels and per-inspection refs. Always inspect first and refresh after a layout change.",
+		Description: "Read visible text from the selected RDP or VNC desktop via local OCR. Returns text, fresh refs, and boxes [x,y,width,height] in native desktop pixels. Omit region for a broad scan or use one around a menu or dialog to find small labels. Call again after every click, key, or scroll that can change the layout.",
 		Schema: json.RawMessage(`{"type":"object","properties":{
-			"session":{"type":"string","maxLength":256,"description":"Session id from list_sessions. Uses the locked primary session when omitted."}
+			"session":{"type":"string","maxLength":256,"description":"Session id from list_sessions. Uses the locked primary session when omitted."},
+			"wait_ms":{"type":"integer","minimum":0,"maximum":1500,"description":"Optional wait for a recently opened menu or dialog to render."},
+			"region":` + desktopRegionSchema + `
 		},"additionalProperties":false}`),
 	},
 	{
@@ -42,15 +64,39 @@ var desktopOCRSpecs = []Spec{
 			"expect_text":{"type":"string","minLength":1,"maxLength":256,"description":"Exact new line that confirms the action, such as a dialog title."}
 		},"required":["ref"],"additionalProperties":false}`),
 	},
+	{
+		Name: NameDesktopCrop, Kind: Read,
+		Description: "Request approval to share a small desktop image for a specific icon or control that local OCR could not identify. Use the smallest region around nearby OCR boxes in native desktop pixels. Never call routinely after actions. If approved, use crop_ref and the image's local x/y with desktop_mouse for one click.",
+		Schema: json.RawMessage(`{"type":"object","properties":{
+			"session":{"type":"string","maxLength":256,"description":"Uses the locked primary session when omitted."},
+			"region":` + desktopRegionSchema + `
+		},"required":["region"],"additionalProperties":false}`),
+	},
 }
 
-// DesktopOCRInApp replaces the image and coordinate tools in this request.
+var desktopOCRMouseSpec = Spec{
+	Name: NameDesktopMouse, Kind: Exec,
+	Description: "Scroll without an image or click a specific control in a freshly approved desktop_crop. Scroll at x/y in native desktop pixels from a fresh OCR box or omit them to scroll at the pointer. For click, pass the exact crop_ref and x/y measured from the top left of that crop. Never guess a click position, retry a stale click, or press Enter on an unknown focus. This tool returns only text. Inspect again after an action.",
+	Schema: json.RawMessage(`{"type":"object","properties":{
+		"session":{"type":"string","maxLength":256},
+		"action":{"type":"string","enum":["scroll","click"]},
+		"x":{"type":"integer","minimum":0,"maximum":16384},
+		"y":{"type":"integer","minimum":0,"maximum":16384},
+		"scroll_x":{"type":"integer","minimum":-20,"maximum":20},
+		"scroll_y":{"type":"integer","minimum":-20,"maximum":20},
+		"crop_ref":{"type":"string","minLength":1,"maxLength":64}
+	},"required":["action"],"additionalProperties":false}`),
+}
+
+// DesktopOCRInApp exposes OCR, text-only input, and the approved crop fallback.
 func DesktopOCRInApp() []Spec {
 	var catalog []Spec
 	for _, spec := range InApp() {
 		switch spec.Name {
-		case NameDesktopScreenshot, NameDesktopMouse:
+		case NameDesktopScreenshot:
 			continue
+		case NameDesktopMouse:
+			spec = desktopOCRMouseSpec
 		case NameDesktopKeyboard:
 			spec.Description = "Send text or a shortcut to the focused remote desktop. Focus a field by its text ref when possible, then use desktop_inspect to check the result. This mode only returns text."
 			var schema map[string]json.RawMessage
@@ -69,13 +115,25 @@ func DesktopOCRInApp() []Spec {
 
 func DecodeDesktopInspect(raw []byte) (DesktopInspectArgs, error) {
 	var w struct {
-		Session *string `json:"session"`
+		Session *string        `json:"session"`
+		Region  *DesktopRegion `json:"region"`
+		WaitMS  int            `json:"wait_ms"`
 	}
 	if err := decode(raw, &w); err != nil {
 		return DesktopInspectArgs{}, err
 	}
 	id, err := session(w.Session)
-	return DesktopInspectArgs{Session: id}, err
+	if err == nil && (w.WaitMS < 0 || w.WaitMS > 1500) {
+		err = errors.New("wait_ms must be between 0 and 1500")
+	}
+	if err == nil && w.Region != nil {
+		r := w.Region
+		if r.X < 0 || r.Y < 0 || r.X > MaxDesktopCoordinate || r.Y > MaxDesktopCoordinate ||
+			r.Width < 1 || r.Height < 1 || r.Width > MaxDesktopCropWidth || r.Height > MaxDesktopCropHeight {
+			err = fmt.Errorf("region must have a valid desktop origin and dimensions up to %d by %d pixels", MaxDesktopCropWidth, MaxDesktopCropHeight)
+		}
+	}
+	return DesktopInspectArgs{Session: id, Region: w.Region, WaitMS: w.WaitMS}, err
 }
 
 func DecodeDesktopClick(raw []byte) (DesktopClickArgs, error) {
@@ -91,11 +149,15 @@ func DecodeDesktopClick(raw []byte) (DesktopClickArgs, error) {
 	if err != nil {
 		return DesktopClickArgs{}, err
 	}
-	if len(w.Ref) == 0 || len(w.Ref) > 64 || strings.ContainsAny(w.Ref, " \r\n\t") {
+	if !validDesktopRef(w.Ref) {
 		return DesktopClickArgs{}, errors.New("ref must be the exact identifier from desktop_inspect")
 	}
 	if utf8.RuneCountInString(w.ExpectText) > 256 {
 		return DesktopClickArgs{}, errors.New("expect_text must have at most 256 characters")
 	}
 	return DesktopClickArgs{Session: id, Ref: w.Ref, ExpectText: strings.TrimSpace(w.ExpectText)}, nil
+}
+
+func validDesktopRef(ref string) bool {
+	return len(ref) > 0 && len(ref) <= 64 && !strings.ContainsAny(ref, " \r\n\t")
 }

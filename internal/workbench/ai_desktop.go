@@ -156,12 +156,15 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 // DesktopMouse 在目标远程桌面上执行指针移动、点击、双击、右键、拖拽或滚轮操作。
 func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArgs) (gate.DesktopActionResult, error) {
 	type mouseTarget struct {
-		id      uint32
-		view    *desktopView
-		remote  desktop.Session
-		width   int
-		height  int
-		buttons desktop.Buttons
+		id         uint32
+		view       *desktopView
+		remote     desktop.Session
+		width      int
+		height     int
+		buttons    desktop.Buttons
+		pointerX   int
+		pointerY   int
+		hasPointer bool
 	}
 	target, err := aiCall(b.state, ctx, func() (mouseTarget, error) {
 		session, err := b.session(args.Session)
@@ -184,12 +187,15 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 			return mouseTarget{}, desktop.ErrNoScreen
 		}
 		return mouseTarget{
-			id:      session.ID,
-			view:    view,
-			remote:  view.session,
-			width:   w,
-			height:  h,
-			buttons: view.buttons,
+			id:         session.ID,
+			view:       view,
+			remote:     view.session,
+			width:      w,
+			height:     h,
+			buttons:    view.buttons,
+			pointerX:   view.remoteX,
+			pointerY:   view.remoteY,
+			hasPointer: view.hasRemotePointer,
 		}, nil
 	})
 	if err != nil {
@@ -218,8 +224,19 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 		rx = min(max(scaleInfo.lastX, 0), target.width-1)
 		ry = min(max(scaleInfo.lastY, 0), target.height-1)
 	}
+	if args.NativePixels && target.hasPointer {
+		rx = min(max(target.pointerX, 0), target.width-1)
+		ry = min(max(target.pointerY, 0), target.height-1)
+	}
 	if args.HasTarget {
-		rx, ry = resolvePoint(args.X, args.Y)
+		if args.NativePixels {
+			if args.X >= target.width || args.Y >= target.height {
+				return gate.DesktopActionResult{}, errors.New("scroll coordinates must be inside the remote desktop")
+			}
+			rx, ry = args.X, args.Y
+		} else {
+			rx, ry = resolvePoint(args.X, args.Y)
+		}
 	}
 
 	btn := desktopButtonFor(args.Button)
@@ -227,6 +244,9 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	var summary string
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
+	}
+	if args.NativePixels {
+		b.clearDesktopTargets(args.Session)
 	}
 	frame := observeDesktopChange(target.remote, args.Screenshot && args.AdaptiveSettle)
 
@@ -358,6 +378,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
 	}
+	b.clearDesktopTargets(args.Session)
 	frame := observeDesktopChange(target.remote, args.Screenshot && args.AdaptiveSettle)
 	var summary string
 	switch args.Action {

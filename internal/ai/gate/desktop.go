@@ -58,6 +58,10 @@ func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Res
 	if g.DesktopOCR {
 		tool, data = tools.NameDesktopInspect, "text recognized from the screen"
 	}
+	return g.approveDesktopSharing(ctx, session, tool, data, true)
+}
+
+func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data string, reuse bool) *Result {
 	if g.Approver == nil || session == "" {
 		return &Result{Text: "sharing remote desktop " + data + " requires a named session and explicit approval", IsError: true, Denied: true}
 	}
@@ -66,6 +70,11 @@ func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Res
 	disclosure := g.DesktopDisclosure
 	if disclosure != nil {
 		recipient = disclosure.recipient
+	}
+	if !reuse {
+		disclosure = nil
+	}
+	if disclosure != nil {
 		disclosure.mu.Lock()
 		defer disclosure.mu.Unlock()
 	}
@@ -253,8 +262,11 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 	if name == tools.NameDesktopInspect || name == tools.NameDesktopClick {
 		return g.runDesktopOCR(ctx, name, raw), true
 	}
-	if g.DesktopOCR && (name == tools.NameDesktopScreenshot || name == tools.NameDesktopMouse) {
-		return Result{Text: "local OCR mode uses desktop_inspect and desktop_click", IsError: true, Denied: true}, true
+	if name == tools.NameDesktopCrop {
+		return g.runDesktopCrop(ctx, raw), true
+	}
+	if g.DesktopOCR && name == tools.NameDesktopScreenshot {
+		return Result{Text: "local OCR mode uses desktop_inspect or an approved desktop_crop for a specific region", IsError: true, Denied: true}, true
 	}
 	switch name {
 	case tools.NameDesktopScreenshot, tools.NameDesktopMouse, tools.NameDesktopKeyboard:
@@ -283,12 +295,27 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		}
 		return formatDesktopShot("", &shot), true
 	case tools.NameDesktopMouse:
-		args, err := tools.DecodeDesktopMouse(raw)
+		decode := tools.DecodeDesktopMouse
+		if g.DesktopOCR {
+			decode = tools.DecodeDesktopOCRMouse
+		}
+		args, err := decode(raw)
 		if err != nil {
 			return failure(err), true
 		}
 		if args.Session, err = g.targetSession(args.Session); err != nil {
 			return failure(err), true
+		}
+		if g.DesktopOCR {
+			args.Screenshot = false
+			switch {
+			case args.Action == tools.MouseScroll && args.CropRef == "":
+				args.NativePixels = true
+			case args.Action == tools.MouseClick && args.CropRef != "":
+				return g.runDesktopCropClick(ctx, args), true
+			default:
+				return Result{Text: "local OCR mouse uses scroll or a click with crop_ref from desktop_crop; use desktop_click for text refs", IsError: true, Denied: true}, true
+			}
 		}
 		assessment := ClassifyDesktopMouse(args)
 		if denied := g.ask(ctx, name, tools.Exec, args.Session, summarizeDesktopMouse(args), assessment); denied != nil {

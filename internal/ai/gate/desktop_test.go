@@ -16,11 +16,12 @@ import (
 
 type mockDesktopBackend struct {
 	fakeBackend
-	shots   int
-	clicks  int
-	keys    []string
-	shotImg llm.Image
-	shotErr error
+	shots     int
+	clicks    int
+	keys      []string
+	shotImg   llm.Image
+	shotErr   error
+	lastMouse tools.DesktopMouseArgs
 }
 
 func (m *mockDesktopBackend) DesktopScreenshot(_ context.Context, _ tools.DesktopScreenshotArgs) (DesktopShot, error) {
@@ -37,6 +38,7 @@ func (m *mockDesktopBackend) DesktopScreenshot(_ context.Context, _ tools.Deskto
 
 func (m *mockDesktopBackend) DesktopMouse(_ context.Context, args tools.DesktopMouseArgs) (DesktopActionResult, error) {
 	m.clicks++
+	m.lastMouse = args
 	if m.shotErr != nil {
 		return DesktopActionResult{Summary: "clicked", ShotError: m.shotErr}, nil
 	}
@@ -191,5 +193,58 @@ func TestDesktopOCRBlocksImageToolsAndKeyboardCapture(t *testing.T) {
 	}
 	if backend.shots != 0 || backend.clicks != 0 {
 		t.Fatalf("legacy desktop actions ran: screenshots=%d clicks=%d", backend.shots, backend.clicks)
+	}
+	scroll := g.Run(t.Context(), tools.NameDesktopMouse, []byte(`{"action":"scroll","x":120,"y":240,"scroll_y":2,"screenshot":true}`))
+	if scroll.IsError || len(scroll.Images) != 0 || !backend.lastMouse.NativePixels || backend.lastMouse.Screenshot {
+		t.Fatalf("OCR scroll must use native pixels without sending images: result=%+v args=%+v", scroll, backend.lastMouse)
+	}
+}
+
+type mockDesktopCropBackend struct {
+	mockDesktopBackend
+	crops int
+}
+
+func (b *mockDesktopCropBackend) DesktopCrop(_ context.Context, _ tools.DesktopInspectArgs) (DesktopCrop, error) {
+	b.crops++
+	return DesktopCrop{Ref: "sample", Image: llm.Image{MediaType: llm.ImageJPEG, Data: []byte{1}}}, nil
+}
+
+func (b *mockDesktopCropBackend) DesktopCropClick(_ context.Context, _ tools.DesktopMouseArgs) (string, error) {
+	return "clicked crop", nil
+}
+
+func TestDesktopCropRequiresSeparateApproval(t *testing.T) {
+	backend := &mockDesktopCropBackend{}
+	allowed, asked := false, 0
+	g := Gate{
+		Backend: backend, DesktopOCR: true, Target: &SessionInfo{ID: "1", Desktop: true, Ready: true},
+		DesktopDisclosure: NewDesktopDisclosure("sample model"),
+		Approver: func(_ context.Context, request Request) (bool, string, error) {
+			if request.Tool == tools.NameDesktopInspect {
+				return true, "", nil
+			}
+			asked++
+			if request.Tool != tools.NameDesktopCrop || request.Session != "1" || !strings.Contains(request.Summary, "120 × 80 pixels at 40, 60") || !strings.Contains(request.Summary, "sample model") {
+				t.Fatalf("wrong crop approval: %+v", request)
+			}
+			return allowed, "", nil
+		},
+	}
+	if denied := g.approveDesktopDisclosure(t.Context(), "1"); denied != nil {
+		t.Fatalf("text approval failed: %+v", denied)
+	}
+	args := []byte(`{"region":{"x":40,"y":60,"width":120,"height":80}}`)
+	if denied := g.Run(t.Context(), tools.NameDesktopCrop, args); !denied.Denied || len(denied.Images) != 0 || backend.crops != 0 {
+		t.Fatalf("text approval leaked a crop: %+v", denied)
+	}
+	allowed = true
+	for range 2 {
+		if result := g.Run(t.Context(), tools.NameDesktopCrop, args); result.IsError || len(result.Images) != 1 || !strings.Contains(result.Text, `"crop_ref":"sample"`) {
+			t.Fatalf("approved crop was not returned: %+v", result)
+		}
+	}
+	if asked != 3 || backend.crops != 2 {
+		t.Fatalf("every crop requires approval: prompts=%d crops=%d", asked, backend.crops)
 	}
 }

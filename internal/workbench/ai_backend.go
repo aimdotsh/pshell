@@ -44,6 +44,7 @@ type aiBackend struct {
 	capturePixels []byte // reused by desktop screenshot encodes in this request
 	ocrMu         sync.Mutex
 	inspections   map[string]desktopInspection
+	crops         map[string]desktopCrop
 }
 
 type aiSessionBinding struct {

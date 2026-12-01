@@ -1530,6 +1530,7 @@ var englishAIPanel = AIPanelMessages{
 	ToolDesktopInspect:    "Read remote desktop text",
 	ToolDesktopClick:      "Click desktop text",
 	ToolDesktopScreenshot: "Capture remote desktop",
+	ToolDesktopCrop:       "Inspect remote desktop region",
 	ToolDesktopMouse:      "Control desktop mouse",
 	ToolDesktopKeyboard:   "Control desktop keyboard",
 
@@ -1822,7 +1823,7 @@ var englishAISettings = AISettingsMessages{
 	ContextOff:              "Off",
 	Redact:                  "Hide secrets",
 	DesktopOCR:              "Local desktop OCR",
-	DesktopOCRDesc:          "On by default. Share recognized text and click references. Turn off to allow screenshot sharing after approval.",
+	DesktopOCRDesc:          "On by default. Read desktop text on this Mac. The assistant can request separate approval to share a crop for an icon.",
 	RedactDesc:              "Mask passwords, keys and tokens before text is sent to the model.",
 	History:                 "Keep history",
 	HistoryDesc:             "Conversations stay on this computer.",

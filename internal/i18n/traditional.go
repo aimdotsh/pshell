@@ -1529,6 +1529,7 @@ var traditionalAIPanel = AIPanelMessages{
 	ToolDesktopInspect:    "讀取遠端桌面文字",
 	ToolDesktopClick:      "依編號點選",
 	ToolDesktopScreenshot: "遠端桌面擷圖",
+	ToolDesktopCrop:       "查看遠端桌面局部圖片",
 	ToolDesktopMouse:      "遠端桌面滑鼠",
 	ToolDesktopKeyboard:   "遠端桌面鍵盤",
 
@@ -1821,7 +1822,7 @@ var traditionalAISettings = AISettingsMessages{
 	ContextOff:              "關閉",
 	Redact:                  "隱藏敏感資訊",
 	DesktopOCR:              "遠端桌面本機 OCR",
-	DesktopOCRDesc:          "預設開啟。在此 Mac 辨識桌面文字，向模型提供文字和點選編號。關閉後，模型要求分享截圖時須先獲得核准。",
+	DesktopOCRDesc:          "預設開啟。優先在此 Mac 辨識桌面文字。需要查看純圖示時，助理可以另行申請分享局部圖片。",
 	RedactDesc:              "傳送給模型前，遮蓋密碼、金鑰和權杖。",
 	History:                 "儲存歷史",
 	HistoryDesc:             "對話只儲存在這台電腦。",

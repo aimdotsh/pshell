@@ -73,6 +73,8 @@ type DesktopMouseArgs struct {
 	HasFrom        bool   `json:"-"`
 	ImageWidth     int    `json:"image_width,omitempty"`
 	ImageHeight    int    `json:"image_height,omitempty"`
+	CropRef        string `json:"-"`
+	NativePixels   bool   `json:"-"`
 	Button         string `json:"button,omitempty"`
 	ScrollX        int    `json:"scroll_x,omitempty"`
 	ScrollY        int    `json:"scroll_y,omitempty"`
@@ -183,6 +185,14 @@ func DecodeDesktopScreenshot(raw []byte) (DesktopScreenshotArgs, error) {
 
 // DecodeDesktopMouse 校验并解码 desktop_mouse 参数。
 func DecodeDesktopMouse(raw []byte) (DesktopMouseArgs, error) {
+	return decodeDesktopMouse(raw, false)
+}
+
+func DecodeDesktopOCRMouse(raw []byte) (DesktopMouseArgs, error) {
+	return decodeDesktopMouse(raw, true)
+}
+
+func decodeDesktopMouse(raw []byte, allowCrop bool) (DesktopMouseArgs, error) {
 	var w struct {
 		Session     *string `json:"session"`
 		Action      *string `json:"action"`
@@ -192,6 +202,7 @@ func DecodeDesktopMouse(raw []byte) (DesktopMouseArgs, error) {
 		FromY       *int    `json:"from_y"`
 		ImageWidth  *int    `json:"image_width"`
 		ImageHeight *int    `json:"image_height"`
+		CropRef     *string `json:"crop_ref"`
 		Button      *string `json:"button"`
 		ScrollX     *int    `json:"scroll_x"`
 		ScrollY     *int    `json:"scroll_y"`
@@ -210,6 +221,15 @@ func DecodeDesktopMouse(raw []byte) (DesktopMouseArgs, error) {
 	var err error
 	if args.Session, err = session(w.Session); err != nil {
 		return args, err
+	}
+	if w.CropRef != nil {
+		if !allowCrop {
+			return args, errors.New("crop_ref is available only in local OCR mode")
+		}
+		if !validDesktopRef(*w.CropRef) {
+			return args, errors.New("crop_ref must be the exact identifier from desktop_crop")
+		}
+		args.CropRef = *w.CropRef
 	}
 	if w.Action == nil || strings.TrimSpace(*w.Action) == "" {
 		return args, errors.New("action is required")

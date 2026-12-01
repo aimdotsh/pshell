@@ -105,24 +105,26 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 				}
 				switch index {
 				case 0:
-					var inspect, click, imageTool bool
+					var inspect, click, scroll, fullScreenshot bool
 					for _, spec := range request.Tools {
 						switch spec.Name {
 						case tools.NameDesktopInspect:
 							inspect = true
 						case tools.NameDesktopClick:
 							click = true
-						case tools.NameDesktopScreenshot, tools.NameDesktopMouse:
-							imageTool = true
+						case tools.NameDesktopScreenshot:
+							fullScreenshot = true
+						case tools.NameDesktopMouse:
+							scroll = true
 						}
 					}
-					offered = inspect && click && !imageTool && strings.Contains(request.System, "start with desktop_inspect")
-					return toolTurn(tools.NameDesktopInspect, "{}")
+					offered = inspect && click && scroll && !fullScreenshot && strings.Contains(request.System, "start with desktop_inspect")
+					return toolTurn(tools.NameDesktopInspect, `{"region":{"x":40,"y":100,"width":230,"height":110}}`)
 				case 1:
 					var labels []desktopOCRLabel
 					_ = json.Unmarshal([]byte(result), &labels)
 					for _, label := range labels {
-						if label.Text == "Connect" {
+						if label.Text == "Connect" && label.Box[0] >= 60 && label.Box[1] >= 100 {
 							raw, _ := json.Marshal(map[string]string{"ref": label.Ref, "expect_text": "Connected"})
 							clickArgs = string(raw)
 						}

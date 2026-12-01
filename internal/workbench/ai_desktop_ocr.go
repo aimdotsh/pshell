@@ -33,9 +33,10 @@ var errDesktopRefStale = errors.New("desktop text target is stale, moved or ambi
 var _ gate.DesktopOCRBackend = (*aiBackend)(nil)
 
 type desktopInspection struct {
-	view *desktopView
-	size image.Point
-	refs map[string]ocr.Text
+	view   *desktopView
+	size   image.Point
+	region *tools.DesktopRegion
+	refs   map[string]ocr.Text
 }
 
 type desktopOCRLabel struct {
@@ -55,11 +56,22 @@ func (result desktopOCRClickResult) text() string {
 	return string(data)
 }
 
-func (b *aiBackend) readDesktopText(ctx context.Context, session string, use func(aiDesktopFrame, []ocr.Text) error) error {
+func (b *aiBackend) readDesktopText(ctx context.Context, session string, region *tools.DesktopRegion, use func(aiDesktopFrame, []ocr.Text) error) error {
 	return b.withDesktopFrame(ctx, session, func(frame aiDesktopFrame) error {
-		text, err := ocr.Recognize(ctx, frame.width, frame.height, frame.bgra)
+		bounds, err := desktopRegionBounds(frame, region)
 		if err != nil {
 			return err
+		}
+		pixels := frame.bgra
+		if region != nil {
+			pixels = copyDesktopRegion(frame, bounds)
+		}
+		text, err := ocr.Recognize(ctx, bounds.Dx(), bounds.Dy(), pixels)
+		if err != nil {
+			return err
+		}
+		for i := range text {
+			text[i].Bounds = text[i].Bounds.Add(bounds.Min)
 		}
 		return use(frame, text)
 	})
@@ -69,9 +81,15 @@ func (b *aiBackend) DesktopInspect(ctx context.Context, args tools.DesktopInspec
 	b.ocrMu.Lock()
 	defer b.ocrMu.Unlock()
 	delete(b.inspections, args.Session)
+	delete(b.crops, args.Session)
+	if args.WaitMS > 0 {
+		if err := sleepWithContext(ctx, time.Duration(args.WaitMS)*time.Millisecond); err != nil {
+			return "", err
+		}
+	}
 	var labels []desktopOCRLabel
-	err := b.readDesktopText(ctx, args.Session, func(frame aiDesktopFrame, text []ocr.Text) error {
-		inspection := desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height), refs: make(map[string]ocr.Text)}
+	err := b.readDesktopText(ctx, args.Session, args.Region, func(frame aiDesktopFrame, text []ocr.Text) error {
+		inspection := desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height), region: args.Region, refs: make(map[string]ocr.Text)}
 		prefix := rand.Text()
 		labels = make([]desktopOCRLabel, 0, min(desktopOCRMaxLabels, len(text)))
 		for _, line := range text {
@@ -169,11 +187,12 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 	}
 	// Every attempt consumes this inspection. A later action needs fresh refs.
 	delete(b.inspections, args.Session)
+	delete(b.crops, args.Session)
 
 	var bounds, region image.Rectangle
 	var digest [32]byte
 	alreadyVisible := false
-	err := b.readDesktopText(ctx, args.Session, func(frame aiDesktopFrame, text []ocr.Text) error {
+	err := b.readDesktopText(ctx, args.Session, inspection.region, func(frame aiDesktopFrame, text []ocr.Text) error {
 		if !inspection.matches(frame) {
 			return errDesktopRefStale
 		}
@@ -187,6 +206,18 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 	})
 	if err != nil {
 		return "", err
+	}
+	if inspection.region != nil && args.ExpectText != "" && !alreadyVisible {
+		err = b.readDesktopText(ctx, args.Session, nil, func(frame aiDesktopFrame, text []ocr.Text) error {
+			if !inspection.matches(frame) {
+				return errDesktopRefStale
+			}
+			alreadyVisible = desktopExpectedText(text, args.ExpectText)
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
 	}
 
 	var remote desktop.Session
@@ -229,7 +260,7 @@ func (b *aiBackend) verifyDesktopText(ctx context.Context, args tools.DesktopCli
 	}
 	for verify.Err() == nil {
 		found := false
-		err := b.readDesktopText(verify, args.Session, func(frame aiDesktopFrame, text []ocr.Text) error {
+		err := b.readDesktopText(verify, args.Session, nil, func(frame aiDesktopFrame, text []ocr.Text) error {
 			if !inspection.matches(frame) {
 				return errDesktopRefStale
 			}

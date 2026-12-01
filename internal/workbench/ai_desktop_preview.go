@@ -29,13 +29,13 @@ type aiDesktopPreview struct {
 
 func aiDesktopTool(name string) bool {
 	return name == tools.NameDesktopScreenshot || name == tools.NameDesktopMouse || name == tools.NameDesktopKeyboard ||
-		name == tools.NameDesktopInspect || name == tools.NameDesktopClick
+		name == tools.NameDesktopInspect || name == tools.NameDesktopClick || name == tools.NameDesktopCrop
 }
 
 func aiDesktopActionTitle(m i18n.AIPanelMessages, call llm.ToolCall) string {
 	switch call.Name {
 	case tools.NameDesktopMouse:
-		if args, err := tools.DecodeDesktopMouse([]byte(call.Arguments)); err == nil {
+		if args, err := tools.DecodeDesktopOCRMouse([]byte(call.Arguments)); err == nil {
 			switch args.Action {
 			case tools.MouseClick:
 				return m.DesktopClick
