@@ -26,7 +26,7 @@ import (
 
 var desktopIcons struct {
 	sync.Mutex
-	paths map[[32]byte]string
+	icons map[[32]byte]app.WindowIcon
 	last  string
 }
 
@@ -49,29 +49,30 @@ func desktopWindowIcon(icon app.WindowIcon) app.WindowIcon {
 	desktopIcons.Lock()
 	defer desktopIcons.Unlock()
 	digest := sha256.Sum256(icon.RGBA)
-	path := desktopIcons.paths[digest]
-	if path == "" {
+	taskbarIcon, cached := desktopIcons.icons[digest]
+	if !cached {
+		taskbarIcon = windowsTaskbarIcon(icon)
 		dir := datadir.Current().Dir
 		if dir == "" {
 			var err error
 			dir, err = defaultDataDir()
 			if err != nil {
 				log.Printf("pshell: desktop icon directory: %v", err)
-				return icon
+				return taskbarIcon
 			}
 		}
-		var err error
-		path, err = writeDesktopIcon(filepath.Join(dir, "icons"), icon)
+		path, err := writeDesktopIcon(filepath.Join(dir, "icons"), taskbarIcon)
 		if err != nil {
 			log.Printf("pshell: desktop icon resource: %v", err)
-			return icon
+			return taskbarIcon
 		}
-		if desktopIcons.paths == nil {
-			desktopIcons.paths = make(map[[32]byte]string)
+		taskbarIcon.ResourcePath = path
+		if desktopIcons.icons == nil {
+			desktopIcons.icons = make(map[[32]byte]app.WindowIcon)
 		}
-		desktopIcons.paths[digest] = path
+		desktopIcons.icons[digest] = taskbarIcon
 	}
-	icon.ResourcePath = path
+	path := taskbarIcon.ResourcePath
 	// Profiles and portable/dev copies must not take over the installed copy's
 	// shortcuts. Their own window/taskbar still receives its resource and AppID.
 	if desktopIcons.last != path && os.Getenv(datadir.Variable) == "" &&
@@ -86,7 +87,7 @@ func desktopWindowIcon(icon app.WindowIcon) app.WindowIcon {
 			desktopIcons.last = path
 		}
 	}
-	return icon
+	return taskbarIcon
 }
 
 func writeDesktopIcon(dir string, icon app.WindowIcon) (string, error) {

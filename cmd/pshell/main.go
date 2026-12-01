@@ -524,9 +524,9 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 		StartAtLogin:       loginStart(),
 		StatusArea:         status.hasStatusArea,
 		SetAppIcon: func(icon app.WindowIcon) {
-			icon = desktopWindowIcon(icon)
+			windowIcon := desktopWindowIcon(icon)
 			if mainWindow != nil {
-				if err := mainWindow.SetIcon(icon); err != nil {
+				if err := mainWindow.SetIcon(windowIcon); err != nil {
 					log.Printf("pshell: update window icon: %v", err)
 				}
 			}

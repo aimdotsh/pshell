@@ -18,7 +18,7 @@ import (
 
 func TestDesktopIconPersistsEveryWindowsSizeAndChangesResource(t *testing.T) {
 	dir := t.TempDir()
-	icon := workbench.AppIcon()
+	icon := windowsTaskbarIcon(workbench.AppIcon())
 	first, err := writeDesktopIcon(dir, icon)
 	if err != nil {
 		t.Fatal(err)
