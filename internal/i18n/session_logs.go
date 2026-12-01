@@ -2,8 +2,7 @@ package i18n
 
 // SessionLogsMessages are the texts of the local session-log page: the journal
 // of the connections the workbench opened, how each one ended, and what may be
-// done with the records. Only connection metadata is stored, so nothing here
-// talks about terminal contents, recordings or replay.
+// done with the records. SSH text logs are separate files.
 type SessionLogsMessages struct {
 	ApplyRange                                                                               string
 	DateToday, DateYesterday, DateEarlier                                                    string
@@ -96,6 +95,8 @@ type SessionLogsMessages struct {
 	ClearedAll                              string
 	FavoritedStatus, UnfavoritedStatus      string
 	WriteFailed                             string
+	AutoSSHLog, OpenSSHLogFolder            string
+	SSHLogWriteFailedFmt                    string
 
 	// Settings > Security: the local capture switch and what the journal holds.
 	SettingsGroup                                                              string
@@ -116,8 +117,11 @@ type SessionLogsMessages struct {
 }
 
 var chineseSessionLogs = SessionLogsMessages{
-	ApplyRange: "应用范围",
-	DateToday:  "今天", DateYesterday: "昨天", DateEarlier: "更早",
+	AutoSSHLog:           "连接后自动保存 SSH 终端日志",
+	OpenSSHLogFolder:     "打开 SSH 日志目录",
+	SSHLogWriteFailedFmt: "SSH 终端日志保存失败（%s）。",
+	ApplyRange:           "应用范围",
+	DateToday:            "今天", DateYesterday: "昨天", DateEarlier: "更早",
 	CountSummaryFmt: "已加载 %d / %d 条 · 全部 %d", TimeCustom: "自定义日期", DateFrom: "开始日期", DateThrough: "结束日期（含当天）", InvalidDateRange: "请输入有效的 YYYY-MM-DD 日期，开始日期不能晚于结束日期。", CustomRangeHintFmt: "日期范围：%s 至 %s",
 	FilterSort: "会话排序", SortNewest: "最新优先", SortOldest: "最早优先", SortLongest: "时长降序", SortShortest: "时长升序",
 	FieldStopped:      "记录停止",
@@ -259,7 +263,7 @@ var chineseSessionLogs = SessionLogsMessages{
 
 	SettingsGroup:              "会话日志",
 	SettingsCaptureRow:         "保留本机会话日志",
-	SettingsCaptureDescription: "记录在这台电脑上连接了哪台主机、何时开始、如何结束。不保存终端内容或密码。",
+	SettingsCaptureDescription: "在本机记录连接的主机、起止时间和结果。SSH 终端文字日志在主机高级选项中设置。",
 	SettingsStorageRow:         "本机记录",
 	SettingsStorageDescription: "查看本机保存的会话记录及占用空间。",
 	SettingsStorageFmt:         "%d 条记录 · 占用 %s",
@@ -267,8 +271,11 @@ var chineseSessionLogs = SessionLogsMessages{
 }
 
 var englishSessionLogs = SessionLogsMessages{
-	ApplyRange: "Apply range",
-	DateToday:  "Today", DateYesterday: "Yesterday", DateEarlier: "Earlier",
+	AutoSSHLog:           "Log SSH terminal text on connect",
+	OpenSSHLogFolder:     "Open SSH log folder",
+	SSHLogWriteFailedFmt: "Could not save the SSH terminal log (%s).",
+	ApplyRange:           "Apply range",
+	DateToday:            "Today", DateYesterday: "Yesterday", DateEarlier: "Earlier",
 	CountSummaryFmt: "Loaded %d / %d · Total %d", TimeCustom: "Custom dates", DateFrom: "Start date", DateThrough: "End date (inclusive)", InvalidDateRange: "Enter valid YYYY-MM-DD dates with the start on or before the end.", CustomRangeHintFmt: "Date range: %s through %s",
 	FilterSort: "Sort sessions", SortNewest: "Newest first", SortOldest: "Oldest first", SortLongest: "Longest first", SortShortest: "Shortest first",
 	FieldStopped:      "Capture ended",
@@ -410,7 +417,7 @@ var englishSessionLogs = SessionLogsMessages{
 
 	SettingsGroup:              "Session logs",
 	SettingsCaptureRow:         "Keep local session logs",
-	SettingsCaptureDescription: "Record which host a session reached, when it started and how it ended on this computer. Terminal contents and passwords are never saved.",
+	SettingsCaptureDescription: "Keep the host, start time and outcome on this computer. Set up SSH terminal text logs in the host's advanced options.",
 	SettingsStorageRow:         "Records",
 	SettingsStorageDescription: "View locally stored session records and disk usage.",
 	SettingsStorageFmt:         "%d records · %s",

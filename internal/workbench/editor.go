@@ -106,6 +106,7 @@ type hostEditor struct {
 	agentAccessChanged bool
 	// noHistory is the host's "Don't record commands" switch.
 	noHistory          bool
+	autoSSHLog         bool
 	loginFailurePolicy loginFailurePolicy
 	// proxy is nil to inherit the global proxy, ProxyNone to force a direct
 	// connection, or a dedicated proxy. proxyProfile names a saved proxy profile
@@ -399,10 +400,11 @@ func (editor *hostEditor) load(host Host) {
 	editor.agentForward = host.AgentForward
 	editor.interactiveOnly = host.InteractiveOnly
 	editor.noHistory = host.NoHistory
+	editor.autoSSHLog = host.AutoSSHLog
 	editor.proxy, editor.proxyProfile, editor.proxyBypass = cloneOutboundProxy(host.Proxy), host.ProxyProfile, host.ProxyBypass
 	editor.proxyPassword = ""
 	editor.transfer = host.Transfer
-	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
+	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.AutoSSHLog || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
 	if idleKeepAliveProtocol(host.Protocol) && (host.IdleKeepAlive > 0 || host.IdleInput != idleInputProtocolDefault) {
 		editor.advancedOpen = true
 	}
@@ -530,6 +532,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.AgentForward = editor.agentForward
 		host.InteractiveOnly = editor.interactiveOnly
 		host.NoHistory = editor.noHistory
+		host.AutoSSHLog = !editor.moshTerminal() && editor.autoSSHLog
 		host.LoginCommand = editor.value(fieldLoginCommand)
 		host.LoginCommandPolicy = editor.loginFailurePolicy
 		host.RemoteLogPaths = editor.remoteLogPaths
@@ -591,6 +594,7 @@ func (editor *hostEditor) reset() {
 	editor.identitiesOnly = false
 	editor.authOpen, editor.identityOpen, editor.credentialOpen = false, false, false
 	editor.forwardX11, editor.agentForward, editor.noHistory, editor.transfer = false, false, false, transferAuto
+	editor.autoSSHLog = false
 	editor.agentAccess = false
 	editor.agentAccessChanged = false
 	editor.proxy, editor.proxyPassword = nil, ""

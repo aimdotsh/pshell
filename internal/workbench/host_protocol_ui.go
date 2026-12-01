@@ -53,6 +53,7 @@ var (
 	hitDialogViaSSHHelp           = tree.ID(hostProtocolUiHits, "dialog-via-ssh-help")
 	hitDialogInteractiveOnly      = tree.ID(hostProtocolUiHits, "dialog-interactive-only")
 	hitDialogNoHistory            = tree.ID(hostProtocolUiHits, "dialog-no-history")
+	hitDialogAutoSSHLog           = tree.ID(hostProtocolUiHits, "dialog-auto-ssh-log")
 	hitDialogIdentitiesOnly       = tree.ID(hostProtocolUiHits, "dialog-identities-only")
 	hitDialogIdentitiesOnlyHelp   = tree.ID(hostProtocolUiHits, "dialog-identities-only-help")
 	hitDialogAgentAccess          = tree.ID(hostProtocolUiHits, "dialog-agent-access")
@@ -618,6 +619,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.identitiesOnly = !editor.identitiesOnly
 	case id == hitDialogNoHistory:
 		editor.noHistory = !editor.noHistory
+	case id == hitDialogAutoSSHLog:
+		editor.autoSSHLog = !editor.autoSSHLog
 	case id == hitDialogLoginCommandPolicy:
 		if editor.loginFailurePolicy == loginFailureStop {
 			editor.loginFailurePolicy = loginFailureContinue
@@ -744,6 +747,9 @@ const (
 // restriction.
 func (state *State) sshSwitchRowsHeight() float32 {
 	height := float32(groupHeadingHeight + (4 + 20) + 3*(12+20) + groupHeadingHeight + (4 + 20) + 16)
+	if !state.editor.moshTerminal() {
+		height += 12 + 20
+	}
 	if state.editor.auth == authAutomatic {
 		height += 12 + 20
 	}
@@ -957,6 +963,9 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 		state.declareDialogCheck(c, hitDialogForwardX11, m.X11Forward, editor.forwardX11, 4, 0)
 		_, b.agentForwardHelp = state.declareDialogCheckHelp(c, hitDialogAgentForward, m.AgentForward, editor.agentForward, 12, 0)
 		state.declareDialogCheck(c, hitDialogNoHistory, state.messages.History.HostNoRecord, editor.noHistory, 12, 0)
+		if !editor.moshTerminal() {
+			state.declareDialogCheck(c, hitDialogAutoSSHLog, state.messages.SessionLogs.AutoSSHLog, editor.autoSSHLog, 12, 0)
+		}
 		state.declareDialogCheck(c, hitDialogInteractiveOnly, m.InteractiveOnly, editor.interactiveOnly, 12, 0)
 		if editor.auth == authAutomatic {
 			_, b.identitiesOnlyHelp = state.declareDialogCheckHelp(c, hitDialogIdentitiesOnly, m.IdentitiesOnly, editor.identitiesOnly, 12, 0)

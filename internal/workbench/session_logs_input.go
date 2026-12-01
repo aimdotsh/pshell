@@ -465,7 +465,7 @@ func (state *State) clickSessionLogs(id gfx.ID) bool {
 	}
 	if view.moreMenu && id != hitSessionLogsMore {
 		view.moreMenu = false
-		if id != hitSessionLogsClearFavorite && id != hitSessionLogsClearAll && id != hitSessionLogsOpenRecording {
+		if id != hitSessionLogsClearFavorite && id != hitSessionLogsClearAll && id != hitSessionLogsOpenRecording && id != hitSessionLogsOpenSSHFolder {
 			return true
 		}
 	}
@@ -500,6 +500,9 @@ func (state *State) clickSessionLogs(id gfx.ID) bool {
 		return true
 	case hitSessionLogsOpenRecording:
 		state.chooseRecording()
+		return true
+	case hitSessionLogsOpenSSHFolder:
+		state.openSSHLogFolder()
 		return true
 	case hitSessionLogsClearFavorite:
 		state.askClearSessionLogs(false)

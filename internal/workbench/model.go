@@ -77,6 +77,8 @@ type Host struct {
 	// NoHistory keeps what is typed in this host's terminals out of the command
 	// history, whatever the global switch says.
 	NoHistory bool
+	// AutoSSHLog writes the displayed SSH shell output to a local text file.
+	AutoSSHLog bool
 	// LoginCommand is typed into each new shell of an SSH host once it is ready
 	// for input, as the user would type it. One or more lines, empty for none.
 	LoginCommand       string

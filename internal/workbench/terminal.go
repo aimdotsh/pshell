@@ -81,6 +81,7 @@ type terminal struct {
 	screen *term.Terminal
 	shell  Shell
 	rx     []byte // scratch for draining output
+	sshLog *sshOutputLog
 	// shellSize is the size the shell was last told, wantCols and wantRows the
 	// grid a prompt's redraw is waiting for; see resizeShell. The pixels are
 	// computed when the size is told, so a font or display-scale change is
@@ -1275,6 +1276,7 @@ func (state *State) shellOpened(session *Session, shell Shell, err error) {
 		t.decoder.Reset()
 	}
 	t.shell = shell
+	state.startSSHOutputLog(session)
 	t.shellSize = state.terminalSize(t.screen.Size())
 	t.shellWaiting = false
 	t.shellOpened = state.now()
@@ -1520,6 +1522,9 @@ func (state *State) applyOutput(session *Session, data []byte, wasExec bool) {
 	}
 	state.receiveBackgroundOutput(session)
 	t.recording.append(state.now(), terminalRecordingOutput, data)
+	if t.sshLog != nil {
+		t.sshLog.append(data, state.wallNow())
+	}
 	t.writeRemote(data, state.now())
 	if wasExec {
 		t.finishConsoleExec()
@@ -1554,8 +1559,12 @@ func (state *State) shellEnded(session *Session) {
 	// decoder. Flush it to the screen before the session-local closing lines.
 	if tail := t.flushRemoteDecoder(); len(tail) > 0 {
 		t.recording.append(state.now(), terminalRecordingOutput, tail)
+		if t.sshLog != nil {
+			t.sshLog.append(tail, state.wallNow())
+		}
 		t.writeScreen(tail)
 	}
+	state.finishSSHOutputLog(t)
 	state.goLive(session) // whatever it said, and that it ended, is the terminal's to show
 	err := t.shell.Err()
 	t.shell.Close()

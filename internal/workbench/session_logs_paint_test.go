@@ -72,7 +72,7 @@ func sessionLogsSeed(t testing.TB, state *State) {
 		sessionlog.EventFailed)
 	sessionLogsInsert(t, state, sessionlog.Record{
 		ID: "log-02", RunID: run, Host: "lab", Address: "192.168.1.10", Account: "ops",
-		Protocol: sessionlog.ProtocolLocal, StartedAt: sessionLogsTestNow.Add(-30 * time.Hour),
+		Protocol: sessionlog.ProtocolLocal, TargetKind: sessionlog.TargetLocal, StartedAt: sessionLogsTestNow.Add(-30 * time.Hour),
 	}, sessionlog.StatusEnded, sessionlog.ReasonUserClosed, sessionLogsTestNow.Add(-29*time.Hour),
 		sessionlog.EventConnected, sessionlog.EventDisconnected)
 	sessionLogsInsert(t, state, sessionlog.Record{

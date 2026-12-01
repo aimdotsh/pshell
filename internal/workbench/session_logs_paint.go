@@ -45,6 +45,7 @@ var (
 	hitSessionLogsClearFavorite  = tree.ID(sessionLogHits, "clear-unfavorited")
 	hitSessionLogsClearAll       = tree.ID(sessionLogHits, "clear-all")
 	hitSessionLogsOpenRecording  = tree.ID(sessionLogHits, "open-recording")
+	hitSessionLogsOpenSSHFolder  = tree.ID(sessionLogHits, "open-ssh-log-folder")
 	hitSessionLogsClearFilters   = tree.ID(sessionLogHits, "clear-filters")
 	hitSessionLogsLoadMore       = tree.ID(sessionLogHits, "load-more")
 	hitSessionLogsRowFavorite    = tree.Sub(sessionLogHits, tree.Name("row-favorite"))
@@ -975,6 +976,7 @@ func (state *State) declareSessionLogMoreMenu(c ui.C, anchor ui.Box) {
 	}
 	m := &state.messages.SessionLogs
 	var rows menuRows
+	rows.add(components.ContextMenuItem{ID: hitSessionLogsOpenSSHFolder, Label: m.OpenSSHLogFolder, Icon: lucideIcons[iconFolderOpen]})
 	rows.add(components.ContextMenuItem{ID: hitSessionLogsOpenRecording, Label: state.messages.RecordingOpen, Icon: lucideIcons[iconFilm]})
 	rows.separate()
 	rows.add(components.ContextMenuItem{ID: hitSessionLogsClearFavorite, Label: m.ClearUnfavorited, Icon: lucideIcons[iconEraser], Disabled: !state.sessionLogsCanClear(), Variant: components.ContextMenuItemDestructive})

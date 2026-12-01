@@ -192,7 +192,8 @@ type savedTransport struct {
 	// requires. A host that refused the client's probes is saved this way.
 	InteractiveOnly bool `json:"interactive_only,omitempty"`
 	// NoHistory is set for an SSH host whose commands are not remembered.
-	NoHistory bool `json:"no_history,omitempty"`
+	NoHistory  bool `json:"no_history,omitempty"`
+	AutoSSHLog bool `json:"auto_ssh_log,omitempty"`
 	// LoginCommand is the command lines an SSH host types into its shell after login.
 	LoginCommand       string `json:"login_command,omitempty"`
 	LoginCommandPolicy string `json:"login_command_policy,omitempty"`
@@ -298,8 +299,11 @@ func (host Host) transport() savedTransport {
 	mode, list := host.savedAlgo()
 	if host.mosh() {
 		transport.Terminal = "mosh"
-	} else if host.Backspace == backspaceCtrlH {
-		transport.Backspace = "ctrl-h"
+	} else {
+		transport.AutoSSHLog = host.AutoSSHLog
+		if host.Backspace == backspaceCtrlH {
+			transport.Backspace = "ctrl-h"
+		}
 	}
 	transport.Algorithms, transport.AlgorithmList = mode, list
 	transport.Authentication, transport.Identity = host.Auth.saved(), host.Identity
@@ -364,6 +368,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		switch transport.Terminal {
 		case "", "ssh":
 			host.Terminal = terminalSSH
+			host.AutoSSHLog = transport.AutoSSHLog
 		case "mosh":
 			// mosh-server needs a UTF-8 locale and a command session to start;
 			// X11, agent forwarding and an interactive-only gateway belong to

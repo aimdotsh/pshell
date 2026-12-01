@@ -1180,8 +1180,9 @@ type State struct {
 	commandPalette   commandPalette
 	// sessionLogs is this window's local connection journal; it is off only
 	// when the user disabled metadata capture in the settings.
-	sessionLogs    sessionLogs
-	sessionLogsOff bool
+	sessionLogs     sessionLogs
+	sessionLogsOff  bool
+	stoppingSSHLogs []*sshOutputLog
 	// ai is the built-in assistant; see ai_state.go.
 	ai                 aiState
 	localProxyPort     uint16
@@ -1262,6 +1263,7 @@ func (state *State) Close() {
 		state.closeCompletionPath(session)
 		state.closeSFTP(session)
 		state.stopRemoteStats(session)
+		state.drainSSHOutputLog(session)
 		if session.term != nil && session.term.shell != nil {
 			releaseShell(session.term.shell)
 		}
@@ -1277,6 +1279,10 @@ func (state *State) Close() {
 		state.finishSessionLog(&state.sessions[index], sessionlog.StatusEnded, sessionlog.ReasonUserClosed)
 	}
 	state.closeSessionLogs()
+	for _, log := range state.stoppingSSHLogs {
+		<-log.done
+	}
+	state.stoppingSSHLogs = nil
 	for index := range state.forwards {
 		state.forwards[index].stop()
 	}
@@ -2414,6 +2420,7 @@ func (state *State) closeSession(id uint32) {
 	session.closeSSHBrowser()
 	session.stopRemoteLogs()
 	state.leaveLocalProxy(session)
+	state.drainSSHOutputLog(session)
 	if session.transferBusy() {
 		state.abandonTransfer(session)
 	}

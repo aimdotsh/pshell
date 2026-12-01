@@ -670,6 +670,7 @@ func (state *State) startConnectionMode(session *Session, host Host, automatic b
 	state.closeSFTP(session)
 	state.stopRemoteStats(session)
 	session.sudoCommands, session.sudoPassword = false, ""
+	state.drainSSHOutputLog(session)
 	if session.term != nil && session.term.shell != nil {
 		releaseShell(session.term.shell)
 	}
@@ -1180,7 +1181,7 @@ func (state *State) closeDisconnectedShell(session *Session) {
 	if terminal == nil || terminal.shell == nil {
 		return
 	}
-	pending := terminal.shell.Drain(terminal.rx[:0])
+	pending := terminal.shell.Drain(terminal.rx)
 	terminal.rx = terminal.rx[:0]
 	// These bytes belong to the transfer. Drawing them rings the bell for every
 	// 0x07 in a binary file, and that sound runs where the window cannot paint
@@ -1207,10 +1208,14 @@ func (state *State) closeDisconnectedShell(session *Session) {
 		}
 		if len(output) > 0 {
 			terminal.recording.append(state.now(), terminalRecordingOutput, output)
+			if terminal.sshLog != nil {
+				terminal.sshLog.append(output, state.wallNow())
+			}
 			terminal.write(output)
 			state.goLive(session)
 		}
 	}
+	state.finishSSHOutputLog(terminal)
 	// The shell is gone: an injection can never finish, and a command the
 	// assistant started can never report.
 	terminal.injection = terminalInjection{}

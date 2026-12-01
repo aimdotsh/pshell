@@ -3498,8 +3498,11 @@ var traditionalRemoteLogs = RemoteLogMessages{
 }
 
 var traditionalSessionLogs = SessionLogsMessages{
-	ApplyRange: "應用範圍",
-	DateToday:  "今天", DateYesterday: "昨天", DateEarlier: "更早",
+	AutoSSHLog:           "連線後自動儲存 SSH 終端機日誌",
+	OpenSSHLogFolder:     "開啟 SSH 日誌資料夾",
+	SSHLogWriteFailedFmt: "無法儲存 SSH 終端機日誌（%s）。",
+	ApplyRange:           "應用範圍",
+	DateToday:            "今天", DateYesterday: "昨天", DateEarlier: "更早",
 	CountSummaryFmt: "已載入 %d / %d 條 · 全部 %d", TimeCustom: "自訂日期", DateFrom: "開始日期", DateThrough: "結束日期（含當天）", InvalidDateRange: "請輸入有效的 YYYY-MM-DD 日期，開始日期不能晚於結束日期。", CustomRangeHintFmt: "日期範圍：%s 至 %s",
 	FilterSort: "工作階段排序", SortNewest: "最新優先", SortOldest: "最早優先", SortLongest: "時長降序", SortShortest: "時長升序",
 	FieldStopped:      "記錄停止",
@@ -3641,7 +3644,7 @@ var traditionalSessionLogs = SessionLogsMessages{
 
 	SettingsGroup:              "工作階段記錄",
 	SettingsCaptureRow:         "保留本機工作階段記錄",
-	SettingsCaptureDescription: "記錄在這台電腦上連線了哪台主機、何時開始、如何結束。不儲存終端機內容或密碼。",
+	SettingsCaptureDescription: "在本機記錄連線的主機、起訖時間和結果。SSH 終端機文字日誌在主機進階選項中設定。",
 	SettingsStorageRow:         "本機記錄",
 	SettingsStorageDescription: "檢視本機儲存的工作階段記錄及佔用空間。",
 	SettingsStorageFmt:         "%d 條記錄 · 佔用 %s",
