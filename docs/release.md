@@ -2,6 +2,10 @@
 
 `tools/release.sh` builds a committed pshell revision in a temporary clone. It uses the Viva commit pinned by that revision's Go test workflow. Each local build writes and verifies `SHA256SUMS` for the platforms it built.
 
+## Feature versions
+
+Increment the last version component by one when adding a feature. Keep at least two digits in that component, as in `v0.5.01` to `v0.5.02`. Set the same version without the leading `v` in `viva.toml` and `internal/update/update.go`, and add the feature to `docs/releases/<version>.md`.
+
 ## Local packages
 
 Install the platform build tools described in the README. macOS packages require macOS and the Xcode Command Line Tools. Windows installers require an executable `makensis`, version 3.10 or later for ARM64. The Windows portable archive includes the matching ConPTY files.
