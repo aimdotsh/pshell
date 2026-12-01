@@ -90,7 +90,7 @@ var desktopOCRMouseSpec = Spec{
 
 var desktopOCRScreenshotSpec = Spec{
 	Name: NameDesktopScreenshot, Kind: Read,
-	Description: "Request separate approval to share the entire RDP or VNC desktop as one image. Use when the user asks for a complete screenshot or the layout across the screen is needed. Do not assemble a full screen from multiple crops. Always preserve the whole frame, scaling its longer edge only if needed. To click, use crop_ref and x/y in the returned image. Continue to prefer desktop_inspect for text.",
+	Description: "Share the entire RDP or VNC desktop as one image with user approval for this session and request. Use when the user asks for a complete screenshot or the overall layout is needed. Do not assemble a full screen from crops. To click, use crop_ref and x/y in the returned image. Return to desktop_inspect before requesting another image.",
 	Schema: json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{
 		"session":{"type":"string","maxLength":256,"description":"Uses the locked primary session when omitted."},
 		"wait_ms":{"type":"integer","minimum":0,"maximum":%d},

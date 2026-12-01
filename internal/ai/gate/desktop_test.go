@@ -216,29 +216,42 @@ func (b *mockDesktopCropBackend) DesktopCropClick(_ context.Context, _ tools.Des
 	return "clicked crop", nil
 }
 
+func (b *mockDesktopCropBackend) DesktopInspect(_ context.Context, _ tools.DesktopInspectArgs) (string, error) {
+	return "[]", nil
+}
+
+func (b *mockDesktopCropBackend) DesktopRefLabel(_ context.Context, _ tools.DesktopClickArgs) (string, error) {
+	return "label", nil
+}
+
+func (b *mockDesktopCropBackend) DesktopClick(_ context.Context, _ tools.DesktopClickArgs) (string, error) {
+	return "clicked text", nil
+}
+
 func TestDesktopOCRImagesRequireSeparateApproval(t *testing.T) {
 	backend := &mockDesktopCropBackend{mockDesktopBackend: mockDesktopBackend{shotImg: llm.Image{MediaType: llm.ImageJPEG, Data: []byte{1}}}}
-	allowCrop, allowFull := false, false
-	cropPrompts, fullPrompts := 0, 0
+	allowFull := false
+	textPrompts, cropPrompts, fullPrompts := 0, 0, 0
 	g := Gate{
 		Backend: backend, DesktopOCR: true, Target: &SessionInfo{ID: "1", Desktop: true, Ready: true},
 		DesktopDisclosure: NewDesktopDisclosure("sample model"),
 		Approver: func(_ context.Context, request Request) (bool, string, error) {
-			if request.Session != "1" || !strings.Contains(request.Summary, "sample model") {
+			if request.Session != "1" || !strings.Contains(request.Summary, "sample model for this request") {
 				t.Fatalf("wrong session or recipient: %+v", request)
 			}
 			switch request.Tool {
 			case tools.NameDesktopInspect:
+				textPrompts++
 				return true, "", nil
 			case tools.NameDesktopCrop:
 				cropPrompts++
-				if !strings.Contains(request.Summary, "120 × 80 pixels at 40, 60") {
+				if !strings.Contains(request.Summary, "120 × 80 pixels at ") {
 					t.Fatalf("wrong crop approval: %+v", request)
 				}
-				return allowCrop, "", nil
+				return true, "", nil
 			case tools.NameDesktopScreenshot:
 				fullPrompts++
-				if !strings.Contains(request.Summary, "a full-screen image") {
+				if !strings.Contains(request.Summary, "full-screen images and recognized screen text") {
 					t.Fatalf("wrong full-screen approval: %+v", request)
 				}
 				return allowFull, "", nil
@@ -248,30 +261,51 @@ func TestDesktopOCRImagesRequireSeparateApproval(t *testing.T) {
 			}
 		},
 	}
-	if denied := g.approveDesktopDisclosure(t.Context(), "1"); denied != nil {
-		t.Fatalf("text approval failed: %+v", denied)
-	}
-	args := []byte(`{"region":{"x":40,"y":60,"width":120,"height":80}}`)
-	if denied := g.Run(t.Context(), tools.NameDesktopCrop, args); !denied.Denied || len(denied.Images) != 0 || backend.crops != 0 {
-		t.Fatalf("text approval leaked a crop: %+v", denied)
-	}
-	allowCrop = true
-	for range 2 {
-		if result := g.Run(t.Context(), tools.NameDesktopCrop, args); result.IsError || len(result.Images) != 1 || !strings.Contains(result.Text, `"crop_ref":"sample"`) {
-			t.Fatalf("approved crop was not returned: %+v", result)
+	readText := func() {
+		t.Helper()
+		if result := g.Run(t.Context(), tools.NameDesktopInspect, []byte(`{}`)); result.IsError || len(result.Images) != 0 {
+			t.Fatalf("OCR must return text: %+v", result)
 		}
 	}
+	readText()
+	args := []byte(`{"region":{"x":40,"y":60,"width":120,"height":80}}`)
+	if result := g.Run(t.Context(), tools.NameDesktopCrop, args); result.IsError || len(result.Images) != 1 || cropPrompts != 1 {
+		t.Fatalf("text approval must not replace the crop prompt: %+v", result)
+	}
+	if result := g.Run(t.Context(), tools.NameDesktopCrop, args); !result.IsError || len(result.Images) != 0 || !strings.Contains(result.Text, "desktop_inspect") || backend.crops != 1 || cropPrompts != 1 {
+		t.Fatalf("second image ran before reading text: %+v", result)
+	}
+	readText()
+	if result := g.Run(t.Context(), tools.NameDesktopCrop, args); result.IsError || len(result.Images) != 1 || cropPrompts != 1 {
+		t.Fatalf("same region prompted again: %+v", result)
+	}
+	readText()
+	if result := g.Run(t.Context(), tools.NameDesktopCrop, []byte(`{"region":{"x":41,"y":60,"width":120,"height":80}}`)); result.IsError || len(result.Images) != 1 || cropPrompts != 2 {
+		t.Fatalf("a different region needs its own approval: %+v", result)
+	}
+	readText()
 	if denied := g.Run(t.Context(), tools.NameDesktopScreenshot, []byte(`{}`)); !denied.Denied || len(denied.Images) != 0 || backend.shots != 0 {
 		t.Fatalf("text or crop approval leaked a full screenshot: %+v", denied)
 	}
 	allowFull = true
-	for range 2 {
+	if denied := g.Run(t.Context(), tools.NameDesktopScreenshot, []byte(`{}`)); !denied.Denied || fullPrompts != 1 {
+		t.Fatalf("a declined full-screen approval was requested again: %+v", denied)
+	}
+	g.DesktopDisclosure = NewDesktopDisclosure("sample model")
+	for i := range 2 {
 		if result := g.Run(t.Context(), tools.NameDesktopScreenshot, []byte(`{}`)); result.IsError || len(result.Images) != 1 {
 			t.Fatalf("approved screenshot was not returned: %+v", result)
 		}
+		if i == 0 {
+			blocked := g.Run(t.Context(), tools.NameDesktopScreenshot, []byte(`{}`))
+			if !blocked.IsError || len(blocked.Images) != 0 || !strings.Contains(blocked.Text, "desktop_inspect") || fullPrompts != 2 {
+				t.Fatalf("repeated screenshot bypassed OCR or prompted again: %+v", blocked)
+			}
+		}
+		readText()
 	}
-	if cropPrompts != 3 || backend.crops != 2 || fullPrompts != 3 || backend.shots != 2 {
-		t.Fatalf("every image requires approval: crop prompts=%d crops=%d, full prompts=%d shots=%d", cropPrompts, backend.crops, fullPrompts, backend.shots)
+	if textPrompts != 1 || cropPrompts != 2 || backend.crops != 3 || fullPrompts != 2 || backend.shots != 2 {
+		t.Fatalf("approval scope mismatch: text prompts=%d, crop prompts=%d crops=%d, full prompts=%d shots=%d", textPrompts, cropPrompts, backend.crops, fullPrompts, backend.shots)
 	}
 	if backend.lastShot.MaxEdge != tools.MaxScreenshotEdge || !backend.lastShot.WithClickRef {
 		t.Fatalf("wrong full screenshot defaults: %+v", backend.lastShot)

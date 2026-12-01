@@ -43,20 +43,24 @@ func (g Gate) runDesktopCrop(ctx context.Context, raw []byte) Result {
 	if args.Session, err = g.targetSession(args.Session); err != nil {
 		return failure(err)
 	}
+	if g.desktopImageNeedsOCR(args.Session) {
+		return desktopReadBeforeAnotherImage()
+	}
 	r := args.Region
-	data := fmt.Sprintf("a cropped image (%d × %d pixels at %d, %d)", r.Width, r.Height, r.X, r.Y)
-	if denied := g.approveDesktopSharing(ctx, args.Session, tools.NameDesktopCrop, data, false); denied != nil {
+	data := fmt.Sprintf("images of this specific region (%d × %d pixels at %d, %d)", r.Width, r.Height, r.X, r.Y)
+	if denied := g.approveDesktopSharing(ctx, args.Session, tools.NameDesktopCrop, data); denied != nil {
 		return *denied
 	}
 	crop, err := backend.DesktopCrop(ctx, args)
 	if err != nil {
 		return failure(err)
 	}
+	g.requireDesktopOCR(args.Session, true)
 	meta := struct {
 		Ref    string               `json:"crop_ref"`
 		Region *tools.DesktopRegion `json:"region"`
 		Note   string               `json:"coordinate_note"`
-	}{crop.Ref, r, "Click with desktop_mouse using crop_ref and x/y relative to this image's top-left corner."}
+	}{crop.Ref, r, "Click with desktop_mouse using crop_ref and x/y relative to this image's top-left corner. Return to desktop_inspect before requesting another image."}
 	structured, _ := json.Marshal(meta)
 	return Result{Text: string(structured), Structured: structured, Images: []llm.Image{crop.Image}}
 }
@@ -99,6 +103,7 @@ func (g Gate) runDesktopOCR(ctx context.Context, name string, raw []byte) Result
 		if err != nil {
 			return failure(err)
 		}
+		g.requireDesktopOCR(args.Session, false)
 		return Result{Text: out}
 	}
 

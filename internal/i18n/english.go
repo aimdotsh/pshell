@@ -1823,7 +1823,7 @@ var englishAISettings = AISettingsMessages{
 	ContextOff:              "Off",
 	Redact:                  "Hide secrets",
 	DesktopOCR:              "Local desktop OCR",
-	DesktopOCRDesc:          "On by default. Read desktop text on this Mac. Sharing a crop or full screenshot requires separate approval.",
+	DesktopOCRDesc:          "On by default. Read desktop text on this Mac. Image approval covers the same session and area for the current request.",
 	RedactDesc:              "Mask passwords, keys and tokens before text is sent to the model.",
 	History:                 "Keep history",
 	HistoryDesc:             "Conversations stay on this computer.",

@@ -1823,7 +1823,7 @@ var chineseAISettings = AISettingsMessages{
 	ContextOff:              "关闭",
 	Redact:                  "隐藏敏感信息",
 	DesktopOCR:              "远程桌面本地 OCR",
-	DesktopOCRDesc:          "默认开启。优先在此 Mac 识别桌面文字。共享局部图或整屏截图需要单独批准。",
+	DesktopOCRDesc:          "默认开启。优先在此 Mac 识别桌面文字。同一请求内只需批准一次相同会话和范围的截图共享。",
 	RedactDesc:              "发送给模型前，遮盖密码、密钥和令牌。",
 	History:                 "保存历史",
 	HistoryDesc:             "对话只保存在这台电脑。",

@@ -47,35 +47,39 @@ type DesktopBackend interface {
 type DesktopDisclosure struct {
 	recipient string
 	mu        sync.Mutex
-	decisions map[string]bool
+	decisions map[desktopDisclosureKey]bool
+	needsOCR  map[string]bool
 }
 
+type desktopDisclosureKey struct {
+	session, tool, extent string
+}
+
+const desktopOCRTextDisclosure = "text recognized from the screen"
+
 func NewDesktopDisclosure(recipient string) *DesktopDisclosure {
-	return &DesktopDisclosure{recipient: recipient, decisions: make(map[string]bool)}
+	return &DesktopDisclosure{recipient: recipient, decisions: make(map[desktopDisclosureKey]bool), needsOCR: make(map[string]bool)}
 }
 
 func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Result {
 	tool, data := tools.NameDesktopScreenshot, "screenshots"
 	if g.DesktopOCR {
-		tool, data = tools.NameDesktopInspect, "text recognized from the screen"
+		tool, data = tools.NameDesktopInspect, desktopOCRTextDisclosure
 	}
-	return g.approveDesktopSharing(ctx, session, tool, data, true)
+	return g.approveDesktopSharing(ctx, session, tool, data)
 }
 
-func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data string, reuse bool) *Result {
+func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data string) *Result {
 	if g.Approver == nil || session == "" {
 		return &Result{Text: "sharing remote desktop " + data + " requires a named session and explicit approval", IsError: true, Denied: true}
 	}
 
 	recipient := "the connected MCP client"
 	disclosure := g.DesktopDisclosure
+	scope := ""
 	if disclosure != nil {
 		recipient = disclosure.recipient
-	}
-	if !reuse {
-		disclosure = nil
-	}
-	if disclosure != nil {
+		scope = " for this request"
 		disclosure.mu.Lock()
 		defer disclosure.mu.Unlock()
 	}
@@ -83,9 +87,10 @@ func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data str
 		result := failure(ctx.Err())
 		return &result
 	}
+	key := desktopDisclosureKey{session: session, tool: tool, extent: data}
 	declined := &Result{Text: "the user declined to share " + data + " from this session", IsError: true, Denied: true}
 	if disclosure != nil {
-		if approved, decided := disclosure.decisions[session]; decided {
+		if approved, decided := disclosure.decisions[key]; decided {
 			if approved {
 				return nil
 			}
@@ -113,7 +118,7 @@ func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data str
 	}
 	approved, _, err := g.Approver(ctx, Request{
 		Tool: tool, Kind: tools.Read, Session: session, SessionLabel: label,
-		Summary:    "Share " + data + " from this remote desktop with " + recipient,
+		Summary:    "Share " + data + " from this remote desktop with " + recipient + scope,
 		Assessment: risk.Assessment{Level: risk.High, Reasons: []string{"the screen may contain credentials or private information"}},
 	})
 	if err != nil {
@@ -124,12 +129,48 @@ func (g Gate) approveDesktopSharing(ctx context.Context, session, tool, data str
 		return &result
 	}
 	if disclosure != nil {
-		disclosure.decisions[session] = approved
+		disclosure.decisions[key] = approved
+		if approved && g.DesktopOCR && tool == tools.NameDesktopScreenshot {
+			// The full-screen prompt names both images and recognized text. Keep
+			// any previous, explicit decision about text sharing in this request.
+			textKey := desktopDisclosureKey{session: session, tool: tools.NameDesktopInspect, extent: desktopOCRTextDisclosure}
+			if _, decided := disclosure.decisions[textKey]; !decided {
+				disclosure.decisions[textKey] = true
+			}
+		}
 	}
 	if !approved {
 		return declined
 	}
 	return nil
+}
+
+func (g Gate) desktopImageNeedsOCR(session string) bool {
+	if !g.DesktopOCR || g.DesktopDisclosure == nil {
+		return false
+	}
+	d := g.DesktopDisclosure
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.needsOCR[session]
+}
+
+func (g Gate) requireDesktopOCR(session string, required bool) {
+	if !g.DesktopOCR || g.DesktopDisclosure == nil {
+		return
+	}
+	d := g.DesktopDisclosure
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if required {
+		d.needsOCR[session] = true
+	} else {
+		delete(d.needsOCR, session)
+	}
+}
+
+func desktopReadBeforeAnotherImage() Result {
+	return Result{Text: "An image was already shared. Read the current state with desktop_inspect before requesting another image. You can still click using a current image ref.", IsError: true}
 }
 
 // ClassifyDesktopMouse 评估一次远程桌面鼠标操控动作的风险等级。
@@ -235,7 +276,7 @@ func formatDesktopShot(actionSummary string, shot *DesktopShot) Result {
 		CoordinateNote: "Use x in [0, image_width-1] and y in [0, image_height-1] for desktop_mouse; coordinates are automatically scaled to desktop_width x desktop_height.",
 	}
 	if shot.ClickRef != "" {
-		meta.CoordinateNote = "Full desktop image. To click, use desktop_mouse with crop_ref and x/y measured in this image, up to image_width - 1 and image_height - 1."
+		meta.CoordinateNote = "Full desktop image. To click, use desktop_mouse with crop_ref and x/y measured in this image, up to image_width - 1 and image_height - 1. Return to desktop_inspect to verify the result before requesting another image."
 	}
 	structured, _ := json.Marshal(meta)
 	var images []llm.Image
@@ -293,9 +334,12 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if args.Session, err = g.targetSession(args.Session); err != nil {
 			return failure(err), true
 		}
+		if g.desktopImageNeedsOCR(args.Session) {
+			return desktopReadBeforeAnotherImage(), true
+		}
 		var denied *Result
 		if g.DesktopOCR {
-			denied = g.approveDesktopSharing(ctx, args.Session, name, "a full-screen image", false)
+			denied = g.approveDesktopSharing(ctx, args.Session, name, "full-screen images and recognized screen text")
 		} else {
 			denied = g.approveDesktopDisclosure(ctx, args.Session)
 		}
@@ -306,7 +350,11 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		if err != nil {
 			return failure(err), true
 		}
-		return formatDesktopShot("", &shot), true
+		result := formatDesktopShot("", &shot)
+		if len(result.Images) != 0 {
+			g.requireDesktopOCR(args.Session, true)
+		}
+		return result, true
 	case tools.NameDesktopMouse:
 		decode := tools.DecodeDesktopMouse
 		if g.DesktopOCR {
