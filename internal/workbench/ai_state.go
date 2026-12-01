@@ -154,6 +154,7 @@ func defaultAISettings() aiSettings {
 // aiState is everything the assistant keeps in a window. It costs nothing until
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
+	resumeHint            string
 	noteMentions          []aiNoteReference
 	requestNoteReferences []aiNoteReference
 	skillName             string  // selected for following questions in this conversation
@@ -1083,6 +1084,7 @@ func (state *State) aiSend() bool {
 	}
 	config.System += "\n\nConnection routing for this request: the selected primary connection is the locked default. Omitted session arguments ALWAYS resolve to that default, never to the active tab or a referenced session. Only that default, the other connections the user selected and the explicit @references listed above are available to tools for this question. A reference by itself attaches context, not an instruction to act: when the user only asks to compare or analyze the attached text, answer from it. When the user explicitly asks to inspect, run a command, or modify files on an @referenced connection, use its exact session ID in the tool arguments; do NOT ask them to switch the primary selector. Cross-connection execution and writes follow the same risk-based approval as the default and name the connection they run on. For a request covering several explicitly named connections, use the specified IDs; never include an unmentioned connection from history or list_sessions. Changing tabs does not change any of these bindings."
 	config.System += skill.prompt()
+	config.System += ai.resumeHint
 	ctx, cancel := context.WithCancel(context.Background())
 	stats := aiRunStats{startedAt: state.now()}
 	var usageBase llm.Usage
@@ -1395,6 +1397,9 @@ func (state *State) aiCompleteRun(run *aiRun, messages []llm.Message, err error)
 		ai.lastRun = ai.pendingRun
 	} else {
 		state.aiRecordFinishedRun(&stats)
+		if err == nil {
+			ai.resumeHint = ""
+		}
 	}
 	ai.run = nil
 	run.cancel()
@@ -1454,18 +1459,25 @@ func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, e
 	asked := false
 	for _, message := range messages {
 		stored := toStored(message)
-		if message.Role == llm.RoleUser || len(message.ToolCalls) > 0 {
+		if message.Role == llm.RoleUser || message.Role == llm.RoleTool || len(message.ToolCalls) > 0 {
 			var metadata storedTools
 			_ = json.Unmarshal(stored.ToolJSON, &metadata)
-			metadata.TargetLabel = state.aiConversationTargetLabel(target, extras...)
-			metadata.TargetKey = key
+			if message.Role == llm.RoleTool {
+				if item := state.aiItemForCall(message.ToolCallID); item != nil {
+					status := item.status
+					metadata.ToolStatus = &status
+				}
+			} else {
+				metadata.TargetLabel = state.aiConversationTargetLabel(target, extras...)
+				metadata.TargetKey = key
+			}
 			if len(message.ToolCalls) > 0 {
 				for _, call := range message.ToolCalls {
-					if label := state.aiItemTargetLabel(call.ID); label != "" {
+					if item := state.aiItemForCall(call.ID); item != nil && item.targetLabel != "" {
 						if metadata.CallTargets == nil {
 							metadata.CallTargets = make(map[string]string, len(message.ToolCalls))
 						}
-						metadata.CallTargets[call.ID] = label
+						metadata.CallTargets[call.ID] = item.targetLabel
 					}
 				}
 			}
@@ -1498,21 +1510,21 @@ func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, e
 	return true
 }
 
-// aiItemTargetLabel finds the connection a tool item recorded, by call id, so
-// the history keeps the card's target after restart.
-func (state *State) aiItemTargetLabel(callID string) string {
+func (state *State) aiItemForCall(callID string) *aiItem {
 	for index := len(state.ai.items) - 1; index >= 0; index-- {
 		item := &state.ai.items[index]
-		if item.kind == aiTool && item.call.ID == callID && item.targetLabel != "" {
-			return item.targetLabel
+		if item.kind == aiTool && item.call.ID == callID {
+			return item
 		}
 	}
-	return ""
+	return nil
 }
 
 // storedTools is how tool calls and results travel through a StoredMessage.
 type storedTools struct {
 	Skill          *string           `json:"skill,omitempty"`
+	SkillSelection *string           `json:"skill_selection,omitempty"`
+	ToolStatus     *aiToolStatus     `json:"tool_status,omitempty"`
 	NoteReferences []aiNoteReference `json:"note_references,omitempty"`
 	TargetKey      string            `json:"target_key,omitempty"`
 	TargetLabel    string            `json:"target_label,omitempty"`
@@ -1548,6 +1560,7 @@ func (state *State) aiNewConversation() {
 	ai.items, ai.history, ai.conv, ai.session, ai.notice = nil, nil, 0, "", ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	ai.skillName, ai.requestSkill = "", aiSkill{}
+	ai.resumeHint = ""
 	state.aiClearAttachments()
 	ai.approvals = nil
 	ai.autoUpTo = nil // a new conversation starts from the setting
@@ -1581,6 +1594,7 @@ func (state *State) aiShowConversation(id int64, stored []aiSavedMessage) {
 	ai.items, ai.history, ai.conv, ai.session = nil, nil, id, ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	ai.skillName, ai.requestSkill = "", aiSkill{}
+	ai.resumeHint = ""
 	state.aiClearAttachments()
 	// Persisted terminal IDs are not identities across application restarts.
 	// History restores neither a live default nor reference authorization. A new
@@ -1620,14 +1634,20 @@ func (state *State) aiShowConversation(id int64, stored []aiSavedMessage) {
 				ai.items = append(ai.items, aiItem{kind: aiTool, call: call, status: aiToolDone, targetLabel: metadata.CallTargets[call.ID]})
 			}
 		case llm.RoleTool:
-			for index := len(ai.items) - 1; index >= 0; index-- {
-				if ai.items[index].kind == aiTool && ai.items[index].call.ID == message.ToolCallID {
-					ai.items[index].result = message.Text
-					break
+			if item := state.aiItemForCall(message.ToolCallID); item != nil {
+				item.result = message.Text
+				if metadata.ToolStatus != nil && *metadata.ToolStatus >= aiToolDone && *metadata.ToolStatus <= aiToolDenied {
+					item.status = *metadata.ToolStatus
+				} else if strings.HasPrefix(message.Text, "Error: ") {
+					item.status = aiToolFailed
 				}
 			}
 		}
+		if metadata.SkillSelection != nil {
+			ai.skillName = *metadata.SkillSelection
+		}
 	}
+	state.aiResumeConversation()
 }
 
 // stripContext removes what was appended to a question: the files attached to it

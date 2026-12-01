@@ -842,6 +842,24 @@ func (s *Store) RenameConversation(id int64, title string) error {
 	return nil
 }
 
+// SetConversationSkill records a local selection after the latest saved
+// message. It leaves that message's original Skill and other metadata intact.
+func (s *Store) SetConversationSkill(id int64, name string) error {
+	res, err := s.db.Exec(`UPDATE messages
+		SET tool_json = json_set(CASE
+			WHEN json_valid(CAST(tool_json AS TEXT))
+			THEN CASE WHEN json_type(CAST(tool_json AS TEXT)) = 'object' THEN CAST(tool_json AS TEXT) ELSE '{}' END
+			ELSE '{}' END, '$.skill_selection', ?)
+		WHERE id = (SELECT id FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1)`, name, id)
+	if err != nil {
+		return wrapDB(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // DeleteConversation removes a conversation and its messages.
 func (s *Store) DeleteConversation(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM conversations WHERE id=?`, id)

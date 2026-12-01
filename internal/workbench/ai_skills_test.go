@@ -108,3 +108,49 @@ func TestSkillPathImportsIntoTheProfileAndKeepsTheTask(t *testing.T) {
 		t.Fatalf("the selected name was not normalized: %q", state.ai.skillName)
 	}
 }
+
+func TestLocalSkillSelectionPersistsWithoutSendingAnotherMessage(t *testing.T) {
+	model := &scriptedModel{turn: func(_ int, _ llm.Request) []llm.Event { return textTurn("Done.") }}
+	state, _ := assistantTestSession(t, model)
+	dir, err := skills.Folder(filepath.Dir(state.options.StatePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		path := filepath.Join(dir, name)
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "SKILL.md"), []byte("Verify the result."), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask(state, "/skill first Inspect the fixture", agent.ModeAsk)
+	pumpUntil(t, state, "saved Skill request", func() bool { return state.ai.run == nil })
+	id := state.ai.conv
+	if id == 0 {
+		t.Fatal("conversation was not saved")
+	}
+	for _, change := range []struct{ command, want string }{
+		{"/skill second", "second"},
+		{"/skills off", ""},
+	} {
+		ask(state, change.command, agent.ModeAsk)
+		state.aiNewConversation()
+		state.aiOpenConversation(id)
+		if state.ai.skillName != change.want {
+			t.Fatalf("after %s, restored %q, want %q", change.command, state.ai.skillName, change.want)
+		}
+	}
+	stored, err := state.ai.store.Messages(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) != 2 || len(state.ai.history) != 2 || len(model.requests) != 1 {
+		t.Fatalf("local selection touched the transcript or provider: stored=%d history=%d calls=%d", len(stored), len(state.ai.history), len(model.requests))
+	}
+	rows := appendAIHistoryRows(nil, stored)
+	if saved := rows[0].metadata.Skill; saved == nil || *saved != "first" {
+		t.Fatal("the original turn's Skill was replaced")
+	}
+}

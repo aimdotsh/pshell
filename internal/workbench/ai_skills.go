@@ -103,6 +103,18 @@ func (state *State) aiSkillInfo(message string) {
 	state.aiMessagesToEnd()
 }
 
+func (state *State) aiSelectSkill(name string) bool {
+	ai := &state.ai
+	if ai.skillName != name && ai.conv != 0 && ai.settings.keepHistory && ai.store != nil {
+		if err := ai.store.SetConversationSkill(ai.conv, name); err != nil {
+			ai.notice = fmt.Sprintf(state.messages.AIPanel.HistorySaveFailedFmt, err)
+			return false
+		}
+	}
+	ai.skillName = name
+	return true
+}
+
 func (state *State) aiLocalSkillCommand(command aiSkillCommand) bool {
 	ai, m := &state.ai, state.messages.AIPanel
 	switch {
@@ -111,13 +123,14 @@ func (state *State) aiLocalSkillCommand(command aiSkillCommand) bool {
 		return false
 	case command.verb == "/skill" && command.name != "":
 		skill, ok := state.aiLoadSkill(command.name)
-		if !ok {
+		if !ok || !state.aiSelectSkill(skill.name) {
 			return false
 		}
-		ai.skillName = skill.name
 		state.aiSkillInfo(fmt.Sprintf(m.SkillActiveFmt, skill.name))
 	case command.verb == "/skills" && command.name == "off" && command.task == "":
-		ai.skillName = ""
+		if !state.aiSelectSkill("") {
+			return false
+		}
 		state.aiSkillInfo(m.SkillOff)
 	case command.verb == "/skills" && command.name == "folder" && command.task == "":
 		dir, err := skills.Folder(filepath.Dir(state.options.StatePath))
