@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"fmt"
+	"pshell/internal/desktop/ocr"
 	"strconv"
 	"time"
 
@@ -769,6 +770,11 @@ func (state *State) paintAIBehaviour(page *settingsPage) {
 		text := settings.maxTextBytes >> 20
 		settingsChoiceRow(page, m.AttachmentTextLimit, m.AttachmentTextLimitDesc, &text, aiTextLimitChoices[:], aiTextLimitLabel,
 			func() { state.aiPut("ai.attachment_text_mib", strconv.Itoa(text)) }, nil)
+		if ocr.Available {
+			page.aiFrameFor(hitAISetDesktopOCR, settingsRowHeight, m.DesktopOCR, m.DesktopOCRDesc, pal.muted, func() {
+				page.switchSlot(hitAISetDesktopOCR, settings.desktopOCR, false, m.DesktopOCR)
+			})
+		}
 		page.aiFrameFor(hitAISetRedact, settingsRowHeight, m.Redact, m.RedactDesc, pal.muted, func() { page.switchSlot(hitAISetRedact, settings.redact, false, m.Redact) })
 		page.aiFrameFor(hitAISetHistory, settingsRowHeight, m.History, m.HistoryDesc, pal.muted, func() { page.switchSlot(hitAISetHistory, settings.keepHistory, false, m.History) })
 		page.aiFrame(settingsRowHeight, m.ClearHistory, description, color, func() {

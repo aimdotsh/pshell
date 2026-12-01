@@ -407,6 +407,11 @@ func Lookup(name string) (Spec, bool) {
 			return spec, true
 		}
 	}
+	for _, spec := range desktopOCRSpecs {
+		if spec.Name == name {
+			return spec, true
+		}
+	}
 	for _, spec := range hostFileSpecs {
 		if spec.Name == name {
 			return spec, true

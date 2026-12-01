@@ -145,6 +145,8 @@ type AIPanelMessages struct {
 	ToolSFTPRemove        string
 	ToolNotesQuery        string
 	ToolNotesEdit         string
+	ToolDesktopInspect    string
+	ToolDesktopClick      string
 	ToolDesktopScreenshot string
 	ToolDesktopMouse      string
 	ToolDesktopKeyboard   string

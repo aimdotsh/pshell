@@ -295,6 +295,10 @@ func aiToolTitle(m i18n.AIPanelMessages, name string) string {
 		return m.Upload
 	case tools.NameDesktopScreenshot:
 		return m.ToolDesktopScreenshot
+	case tools.NameDesktopInspect:
+		return m.ToolDesktopInspect
+	case tools.NameDesktopClick:
+		return m.ToolDesktopClick
 	case tools.NameDesktopMouse:
 		return m.ToolDesktopMouse
 	case tools.NameDesktopKeyboard:
@@ -309,9 +313,9 @@ func aiToolIcon(name string) uint8 {
 		return iconTerminal
 	case tools.NameListSessions:
 		return iconHosts
-	case tools.NameDesktopScreenshot:
+	case tools.NameDesktopScreenshot, tools.NameDesktopInspect:
 		return iconImage
-	case tools.NameDesktopKeyboard, tools.NameDesktopMouse:
+	case tools.NameDesktopKeyboard, tools.NameDesktopMouse, tools.NameDesktopClick:
 		return iconKeyboard
 	}
 	return iconFile

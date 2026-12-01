@@ -79,6 +79,7 @@ var (
 	hitAISetSortLatencyDesc = tree.ID(aiSettingsHits, "ai-set-sort-latency-desc")
 	hitAISetSortNameAsc     = tree.ID(aiSettingsHits, "ai-set-sort-name-asc")
 	hitAISetRedact          = tree.ID(aiSettingsHits, "ai-set-redact")
+	hitAISetDesktopOCR      = tree.ID(aiSettingsHits, "ai-set-desktop-ocr")
 	hitAISetHistory         = tree.ID(aiSettingsHits, "ai-set-history")
 	hitAISetClearHistory    = tree.ID(aiSettingsHits, "ai-set-clear-history")
 	hitAISetMCPEnabled      = tree.ID(aiSettingsHits, "ai-set-mcp-enabled")
@@ -519,6 +520,8 @@ func (state *State) aiSettingsClick(id gfx.ID) bool {
 	case id.Scope() == hitAISetModelReasoning:
 		row, _ := id.In(hitAISetModelReasoning)
 		state.aiOpenModelReasoning(row)
+	case id == hitAISetDesktopOCR:
+		state.aiPut("ai.desktop_ocr", onOff(!state.ai.settings.desktopOCR))
 	case id == hitAISetRedact:
 		state.aiPut("ai.redact", onOff(!state.ai.settings.redact))
 	case id == hitAISetHistory:

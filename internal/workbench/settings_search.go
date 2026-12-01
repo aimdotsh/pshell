@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"pshell/internal/desktop/ocr"
 	"strings"
 
 	"pshell/internal/i18n"
@@ -305,6 +306,9 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
 	group(settingsAssistant, ai.BehaviourTitle, ai.AutoRun, ai.AutoRunDesc)
 	group(settingsAssistant, ai.BehaviourTitle, ai.MaxSteps, ai.MaxStepsDesc)
 	group(settingsAssistant, ai.BehaviourTitle, ai.ContextLines, ai.ContextLinesDesc)
+	if ocr.Available {
+		group(settingsAssistant, ai.BehaviourTitle, ai.DesktopOCR, ai.DesktopOCRDesc)
+	}
 	group(settingsAssistant, ai.BehaviourTitle, ai.Redact, ai.RedactDesc)
 	group(settingsAssistant, ai.BehaviourTitle, ai.History, ai.HistoryDesc)
 	group(settingsAssistant, ai.BehaviourTitle, ai.ClearHistory, ai.ClearHistoryDesc)

@@ -236,6 +236,8 @@ type AISettingsMessages struct {
 	AttachmentTextLimit     string
 	AttachmentTextLimitDesc string
 	Redact                  string
+	DesktopOCR              string
+	DesktopOCRDesc          string
 	RedactDesc              string
 	History                 string
 	HistoryDesc             string

@@ -44,23 +44,28 @@ func (b *aiBackend) DesktopScreenshot(ctx context.Context, args tools.DesktopScr
 	return b.captureDesktopShot(ctx, args.Session, args.MaxEdge)
 }
 
-func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEdge int) (gate.DesktopShot, error) {
-	type rawTarget struct {
-		id       uint32
-		protocol string
-		remote   desktop.Session
-		width    int
-		height   int
-		bgra     []byte
-		activate bool
-	}
-	target, err := aiCall(b.state, ctx, func() (rawTarget, error) {
+type aiDesktopFrame struct {
+	id       uint32
+	protocol string
+	view     *desktopView
+	remote   desktop.Session
+	width    int
+	height   int
+	bgra     []byte
+	activate bool
+	capture  bool
+}
+
+// The callback owns the pixels until it returns, including when the RDP
+// capture reused this request's buffer. OCR can consume them without JPEG.
+func (b *aiBackend) withDesktopFrame(ctx context.Context, handle string, use func(aiDesktopFrame) error) error {
+	target, err := aiCall(b.state, ctx, func() (aiDesktopFrame, error) {
 		session, err := b.session(handle)
 		if err != nil {
-			return rawTarget{}, err
+			return aiDesktopFrame{}, err
 		}
 		if session.desk == nil || session.desk.session == nil || session.desk.ended {
-			return rawTarget{}, errNoDesktopSession
+			return aiDesktopFrame{}, errNoDesktopSession
 		}
 		view := session.desk
 		proto := view.session.Info().Protocol
@@ -68,7 +73,7 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 			proto = strings.ToUpper(string(session.host.Protocol))
 		}
 		if _, ok := view.session.(desktop.ScreenCapturer); ok {
-			return rawTarget{id: session.ID, protocol: proto, remote: view.session, activate: !view.active}, nil
+			return aiDesktopFrame{id: session.ID, protocol: proto, view: view, remote: view.session, activate: !view.active, capture: true}, nil
 		}
 		if !view.active {
 			view.session.SetActive(true)
@@ -77,7 +82,7 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 		// 对未实现 ScreenCapturer 的自定义或测试桌面会话，回退从 UI surface 读取像素。
 		w, h := view.surface.Size()
 		if w <= 0 || h <= 0 {
-			return rawTarget{}, desktop.ErrNoScreen
+			return aiDesktopFrame{}, desktop.ErrNoScreen
 		}
 		bgra := make([]byte, w*h*4)
 		for y := 0; y < h; y++ {
@@ -90,60 +95,69 @@ func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEd
 				bgra[at], bgra[at+1], bgra[at+2], bgra[at+3] = blue, green, red, alpha
 			}
 		}
-		return rawTarget{id: session.ID, protocol: proto, width: w, height: h, bgra: bgra}, nil
+		return aiDesktopFrame{id: session.ID, protocol: proto, view: view, remote: view.session, width: w, height: h, bgra: bgra}, nil
 	})
 	if err != nil {
-		return gate.DesktopShot{}, err
+		return err
 	}
-	width, height, bgra := target.width, target.height, target.bgra
-	if target.remote != nil {
+	if target.capture {
 		if target.activate {
 			target.remote.SetActive(true)
 		}
 		if capturer, ok := target.remote.(desktop.ScratchCapturer); ok {
 			b.captureMu.Lock()
 			defer b.captureMu.Unlock()
-			width, height, bgra, err = capturer.CaptureScreenInto(b.capturePixels)
-			if err == nil && cap(bgra) <= 64<<20 {
-				b.capturePixels = bgra[:0]
+			target.width, target.height, target.bgra, err = capturer.CaptureScreenInto(b.capturePixels)
+			if err == nil && cap(target.bgra) <= 64<<20 {
+				b.capturePixels = target.bgra[:0]
 			}
 		} else {
-			width, height, bgra, err = target.remote.(desktop.ScreenCapturer).CaptureScreen()
+			target.width, target.height, target.bgra, err = target.remote.(desktop.ScreenCapturer).CaptureScreen()
 		}
 		if err != nil {
-			return gate.DesktopShot{}, err
+			return err
 		}
 	}
-	encoded, err := desktop.EncodeScreenshotJPEG(width, height, bgra, maxEdge, desktop.DefaultScreenshotJPEGQuality)
-	if err != nil {
-		return gate.DesktopShot{}, err
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	b.mu.Lock()
-	if b.desktopScales == nil {
-		b.desktopScales = make(map[uint32]aiDesktopScale)
-	}
-	prev := b.desktopScales[target.id]
-	prev.imageWidth = encoded.ImageWidth
-	prev.imageHeight = encoded.ImageHeight
-	prev.desktopWidth = encoded.DesktopWidth
-	prev.desktopHeight = encoded.DesktopHeight
-	b.desktopScales[target.id] = prev
-	b.mu.Unlock()
+	return use(target)
+}
 
-	return gate.DesktopShot{
-		Image:         llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG},
-		ImageWidth:    encoded.ImageWidth,
-		ImageHeight:   encoded.ImageHeight,
-		DesktopWidth:  encoded.DesktopWidth,
-		DesktopHeight: encoded.DesktopHeight,
-		Protocol:      target.protocol,
-	}, nil
+func (b *aiBackend) captureDesktopShot(ctx context.Context, handle string, maxEdge int) (shot gate.DesktopShot, err error) {
+	err = b.withDesktopFrame(ctx, handle, func(frame aiDesktopFrame) error {
+		encoded, err := desktop.EncodeScreenshotJPEG(frame.width, frame.height, frame.bgra, maxEdge, desktop.DefaultScreenshotJPEGQuality)
+		if err != nil {
+			return err
+		}
+		b.mu.Lock()
+		if b.desktopScales == nil {
+			b.desktopScales = make(map[uint32]aiDesktopScale)
+		}
+		prev := b.desktopScales[frame.id]
+		prev.imageWidth = encoded.ImageWidth
+		prev.imageHeight = encoded.ImageHeight
+		prev.desktopWidth = encoded.DesktopWidth
+		prev.desktopHeight = encoded.DesktopHeight
+		b.desktopScales[frame.id] = prev
+		b.mu.Unlock()
+
+		shot = gate.DesktopShot{
+			Image:      llm.Image{MediaType: llm.ImageJPEG, Data: encoded.JPEG},
+			ImageWidth: encoded.ImageWidth, ImageHeight: encoded.ImageHeight,
+			DesktopWidth: encoded.DesktopWidth, DesktopHeight: encoded.DesktopHeight,
+			Protocol: frame.protocol,
+		}
+		return nil
+	})
+	return shot, err
 }
 
 // DesktopMouse 在目标远程桌面上执行指针移动、点击、双击、右键、拖拽或滚轮操作。
 func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArgs) (gate.DesktopActionResult, error) {
 	type mouseTarget struct {
 		id      uint32
+		view    *desktopView
 		remote  desktop.Session
 		width   int
 		height  int
@@ -171,6 +185,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 		}
 		return mouseTarget{
 			id:      session.ID,
+			view:    view,
 			remote:  view.session,
 			width:   w,
 			height:  h,
@@ -293,18 +308,21 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	b.desktopScales[target.id] = updated
 	b.mu.Unlock()
 
+	b.noteDesktopPointer(ctx, args.Session, target.view, rx, ry, buttons)
+	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
+}
+
+func (b *aiBackend) noteDesktopPointer(ctx context.Context, handle string, view *desktopView, x, y int, buttons desktop.Buttons) {
 	_, _ = aiCall(b.state, ctx, func() (struct{}, error) {
-		if session, err := b.session(args.Session); err == nil && session.desk != nil {
-			session.desk.buttons = buttons
-			session.desk.remoteX, session.desk.remoteY, session.desk.hasRemotePointer = rx, ry, true
+		if session, err := b.session(handle); err == nil && session.desk == view {
+			view.buttons = buttons
+			view.remoteX, view.remoteY, view.hasRemotePointer = x, y, true
 		}
 		if b.state.options.Invalidate != nil {
 			b.state.options.Invalidate()
 		}
 		return struct{}{}, nil
 	})
-
-	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
 }
 
 // DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。

@@ -170,3 +170,26 @@ func TestDesktopDisclosureIsIndependentOfFullAccessAndScopedToTheSession(t *test
 		t.Fatalf("a new request needs a fresh approval: %+v, asked=%d", result, asked)
 	}
 }
+
+func TestDesktopOCRBlocksImageToolsAndKeyboardCapture(t *testing.T) {
+	backend := &mockDesktopBackend{shotErr: errors.New("must not capture")}
+	g := Gate{
+		Backend: backend, DesktopOCR: true,
+		Target: &SessionInfo{ID: "1", Desktop: true, Ready: true},
+		Policy: risk.Policy{Enabled: true, AutoUpTo: risk.Medium},
+		Mode:   ModeAsk,
+	}
+	if result := g.Run(t.Context(), tools.NameDesktopScreenshot, []byte(`{}`)); !result.Denied {
+		t.Fatalf("local OCR mode allowed a screenshot: %+v", result)
+	}
+	if result := g.Run(t.Context(), tools.NameDesktopMouse, []byte(`{"action":"click","x":10,"y":10,"screenshot":false}`)); !result.Denied {
+		t.Fatalf("local OCR mode allowed a coordinate click: %+v", result)
+	}
+	keyboard := g.Run(t.Context(), tools.NameDesktopKeyboard, []byte(`{"action":"key","key":"Tab","screenshot":true}`))
+	if keyboard.IsError || len(keyboard.Images) != 0 || keyboard.Text != "typed" || len(backend.keys) != 1 {
+		t.Fatalf("keyboard tool returned a capture or did not send the key: %+v", keyboard)
+	}
+	if backend.shots != 0 || backend.clicks != 0 {
+		t.Fatalf("legacy desktop actions ran: screenshots=%d clicks=%d", backend.shots, backend.clicks)
+	}
+}

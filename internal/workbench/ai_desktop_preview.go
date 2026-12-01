@@ -28,7 +28,8 @@ type aiDesktopPreview struct {
 }
 
 func aiDesktopTool(name string) bool {
-	return name == tools.NameDesktopScreenshot || name == tools.NameDesktopMouse || name == tools.NameDesktopKeyboard
+	return name == tools.NameDesktopScreenshot || name == tools.NameDesktopMouse || name == tools.NameDesktopKeyboard ||
+		name == tools.NameDesktopInspect || name == tools.NameDesktopClick
 }
 
 func aiDesktopActionTitle(m i18n.AIPanelMessages, call llm.ToolCall) string {

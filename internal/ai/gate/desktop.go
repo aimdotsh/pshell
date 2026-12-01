@@ -54,8 +54,12 @@ func NewDesktopDisclosure(recipient string) *DesktopDisclosure {
 }
 
 func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Result {
+	tool, data := tools.NameDesktopScreenshot, "screenshots"
+	if g.DesktopOCR {
+		tool, data = tools.NameDesktopInspect, "text recognized from the screen"
+	}
 	if g.Approver == nil || session == "" {
-		return &Result{Text: "sharing remote desktop screenshots requires a named session and explicit approval", IsError: true, Denied: true}
+		return &Result{Text: "sharing remote desktop " + data + " requires a named session and explicit approval", IsError: true, Denied: true}
 	}
 
 	recipient := "the connected MCP client"
@@ -69,7 +73,7 @@ func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Res
 		result := failure(ctx.Err())
 		return &result
 	}
-	declined := &Result{Text: "the user declined to share screenshots from this session", IsError: true, Denied: true}
+	declined := &Result{Text: "the user declined to share " + data + " from this session", IsError: true, Denied: true}
 	if disclosure != nil {
 		if approved, decided := disclosure.decisions[session]; decided {
 			if approved {
@@ -98,12 +102,12 @@ func (g Gate) approveDesktopDisclosure(ctx context.Context, session string) *Res
 		}
 	}
 	approved, _, err := g.Approver(ctx, Request{
-		Tool: tools.NameDesktopScreenshot, Kind: tools.Read, Session: session, SessionLabel: label,
-		Summary:    "Share screenshots from this remote desktop with " + recipient,
+		Tool: tool, Kind: tools.Read, Session: session, SessionLabel: label,
+		Summary:    "Share " + data + " from this remote desktop with " + recipient,
 		Assessment: risk.Assessment{Level: risk.High, Reasons: []string{"the screen may contain credentials or private information"}},
 	})
 	if err != nil {
-		return &Result{Text: "screenshot approval failed: " + err.Error(), IsError: true, Denied: true}
+		return &Result{Text: "remote desktop sharing approval failed: " + err.Error(), IsError: true, Denied: true}
 	}
 	if ctx.Err() != nil {
 		result := failure(ctx.Err())
@@ -246,6 +250,12 @@ func (out DesktopActionResult) result(screenshot bool) Result {
 }
 
 func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Result, bool) {
+	if name == tools.NameDesktopInspect || name == tools.NameDesktopClick {
+		return g.runDesktopOCR(ctx, name, raw), true
+	}
+	if g.DesktopOCR && (name == tools.NameDesktopScreenshot || name == tools.NameDesktopMouse) {
+		return Result{Text: "local OCR mode uses desktop_inspect and desktop_click", IsError: true, Denied: true}, true
+	}
 	switch name {
 	case tools.NameDesktopScreenshot, tools.NameDesktopMouse, tools.NameDesktopKeyboard:
 	default:
@@ -298,6 +308,9 @@ func (g Gate) runDesktopTool(ctx context.Context, name string, raw []byte) (Resu
 		args, err := tools.DecodeDesktopKeyboard(raw)
 		if err != nil {
 			return failure(err), true
+		}
+		if g.DesktopOCR {
+			args.Screenshot = false
 		}
 		if args.Session, err = g.targetSession(args.Session); err != nil {
 			return failure(err), true
