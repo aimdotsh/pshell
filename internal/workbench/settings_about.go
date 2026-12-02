@@ -305,6 +305,7 @@ func (state *State) paintAboutSettings(page *settingsPage) {
 				}, func() {
 					page.linkCard(hitAboutViva, aboutVivaMark, m.About.Viva, m.About.VivaDescription)
 				})
+				// The fifth Project card spans the row because it has no partner.
 				page.linkCard(hitAboutSite, aboutSiteMark, m.About.Website, m.About.WebsiteDescription)
 			})
 		})
