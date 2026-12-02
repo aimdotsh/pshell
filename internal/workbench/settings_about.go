@@ -19,6 +19,8 @@ import (
 // Where the project and its community are. A moved group or site is changed in
 // one place, so the page and its help text cannot drift apart.
 const (
+	aboutSiteURL     = "https://pshell.liups.com"
+	aboutHelpURL     = "https://pshell.liups.com/zh/docs/"
 	aboutIssuesURL   = "https://github.com/aimdotsh/pshell/issues"
 	aboutRepoURL     = "https://github.com/aimdotsh/pshell"
 	aboutUpstreamURL = "https://github.com/t8y2/motty"
@@ -54,6 +56,7 @@ var (
 )
 
 var (
+	aboutSiteMark = linkMark{icon: iconGlobe, chip: aboutMarkTile, ink: gfx.RGB(0x18, 0x17, 0x17), size: 17}
 	aboutRepoMark = linkMark{icon: iconGitHub, chip: aboutMarkTile, ink: gfx.RGB(0x18, 0x17, 0x17), size: 17}
 	aboutDocsMark = linkMark{picture: aboutIconTile}
 	aboutVivaMark = linkMark{picture: aboutVivaTile}
@@ -69,6 +72,7 @@ var aboutVivaTile = embeddedBitmap(assets.VivaTile, 1<<60|4)
 var (
 	hitAboutCopyInfo = tree.ID(settingsHits, "settings-about-copy")
 	hitAboutIssues   = tree.ID(settingsHits, "settings-about-issues")
+	hitAboutSite     = tree.ID(settingsHits, "settings-about-site")
 	hitAboutRepo     = tree.ID(settingsHits, "settings-about-repo")
 	hitAboutDocs     = tree.ID(settingsHits, "settings-about-docs")
 	hitAboutViva     = tree.ID(settingsHits, "settings-about-viva")
@@ -301,6 +305,7 @@ func (state *State) paintAboutSettings(page *settingsPage) {
 				}, func() {
 					page.linkCard(hitAboutViva, aboutVivaMark, m.About.Viva, m.About.VivaDescription)
 				})
+				page.linkCard(hitAboutSite, aboutSiteMark, m.About.Website, m.About.WebsiteDescription)
 			})
 		})
 	})
@@ -312,6 +317,8 @@ func (state *State) clickAboutSettings(id gfx.ID) bool {
 	switch id {
 	case hitAboutCopyInfo:
 		state.copyAboutInfo()
+	case hitAboutSite:
+		state.openExternal(aboutSiteURL)
 	case hitAboutIssues:
 		state.openExternal(aboutIssuesURL)
 	case hitAboutRepo:

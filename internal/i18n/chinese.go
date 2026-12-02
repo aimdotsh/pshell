@@ -482,6 +482,8 @@ var ChineseMessages = Messages{
 	SFTPInsertPath:                         "把路径输入终端",
 	MenuCut:                                "剪切",
 	MenuCopy:                               "复制",
+	MenuHelp:                               "帮助",
+	MenuAbout:                              "关于",
 	MenuFile:                               "文件",
 	MenuEdit:                               "编辑",
 	MenuView:                               "视图",
@@ -3271,6 +3273,9 @@ var chineseAbout = AboutMessages{
 	VivaDescription:   "pshell 所用的 Go 优先、GPU 原生桌面框架。",
 	Join:              "加入",
 	Open:              "打开",
+
+	Website:            "官方网站",
+	WebsiteDescription: "访问 pshell 官方网站。",
 }
 
 var chineseToolbars = ToolbarMessages{
