@@ -26,7 +26,7 @@ import (
 )
 
 // Current is the version of this build. A test keeps it equal to viva.toml's.
-const Current = "0.5.10"
+const Current = "0.5.12"
 
 // 离线安全定制版已清空全部在线更新源地址，确保编译产物不含外部更新域名。
 const Feed = ""

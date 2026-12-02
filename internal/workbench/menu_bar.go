@@ -17,6 +17,7 @@ import (
 // one.
 func (state *State) MenuBar() []app.Menu {
 	hasSession := state.menuBarHasSession()
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
 	item := func(action shortcutAction, disabled bool) app.MenuBarItem {
 		return app.MenuBarItem{
 			Title:    state.shortcutActionLabel(action),
@@ -32,6 +33,9 @@ func (state *State) MenuBar() []app.Menu {
 			item(shortcutLocalTerminal, false),
 			{Separator: true},
 			item(shortcutCloseTab, !hasSession),
+			{Separator: true},
+			{Title: state.sshLogMenuLabel(session), Disabled: !state.canToggleSSHLog(session), OnSelect: state.runSSHLogMenuAction},
+			{Title: state.messages.SessionLogs.OpenSSHLogFolder, Disabled: !state.canToggleSSHLog(session), OnSelect: state.runSSHLogFolderMenuAction},
 			{Separator: true},
 			item(shortcutSettings, false),
 		}},
@@ -62,7 +66,9 @@ func (state *State) syncMenuBar() {
 	if state.setMenuBar == nil {
 		return
 	}
-	signature := fmt.Sprintf("%t|%t|%d|%s|%d", state.appAccessBlocked(), state.menuBarHasSession(), state.activeSessionID, state.messages.MenuFile, state.shortcuts.revision)
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
+	signature := fmt.Sprintf("%t|%t|%d|%s|%d|%t|%s", state.appAccessBlocked(), state.menuBarHasSession(), state.activeSessionID,
+		state.messages.MenuFile, state.shortcuts.revision, state.canToggleSSHLog(session), state.sshLogMenuLabel(session))
 	if signature == state.menuBarSig {
 		return
 	}
@@ -75,6 +81,18 @@ func (state *State) syncMenuBar() {
 func (state *State) menuBarHasSession() bool {
 	session, ok := state.sessionByIDPointer(state.activeSessionID)
 	return ok && session.term != nil
+}
+
+func (state *State) runSSHLogMenuAction() gfx.EventResult {
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
+	changed := !state.callbacksClosed.Load() && state.toggleSSHOutputLog(session)
+	return gfx.EventResult{Handled: changed, Repaint: changed}
+}
+
+func (state *State) runSSHLogFolderMenuAction() gfx.EventResult {
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
+	handled := !state.callbacksClosed.Load() && state.openSSHSessionLogFolder(session)
+	return gfx.EventResult{Handled: handled, Repaint: handled}
 }
 
 // runMenuAction runs one of the window's own shortcut actions from a menu

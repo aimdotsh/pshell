@@ -3151,7 +3151,7 @@ func isHostTagsTarget(id gfx.ID) bool {
 func isDialogField(id gfx.ID) bool {
 	switch id {
 	case hitDialogLabel, hitDialogAddress, hitDialogUser, hitDialogPassword, hitDialogPassphrase, hitDialogGroup, hitDialogPort, hitDialogTags,
-		hitDialogIdleInterval, hitDialogIdleCustomInput, hitDialogResolution:
+		hitDialogIdleInterval, hitDialogIdleCustomInput, hitDialogResolution, hitDialogSSHLogDir, hitDialogSSHLogName:
 		return true
 	}
 	return false
@@ -3180,6 +3180,10 @@ func fieldForDialogHit(id gfx.ID) hostField {
 		return fieldIdleInputCustom
 	case hitDialogResolution:
 		return fieldResolution
+	case hitDialogSSHLogDir:
+		return fieldSSHLogDir
+	case hitDialogSSHLogName:
+		return fieldSSHLogName
 	default:
 		return fieldPort
 	}

@@ -105,9 +105,10 @@ type hostEditor struct {
 	agentAccess        bool
 	agentAccessChanged bool
 	// noHistory is the host's "Don't record commands" switch.
-	noHistory          bool
-	autoSSHLog         bool
-	loginFailurePolicy loginFailurePolicy
+	noHistory             bool
+	autoSSHLog            bool
+	sshLogDir, sshLogName text.Editor
+	loginFailurePolicy    loginFailurePolicy
 	// proxy is nil to inherit the global proxy, ProxyNone to force a direct
 	// connection, or a dedicated proxy. proxyProfile names a saved proxy profile
 	// instead, with proxyBypass as this host's own direct list. proxyPassword is
@@ -180,6 +181,8 @@ const (
 	fieldIdleInterval
 	fieldIdleInputCustom
 	fieldResolution
+	fieldSSHLogDir
+	fieldSSHLogName
 	fieldCount
 )
 
@@ -212,6 +215,10 @@ func (editor *hostEditor) field(field hostField) *text.Editor {
 		return &editor.idleInterval
 	case fieldResolution:
 		return &editor.resolutionCustom
+	case fieldSSHLogDir:
+		return &editor.sshLogDir
+	case fieldSSHLogName:
+		return &editor.sshLogName
 	case fieldIdleInputCustom:
 		return &editor.idleInputCustom
 	default:
@@ -323,6 +330,16 @@ func (editor *hostEditor) validate(hosts []Host, ignoreID uint32, messages i18n.
 		editor.advancedOpen = true
 		return messages.Tools.ErrLoginCommand
 	}
+	if editor.protocol == protocolSSH && !editor.moshTerminal() {
+		if !validSSHLogDir(editor.value(fieldSSHLogDir)) {
+			editor.advancedOpen = true
+			return messages.SessionLogs.SSHLogInvalidDir
+		}
+		if !validSSHLogName(editor.value(fieldSSHLogName)) {
+			editor.advancedOpen = true
+			return messages.SessionLogs.SSHLogInvalidName
+		}
+	}
 	if editor.moshTerminal() && editor.encoding != "" && editor.encoding != charset.UTF8 {
 		return messages.Tools.ErrMoshEncoding
 	}
@@ -401,10 +418,14 @@ func (editor *hostEditor) load(host Host) {
 	editor.interactiveOnly = host.InteractiveOnly
 	editor.noHistory = host.NoHistory
 	editor.autoSSHLog = host.AutoSSHLog
+	editor.sshLogDir, editor.sshLogName = text.Editor{}, text.Editor{}
+	editor.sshLogDir.Insert(host.SSHLogDir)
+	editor.sshLogName.Insert(host.SSHLogName)
 	editor.proxy, editor.proxyProfile, editor.proxyBypass = cloneOutboundProxy(host.Proxy), host.ProxyProfile, host.ProxyBypass
 	editor.proxyPassword = ""
 	editor.transfer = host.Transfer
-	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.AutoSSHLog || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
+	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.AutoSSHLog ||
+		host.SSHLogDir != "" || host.SSHLogName != "" || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
 	if idleKeepAliveProtocol(host.Protocol) && (host.IdleKeepAlive > 0 || host.IdleInput != idleInputProtocolDefault) {
 		editor.advancedOpen = true
 	}
@@ -532,7 +553,10 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.AgentForward = editor.agentForward
 		host.InteractiveOnly = editor.interactiveOnly
 		host.NoHistory = editor.noHistory
-		host.AutoSSHLog = !editor.moshTerminal() && editor.autoSSHLog
+		if !editor.moshTerminal() {
+			host.AutoSSHLog = editor.autoSSHLog
+			host.SSHLogDir, host.SSHLogName = editor.value(fieldSSHLogDir), editor.value(fieldSSHLogName)
+		}
 		host.LoginCommand = editor.value(fieldLoginCommand)
 		host.LoginCommandPolicy = editor.loginFailurePolicy
 		host.RemoteLogPaths = editor.remoteLogPaths
@@ -595,6 +619,7 @@ func (editor *hostEditor) reset() {
 	editor.authOpen, editor.identityOpen, editor.credentialOpen = false, false, false
 	editor.forwardX11, editor.agentForward, editor.noHistory, editor.transfer = false, false, false, transferAuto
 	editor.autoSSHLog = false
+	editor.sshLogDir, editor.sshLogName = text.Editor{}, text.Editor{}
 	editor.agentAccess = false
 	editor.agentAccessChanged = false
 	editor.proxy, editor.proxyPassword = nil, ""

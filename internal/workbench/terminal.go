@@ -1276,7 +1276,9 @@ func (state *State) shellOpened(session *Session, shell Shell, err error) {
 		t.decoder.Reset()
 	}
 	t.shell = shell
-	state.startSSHOutputLog(session)
+	if session.host.AutoSSHLog {
+		state.startSSHOutputLog(session, false)
+	}
 	t.shellSize = state.terminalSize(t.screen.Size())
 	t.shellWaiting = false
 	t.shellOpened = state.now()

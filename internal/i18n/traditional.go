@@ -3499,6 +3499,15 @@ var traditionalRemoteLogs = RemoteLogMessages{
 
 var traditionalSessionLogs = SessionLogsMessages{
 	AutoSSHLog:           "連線後自動儲存 SSH 終端機日誌",
+	StartSSHLog:          "開始記錄 SSH 日誌",
+	StopSSHLog:           "停止記錄 SSH 日誌",
+	SSHLogDir:            "日誌儲存資料夾",
+	SSHLogDefaultDir:     "留空時使用目前設定檔的 ssh-logs 資料夾",
+	SSHLogBrowse:         "選擇日誌資料夾",
+	SSHLogName:           "日誌檔名",
+	SSHLogDefaultName:    "例如 維護記錄.log（留空時自動命名）",
+	SSHLogInvalidDir:     "請選擇日誌資料夾，或輸入本機資料夾的絕對路徑。",
+	SSHLogInvalidName:    "請輸入有效的日誌檔名，最多 160 位元組。",
 	OpenSSHLogFolder:     "開啟 SSH 日誌資料夾",
 	SSHLogWriteFailedFmt: "無法儲存 SSH 終端機日誌（%s）。",
 	ApplyRange:           "應用範圍",

@@ -36,6 +36,7 @@ type hostFormScroll struct {
 	fieldIdleInterval, fieldIdleCustomInput                         dialogField
 	fieldAlgoCustom, fieldLoginCommand, fieldOTP                    dialogField
 	fieldResolution                                                 dialogField
+	fieldSSHLogDir, fieldSSHLogName                                 dialogField
 	wslUserField, wslDirectoryField, wslCommandField                dialogField
 	wslDistroField                                                  ui.FormFieldState
 	wslDistroBox                                                    ui.Box
@@ -143,7 +144,7 @@ type hostFormBody struct {
 	advancedHeader, advancedHeaderIcon ui.Box
 	// fields are the page's text fields of this frame, for the tab ring: a control
 	// outside the clipped viewport is still reachable from the keyboard.
-	fields     [10]hostFormFieldRef
+	fields     [12]hostFormFieldRef
 	fieldCount int
 }
 
