@@ -343,6 +343,7 @@ func (state *State) eachSettingsEntry(add func(settingsEntry)) {
 	row(settingsAbout, tools.GeneralUpdateStartup, tools.GeneralUpdateStartupDescription)
 	row(settingsAbout, tools.GeneralUpdate, tools.GeneralUpdateDescription)
 	row(settingsAbout, about.Issues, about.IssuesDescription)
+	row(settingsAbout, about.Website, about.WebsiteDescription)
 	row(settingsAbout, about.Repo, about.RepoDescription)
 	row(settingsAbout, about.Docs, about.DocsDescription)
 	row(settingsAbout, about.Viva, about.VivaDescription)

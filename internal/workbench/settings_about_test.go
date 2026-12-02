@@ -71,7 +71,7 @@ func TestAboutShowsTheBuildAndOpensTheCommunityLinks(t *testing.T) {
 	}
 	facts := aboutFacts()
 	tools := state.messages.Tools
-	for _, want := range []string{about.Tagline, about.InfoTitle, about.UpdateTitle, tools.GeneralUpdateStartup, tools.GeneralUpdate, about.ProjectTitle, about.Repo, about.Issues, about.Docs, about.Viva, facts.platform, facts.runtime} {
+	for _, want := range []string{about.Tagline, about.InfoTitle, about.UpdateTitle, tools.GeneralUpdateStartup, tools.GeneralUpdate, about.ProjectTitle, about.Repo, about.Issues, about.Docs, about.Viva, facts.versionText, facts.platform, facts.runtime} {
 		if !contains(texts, want) {
 			t.Errorf("the About page does not paint %q", want)
 		}
@@ -120,4 +120,35 @@ func TestAboutShowsTheBuildAndOpensTheCommunityLinks(t *testing.T) {
 			t.Errorf("%d opened %v, want %q", link.id, opened, link.url)
 		}
 	}
+}
+
+func TestAboutWebsiteIsSearchableAndOpensFromTheCard(t *testing.T) {
+	options := testOptions(t)
+	var opened string
+	options.OpenURL = func(url string) error {
+		opened = url
+		return nil
+	}
+	state := newTestState(t, options)
+	state.setLanguage(i18n.English)
+	const label = "Official Website"
+	searchSettings(t, state, label)
+	for index, row := range state.settings.results[:state.settings.count] {
+		if row.category == settingsAbout && row.label == label {
+			state.Click(hitSettingsResultList.At(index))
+			var canvas gfx.Canvas
+			state.Paint(&canvas, gfx.Size{Width: 1400, Height: 1200})
+			for _, hit := range canvas.Hits() {
+				if hit.Label == label {
+					state.Click(hit.ID)
+					if opened != "https://pshell.liups.com" {
+						t.Fatalf("website card opened %q", opened)
+					}
+					return
+				}
+			}
+			t.Fatal("About did not paint the official website card")
+		}
+	}
+	t.Fatal("settings search did not find the official website")
 }

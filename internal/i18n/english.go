@@ -482,6 +482,8 @@ var EnglishMessages = Messages{
 	SFTPInsertPath:                         "Type the path into the terminal",
 	MenuCut:                                "Cut",
 	MenuCopy:                               "Copy",
+	MenuHelp:                               "Help",
+	MenuAbout:                              "About",
 	MenuFile:                               "File",
 	MenuEdit:                               "Edit",
 	MenuView:                               "View",
@@ -3271,6 +3273,9 @@ var englishAbout = AboutMessages{
 	VivaDescription:   "The Go-first, GPU-native desktop framework pshell is built on.",
 	Join:              "Join",
 	Open:              "Open",
+
+	Website:            "Official Website",
+	WebsiteDescription: "Visit the pshell project website.",
 }
 
 var englishToolbars = ToolbarMessages{

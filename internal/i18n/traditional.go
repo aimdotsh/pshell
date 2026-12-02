@@ -482,6 +482,8 @@ var TraditionalMessages = Messages{
 	SFTPInsertPath:                         "把路徑輸入終端機",
 	MenuCut:                                "剪下",
 	MenuCopy:                               "複製",
+	MenuHelp:                               "幫助",
+	MenuAbout:                              "關於",
 	MenuFile:                               "檔案",
 	MenuEdit:                               "編輯",
 	MenuView:                               "檢視",
@@ -3270,6 +3272,9 @@ var traditionalAbout = AboutMessages{
 	VivaDescription:   "pshell 所用的 Go 優先、GPU 原生桌面框架。",
 	Join:              "加入",
 	Open:              "開啟",
+
+	Website:            "官方網站",
+	WebsiteDescription: "存取 pshell 官方網站。",
 }
 
 var traditionalToolbars = ToolbarMessages{

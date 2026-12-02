@@ -447,6 +447,8 @@ type Messages struct {
 	SFTPInsertPath                         string
 	MenuCut                                string
 	MenuCopy                               string
+	MenuHelp                               string
+	MenuAbout                              string
 	MenuFile                               string
 	MenuEdit                               string
 	MenuView                               string

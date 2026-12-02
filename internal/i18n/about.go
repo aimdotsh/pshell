@@ -38,6 +38,10 @@ type AboutMessages struct {
 	RepoDescription   string
 	Docs              string
 	DocsDescription   string
+
+	Website            string
+	WebsiteDescription string
+
 	// Viva is the desktop framework pshell is built on, listed with the project
 	// like the repository and upstream attribution.
 	Viva            string

@@ -11,7 +11,7 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
-// MenuBar is the File/Edit/View menu the macOS application menu bar shows. Its
+// MenuBar supplies the workbench menus the macOS menu bar shows. Its
 // entries are the shortcuts the user kept, so a remapped key shows the key the
 // application listens for; a session-less window disables the entries that need
 // one.
@@ -24,6 +24,19 @@ func (state *State) MenuBar() []app.Menu {
 			Shortcut: state.shortcuts.chords.Chord(action),
 			Disabled: disabled || state.appAccessBlocked(),
 			OnSelect: func() gfx.EventResult { return state.runMenuAction(action) },
+		}
+	}
+	helpItem := func(title string, action func()) app.MenuBarItem {
+		return app.MenuBarItem{
+			Title:    title,
+			Disabled: state.appAccessBlocked(),
+			OnSelect: func() gfx.EventResult {
+				if state.closed || state.callbacksClosed.Load() || state.appAccessBlocked() {
+					return gfx.EventResult{}
+				}
+				action()
+				return gfx.EventResult{Handled: true, Repaint: true}
+			},
 		}
 	}
 	return []app.Menu{
@@ -54,6 +67,10 @@ func (state *State) MenuBar() []app.Menu {
 			item(shortcutZoomIn, false),
 			item(shortcutZoomOut, false),
 			item(shortcutZoomReset, false),
+		}},
+		{Title: state.messages.MenuHelp, Items: []app.MenuBarItem{
+			helpItem(state.messages.MenuAbout, func() { state.openSettingsCategory(settingsAbout) }),
+			helpItem(state.messages.MenuHelp, func() { state.openExternal(aboutHelpURL) }),
 		}},
 	}
 }
