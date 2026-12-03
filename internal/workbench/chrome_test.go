@@ -496,6 +496,7 @@ func TestPalettesKeepTextReadable(t *testing.T) {
 
 func TestDialogFieldsShowEachHintOnlyOnce(t *testing.T) {
 	state := newTestState(t, testOptions(t))
+	state.hostCatalog.systemUser = "tester"
 	state.Click(hitAddHost)
 	_, texts := paintedTexts(state)
 	m := state.messages

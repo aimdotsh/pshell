@@ -305,7 +305,7 @@ func TestCustomWindowsInstallsUseRegistrationAndWriteAccess(t *testing.T) {
 			if test.dir == custom {
 				env.LocalAppData = ""
 			} // Custom installs do not depend on the default location.
-			install, why := Detect(filepath.Join(test.dir, "motty.exe"), env)
+			install, why := Detect(filepath.Join(test.dir, "pshell.exe"), env)
 			if why != test.why {
 				t.Fatalf("reason=%v, want %v", why, test.why)
 			}
@@ -348,7 +348,7 @@ func TestOnlyAnUnmanagedWindowsPortableCopyReplacesItsExecutable(t *testing.T) {
 				},
 				WindowsUserDir: test.registered,
 			}
-			install, reason := Detect(filepath.Join(test.dir, "motty.exe"), env)
+			install, reason := Detect(filepath.Join(test.dir, "pshell.exe"), env)
 			if install.Kind != test.wantKind || reason != test.wantReason {
 				t.Fatalf("%+v, %v; want %v, %v", install, reason, test.wantKind, test.wantReason)
 			}
@@ -364,14 +364,14 @@ func TestWindowsInstallsAreRecognisedByTheirInstallerDirectory(t *testing.T) {
 	if filepath.Separator != '\\' {
 		t.Skip("Windows paths")
 	}
-	if install, why := Detect(`C:\Users\me\AppData\Local\Programs\Motty\motty.exe`, env); install.Kind != KindWindowsSetup || why != ReasonNone {
+	if install, why := Detect(`C:\Users\me\AppData\Local\Programs\Motty\pshell.exe`, env); install.Kind != KindWindowsSetup || why != ReasonNone {
 		t.Errorf("installer directory: %v %v", install.Kind, why)
 	}
-	if _, why := Detect(`C:\Tools\motty.exe`, env); why != ReasonNotUserInstall {
+	if _, why := Detect(`C:\Tools\pshell.exe`, env); why != ReasonNotUserInstall {
 		t.Errorf("portable: %v", why)
 	}
 	env.ProgramFiles = []string{`C:\Program Files`}
-	if _, why := Detect(`C:\Program Files\Motty\motty.exe`, env); why != ReasonSystemInstall {
+	if _, why := Detect(`C:\Program Files\Motty\pshell.exe`, env); why != ReasonSystemInstall {
 		t.Errorf("Program Files: %v", why)
 	}
 }

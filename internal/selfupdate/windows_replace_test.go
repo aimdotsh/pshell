@@ -13,11 +13,11 @@ func TestWindowsExecutableReplacement(t *testing.T) {
 	for _, mode := range []string{"success", "failure", "partial", "missing", "empty"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
-			exe := filepath.Join(root, "motty.exe")
+			exe := filepath.Join(root, "pshell.exe")
 			if err := os.WriteFile(exe, []byte("old"), 0700); err != nil {
 				t.Fatal(err)
 			}
-			err := replaceWindowsExecutable(root, "motty.exe", func() error {
+			err := replaceWindowsExecutable(root, "pshell.exe", func() error {
 				if _, err := os.Stat(exe); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("old image still at install path: %v", err)
 				}
@@ -76,7 +76,7 @@ func TestWindowsExecutableRetirementFailureDoesNotRunInstaller(t *testing.T) {
 
 func TestRetiredImageCleanupPreservesOtherContents(t *testing.T) {
 	root := t.TempDir()
-	prefix := ".motty.exe-update-"
+	prefix := ".pshell.exe-update-"
 	dir, err := os.MkdirTemp(root, prefix)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func TestRetiredImageCleanupPreservesOtherContents(t *testing.T) {
 
 func TestFailedRetirementPreservesEarlierRecoveryCopy(t *testing.T) {
 	root := t.TempDir()
-	dir, err := os.MkdirTemp(root, ".motty.exe-update-")
+	dir, err := os.MkdirTemp(root, ".pshell.exe-update-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestFailedRetirementPreservesEarlierRecoveryCopy(t *testing.T) {
 	if err := os.WriteFile(previous, []byte("recovery"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	err = replaceWindowsExecutable(root, "motty.exe", func() error { t.Fatal("installer called without current image"); return nil })
+	err = replaceWindowsExecutable(root, "pshell.exe", func() error { t.Fatal("installer called without current image"); return nil })
 	if err == nil {
 		t.Fatal("missing current image was accepted")
 	}
@@ -122,7 +122,7 @@ func TestFailedRetirementPreservesEarlierRecoveryCopy(t *testing.T) {
 // rather than being left without a program.
 func TestRestoreSurvivesAFailedRemovalOfThePartialFile(t *testing.T) {
 	dir := t.TempDir()
-	exe, previous := filepath.Join(dir, "motty.exe"), filepath.Join(dir, "previous.exe")
+	exe, previous := filepath.Join(dir, "pshell.exe"), filepath.Join(dir, "previous.exe")
 	for path, body := range map[string]string{exe: "partial", previous: "old"} {
 		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
 			t.Fatal(err)
@@ -151,7 +151,7 @@ func TestAFailedRestoreReportsWhereTheBackupIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A directory at the install path makes the rename fail on every platform.
-	exe := filepath.Join(dir, "motty.exe")
+	exe := filepath.Join(dir, "pshell.exe")
 	if err := os.Mkdir(exe, 0700); err != nil {
 		t.Fatal(err)
 	}

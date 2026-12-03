@@ -1438,6 +1438,14 @@ func TestSFTPSteadyStatePaintDoesNotAllocate(t *testing.T) {
 	// The completion catalog loads on a background wake. Settle it before
 	// measuring the allocations of an otherwise idle paint.
 	waitFor(t, state, func() bool { return !state.completion.catalogLoading })
+	// Drain the session journal's asynchronous SQLite writes before taking
+	// a process-wide allocation count.
+	if queue := state.sessionLogs.queue; queue != nil {
+		if done := queue.Fence(); done != nil {
+			<-done
+		}
+	}
+	state.Wake()
 	var canvas gfx.Canvas
 	canvas.SetClock(func() time.Duration { return time.Second })
 	size := gfx.Size{Width: 1400, Height: 900}

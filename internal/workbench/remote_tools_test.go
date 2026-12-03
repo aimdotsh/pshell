@@ -811,6 +811,7 @@ func TestPullingAnImageTypesTheCommandIntoTheTerminal(t *testing.T) {
 	}
 	state.form.set(0, "ghcr.io/org/app:1.2")
 	state.Click(hitFormSubmit)
+	waitFor(t, state, func() bool { return !state.remote.loading })
 	if state.modal != modalNone || !strings.Contains(shell.typed(), "docker pull ghcr.io/org/app:1.2\r") {
 		t.Fatalf("modal %d, typed %q", state.modal, shell.typed())
 	}

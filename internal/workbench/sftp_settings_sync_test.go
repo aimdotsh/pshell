@@ -11,11 +11,12 @@ func TestFilePanelDisplayChoicesRestoreFromBackup(t *testing.T) {
 	source.sftpOpenMode = sftpOpenTab
 	source.sftpDirectoryTree = true
 	source.sftpColumns.setEnabled(sftpColumnModified, false)
-	source.sftpDownloadDirectory = "/source/downloads"
+	source.sftpDownloadDirectory = t.TempDir()
 	source.save()
 
 	target, _, _ := backupTestState(t)
-	target.sftpDownloadDirectory = "/target/downloads"
+	targetDirectory := t.TempDir()
+	target.sftpDownloadDirectory = targetDirectory
 	target.save()
 	restoreTestBackup(t, target, source)
 
@@ -26,7 +27,7 @@ func TestFilePanelDisplayChoicesRestoreFromBackup(t *testing.T) {
 	if target.sftpColumns.enabled(sftpColumnModified) {
 		t.Fatal("the file list's column choice did not reach the other computer")
 	}
-	if target.sftpDownloadDirectory != "/target/downloads" {
+	if target.sftpDownloadDirectory != targetDirectory {
 		t.Fatalf("a download folder named by another computer replaced this one: %q", target.sftpDownloadDirectory)
 	}
 }

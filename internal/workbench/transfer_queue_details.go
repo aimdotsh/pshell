@@ -64,9 +64,14 @@ func (state *State) declareTransferDetailCard(c ui.C, details *transferDetails, 
 	details.open = true
 	entry := &state.transfers.entries[ref.entry]
 	width := min(492, c.Bounds().Width-24)
+	// A hover preview must leave the underlying row reachable by the
+	// pointer. Only a pinned card needs a dismiss target.
+	if details.pinned == 0 {
+		dismiss = gfx.ID{}
+	}
 	spec := ui.PopoverSpec{
 		Side: components.PopoverBottom, Align: ui.Start, Offset: 1, Width: width,
-		DismissID: dismiss, KeepOpenOnAnchor: true,
+		NoDismiss: dismiss.IsZero(), DismissID: dismiss, KeepOpenOnAnchor: true,
 	}
 	if ui.Popover(c, anchor, &details.open, spec, func() {
 		state.declareTransferDetailBody(c, entry, card, &details.selection)
