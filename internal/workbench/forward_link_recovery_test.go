@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -192,17 +193,31 @@ func TestLinkChangeDispatchesThroughPostWhenAvailable(t *testing.T) {
 	world, options := newSharingWorld(t)
 	watcher := &linkWatcher{}
 	options.WatchNetworkChanges = watcher.start
+	var mu sync.Mutex
 	var posted []func()
-	options.Post = func(fn func()) { posted = append(posted, fn) }
+	options.Post = func(fn func()) {
+		mu.Lock()
+		defer mu.Unlock()
+		posted = append(posted, fn)
+	}
 	state := newTestState(t, options)
+	// The dispatcher can also receive asynchronous session log results. Turn
+	// capture off before connecting so only the link event is under test.
+	state.setSessionLogsEnabled(false)
 	fake := world.connectFirst(t, state)
+	mu.Lock()
 	posted = nil
+	mu.Unlock()
 
 	watcher.fire(linkwatch.Change{At: time.Now(), Up: true})
-	if len(posted) != 1 {
-		t.Fatalf("posted callbacks = %d, want 1", len(posted))
+	mu.Lock()
+	callbacks := posted
+	posted = nil
+	mu.Unlock()
+	if len(callbacks) != 1 {
+		t.Fatalf("posted callbacks = %d, want 1", len(callbacks))
 	}
-	posted[0]()
+	callbacks[0]()
 	waitForVerifies(t, fake, 1)
 }
 

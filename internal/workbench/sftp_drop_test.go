@@ -108,8 +108,11 @@ func TestDropIsRefusedOutsideThePanelAndLeaveClearsTheHighlight(t *testing.T) {
 	state, session, _, panel, paths := dropFixture(t)
 	outside := gfx.FileDropEvent{X: panel.X - 50, Y: 4, Paths: paths}
 	outside.Phase = gfx.FileDropOver
-	if result := state.FileDrop(outside); result.Handled {
-		t.Fatalf("the window bar accepted the hover: %+v", result)
+	state.FileDrop(outside)
+	// The recording importer can receive hover anywhere on the page. There
+	// must be no SFTP or terminal upload target outside the file panel.
+	if session.files.dropping || state.terminalDrop.session != 0 {
+		t.Fatal("the window bar became an upload target")
 	}
 	outside.Phase = gfx.FileDropDrop
 	if result := state.FileDrop(outside); result.Handled || len(session.files.transfers) != 0 {
@@ -226,8 +229,13 @@ func TestDropOnATerminalWhoseFolderIsUnknownIsRefused(t *testing.T) {
 	x, y := terminalPoint(panel)
 	event := gfx.FileDropEvent{X: x, Y: y, Paths: paths[:1]}
 	event.Phase = gfx.FileDropOver
-	if result := state.FileDrop(event); result.Handled {
-		t.Fatalf("a terminal with no known folder accepted the hover: %+v", result)
+	state.FileDrop(event)
+	if state.terminalDrop.session != 0 {
+		t.Fatal("a terminal with no known folder became an upload target")
+	}
+	event.Phase = gfx.FileDropDrop
+	if result := state.FileDrop(event); result.Handled || len(state.terminalUploads) != 0 {
+		t.Fatalf("a terminal with no known folder accepted the drop: %+v", result)
 	}
 }
 

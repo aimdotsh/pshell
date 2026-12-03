@@ -142,6 +142,12 @@ const (
 	completionTextStart = completionIconInset + completionIconSize + completionIconGap
 )
 
+type completionCatalogStore interface {
+	LoadContext(context.Context) (*completion.Catalog, uint64, error, error)
+	Snapshot() (*completion.Catalog, uint64, completion.ImportStats)
+	Update(context.Context, *http.Client) (*completion.Catalog, uint64, completion.ImportStats, bool, error)
+}
+
 // completionUI is the catalog, its loads, and the open list.
 type completionUI struct {
 	ctx            context.Context
@@ -150,7 +156,7 @@ type completionUI struct {
 	catalog        *completion.Catalog
 	catalogErr     error
 	catalogNote    error
-	store          *completion.CatalogStore
+	store          completionCatalogStore
 	catalogLoading bool
 	catalogReady   chan completionCatalogLoad
 	// catalogGeneration belongs to the per-directory store; another window

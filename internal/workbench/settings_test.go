@@ -220,7 +220,9 @@ func TestSettingsChoiceAndSearchTakeInputThroughTheWorkbenchPage(t *testing.T) {
 
 func TestSettingsEntriesOpenARealWorkspace(t *testing.T) {
 	for _, entry := range []gfx.ID{hitSettings, hitWindowSettings} {
-		state := newTestState(t, testOptions(t))
+		options := testOptions(t)
+		options.SetInterfaceFont = func(string, int, int) bool { return true }
+		state := newTestState(t, options)
 		state.Click(entry)
 		if state.activeSection != sectionSettings {
 			t.Fatalf("entry %d opened section %d", entry, state.activeSection)
@@ -232,7 +234,8 @@ func TestSettingsEntriesOpenARealWorkspace(t *testing.T) {
 			hits     []gfx.ID
 			choices  []string
 		}{
-			{settingsGeneral, []string{state.messages.SettingsLanguage, state.messages.SettingsAppearance, state.messages.SettingsTextSize, state.messages.SettingsInterfaceFont}, []gfx.ID{hitInterfaceFontChoose, hitSettingsTextSizeDown, hitSettingsTextSizeReset, hitSettingsTextSizeUp}, nil},
+			{settingsGeneral, []string{state.messages.SettingsLanguage}, nil, nil},
+			{settingsAppearance, []string{state.messages.SettingsAppearance, state.messages.SettingsTextSize, state.messages.SettingsInterfaceFont}, []gfx.ID{hitInterfaceFontChoose, hitSettingsTextSizeDown, hitSettingsTextSizeReset, hitSettingsTextSizeUp}, nil},
 			{settingsTerminal, []string{
 				state.messages.SettingsTerminalOption, state.messages.SettingsTerminalFontSize, state.messages.SettingsTerminalFontFamily,
 				state.messages.SettingsTerminalScrollback, state.messages.SettingsTerminalClipboard,

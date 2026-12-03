@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"aead.dev/minisign"
+	"pshell/internal/datadir"
 	"pshell/internal/update"
 	"pshell/internal/updatesign"
 )
@@ -340,7 +341,7 @@ func TestOnlyAnUnmanagedWindowsPortableCopyReplacesItsExecutable(t *testing.T) {
 			env := Env{
 				GOOS: "windows", LocalAppData: user, ScoopRoots: []string{scoop},
 				Writable: func(string) bool { return test.writable },
-				IsDir:    func(path string) bool { return test.marker && path == filepath.Join(test.dir, "motty-data") },
+				IsDir:    func(path string) bool { return test.marker && path == filepath.Join(test.dir, datadir.PortableName) },
 				Exists: func(path string) bool {
 					return (test.uninstaller && path == filepath.Join(test.dir, "Uninstall.exe")) ||
 						(test.manifest && path == filepath.Join(test.dir, "manifest.json"))

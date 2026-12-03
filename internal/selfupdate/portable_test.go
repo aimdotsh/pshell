@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"aead.dev/minisign"
+	"pshell/internal/datadir"
 	"pshell/internal/update"
 	"pshell/internal/updatesign"
 )
@@ -57,7 +58,7 @@ func portableImage(architecture string) []byte {
 
 func TestSignedPortableUpgradePreservesTheDataAndReplacesTheProgramAndConpty(t *testing.T) {
 	root := t.TempDir()
-	dataDir := filepath.Join(root, "motty-data")
+	dataDir := filepath.Join(root, datadir.PortableName)
 	if err := os.Mkdir(dataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +176,7 @@ func TestPortableUpgradeRejectsUnexpectedContentsAndArchitecture(t *testing.T) {
 func TestUpdaterPrepareUsesExplicitClient(t *testing.T) {
 	root := t.TempDir()
 	exe := filepath.Join(root, "motty.exe")
-	dataDir := filepath.Join(root, "motty-data")
+	dataDir := filepath.Join(root, datadir.PortableName)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

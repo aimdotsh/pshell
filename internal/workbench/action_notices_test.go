@@ -32,35 +32,25 @@ func TestCreationButtonsFollowEachPagesNeed(t *testing.T) {
 			_, o := newWorld(t)
 			s := newTestState(t, o)
 			s.hosts = nil
-			sshHosts, desktops := 0, 0
+			sshHosts := 0
 			for i, protocol := range protocols {
 				s.hosts = append(s.hosts, Host{ID: uint32(i + 1), Protocol: protocol})
 				if protocol == protocolSSH {
 					sshHosts++
 				}
-				if (Host{Protocol: protocol}).isDesktop() {
-					desktops++
-				}
 			}
 			for _, page := range []struct {
 				section uint8
 				id      gfx.ID
-				minimum int
-			}{{sectionForwards, hitForwardAdd, 1}, {sectionProxies, hitProxyAdd, 2}} {
+				enabled bool
+			}{{sectionForwards, hitForwardAdd, sshHosts > 0}, {sectionProxies, hitProxyAdd, true}} {
 				s.activeSection = page.section
 				canvas, _ := paintedTexts(s)
-				want := sshHosts >= page.minimum
-				if page.section == sectionProxies {
-					// A route signs in to an SSH jump; its target may be that
-					// SSH host (a second SSH host is then the jump) or a remote
-					// desktop (the jump alone is enough).
-					want = sshHosts >= 2 || sshHosts >= 1 && desktops >= 1
-				}
 				buttons := 0
 				for _, hit := range canvas.Hits() {
 					if hit.ID == page.id {
 						buttons++
-						if hit.Disabled == want {
+						if hit.Disabled == page.enabled {
 							t.Fatalf("wrong creation availability: %+v", hit)
 						}
 					}

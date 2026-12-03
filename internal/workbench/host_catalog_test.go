@@ -336,6 +336,7 @@ func TestHostCatalogEncryptedExportImportRoundTripWithPasswords(t *testing.T) {
 }
 
 func TestHostCatalogEncryptedImportRemapsCollidingCatalogIDsAndExportsSubset(t *testing.T) {
+	const passphrase = "subset-fixture-passphrase"
 	exportPath := filepath.Join(t.TempDir(), "subset-encrypted.json")
 	options := testOptions(t)
 	options.SaveFile = func(app.SaveFileOptions) (string, error) { return exportPath, nil }
@@ -358,7 +359,7 @@ func TestHostCatalogEncryptedImportRemapsCollidingCatalogIDsAndExportsSubset(t *
 	// Export only the checked host (hosts[1]).
 	state.Click(hitHostCheckList.At(int(state.hosts[1].ID)))
 	state.Click(hitExportHosts)
-	fillForm(state, "subset-pass", "subset-pass")
+	fillForm(state, passphrase, passphrase)
 	state.Click(hitFormSubmit)
 	if state.modal != modalNone {
 		t.Fatalf("subset encrypted export failed: %q", state.form.dialogError)
@@ -367,7 +368,7 @@ func TestHostCatalogEncryptedImportRemapsCollidingCatalogIDsAndExportsSubset(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := backup.OpenEnvelope(hostCatalogEncryptedFormat, hostCatalogEncryptedVersion, sealed, "subset-pass")
+	plain, err := backup.OpenEnvelope(hostCatalogEncryptedFormat, hostCatalogEncryptedVersion, sealed, passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +407,7 @@ func TestHostCatalogEncryptedImportRemapsCollidingCatalogIDsAndExportsSubset(t *
 	}
 
 	target.Click(hitImportHostCatalog)
-	fillForm(target, "subset-pass")
+	fillForm(target, passphrase)
 	target.Click(hitFormSubmit)
 	if target.modal != modalNone {
 		t.Fatalf("import failed: %q", target.form.dialogError)

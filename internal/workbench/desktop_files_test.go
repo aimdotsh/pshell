@@ -213,7 +213,7 @@ func TestCopiedFilesAreOfferedInsteadOfTheirNames(t *testing.T) {
 	remote.offer = desktop.FileOffer{Files: 2, Bytes: 2048}
 	paths := copiedFiles(t, "a.txt", "b.txt")
 	var clipboardFiles []string
-	clipboardText := "a.txt\nb.txt"
+	clipboardText := ""
 	state, session := fileDesktopState(t, remote, true, Options{
 		ClipboardFiles: func() ([]string, error) {
 			if len(clipboardFiles) == 0 {
@@ -224,7 +224,7 @@ func TestCopiedFilesAreOfferedInsteadOfTheirNames(t *testing.T) {
 		ClipboardText: func() (string, error) { return clipboardText, nil },
 	})
 
-	clipboardFiles = paths
+	clipboardFiles, clipboardText = paths, "a.txt\nb.txt"
 	state.ClipboardChanged()
 	state.Wake()
 	waitForOffer(t, remote)
@@ -501,12 +501,13 @@ func TestPastingTextUsesClipboardWhenSharedAndTypesWhenOff(t *testing.T) {
 func TestDroppedFilesStayTheRemoteClipboardUntilSomethingNewIsCopied(t *testing.T) {
 	remote := newFileDesktop()
 	remote.offer = desktop.FileOffer{Files: 1}
-	staleFiles := copiedFiles(t, "old.txt")
-	clipboardText := "an old copy"
+	var staleFiles []string
+	var clipboardText string
 	state, session := fileDesktopState(t, remote, true, Options{
 		ClipboardFiles: func() ([]string, error) { return staleFiles, nil },
 		ClipboardText:  func() (string, error) { return clipboardText, nil },
 	})
+	staleFiles, clipboardText = copiedFiles(t, "old.txt"), "an old copy"
 	dropped := copiedFiles(t, "dropped.txt")
 	x, y := dropPoint(t, state, session)
 	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: dropped})
@@ -549,12 +550,13 @@ func TestDroppedFilesStayTheRemoteClipboardOverAnOlderPicture(t *testing.T) {
 	remote := newFileDesktop()
 	remote.offer = desktop.FileOffer{Files: 1}
 	picture := redSquarePNG(t)
-	current := picture
+	var current []byte
 	state, session := fileDesktopState(t, remote, true, Options{
 		ClipboardFiles:    func() ([]string, error) { return nil, app.ErrNoFiles },
 		ClipboardText:     func() (string, error) { return "", nil },
 		ClipboardImagePNG: func() ([]byte, error) { return current, nil },
 	})
+	current = picture
 	dropped := copiedFiles(t, "dropped.txt")
 	x, y := dropPoint(t, state, session)
 	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: dropped})
@@ -627,8 +629,13 @@ func TestFilesCopiedOnTheRemoteArePutOnTheLocalClipboard(t *testing.T) {
 			put = append(put, append([]string(nil), got...))
 			return nil
 		},
-		ClipboardFiles: func() ([]string, error) { return paths, nil },
-		ClipboardText:  func() (string, error) { return "report.pdf\nfolder", nil },
+		ClipboardFiles: func() ([]string, error) {
+			if len(put) == 0 {
+				return nil, app.ErrNoFiles
+			}
+			return put[len(put)-1], nil
+		},
+		ClipboardText: func() (string, error) { return "", nil },
 	})
 	state.pumpDesktop(session)
 	if len(put) != 1 || !slices.Equal(put[0], paths) {
@@ -640,9 +647,7 @@ func TestFilesCopiedOnTheRemoteArePutOnTheLocalClipboard(t *testing.T) {
 	// The files stand for the local clipboard now; the next sync must not offer
 	// them back to the remote as a new copy.
 	state.syncClipboard(session.desk)
-	if offers := remote.offered(); len(offers) != 0 {
-		t.Fatalf("the received files were offered back: %q", offers)
-	}
+	noOffer(t, remote)
 }
 
 func TestAFailedRemoteFileCopyIsShown(t *testing.T) {

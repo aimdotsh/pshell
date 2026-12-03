@@ -66,6 +66,9 @@ func TestSFTPWindowQueuePreview(t *testing.T) {
 			if err := view.Move(first.X+20, first.Y+first.Height/2); err != nil {
 				t.Fatal(err)
 			}
+			if err := view.Frame(); err != nil {
+				t.Fatal(err)
+			}
 			if err := view.Wait(transferDetailDelay + 220*time.Millisecond); err != nil {
 				t.Fatal(err)
 			}

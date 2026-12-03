@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,43 +72,67 @@ func (transport catalogTransport) RoundTrip(request *http.Request) (*http.Respon
 	return transport(request)
 }
 
-func catalogResponse(body []byte) *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body))}
+type catalogFixture struct {
+	archive  []byte
+	tag      func() string
+	download func()
 }
 
-func storeClient(t *testing.T, latest func(*http.Request) string, download func(*http.Request)) *http.Client {
-	t.Helper()
-	return storeClientForArchive(t, updateArchive(t), latest, download)
-}
-
-func storeClientForArchive(t *testing.T, archive []byte, latest func(*http.Request) string, download func(*http.Request)) *http.Client {
-	t.Helper()
-	return &http.Client{Transport: catalogTransport(func(request *http.Request) (*http.Response, error) {
-		switch {
-		case strings.HasSuffix(request.URL.Path, "/releases/latest"):
-			return catalogResponse([]byte(`{"tag_name":"` + latest(request) + `"}`)), nil
-		case strings.Contains(request.URL.Path, "/git/ref/tags/"):
-			return catalogResponse([]byte(`{"object":{"type":"commit","sha":"new-commit"}}`)), nil
-		case strings.Contains(request.URL.Path, "/tar.gz/"):
-			if download != nil {
-				download(request)
-			}
-			return catalogResponse(archive), nil
-		default:
-			return nil, errors.New("unexpected request: " + request.URL.String())
+func (fixture catalogFixture) update(ctx context.Context, store *CatalogStore) (*Catalog, uint64, ImportStats, bool, error) {
+	return store.update(ctx, func(context.Context) (Release, error) {
+		return Release{Tag: fixture.tag(), Commit: "new-commit"}, nil
+	}, func(ctx context.Context, release Release) (*Catalog, ImportStats, error) {
+		if fixture.download != nil {
+			fixture.download()
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, ImportStats{}, err
+		}
+		return importArchiveFixture(fixture.archive, release)
+	})
+}
+
+func importArchiveFixture(body []byte, release Release) (*Catalog, ImportStats, error) {
+	source, err := ReadSourceArchive(bytes.NewReader(body), DefaultArchiveLimits())
+	if err != nil {
+		return nil, ImportStats{}, err
+	}
+	return Import(source.Files, Metadata{
+		Source: RepositoryName, Release: release.Tag, Commit: release.Commit, License: string(source.License),
+	}, DefaultImportOptions())
+}
+
+func storeFixture(t *testing.T, latest func() string, download func()) catalogFixture {
+	t.Helper()
+	return catalogFixture{archive: updateArchive(t), tag: latest, download: download}
+}
+
+func TestCatalogStoreOfflineUpdateKeepsInstalledBaseline(t *testing.T) {
+	store, path := installedStore(t)
+	client := &http.Client{Transport: catalogTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("offline update attempted a request")
+		return nil, nil
 	})}
+	if _, _, _, installed, err := store.Update(context.Background(), client); installed || !errors.Is(err, errOfflineCatalogDisabled) {
+		t.Fatalf("offline update: installed=%v err=%v", installed, err)
+	}
+	catalog, generation, _ := store.Snapshot()
+	onDisk, err := LoadInstalled(path)
+	if err != nil || catalog == nil || catalog.Release != "v10.0.0" || generation != 1 ||
+		!bytes.Equal(onDisk.Encode(), catalog.Encode()) {
+		t.Fatalf("installed baseline changed after the denied update: generation=%d err=%v", generation, err)
+	}
 }
 
 func TestCatalogStoreFirstUpdateLoadsInstalledBaseline(t *testing.T) {
 	store, path := installedStore(t)
 	var downloads atomic.Int32
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, func(*http.Request) { downloads.Add(1) })
-	catalog, generation, _, installed, err := store.Update(context.Background(), client)
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, func() { downloads.Add(1) })
+	catalog, generation, _, installed, err := fixture.update(context.Background(), store)
 	if err != nil || catalog == nil || catalog.Release != "v11.0.0" || generation != 2 || !installed {
 		t.Fatalf("update = %v, %d, %v, installed=%v", catalog, generation, err, installed)
 	}
-	again, sameGeneration, _, installedAgain, err := store.Update(context.Background(), client)
+	again, sameGeneration, _, installedAgain, err := fixture.update(context.Background(), store)
 	if err != nil || again != catalog || sameGeneration != generation || installedAgain || downloads.Load() != 1 {
 		t.Fatalf("same-version update = %p, %d, %v, installed=%v; downloads=%d", again, sameGeneration, err, installedAgain, downloads.Load())
 	}
@@ -121,8 +144,8 @@ func TestCatalogStoreFirstUpdateLoadsInstalledBaseline(t *testing.T) {
 
 func TestCatalogStoreUpdateReportsRepairedSources(t *testing.T) {
 	store, _ := installedStore(t)
-	client := storeClientForArchive(t, repairableUpdateArchive(t), func(*http.Request) string { return "v11.0.0" }, nil)
-	catalog, generation, stats, installed, err := store.Update(context.Background(), client)
+	fixture := catalogFixture{archive: repairableUpdateArchive(t), tag: func() string { return "v11.0.0" }}
+	catalog, generation, stats, installed, err := fixture.update(context.Background(), store)
 	if err != nil || catalog == nil || generation != 2 || !installed {
 		t.Fatalf("update = %v, %d, %v, installed=%v", catalog, generation, err, installed)
 	}
@@ -134,7 +157,7 @@ func TestCatalogStoreUpdateReportsRepairedSources(t *testing.T) {
 	if _, _, snapshotStats := store.Snapshot(); snapshotStats.RepairedFiles != 1 || snapshotStats.SkippedSources != 0 {
 		t.Fatalf("snapshot stats = %+v", snapshotStats)
 	}
-	if _, _, latestStats, installedAgain, err := store.Update(context.Background(), client); err != nil || latestStats != (ImportStats{}) || installedAgain {
+	if _, _, latestStats, installedAgain, err := fixture.update(context.Background(), store); err != nil || latestStats != (ImportStats{}) || installedAgain {
 		t.Fatalf("up-to-date stats = %+v, installed=%v, %v", latestStats, installedAgain, err)
 	}
 	if _, _, snapshotStats := store.Snapshot(); snapshotStats.RepairedFiles != 1 {
@@ -153,8 +176,8 @@ func TestCatalogStorePreservesRecoveryStatsAfterRestart(t *testing.T) {
 		name := fmt.Sprintf("tool%03d", index)
 		entries["repo/man/cmd/"+name+"/"+name+".yaml"] = "name: " + name + "\n"
 	}
-	client := storeClientForArchive(t, tarGzipArchive(t, entries), func(*http.Request) string { return "v11.0.0" }, nil)
-	_, _, stats, installed, err := store.Update(context.Background(), client)
+	fixture := catalogFixture{archive: tarGzipArchive(t, entries), tag: func() string { return "v11.0.0" }}
+	_, _, stats, installed, err := fixture.update(context.Background(), store)
 	if err != nil || !installed || stats.RepairedFiles != 1 || stats.SkippedSources != 1 {
 		t.Fatalf("update: installed=%v stats=%+v err=%v", installed, stats, err)
 	}
@@ -172,21 +195,21 @@ func TestCatalogStoreConcurrentUpdateCannotRegress(t *testing.T) {
 	store, path := installedStore(t)
 	downloadStarted, finishDownload := make(chan struct{}), make(chan struct{})
 	var checks, downloads atomic.Int32
-	client := storeClient(t, func(*http.Request) string {
+	fixture := storeFixture(t, func() string {
 		if checks.Add(1) == 1 {
 			return "v12.0.0"
 		}
 		return "v11.0.0"
-	}, func(*http.Request) {
+	}, func() {
 		downloads.Add(1)
 		close(downloadStarted)
 		<-finishDownload
 	})
 	first := make(chan error, 1)
-	go func() { _, _, _, _, err := store.Update(context.Background(), client); first <- err }()
-	<-downloadStarted
+	go func() { _, _, _, _, err := fixture.update(context.Background(), store); first <- err }()
+	waitForFixtureDownload(t, downloadStarted, first)
 	second := make(chan error, 1)
-	go func() { _, _, _, _, err := store.Update(context.Background(), client); second <- err }()
+	go func() { _, _, _, _, err := fixture.update(context.Background(), store); second <- err }()
 	close(finishDownload)
 	if err := <-first; err != nil {
 		t.Fatal(err)
@@ -204,13 +227,13 @@ func TestCatalogStoreConcurrentUpdateCannotRegress(t *testing.T) {
 func TestCatalogStoreCanceledWaitDoesNotInstall(t *testing.T) {
 	store, _ := installedStore(t)
 	started, finish := make(chan struct{}), make(chan struct{})
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, func(*http.Request) { close(started); <-finish })
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, func() { close(started); <-finish })
 	first := make(chan error, 1)
-	go func() { _, _, _, _, err := store.Update(context.Background(), client); first <- err }()
-	<-started
+	go func() { _, _, _, _, err := fixture.update(context.Background(), store); first <- err }()
+	waitForFixtureDownload(t, started, first)
 	ctx, cancel := context.WithCancel(context.Background())
 	second := make(chan error, 1)
-	go func() { _, _, _, _, err := store.Update(ctx, client); second <- err }()
+	go func() { _, _, _, _, err := fixture.update(ctx, store); second <- err }()
 	cancel()
 	select {
 	case err := <-second:
@@ -234,10 +257,10 @@ func TestCatalogStoreCanceledWaitDoesNotInstall(t *testing.T) {
 func TestCatalogStoreLoadContextCancelsWhileUpdateHoldsWriter(t *testing.T) {
 	store, _ := installedStore(t)
 	started, finish := make(chan struct{}), make(chan struct{})
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, func(*http.Request) { close(started); <-finish })
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, func() { close(started); <-finish })
 	updating := make(chan error, 1)
-	go func() { _, _, _, _, err := store.Update(context.Background(), client); updating <- err }()
-	<-started
+	go func() { _, _, _, _, err := fixture.update(context.Background(), store); updating <- err }()
+	waitForFixtureDownload(t, started, updating)
 	defer func() {
 		close(finish)
 		if err := <-updating; err != nil {
@@ -280,8 +303,8 @@ func TestCatalogStoreCanceledLoadDoesNotInitialize(t *testing.T) {
 func TestCatalogStoreCanceledDownloadKeepsDiskAndSnapshot(t *testing.T) {
 	store, path := installedStore(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, func(*http.Request) { cancel() })
-	_, _, _, _, err := store.Update(ctx, client)
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, func() { cancel() })
+	_, _, _, _, err := fixture.update(ctx, store)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled download = %v", err)
 	}
@@ -320,8 +343,8 @@ func TestCatalogStoreMissingOrBrokenCacheFallsBackOnce(t *testing.T) {
 func TestCatalogStoreFirstUpdateRejectsShrinkAgainstBuiltin(t *testing.T) {
 	path := filepath.Join(t.TempDir(), FileName)
 	store := NewCatalogStore(path)
-	client := storeClient(t, func(*http.Request) string { return "v99.0.0" }, nil)
-	if _, _, _, _, err := store.Update(context.Background(), client); err == nil {
+	fixture := storeFixture(t, func() string { return "v99.0.0" }, nil)
+	if _, _, _, _, err := fixture.update(context.Background(), store); err == nil {
 		t.Fatal("first update installed a one-command archive over the built-in catalog")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -372,8 +395,8 @@ func TestCatalogStoreUpdateRejectsLowCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewCatalogStore(path)
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, nil)
-	catalog, generation, _, installed, err := store.Update(context.Background(), client)
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, nil)
+	catalog, generation, _, installed, err := fixture.update(context.Background(), store)
 	if err == nil || installed {
 		t.Fatalf("partial catalog was accepted: release=%v generation=%d installed=%v", catalog.Release, generation, installed)
 	}
@@ -413,8 +436,8 @@ func TestCatalogStoresKeepPathsIndependent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := storeClient(t, func(*http.Request) string { return "v11.0.0" }, nil)
-	if _, _, _, _, err := first.Update(context.Background(), client); err != nil {
+	fixture := storeFixture(t, func() string { return "v11.0.0" }, nil)
+	if _, _, _, _, err := fixture.update(context.Background(), first); err != nil {
 		t.Fatal(err)
 	}
 	catalog, generation, _ := second.Snapshot()
@@ -511,13 +534,24 @@ func TestCatalogStoreUpdateRefusesLostCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := storeClientForArchive(t, tarGzipArchive(t, entries), func(*http.Request) string { return "v11.0.0" }, nil)
-	_, _, _, installed, err := store.Update(context.Background(), client)
+	fixture := catalogFixture{archive: tarGzipArchive(t, entries), tag: func() string { return "v11.0.0" }}
+	_, _, _, installed, err := fixture.update(context.Background(), store)
 	if err == nil || installed || !strings.Contains(err.Error(), "tool000") {
 		t.Fatalf("an update that lost commands was installed or its reason is unreadable: installed=%v err=%v", installed, err)
 	}
 	after, readErr := os.ReadFile(path)
 	if readErr != nil || !bytes.Equal(before, after) {
 		t.Fatalf("a refused update changed the installed file: %v", readErr)
+	}
+}
+
+func waitForFixtureDownload(t *testing.T, started <-chan struct{}, done <-chan error) {
+	t.Helper()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("update returned before fetching the fixture: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("update did not start fetching the fixture")
 	}
 }

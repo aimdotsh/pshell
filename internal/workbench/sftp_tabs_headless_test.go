@@ -54,6 +54,9 @@ func TestSFTPBackgroundMenuCreatesFolderInClickedPane(t *testing.T) {
 					folder.selectRow(0, 0)
 					w.selectionChanged(local)
 				}
+				if err := preview.Frame(); err != nil {
+					t.Fatal(err)
+				}
 				list := w.ui.list[side]
 				if err := preview.RightClick(list.X+24, list.Y+list.Height-12); err != nil {
 					t.Fatal(err)

@@ -123,6 +123,14 @@ func (store *CatalogStore) publish(catalog *Catalog, stats ImportStats) {
 // infer from the generation alone: a wake may have published the new catalog
 // before the update result is adopted.
 func (store *CatalogStore) Update(ctx context.Context, client *http.Client) (*Catalog, uint64, ImportStats, bool, error) {
+	return store.update(ctx, func(ctx context.Context) (Release, error) {
+		return LatestCommit(ctx, client)
+	}, func(ctx context.Context, release Release) (*Catalog, ImportStats, error) {
+		return FetchCatalog(ctx, client, release)
+	})
+}
+
+func (store *CatalogStore) update(ctx context.Context, latest func(context.Context) (Release, error), fetch func(context.Context, Release) (*Catalog, ImportStats, error)) (*Catalog, uint64, ImportStats, bool, error) {
 	if err := store.acquire(ctx); err != nil {
 		return nil, 0, ImportStats{}, false, err
 	}
@@ -134,7 +142,7 @@ func (store *CatalogStore) Update(ctx context.Context, client *http.Client) (*Ca
 	if store.path == "" {
 		return nil, 0, ImportStats{}, false, errors.New("no data directory")
 	}
-	return store.updateLoaded(ctx, client)
+	return store.updateLoaded(ctx, latest, fetch)
 }
 
 func (store *CatalogStore) acquire(ctx context.Context) error {
@@ -150,16 +158,16 @@ func (store *CatalogStore) acquire(ctx context.Context) error {
 	return nil
 }
 
-func (store *CatalogStore) updateLoaded(ctx context.Context, client *http.Client) (*Catalog, uint64, ImportStats, bool, error) {
+func (store *CatalogStore) updateLoaded(ctx context.Context, latest func(context.Context) (Release, error), fetch func(context.Context, Release) (*Catalog, ImportStats, error)) (*Catalog, uint64, ImportStats, bool, error) {
 	current, generation, _ := store.Snapshot()
-	release, err := LatestCommit(ctx, client)
+	release, err := latest(ctx)
 	if err != nil {
 		return nil, 0, ImportStats{}, false, err
 	}
 	if !Newer(release.Tag, current.Release) {
 		return current, generation, ImportStats{}, false, nil
 	}
-	catalog, stats, err := FetchCatalog(ctx, client, release)
+	catalog, stats, err := fetch(ctx, release)
 	if err != nil {
 		return nil, 0, ImportStats{}, false, err
 	}

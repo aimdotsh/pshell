@@ -58,7 +58,7 @@ func TestHostsToolbarMenusCloseWithEscape(t *testing.T) {
 	}
 	// A context menu opened at a point of the window closes the same way.
 	state.openHostBlankMenu(gfx.Point{X: 300, Y: 300})
-	if err := view.Rest(); err != nil {
+	if err := view.Frame(); err != nil {
 		t.Fatal(err)
 	}
 	if !state.hostBlankMenu.open {

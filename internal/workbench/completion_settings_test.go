@@ -6,13 +6,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -278,20 +274,26 @@ func completionTestCatalog(t *testing.T, roots, children int) *completion.Catalo
 	return catalog
 }
 
-// sharedCompletionStore returns one store shared by several windows, holding
-// the same kind of catalog as the app's data directory: enough commands for
-// the load floor and enough options for the coverage guard.
-func sharedCompletionStore(t *testing.T) *completion.CatalogStore {
+// completionStoreFixture provides the snapshots a window would receive from
+// a shared store after a local import.
+type completionStoreFixture struct {
+	*completion.CatalogStore
+	catalog    *completion.Catalog
+	generation uint64
+	stats      completion.ImportStats
+}
+
+func (fixture *completionStoreFixture) Snapshot() (*completion.Catalog, uint64, completion.ImportStats) {
+	return fixture.catalog, fixture.generation, fixture.stats
+}
+
+func sharedCompletionStore(t *testing.T) *completionStoreFixture {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), completion.FileName)
-	if err := completion.InstallCatalog(path, completionTestCatalog(t, 200, 150)); err != nil {
-		t.Fatal(err)
+	return &completionStoreFixture{
+		CatalogStore: completion.NewCatalogStore(""),
+		catalog:      completionTestCatalog(t, 200, 150),
+		generation:   1,
 	}
-	store := completion.NewCatalogStore(path)
-	if _, _, _, err := store.Load(); err != nil {
-		t.Fatal(err)
-	}
-	return store
 }
 
 // completionTestArchive is a synthetic codeload archive matching the shared
@@ -332,41 +334,20 @@ func completionTestArchive(t *testing.T, tag string, broken bool) []byte {
 	return buffer.Bytes()
 }
 
-type completionRewriteTransport struct{ target string }
-
-func (transport completionRewriteTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	clone := request.Clone(request.Context())
-	clone.URL.Scheme = "http"
-	clone.URL.Host = strings.TrimPrefix(transport.target, "http://")
-	return http.DefaultTransport.RoundTrip(clone)
-}
-
-// completionUpdateClient serves one release feed and archive to the fixed
-// api.github.com/codeload URLs the updater uses.
-func completionUpdateClient(t *testing.T, tag string, archive []byte) *http.Client {
+func installCompletionUpdate(t *testing.T, store *completionStoreFixture, tag string, broken bool) completion.ImportStats {
 	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		switch {
-		case strings.HasSuffix(request.URL.Path, "/releases/latest"):
-			fmt.Fprintf(writer, `{"tag_name":%q}`, tag)
-		case strings.Contains(request.URL.Path, "/git/ref/tags/"):
-			fmt.Fprint(writer, `{"object":{"type":"commit","sha":"`+strings.Repeat("b", 40)+`"}}`)
-		case strings.Contains(request.URL.Path, "/tar.gz/"):
-			writer.Write(archive)
-		default:
-			http.NotFound(writer, request)
-		}
-	}))
-	t.Cleanup(server.Close)
-	return &http.Client{Transport: completionRewriteTransport{target: server.URL}}
-}
-
-func installCompletionUpdate(t *testing.T, store *completion.CatalogStore, tag string, broken bool) completion.ImportStats {
-	t.Helper()
-	_, _, stats, installed, err := store.Update(context.Background(), completionUpdateClient(t, tag, completionTestArchive(t, tag, broken)))
-	if err != nil || !installed {
-		t.Fatalf("installing %s: installed=%v err=%v", tag, installed, err)
+	source, err := completion.ReadSourceArchive(bytes.NewReader(completionTestArchive(t, tag, broken)), completion.DefaultArchiveLimits())
+	if err != nil {
+		t.Fatal(err)
 	}
+	catalog, stats, err := completion.Import(source.Files, completion.Metadata{
+		Source: completion.RepositoryName, Release: tag, Commit: strings.Repeat("b", 40), License: string(source.License),
+	}, completion.DefaultImportOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.catalog, store.stats = catalog, stats
+	store.generation++
 	return stats
 }
 

@@ -121,7 +121,9 @@ func TestForwardDialogSavesACustomBindAddress(t *testing.T) {
 	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(localPort))
 	replaceForwardField(state, hitForwardDialogDestination, "web.internal")
 	replaceForwardField(state, hitForwardDialogDestinationPort, "8080")
-	if _, texts := paintedTexts(state); !contains(texts, state.messages.ForwardBindWarning) {
+	_, texts := paintedTexts(state)
+	warningText := strings.Join(strings.Fields(strings.Join(texts, " ")), " ")
+	if !strings.Contains(warningText, state.messages.ForwardBindWarning) {
 		t.Fatalf("non-loopback bind dialog does not warn: %v", texts)
 	}
 	if result := windowKeyRoutes(state, gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitForwardDialogDestinationPort}); !result.Handled {
