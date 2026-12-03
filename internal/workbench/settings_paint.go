@@ -225,7 +225,7 @@ func (state *State) paintSettingsDetails(canvas *gfx.Canvas) {
 		// is laid out; one more paint shows the page there. The row sits at the
 		// offset the paint showed, so the anchor is measured from that value.
 		contentY := page.anchor.Rect().Y - page.scroll.Rect().Y + view.pageShown
-		state.settingsScroll = max(contentY-2*settingsPageTop-8-page.anchorShift, 0)
+		state.settingsScroll = min(max(contentY-2*settingsPageTop-8-page.anchorShift, 0), max(state.settingsContent-view.pageView, 0))
 		view.pageMotion = gfx.Motion{}
 		view.jumped = true
 	}

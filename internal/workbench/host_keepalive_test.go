@@ -5,6 +5,7 @@ package workbench
 import (
 	"bytes"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -930,8 +931,8 @@ func TestArmIdleKeepAliveDispatchesThroughPost(t *testing.T) {
 	state, session, shell := idleKeepAliveSession(t, Host{Protocol: protocolSSH, IdleKeepAlive: time.Minute})
 	now := time.Duration(0)
 	state.options.Now = func() time.Duration { return now }
-	invalidated := 0
-	state.options.Invalidate = func() { invalidated++ }
+	var invalidated atomic.Int32
+	state.options.Invalidate = func() { invalidated.Add(1) }
 	var wake func()
 	state.options.PostAfter = func(d time.Duration, fn func()) func() {
 		wake = fn
@@ -947,7 +948,7 @@ func TestArmIdleKeepAliveDispatchesThroughPost(t *testing.T) {
 	if got := shell.typed(); got != "\x00" {
 		t.Fatalf("typed %q, want the idle probe", got)
 	}
-	if invalidated == 0 {
+	if invalidated.Load() == 0 {
 		t.Fatal("the wake did not ask for a repaint")
 	}
 }

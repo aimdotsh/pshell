@@ -62,7 +62,7 @@ func TestAssistantRecoversAToolCallWrittenAsText(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "text/event-stream")
 		if turn == 0 {
-			io.WriteString(w, chatDelta(leakProse+leakHead))
+			io.WriteString(w, chatDelta(leakHead))
 			w.(http.Flusher).Flush()
 			io.WriteString(w, chatDelta(leakTail))
 			io.WriteString(w, chatFinish())

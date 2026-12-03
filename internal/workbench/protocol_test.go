@@ -484,8 +484,9 @@ func TestForwardAndJumpPickersSkipHostsThatAreNotSSH(t *testing.T) {
 	}
 	state.closeModal()
 	state.openProxyDialog()
-	if state.modal == modalNewProxy {
-		t.Fatal("a jump route was offered with one SSH host")
+	if state.modal != modalNewProxy || state.proxyEditor.targetID != ssh.ID || state.proxyEditor.jumpID != 0 {
+		t.Fatalf("route editor should preselect the SSH target and leave the jump unset: modal=%d target=%d jump=%d",
+			state.modal, state.proxyEditor.targetID, state.proxyEditor.jumpID)
 	}
 }
 

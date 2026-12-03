@@ -88,7 +88,8 @@ func TestMCPHTTPConsentControlsRealToolCallsAndRevocation(t *testing.T) {
 	clickSettingsChoiceFirst(t, state, allowAll)
 	state.Click(hitAISetConfirmAction)
 	state.Wake()
-	call("terminal_exec", `{"command":"rm -rf /"}`, false)
+	call("terminal_exec", `{"command":"rm -rf /"}`, true)
+	call("terminal_exec", `{"command":"touch /tmp/mcp-test"}`, false)
 	call("sftp_remove", `{"path":"/tmp/mcp-test"}`, false)
 	remote.mu.Lock()
 	_, exists := remote.files["/tmp/mcp-test"]

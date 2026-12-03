@@ -1360,7 +1360,7 @@ func TestSFTPDeletingAFolderTakesItsContents(t *testing.T) {
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
 	// The description wraps, so the painted lines are read back together.
-	want := fmt.Sprintf(state.messages.SFTPDeleteFolderContentsFmt, "docs")
+	want := fmt.Sprintf(state.messages.SFTPDeleteFolderContentsFmt, "/home/test/docs")
 	var said strings.Builder
 	for _, painted := range canvas.Texts() {
 		said.WriteString(painted.Value)

@@ -57,20 +57,29 @@ func TestSearchOpensLockShortcutSettingsRow(t *testing.T) {
 }
 
 func TestSearchingSettingsListsMatchesFromEveryCategoryWithTheirCategory(t *testing.T) {
-	state := newTestState(t, testOptions(t))
+	options := testOptions(t)
+	options.SetInterfaceFont = func(string, int, int) bool { return true }
+	state := newTestState(t, options)
 	canvas := searchSettings(t, state, "font")
-	if !state.settingsSearching() || state.settings.count != 4 {
-		t.Fatalf("results = %d, want the interface font, the terminal's font size, its font family and its fallback fonts", state.settings.count)
+	m := state.messages
+	wantCategories := map[string]settingsCategory{
+		m.SettingsTextSize:           settingsAppearance,
+		m.SettingsInterfaceFont:      settingsAppearance,
+		m.SettingsTerminalFontSize:   settingsTerminal,
+		m.SettingsTerminalFontFamily: settingsTerminal,
+		m.Tools.FontFallbackRow:      settingsTerminal,
+	}
+	if !state.settingsSearching() || state.settings.count != len(wantCategories) {
+		t.Fatalf("unexpected font results: %+v", state.settings.results[:state.settings.count])
 	}
 	for index := 0; index < state.settings.count; index++ {
-		hit, ok := hitByID(canvas, hitSettingsResultList.At(index))
-		want := state.messages.Tools.CatTerminal
-		if state.settings.results[index].category == settingsGeneral {
-			want = state.messages.Tools.CatGeneral // the interface's font
+		result := state.settings.results[index]
+		want, listed := wantCategories[result.label]
+		hit, painted := hitByID(canvas, hitSettingsResultList.At(index))
+		if !listed || !painted || result.category != want || hit.Label != state.settingsCategoryName(want) {
+			t.Fatalf("result %d = %+v, hit=%+v", index, result, hit)
 		}
-		if !ok || hit.Label != want {
-			t.Fatalf("result %d hit = %+v, %v: it should be a button named for its category", index, hit, ok)
-		}
+		delete(wantCategories, result.label)
 	}
 	// No category looks selected while the results are up.
 	for category := settingsCategory(0); category < settingsCategoryCount; category++ {
@@ -81,7 +90,9 @@ func TestSearchingSettingsListsMatchesFromEveryCategoryWithTheirCategory(t *test
 	// Words may come in any order, and case does not matter.
 	typeInto(state, hitSettingsSearch, " SIZE")
 	paintedTexts(state)
-	if !state.settingsSearching() || state.settings.count != 1 || state.settings.results[0].label != state.messages.SettingsTerminalFontSize {
+	if !state.settingsSearching() || state.settings.count != 2 ||
+		state.settings.results[0].label != m.SettingsTextSize ||
+		state.settings.results[1].label != m.SettingsTerminalFontSize {
 		t.Fatalf("results = %+v", state.settings.results[:state.settings.count])
 	}
 }

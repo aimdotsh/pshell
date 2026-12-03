@@ -27,11 +27,19 @@ func (state *State) declareKeysWorkspace(c ui.C) {
 	// The title keeps a readable column beside the buttons; a card too narrow for
 	// both shows the buttons as their icons, whose tooltips name them.
 	const (
-		titleLeast = float32(220)
-		gap        = float32(10)
+		titleLeast  = float32(220)
+		actionCount = 8
+		sidePad     = float32(18)
+		titlePad    = float32(3)
 	)
+	gap := float32(10)
 	labeled := toolbarButtonWidth(canvas, messages.KeyCopyPublic, true) + gap + toolbarButtonWidth(canvas, messages.KeyCopyPrivate, true) + gap + toolbarButtonWidth(canvas, messages.KeyEdit, true) + gap + toolbarButtonWidth(canvas, messages.KeyExport, true) + gap + toolbarButtonWidth(canvas, messages.KeySavePassphrase, true) + gap + toolbarButtonWidth(canvas, messages.KeyCertificate, true) + gap + toolbarButtonWidth(canvas, messages.KeyRemove, false) + gap + toolbarButtonWidth(canvas, messages.KeyAdd, true) + gap + titleLeast
-	condensed := labeled > bounds.Width-36
+	condensed := labeled > bounds.Width-2*sidePad
+	if condensed {
+		// Reserve the full width of all eight icon buttons before giving
+		// the remaining space to the gaps and title.
+		gap = min(gap, max((bounds.Width-2*sidePad-titlePad-actionCount*toolbarIconButton)/(actionCount-1), 0))
+	}
 	copyWidth, copyIcon := toolbarButtonLayout(canvas, messages.KeyCopyPublic, iconCopy, iconCopy, condensed)
 	copyPrivateWidth, copyPrivateIcon := toolbarButtonLayout(canvas, messages.KeyCopyPrivate, iconCopy, iconCopy, condensed)
 	editWidth, editIcon := toolbarButtonLayout(canvas, messages.KeyEdit, iconPencil, iconPencil, condensed)
@@ -40,7 +48,7 @@ func (state *State) declareKeysWorkspace(c ui.C) {
 	certificateWidth, certificateIcon := toolbarButtonLayout(canvas, messages.KeyCertificate, iconCircleCheck, iconCircleCheck, condensed)
 	removeWidth, removeIcon := toolbarButtonLayout(canvas, messages.KeyRemove, 0, iconTrash, condensed)
 	addWidth, addIcon := toolbarButtonLayout(canvas, messages.KeyAdd, iconPlus, iconPlus, condensed)
-	titleRoom := max(bounds.Width-36-copyWidth-gap-copyPrivateWidth-gap-editWidth-gap-exportWidth-gap-passphraseWidth-gap-certificateWidth-gap-removeWidth-gap-addWidth, 0)
+	titleRoom := max(bounds.Width-2*sidePad-copyWidth-gap-copyPrivateWidth-gap-editWidth-gap-exportWidth-gap-passphraseWidth-gap-certificateWidth-gap-removeWidth-gap-addWidth, 0)
 	statusColor, statusValue := pal.muted, ""
 	selected, hasSelection := state.identityByID(state.selectedIdentityID)
 	if hasSelection {
@@ -70,10 +78,10 @@ func (state *State) declareKeysWorkspace(c ui.C) {
 		draw = func(d *ui.DrawContext) { state.paintKeysWorkspace(d.Canvas) }
 	}
 	view.draw = draw
-	body := ui.Column(c).Fill().PadSides(12, 18, 0, 18)
+	body := ui.Column(c).Fill().PadSides(12, sidePad, 0, sidePad)
 	body.Children(func() {
 		ui.Row(c).Children(func() {
-			ui.Column(c).Grow(1).PadSides(3, 0, 0, 0).Children(func() {
+			ui.Column(c).Grow(1).PadSides(titlePad, 0, 0, 0).Children(func() {
 				ui.Text(c, messages.KeyTitle).FontSize(18).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(28).Width(min(bounds.Width*0.45, titleRoom)).Ellipsis()
 				ui.Paragraph(c, messages.KeyDescription, 3).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(22).Width(min(bounds.Width*0.62, titleRoom))
 			})

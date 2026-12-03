@@ -309,7 +309,10 @@ func TestTheSectionToolbarsCondenseIntoIcons(t *testing.T) {
 		page uint8
 		ids  []gfx.ID
 	}{
-		{"keys", sectionKeys, []gfx.ID{hitKeysAdd, hitKeysCopyPublic, hitKeysRemove}},
+		{"keys", sectionKeys, []gfx.ID{
+			hitKeysAdd, hitKeysCopyPublic, hitKeysCopyPrivate, hitKeysEdit,
+			hitKeysExport, hitKeysPassphrase, hitKeysCertificate, hitKeysRemove,
+		}},
 		{"proxies", sectionProxies, []gfx.ID{hitProxyBatchAdd, hitProxyAdd}},
 		{"forwards", sectionForwards, []gfx.ID{hitForwardAdd}},
 		{"known hosts", sectionKnownHosts, []gfx.ID{hitKnownHostsRefresh, hitKnownHostsRetrust, hitKnownHostsDelete}},
@@ -317,7 +320,7 @@ func TestTheSectionToolbarsCondenseIntoIcons(t *testing.T) {
 	for _, section := range sections {
 		state := newTestState(t, testOptions(t))
 		state.activeSection = section.page
-		wide, _ := paintAt(state, gfx.Size{Width: 1400, Height: 900})
+		wide, _ := paintAt(state, gfx.Size{Width: 2200, Height: 900})
 		for _, id := range section.ids {
 			if hit := headerHit(t, wide, id); hit.Hint != "" || hit.Bounds.Width <= toolbarIconButton {
 				t.Errorf("%s: %q is already condensed in a wide section: %+v", section.name, hit.Label, hit)

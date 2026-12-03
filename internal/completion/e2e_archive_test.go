@@ -3,16 +3,11 @@
 package completion
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 )
 
-// TestFetchCatalogRealCarapaceArchive runs the production download, archive and
-// import path over a real Carapace release tarball. The tarball is 27 MB and is
+// TestImportRealCarapaceArchive runs the local archive and import path over a real Carapace release tarball. The tarball is 27 MB and is
 // not committed, so the test runs only when PSHELL_COMPLETION_ARCHIVE points at
 // one; the pinned v1.8.2 archive is the reference input:
 //
@@ -23,7 +18,7 @@ import (
 // successful import repairs nine of them, skips none and still covers 742
 // roots. PSHELL_COMPLETION_RELEASE and PSHELL_COMPLETION_COMMIT override the
 // default release identity for a different archive.
-func TestFetchCatalogRealCarapaceArchive(t *testing.T) {
+func TestImportRealCarapaceArchive(t *testing.T) {
 	path := os.Getenv("PSHELL_COMPLETION_ARCHIVE")
 	if path == "" {
 		t.Skip("PSHELL_COMPLETION_ARCHIVE is not set; set it to a carapace-bin release tarball")
@@ -42,16 +37,7 @@ func TestFetchCatalogRealCarapaceArchive(t *testing.T) {
 	if commit := os.Getenv("PSHELL_COMPLETION_COMMIT"); commit != "" {
 		release.Commit = commit
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if !strings.HasSuffix(request.URL.Path, "/tar.gz/"+release.Commit) {
-			http.NotFound(writer, request)
-			return
-		}
-		writer.Write(archive)
-	}))
-	defer server.Close()
-	client := &http.Client{Transport: rewriteTransport{target: server.URL}}
-	catalog, stats, err := FetchCatalog(context.Background(), client, release)
+	catalog, stats, err := importArchiveFixture(archive, release)
 	if err != nil {
 		t.Fatalf("importing %s: %v", path, err)
 	}

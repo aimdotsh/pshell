@@ -61,9 +61,22 @@ type remoteServer struct {
 	commandFailure       string
 }
 
+// dockerFixtureCommand takes the Docker branch of the POSIX runtime wrapper.
+func dockerFixtureCommand(command string) string {
+	if rest, ok := strings.CutPrefix(command, "if command -v docker >/dev/null 2>&1; then "); ok {
+		first, _, _ := strings.Cut(rest, "; elif ")
+		if first == "printf 'docker\\n'" {
+			return "motty-container-runtime"
+		}
+		return first
+	}
+	return command
+}
+
 func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byte, error) {
 	server.mu.Lock()
 	defer server.mu.Unlock()
+	command = dockerFixtureCommand(command)
 	server.commands = append(server.commands, command)
 	switch {
 	case strings.HasPrefix(command, "# motty-process-identities\n"):
@@ -530,7 +543,7 @@ func TestRemoteToolsContainerShellIgnoresClosedDialogResult(t *testing.T) {
 	server := &remoteServer{failures: map[string]error{}}
 	started, release := make(chan struct{}), make(chan struct{})
 	original.runCommand = func(ctx context.Context, command string, limit int) ([]byte, error) {
-		if strings.HasPrefix(command, "docker exec") {
+		if strings.HasPrefix(dockerFixtureCommand(command), "docker exec") {
 			close(started)
 			<-release
 		}
