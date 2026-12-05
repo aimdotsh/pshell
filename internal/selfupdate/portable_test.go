@@ -62,7 +62,7 @@ func TestSignedPortableUpgradePreservesTheDataAndReplacesTheProgramAndConpty(t *
 	if err := os.Mkdir(dataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(root, "motty.exe")
+	exe := filepath.Join(root, "pshell.exe")
 	if err := os.WriteFile(exe, []byte("old image"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestSignedPortableUpgradePreservesTheDataAndReplacesTheProgramAndConpty(t *
 	}
 	image := portableImage(runtime.GOARCH)
 	archive := portableArchive(t, map[string][]byte{
-		"motty.exe": image, "motty-data/README.txt": []byte("marker only"),
+		"pshell.exe": image, "pshell-data/README.txt": []byte("marker only"),
 		"conpty/x64/conpty.dll": []byte("new conpty"),
 	})
 	public, private, err := minisign.GenerateKey(nil)
@@ -135,11 +135,11 @@ func TestPortableUpgradeRejectsUnexpectedContentsAndArchitecture(t *testing.T) {
 		opposite = "amd64"
 	}
 	for name, entries := range map[string]map[string][]byte{
-		"missing executable": {"motty-data/README.txt": []byte("marker")},
-		"extra data":         {"motty.exe": image, "motty-data/README.txt": []byte("marker"), "motty-data/vault.key": []byte("overwrite")},
-		"empty conpty":       {"motty.exe": image, "motty-data/README.txt": []byte("marker"), "conpty/x64/conpty.dll": {}},
-		"path traversal":     {"motty.exe": image, "motty-data/README.txt": []byte("marker"), "../bad": []byte("bad")},
-		"wrong architecture": {"motty.exe": portableImage(opposite), "motty-data/README.txt": []byte("marker")},
+		"missing executable": {"pshell-data/README.txt": []byte("marker")},
+		"extra data":         {"pshell.exe": image, "pshell-data/README.txt": []byte("marker"), "pshell-data/vault.key": []byte("overwrite")},
+		"empty conpty":       {"pshell.exe": image, "pshell-data/README.txt": []byte("marker"), "conpty/x64/conpty.dll": {}},
+		"path traversal":     {"pshell.exe": image, "pshell-data/README.txt": []byte("marker"), "../bad": []byte("bad")},
+		"wrong architecture": {"pshell.exe": portableImage(opposite), "pshell-data/README.txt": []byte("marker")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			archive := filepath.Join(t.TempDir(), "portable.zip")
@@ -149,7 +149,7 @@ func TestPortableUpgradeRejectsUnexpectedContentsAndArchitecture(t *testing.T) {
 			dest := filepath.Join(t.TempDir(), "out")
 			err := extractPortable(archive, dest)
 			if err == nil {
-				err = verifyPortableArchitecture(filepath.Join(dest, "motty.exe"))
+				err = verifyPortableArchitecture(filepath.Join(dest, "pshell.exe"))
 			}
 			if err == nil {
 				t.Fatal("unsafe portable package was accepted")
@@ -157,11 +157,11 @@ func TestPortableUpgradeRejectsUnexpectedContentsAndArchitecture(t *testing.T) {
 		})
 	}
 	root := t.TempDir()
-	exe := filepath.Join(root, "motty.exe")
+	exe := filepath.Join(root, "pshell.exe")
 	if err := os.WriteFile(exe, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	staged := filepath.Join(t.TempDir(), "motty.exe")
+	staged := filepath.Join(t.TempDir(), "pshell.exe")
 	if err := os.WriteFile(staged, image, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestPortableUpgradeRejectsUnexpectedContentsAndArchitecture(t *testing.T) {
 
 func TestUpdaterPrepareUsesExplicitClient(t *testing.T) {
 	root := t.TempDir()
-	exe := filepath.Join(root, "motty.exe")
+	exe := filepath.Join(root, "pshell.exe")
 	dataDir := filepath.Join(root, datadir.PortableName)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -185,8 +185,8 @@ func TestUpdaterPrepareUsesExplicitClient(t *testing.T) {
 	}
 	image := portableImage(runtime.GOARCH)
 	archive := portableArchive(t, map[string][]byte{
-		"motty.exe":             image,
-		"motty-data/README.txt": []byte("marker"),
+		"pshell.exe":             image,
+		"pshell-data/README.txt": []byte("marker"),
 	})
 	public, private, err := minisign.GenerateKey(nil)
 	if err != nil {

@@ -198,7 +198,7 @@ func Detect(exe string, env Env) (Install, Reason) {
 		install.Kind, install.Root = KindMacApp, bundle
 	case "windows":
 		dir := filepath.Dir(exe)
-		if !strings.EqualFold(filepath.Base(exe), "motty.exe") {
+		if !strings.EqualFold(filepath.Base(exe), "pshell.exe") {
 			return install, ReasonNotUserInstall
 		}
 		registered := env.WindowsUserDir != "" && strings.EqualFold(filepath.Clean(dir), filepath.Clean(env.WindowsUserDir))

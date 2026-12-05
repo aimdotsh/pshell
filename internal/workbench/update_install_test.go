@@ -255,7 +255,7 @@ func firstSentence(text string) string {
 
 func TestARegisteredCustomWindowsInstallUsesTheInAppUpdater(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Program Files", "Motty 自定义")
-	install, reason := selfupdate.Detect(filepath.Join(dir, "motty.exe"), selfupdate.Env{
+	install, reason := selfupdate.Detect(filepath.Join(dir, "pshell.exe"), selfupdate.Env{
 		GOOS: "windows", WindowsUserDir: dir,
 		Exists:   func(path string) bool { return path == filepath.Join(dir, "Uninstall.exe") },
 		Writable: func(path string) bool { return path == dir },

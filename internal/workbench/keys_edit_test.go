@@ -92,7 +92,7 @@ func lockedPKCS8(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }
 
 // The edit form shows a stored key as it is kept. Its text is a password's: not

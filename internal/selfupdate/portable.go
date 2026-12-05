@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"pshell/internal/datadir"
 )
 
 func extractPortable(archive, dest string) error {
@@ -24,9 +26,9 @@ func extractPortable(archive, dest string) error {
 			return errors.New("selfupdate: the portable package contains a non-file")
 		}
 		switch {
-		case entry.Name == "motty.exe":
+		case entry.Name == "pshell.exe":
 			program = entry.UncompressedSize64 > 0
-		case entry.Name == "motty-data/README.txt":
+		case entry.Name == datadir.PortableName+"/README.txt":
 			note = true
 		case strings.HasPrefix(entry.Name, "conpty/"):
 			// Native terminal files the program loads at runtime. Their paths

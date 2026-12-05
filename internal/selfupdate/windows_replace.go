@@ -55,8 +55,8 @@ func replaceWindowsExecutable(root, name string, install func() error) error {
 }
 
 func (job Job) applyPortable() error {
-	if !strings.EqualFold(filepath.Base(job.Exe), "motty.exe") || !strings.EqualFold(filepath.Clean(filepath.Dir(job.Exe)), filepath.Clean(job.Root)) ||
-		filepath.Base(job.Staged) != "motty.exe" || !isDir(filepath.Join(job.Root, datadir.PortableName)) ||
+	if !strings.EqualFold(filepath.Base(job.Exe), "pshell.exe") || !strings.EqualFold(filepath.Clean(filepath.Dir(job.Exe)), filepath.Clean(job.Root)) ||
+		filepath.Base(job.Staged) != "pshell.exe" || !isDir(filepath.Join(job.Root, datadir.PortableName)) ||
 		exists(filepath.Join(job.Root, "Uninstall.exe")) ||
 		exists(filepath.Join(job.Root, "install.json")) || exists(filepath.Join(job.Root, "manifest.json")) {
 		return ErrUnsupported
@@ -72,7 +72,7 @@ func (job Job) applyPortable() error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	ready := filepath.Join(stage, "motty.exe")
+	ready := filepath.Join(stage, "pshell.exe")
 	if err := copyExecutable(job.Staged, ready); err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (job Job) applyPortable() error {
 		}
 	}
 
-	if err := replaceWindowsExecutable(job.Root, "motty.exe", func() error {
+	if err := replaceWindowsExecutable(job.Root, "pshell.exe", func() error {
 		return os.Rename(ready, job.Exe)
 	}); err != nil {
 		if rollbackConpty != nil {
@@ -143,7 +143,7 @@ func (job Job) applyPortable() error {
 	}
 	// The portable folder's note now describes the payload it arrived with.
 	// Failing to refresh documentation must not fail an installed update.
-	if note, err := os.ReadFile(filepath.Join(stagedRoot, "motty-data", "README.txt")); err == nil {
+	if note, err := os.ReadFile(filepath.Join(stagedRoot, datadir.PortableName, "README.txt")); err == nil {
 		_ = os.WriteFile(filepath.Join(job.Root, datadir.PortableName, "README.txt"), note, 0o644)
 	}
 	return nil

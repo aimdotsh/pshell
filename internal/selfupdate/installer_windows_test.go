@@ -65,7 +65,7 @@ func testWindowsUpdateWithRunningMCPImage(t *testing.T, fail bool) {
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(root, "motty.exe")
+	exe := filepath.Join(root, "pshell.exe")
 	if err := copyExecutable(self, exe); err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func testWindowsUpdateWithRunningMCPImage(t *testing.T, fail bool) {
 	if err := child.Wait(); err != nil {
 		t.Fatal(err)
 	}
-	cleanRetiredExecutables(root, ".motty.exe-update-")
+	cleanRetiredExecutables(root, ".pshell.exe-update-")
 	entries, _ := os.ReadDir(root)
 	if len(entries) != 1 {
 		t.Fatalf("retired image not cleaned after process exit: %v", entries)
@@ -138,11 +138,11 @@ func TestWindowsPortableUpdateKeepsMappedProcessesAndData(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(t.TempDir(), "Portable Motty")
-	dataDir := filepath.Join(root, "motty-data")
+	dataDir := filepath.Join(root, "pshell-data")
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	exe := filepath.Join(root, "motty.exe")
+	exe := filepath.Join(root, "pshell.exe")
 	if err := copyExecutable(self, exe); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestWindowsPortableUpdateKeepsMappedProcessesAndData(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || strings.TrimSpace(line) != "ready" {
 		t.Fatalf("mapped process not ready: %q %v", line, err)
 	}
-	staged := filepath.Join(t.TempDir(), "motty.exe")
+	staged := filepath.Join(t.TempDir(), "pshell.exe")
 	if err := copyExecutable(self, staged); err != nil {
 		t.Fatal(err)
 	}

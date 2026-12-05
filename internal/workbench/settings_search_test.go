@@ -5,10 +5,12 @@ package workbench
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
 	"pshell/internal/i18n"
 )
 
@@ -141,7 +143,7 @@ func TestChoosingAResultOpensItsCategoryScrolledToItAndLeavesTheSearch(t *testin
 	if state.settingsCategory != settingsAssistant || state.settings.search.RuneCount() != 0 || state.settingsSearching() {
 		t.Fatalf("category %d, query %q", state.settingsCategory, state.settings.search.String())
 	}
-	// Two paints: the first scrolls, the second shows it there and asks for no more.
+	// The anchor is resolved during layout and requests another paint.
 	canvas = gfx.Canvas{}
 	state.Paint(&canvas, size)
 	if _, scheduled := canvas.NextFrame(); !scheduled {
@@ -161,8 +163,16 @@ func TestChoosingAResultOpensItsCategoryScrolledToItAndLeavesTheSearch(t *testin
 	if !found {
 		t.Fatalf("the Behaviour group is not near the top (scroll %v)", state.settingsScroll)
 	}
-	if _, scheduled := canvas.NextFrame(); scheduled {
-		t.Fatal("the page kept asking for frames after it had scrolled")
+	// Scrolling reveals the scrollbar temporarily. Once its linger expires,
+	// the settled page should ask for no more frames.
+	if delay, scheduled := canvas.NextFrame(); scheduled && delay != ui.ScrollbarLinger {
+		t.Fatalf("after scrolling, the page requested a frame in %v", delay)
+	}
+	canvas = gfx.Canvas{}
+	canvas.SetClock(func() time.Duration { return ui.ScrollbarLinger })
+	state.Paint(&canvas, size)
+	if delay, scheduled := canvas.NextFrame(); scheduled {
+		t.Fatalf("after the scrollbar lingered, the page requested a frame in %v", delay)
 	}
 }
 

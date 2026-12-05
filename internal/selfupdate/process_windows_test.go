@@ -14,7 +14,7 @@ import (
 // local terminals host inherit the same state, so the user's interrupt stops
 // working (issue 804). Being detached is what lets it outlive the update helper.
 func TestDetachDoesNotDisableCtrlCForTheRestartedApplication(t *testing.T) {
-	cmd := exec.Command("motty.exe")
+	cmd := exec.Command("pshell.exe")
 	detach(cmd)
 	if cmd.SysProcAttr == nil {
 		t.Fatal("detach left the child attached")
