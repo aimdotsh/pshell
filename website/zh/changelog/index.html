@@ -186,6 +186,8 @@
               <ul class="change-list">
                 <li class="change-item"><span class="change-scope">SSH 日志</span><strong>自定义保存目录和文件名。</strong>自动记录和手动记录共用这两个设置。遇到同名文件时，新文件会加后缀。</li>
                 <li class="change-item"><span class="change-scope">会话菜单</span><strong>打开 SSH 日志目录。</strong>从 macOS 的“文件”菜单或终端右键菜单，打开当前会话的日志目录。</li>
+                <li class="change-item"><span class="change-scope">新建主机</span><strong>粘贴地址自动识别协议并填表。</strong>把 <code>ssh root@host</code>、<code>root@host:2222</code>、<code>ssh://root@host:2222</code>、<code>host:2222</code> 这类地址粘贴到新建主机表单，会自动填好用户、主机和端口。地址没写协议时按端口推断：22 SSH、23 Telnet、3389 RDP、5900–5999 VNC、60000–61000 Mosh；写了协议就以协议为准。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/9283e52" target="_blank" rel="noopener">9283e52</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6436b5a" target="_blank" rel="noopener">6436b5a</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/afff584" target="_blank" rel="noopener">afff584</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/de2eea7" target="_blank" rel="noopener">de2eea7</a></li>
+                <li class="change-item"><span class="change-scope">帮助菜单</span><strong>菜单栏最右侧新增“帮助”菜单。</strong>包含“关于”和“帮助”两项：“关于”打开关于面板，“帮助”打开中文手册 <code>pshell.liups.com/zh/docs/</code>。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5d0d35c" target="_blank" rel="noopener">5d0d35c</a></li>
               </ul>
             </div>
             <footer class="release-footer">
