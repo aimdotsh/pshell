@@ -22,9 +22,10 @@ import (
 // hostEditor holds the New Host dialog state: one text editor per field.
 // Keyboard focus belongs to the runtime; the dialog never tracks it.
 type hostEditor struct {
-	label   text.Editor
-	address text.Editor
-	user    text.Editor
+	autoPasteLabel string
+	label          text.Editor
+	address        text.Editor
+	user           text.Editor
 	// password is the value shown in this dialog: what was typed, or the saved one
 	// read back from the vault. It is never copied into Host; a successful submit
 	// stores it separately.
@@ -596,6 +597,7 @@ func (editor *hostEditor) reset() {
 	editor.form = hostFormScroll{}
 	editor.color = text.Editor{}
 	editor.label = text.Editor{}
+	editor.autoPasteLabel = ""
 	editor.address = text.Editor{}
 	editor.user = text.Editor{}
 	editor.password, editor.passphrase, editor.passphraseFor, editor.passwordSaved = text.Editor{}, text.Editor{}, "", false
