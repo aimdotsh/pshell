@@ -735,6 +735,7 @@ type State struct {
 	dialogError          string
 	dialogErrorSelection ui.TextSelectionState // what the user selected of dialogError, to copy it
 	editor               hostEditor
+	hostAddressInput     app.TextInput
 	forwardEditor        forwardEditor
 	forwardDialogError   string
 	proxyEditor          proxyEditor

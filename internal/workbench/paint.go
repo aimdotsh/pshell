@@ -592,7 +592,11 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		if (state.appAccessBlocked() || state.modal == modalAppLock) && state.appLockEditor(context.ID) == nil {
 			return nil
 		}
-		return input(context)
+		native := input(context)
+		if context.ID == hitDialogAddress && native != nil && state.smartHostPasteEnabled() {
+			return state.smartHostAddressInput(native)
+		}
+		return native
 	}
 	return config
 }
@@ -3213,6 +3217,9 @@ func hostFormChoice[T comparable](c ui.C, title string, height float32, value *T
 // the shared-password field) are painted into the slots their rows leave.
 func (state *State) declareHostFormBody(c ui.C, title string) {
 	editor := &state.editor
+	if editor.autoPasteLabel != "" && editor.label.String() != editor.autoPasteLabel {
+		editor.autoPasteLabel = ""
+	}
 	form := &editor.form
 	b := &editor.form.body
 	ssh := editor.protocol == protocolSSH
