@@ -47,6 +47,9 @@ func TestSmartHostPasteForm(t *testing.T) {
 			t.Fatalf("paste handled=%t, err=%v", handled, err)
 		}
 	}
+	if err := view.Driver().SelectText(1, 3); err != nil {
+		t.Fatal(err)
+	}
 	paste("ssh root@server")
 	check(connectionSSH, "server", "root", "22", "root@server")
 
@@ -116,4 +119,48 @@ func TestSmartHostPasteInfersVNC(t *testing.T) {
 	if view.Snapshot().Focused != hitDialogAddress {
 		t.Fatal("address lost focus after VNC paste")
 	}
+}
+
+func TestSmartHostPastePreservesPartialUnicodeSelection(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.openHostDialog()
+	view := hostFormEditMenuView(t, state)
+	hostFilterContextClick(t, view, hitDialogAddress, false)
+	driver := view.Driver()
+	if err := driver.Type("前旧值后"); err != nil {
+		t.Fatal(err)
+	}
+	chord := func(key rune) {
+		t.Helper()
+		handled, err := driver.ShortcutChord(gfx.ModifierControl, key)
+		if err != nil || !handled {
+			t.Fatalf("Ctrl+%c handled=%t, err=%v", key, handled, err)
+		}
+	}
+	check := func(address, label string) {
+		t.Helper()
+		if got := state.editor.address.String(); got != address {
+			t.Fatalf("address = %q, want %q", got, address)
+		}
+		if got := state.editor.label.String(); got != label {
+			t.Fatalf("label = %q, want %q", got, label)
+		}
+	}
+	if err := driver.SelectText(1, 3); err != nil {
+		t.Fatal(err)
+	}
+	driver.SetClipboard("中文主机")
+	chord('v')
+	check("前中文主机后", "")
+	chord('z')
+	check("前旧值后", "")
+	if selected := state.editor.address.Selection(); selected != (text.Range{Start: 1, End: 3}) {
+		t.Fatalf("undo restored selection %+v, want [1,3)", selected)
+	}
+	chord('y')
+	check("前中文主机后", "")
+
+	chord('a')
+	chord('v')
+	check("中文主机", "中文主机")
 }

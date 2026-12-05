@@ -30,7 +30,7 @@ func (state *State) smartHostAddressInput(native *app.TextInput) *app.TextInput 
 func (state *State) hostAddressTextEvent(event app.TextEvent) (app.TextState, error) {
 	address := &state.editor.address
 	if event.Kind == app.TextPaste && state.smartHostPasteEnabled() {
-		if endpoint, ok := parseHostPaste(event.Text); ok {
+		if endpoint, ok := parseHostPaste(event.Text); ok && !isPartialBareHostPaste(endpoint, address) {
 			state.applyHostPaste(endpoint)
 			next := app.TextStateOf(address)
 			next.Redraw = true
@@ -39,6 +39,15 @@ func (state *State) hostAddressTextEvent(event app.TextEvent) (app.TextState, er
 	}
 	event.Apply(address)
 	return app.TextStateOf(address), nil
+}
+
+// A bare address can be a fragment when the user selected only part of the field.
+func isPartialBareHostPaste(endpoint hostPaste, address *text.Editor) bool {
+	if endpoint.scheme != "" || endpoint.user != "" || endpoint.hasPort {
+		return false
+	}
+	selected := address.Selection()
+	return selected.Start < selected.End && (selected.Start > 0 || selected.End < address.RuneCount())
 }
 
 func (state *State) applyHostPaste(endpoint hostPaste) {
