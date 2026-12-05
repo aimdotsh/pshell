@@ -94,3 +94,26 @@ func TestSmartHostPasteLeavesEditAndCopyAsPlainText(t *testing.T) {
 		})
 	}
 }
+
+func TestSmartHostPasteInfersVNC(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.openHostDialog()
+	view := hostFormEditMenuView(t, state)
+	hostFilterContextClick(t, view, hitDialogAddress, true)
+	view.Driver().SetClipboard("49.233.87.45:5901")
+	if err := view.Driver().ChooseTextMenu(app.TextMenuPaste); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.Rest(); err != nil {
+		t.Fatal(err)
+	}
+	editor := &state.editor
+	if editor.connectionType() != connectionVNC || editor.address.String() != "49.233.87.45" ||
+		editor.port.String() != "5901" || editor.label.String() != "49.233.87.45" {
+		t.Fatalf("form = %v %q %q %q", editor.connectionType(), editor.address.String(),
+			editor.port.String(), editor.label.String())
+	}
+	if view.Snapshot().Focused != hitDialogAddress {
+		t.Fatal("address lost focus after VNC paste")
+	}
+}

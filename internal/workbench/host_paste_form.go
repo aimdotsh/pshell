@@ -8,11 +8,6 @@ import (
 	"github.com/vivaui/viva/text"
 )
 
-var hostPasteConnections = map[string]hostConnectionType{
-	"ssh": connectionSSH, "telnet": connectionTelnet, "vnc": connectionVNC,
-	"rdp": connectionRDP, "mosh": connectionMosh,
-}
-
 func (state *State) smartHostPasteEnabled() bool {
 	return state.modal == modalNewHost && state.hostDialogMode == hostDialogAdd &&
 		state.editor.protocol != protocolSerial && state.editor.protocol != protocolWSL
@@ -50,7 +45,7 @@ func (state *State) applyHostPaste(endpoint hostPaste) {
 	editor := &state.editor
 	port := editor.port.String()
 	current := editor.connectionType()
-	if target, explicit := hostPasteConnections[endpoint.scheme]; explicit && target != current {
+	if target := hostPasteConnection(endpoint, current); target != current {
 		editor.connection = target
 		editor.applyConnection(current)
 	}
