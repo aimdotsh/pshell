@@ -56,7 +56,7 @@ func TestArchiveCommandsOverSSH(t *testing.T) {
 			script.WriteString("printf '%s' not-a-zip > " + shellQuote(badZip) + "\nset +e\noutput=$( " + extractCommand(archiveZip, badZip, badTarget) + ")\nresult=$?\nset -e\ntest \"$result\" -ne 0\ntest ! -e " + shellQuote(badTarget) + "\necho 'ZIP roundtrip and corrupt-archive check passed'\n")
 			script.WriteString("else\nif ! command -v unzip >/dev/null 2>&1; then\nset +e\noutput=$( " + extractCommand(archiveZip, zipTarget, zipExtracted) + ")\nresult=$?\nset -e\ntest \"$result\" -eq 127\ncase \"$output\" in *" + archiveMissingTool + "unzip*) :;; *) exit 91;; esac\ntest ! -e " + shellQuote(zipExtracted) + "\nfi\n")
 			script.WriteString("if ! command -v zip >/dev/null 2>&1; then\nset +e\noutput=$( " + compressCommand(source, zipTarget) + ")\nresult=$?\nset -e\ntest \"$result\" -eq 127\ncase \"$output\" in *" + archiveMissingTool + "zip*) :;; *) exit 92;; esac\ntest ! -e " + shellQuote(zipTarget) + "\nfi\necho 'Missing ZIP tools rejected without creating output'\nfi\n")
-			script.WriteString("test -z \"$(find " + shellQuote(root) + " -maxdepth 1 -name '.motty-compress.*' -print)\"\necho 'Server-only archive checks passed'\n")
+			script.WriteString("test -z \"$(find " + shellQuote(root) + " -maxdepth 1 -name '.pshell-compress.*' -print)\"\necho 'Server-only archive checks passed'\n")
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			command := exec.CommandContext(ctx, sshPath, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "UserKnownHostsFile="+knownHosts, "-i", key, "-p", port, user+"@"+host, "sh", "-s")

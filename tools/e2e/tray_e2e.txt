@@ -40,7 +40,7 @@ type echo alive-$((6*7))
 key enter
 waitfor "alive-42" 4000
 
-# Show Motty (entry 6 now that two sessions are listed) brings the window back.
+# Show pshell (entry 6 now that two sessions are listed) brings the window back.
 statusselect 1 6
 windows
 

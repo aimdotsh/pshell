@@ -108,7 +108,7 @@ func TestTailscaleSSHStartsAPlainShell(t *testing.T) {
 		server.version = "SSH-2.0-Tailscale"
 		server.command = func(command string, channel ssh.Channel) {
 			defer channel.Close()
-			io.WriteString(channel, "\x1emotty-shell:/bin/zsh\x1f\nmotty-shell:\n")
+			io.WriteString(channel, "\x1epshell-shell:/bin/zsh\x1f\npshell-shell:\n")
 			_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
 		}
 	})
@@ -131,7 +131,7 @@ func TestWSLIntegrationScriptRefusesWhatCouldBeInjected(t *testing.T) {
 		}
 	}
 	script := WSLIntegrationScript("token-1", "PSHELL_CD")
-	if script == "" || strings.Contains(script, "__PSHELL_SUFFIX__") || !strings.Contains(script, ";motty=token-1") {
+	if script == "" || strings.Contains(script, "__PSHELL_SUFFIX__") || !strings.Contains(script, ";pshell=token-1") {
 		t.Fatalf("script = %q", script)
 	}
 }
@@ -164,11 +164,11 @@ func TestProbeShellAnswersFromTheLoginShell(t *testing.T) {
 		path   string
 		want   shellkind.Kind
 	}{
-		"posix":      {"\x1emotty-shell:/bin/bash\x1f\nmotty-shell:\n", "/bin/bash", shellkind.POSIX},
-		"powershell": {"motty-shell:System.Management.Automation.PSVersionHashtable\r\n", "", shellkind.PowerShell},
-		"cmd":        {"\"motty-shell:$PSVersionTable$FISH_VERSION\"\r\n", "", shellkind.Cmd},
-		"nushell":    {"\x1emotty-shell:$SHELL\x1f\nmotty-shell:$PSVersionTable$FISH_VERSION\n", "$SHELL", shellkind.Nushell},
-		"fish":       {"\x1emotty-shell:/bin/bash\x1f\nmotty-shell:3.7.1\n", "/bin/bash", shellkind.Fish},
+		"posix":      {"\x1epshell-shell:/bin/bash\x1f\npshell-shell:\n", "/bin/bash", shellkind.POSIX},
+		"powershell": {"pshell-shell:System.Management.Automation.PSVersionHashtable\r\n", "", shellkind.PowerShell},
+		"cmd":        {"\"pshell-shell:$PSVersionTable$FISH_VERSION\"\r\n", "", shellkind.Cmd},
+		"nushell":    {"\x1epshell-shell:$SHELL\x1f\npshell-shell:$PSVersionTable$FISH_VERSION\n", "$SHELL", shellkind.Nushell},
+		"fish":       {"\x1epshell-shell:/bin/bash\x1f\npshell-shell:3.7.1\n", "/bin/bash", shellkind.Fish},
 		"garbage":    {"unexpected", "", shellkind.Unknown},
 	}
 	for name, answer := range answers {

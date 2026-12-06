@@ -163,7 +163,7 @@ func (s *State) aiStartCLILogin(id string, device bool) {
 		var shell Shell
 		dir := ""
 		if err == nil {
-			dir, err = os.MkdirTemp("", "motty-cli-login-")
+			dir, err = os.MkdirTemp("", "pshell-cli-login-")
 		}
 		if err == nil && ctx.Err() == nil {
 			config := localshell.Config{Shell: command.Program, Args: command.Args, Dir: dir, Env: command.Env, Cols: 90, Rows: 16, Notify: func() { s.aiPost(func(s *State) { s.aiPumpCLILogin() }) }}

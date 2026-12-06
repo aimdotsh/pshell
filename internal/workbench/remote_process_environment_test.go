@@ -129,12 +129,12 @@ func TestProcessEnvironmentReportsEmptyFailureAndUnsupportedStates(t *testing.T)
 	t.Run("process exited", func(t *testing.T) {
 		state, server, _ := openRemoteToolsDialog(t)
 		server.failures["environment"] = errors.New("exit status 1")
-		server.environmentFailure = "motty-env-before 12345678-1234-1234-1234-123456789abc 221101\n"
+		server.environmentFailure = "pshell-env-before 12345678-1234-1234-1234-123456789abc 221101\n"
 		doubleClickRemoteToolsRow(t, state, 0)
 		clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsEnv)
 		waitFor(t, state, func() bool { return !state.remote.processDetails.loading })
 		if state.remote.processDetails.status != state.messages.Tools.RemoteProcessChanged ||
-			strings.Contains(state.remote.processDetails.status, "motty-env-before") {
+			strings.Contains(state.remote.processDetails.status, "pshell-env-before") {
 			t.Fatalf("process exited status=%q", state.remote.processDetails.status)
 		}
 	})
@@ -289,7 +289,7 @@ func TestProcessDetailsLoadsTheCompleteCommandAndSupportsKeyboardSelection(t *te
 	server.processCommand = fullCommand
 	doubleClickRemoteToolsRow(t, state, 0)
 	waitFor(t, state, func() bool { return state.remote.processDetails.commandLoaded })
-	if server.ran("# motty-process-command\n") != 1 ||
+	if server.ran("# pshell-process-command\n") != 1 ||
 		state.remote.processDetails.commandValue != fullCommand ||
 		state.remote.processDetails.commandFailed {
 		t.Fatalf("command load state=%+v commands=%q",

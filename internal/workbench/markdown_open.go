@@ -6,7 +6,7 @@ import (
 )
 
 // markdownLaunchPaths reports whether args name existing Markdown files to link
-// as notes. The operating system uses this path when Motty is chosen from Open
+// as notes. The operating system uses this path when pshell is chosen from Open
 // with or as the default application for .md and .markdown. A bare name that is
 // not a file is left for the usual connection parser.
 func markdownLaunchPaths(args []string) ([]string, bool) {
@@ -34,7 +34,7 @@ func markdownLaunchPaths(args []string) ([]string, bool) {
 	return paths, len(paths) > 0
 }
 
-// openMarkdownFiles links documents the system opened with Motty. A linked note
+// openMarkdownFiles links documents the system opened with pshell. A linked note
 // keeps the file as its source, so the same file opened again selects the
 // existing note instead of creating another.
 func (state *State) openMarkdownFiles(paths []string) {

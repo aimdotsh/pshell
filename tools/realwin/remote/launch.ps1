@@ -1,15 +1,15 @@
 # Start the probe build in the desktop session (run through itask.ps1) with its own data
-# directory and trace files, so it never touches the user's Motty settings or hosts.
+# directory and trace files, so it never touches the user's pshell settings or hosts.
 #   -Keep  reuse the existing data directory (default: start from an empty one)
 param([switch]$Keep)
 . (Join-Path $PSScriptRoot "desktop.ps1")
-Get-Process motty-trace -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process pshell-trace -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
 $data = Join-Path $Work "data"
 if (-not $Keep) { Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
 Remove-Item (Join-Path $Work "*.log") -ErrorAction SilentlyContinue
 $info = New-Object System.Diagnostics.ProcessStartInfo
-$info.FileName = Join-Path $Work "motty-trace.exe"
+$info.FileName = Join-Path $Work "pshell-trace.exe"
 $info.WorkingDirectory = $Work
 $info.UseShellExecute = $false
 $info.EnvironmentVariables["PSHELL_DATA_DIR"] = $data

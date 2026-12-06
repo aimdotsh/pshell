@@ -99,8 +99,16 @@ const fileVersion = 1
 
 const (
 	keySize        = 32
-	wrapAssociated = "motty vault data key"
-	idContext      = "motty vault record id\x00"
+	wrapAssociated = "pshell vault data key"
+	// legacyWrapAssociated is the additional data of the key wrapped by an
+	// earlier version that still carried the old brand name; it is read only,
+	// so an existing master-password vault can be converted.
+	legacyWrapAssociated = "motty vault data key"
+	idContext            = "pshell vault record id\x00"
+	// legacyIDContext derives the record ids an earlier version wrote. Records
+	// sealed with it are still opened, and are re-sealed with idContext the next
+	// time they are written.
+	legacyIDContext = "motty vault record id\x00"
 	// maxFileSize is the one bound on the vault: what it takes to read the whole
 	// file into memory, now and at every later Open. Record counts are not bounded
 	// separately, because a record costs what its name and value cost and a count
@@ -332,17 +340,21 @@ func (vault *Vault) Get(name string) (string, bool, error) {
 	if vault.key == nil {
 		return "", false, nil // an empty vault with a store, before its key exists
 	}
-	id := recordID(vault.key, name)
-	for _, entry := range vault.file.Records {
-		if hmac.Equal(entry.ID, id) {
-			plain, err := open(vault.key, entry)
-			if err != nil {
-				return "", false, err
+	// A record written by an earlier version carries the legacy id; both are
+	// looked up so a name is found whichever version sealed it.
+	ids := [][]byte{recordID(vault.key, name), legacyRecordID(vault.key, name)}
+	for _, id := range ids {
+		for _, entry := range vault.file.Records {
+			if hmac.Equal(entry.ID, id) {
+				plain, err := open(vault.key, entry)
+				if err != nil {
+					return "", false, err
+				}
+				if plain.Deleted {
+					return "", false, nil
+				}
+				return plain.Value, true, nil
 			}
-			if plain.Deleted {
-				return "", false, nil
-			}
-			return plain.Value, true, nil
 		}
 	}
 	return "", false, nil
@@ -579,9 +591,12 @@ func (vault *Vault) Merge(received []Secret) ([]Secret, error) {
 		return nil, err
 	}
 	records := append([]record(nil), vault.file.Records...)
-	positions := make(map[string]int, len(records))
-	for index, entry := range records {
-		positions[string(entry.ID)] = index
+	// Positions are keyed by name, not id: a record written by an earlier
+	// version is replaced in place, and gets a new-format id, instead of being
+	// duplicated next to its legacy copy.
+	positions := make(map[string]int, len(plains))
+	for index, plain := range plains {
+		positions[plain.Name] = index
 	}
 	var applied []Secret
 	for _, secret := range received {
@@ -592,8 +607,7 @@ func (vault *Vault) Merge(received []Secret) ([]Secret, error) {
 		if plain.Deleted {
 			plain.Value = ""
 		}
-		id := recordID(vault.key, secret.Name)
-		position, known := positions[string(id)]
+		position, known := positions[secret.Name]
 		if known && plains[position].Stamp >= secret.Stamp {
 			continue
 		}
@@ -604,7 +618,7 @@ func (vault *Vault) Merge(received []Secret) ([]Secret, error) {
 		if known {
 			records[position], plains[position] = sealed, plain
 		} else {
-			positions[string(id)] = len(records)
+			positions[secret.Name] = len(records)
 			records, plains = append(records, sealed), append(plains, plain)
 		}
 		applied = append(applied, Secret{Name: plain.Name, Value: plain.Value, Stamp: plain.Stamp, Deleted: plain.Deleted})
@@ -749,10 +763,26 @@ type plainRecord struct {
 }
 
 func recordID(key []byte, name string) []byte {
+	return recordIDWithContext(key, name, idContext)
+}
+
+// legacyRecordID is the id an earlier version derived for name. It is only read:
+// new records are sealed under recordID, which replaces the legacy id in place.
+func legacyRecordID(key []byte, name string) []byte {
+	return recordIDWithContext(key, name, legacyIDContext)
+}
+
+func recordIDWithContext(key []byte, name, context string) []byte {
 	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(idContext))
+	mac.Write([]byte(context))
 	mac.Write([]byte(name))
 	return mac.Sum(nil)
+}
+
+// matchesRecordID reports whether id is the record id of name under either the
+// current or the legacy derivation.
+func matchesRecordID(key []byte, name string, id []byte) bool {
+	return hmac.Equal(recordID(key, name), id) || hmac.Equal(legacyRecordID(key, name), id)
 }
 
 func newGCM(key []byte) (cipher.AEAD, error) {
@@ -794,7 +824,7 @@ func open(key []byte, entry record) (plainRecord, error) {
 		return plainRecord{}, ErrCorrupt
 	}
 	var plain plainRecord
-	if err := json.Unmarshal(data, &plain); err != nil || !hmac.Equal(recordID(key, plain.Name), entry.ID) {
+	if err := json.Unmarshal(data, &plain); err != nil || !matchesRecordID(key, plain.Name, entry.ID) {
 		return plainRecord{}, ErrCorrupt
 	}
 	return plain, nil
@@ -816,6 +846,12 @@ func unwrapKey(file fileData, password string) ([]byte, error) {
 	}
 	nonce, sealed := file.WrappedKey[:gcm.NonceSize()], file.WrappedKey[gcm.NonceSize():]
 	key, err := gcm.Open(nil, nonce, sealed, []byte(wrapAssociated))
+	if err != nil {
+		// A vault written by an earlier version binds the wrapped key to the old
+		// brand string. Only an authentication failure falls back: a structural
+		// problem above is reported as such.
+		key, err = gcm.Open(nil, nonce, sealed, []byte(legacyWrapAssociated))
+	}
 	if err != nil {
 		return nil, ErrWrongPassword
 	}

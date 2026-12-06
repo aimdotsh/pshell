@@ -30,7 +30,7 @@ const (
 // nothing is created and a remote file needs no local copy.
 func sftpTypeIconPath(ext string) string {
 	if runtime.GOOS == "windows" {
-		return `C:\motty-file-type\file` + ext
+		return `C:\pshell-file-type\file` + ext
 	}
 	return "/tmp/pshell-file-type/file" + ext
 }

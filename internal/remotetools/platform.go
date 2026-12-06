@@ -85,7 +85,7 @@ func unixContainerCommand(system, args string, probe bool) string {
 	// The marker must reach standard output: a command runner returns stdout
 	// only, so a stderr marker would be lost and the missing CLI would surface
 	// as a bare exit status instead.
-	chain.WriteString("else printf 'motty-docker-missing\\n'; exit 127; fi")
+	chain.WriteString("else printf 'pshell-docker-missing\\n'; exit 127; fi")
 	return chain.String()
 }
 
@@ -120,5 +120,5 @@ if (!$docker) {
     }
   }
 }
-if (!$docker) { [Console]::WriteLine('motty-docker-missing'); exit 127 }
+if (!$docker) { [Console]::WriteLine('pshell-docker-missing'); exit 127 }
 `

@@ -2,8 +2,8 @@
 # Live tests of internal/desktop/rdp against real RDP servers (see
 # docs/remote-desktop.md). The tests skip without PSHELL_RDP_ADDR.
 #
-#   tools/live/rdp_live.sh docker    xrdp in a throwaway container (motty-e2e-rdp, port
-#                               3389 on loopback, user motty, password motty-pw);
+#   tools/live/rdp_live.sh docker    xrdp in a throwaway container (pshell-e2e-rdp, port
+#                               3389 on loopback, user pshell, password pshell-pw);
 #                               the container and its image are removed afterwards.
 #                               PSHELL_RDP_SECURITY_LAYER=rdp starts xrdp with
 #                               standard RDP security only and runs
@@ -28,16 +28,16 @@ set -eu
 cd "$(dirname "$0")/../.."
 case "${1:-}" in
 docker)
-	trap 'docker rm -f motty-e2e-rdp >/dev/null 2>&1; docker rmi motty-e2e-rdp:latest >/dev/null 2>&1' EXIT
-	docker build --platform linux/amd64 --build-arg APT_PROXY="${DOCKER_BUILD_PROXY:-http://host.docker.internal:7897}" -t motty-e2e-rdp:latest tools/live/rdp
+	trap 'docker rm -f pshell-e2e-rdp >/dev/null 2>&1; docker rmi pshell-e2e-rdp:latest >/dev/null 2>&1' EXIT
+	docker build --platform linux/amd64 --build-arg APT_PROXY="${DOCKER_BUILD_PROXY:-http://host.docker.internal:7897}" -t pshell-e2e-rdp:latest tools/live/rdp
 	security_layer="${PSHELL_RDP_SECURITY_LAYER:-}"
-	docker run -d --name motty-e2e-rdp --platform linux/amd64 -e PSHELL_RDP_SECURITY_LAYER="$security_layer" -p 127.0.0.1:3389:3389 motty-e2e-rdp:latest
+	docker run -d --name pshell-e2e-rdp --platform linux/amd64 -e PSHELL_RDP_SECURITY_LAYER="$security_layer" -p 127.0.0.1:3389:3389 pshell-e2e-rdp:latest
 	sleep 6
 	# The standard-security server refuses TLS, so only the test that asks for
 	# standard security applies to it; the others need the default TLS/NLA layer.
 	run=Live
 	if [ "$security_layer" = rdp ]; then run=LiveStandardSecurity; fi
-	PSHELL_RDP_ADDR=127.0.0.1:3389 PSHELL_RDP_USER=motty PSHELL_RDP_PASSWORD=motty-pw PSHELL_RDP_PNG="${PSHELL_RDP_PNG:-}" \
+	PSHELL_RDP_ADDR=127.0.0.1:3389 PSHELL_RDP_USER=pshell PSHELL_RDP_PASSWORD=pshell-pw PSHELL_RDP_PNG="${PSHELL_RDP_PNG:-}" \
 		PSHELL_RDP_SECURITY="$security_layer" PSHELL_RDP_TLS_ONLY=1 go test ./internal/desktop/rdp -run "$run" -v -count=1
 	;;
 windows)

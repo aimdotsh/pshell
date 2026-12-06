@@ -7,14 +7,14 @@ func TestInputEnvironmentRequiresOwnedTokenAndValidatedFields(t *testing.T) {
 		name, report string
 		want         int
 	}{
-		{"valid", "motty-input;owner;other;C.UTF-8", 1},
-		{"utf8", "motty-input;owner;utf8;", 1},
-		{"unknown", "motty-input;owner;unknown;", 1},
-		{"foreign", "motty-input;other;other;C.UTF-8", 0},
-		{"missing-token", "motty-input;;other;C.UTF-8", 0},
-		{"invalid-charset", "motty-input;owner;C;C.UTF-8", 0},
-		{"unsafe-locale", "motty-input;owner;other;C.UTF-8$(id)", 0},
-		{"extra-field", "motty-input;owner;other;C.UTF-8;extra", 0},
+		{"valid", "pshell-input;owner;other;C.UTF-8", 1},
+		{"utf8", "pshell-input;owner;utf8;", 1},
+		{"unknown", "pshell-input;owner;unknown;", 1},
+		{"foreign", "pshell-input;other;other;C.UTF-8", 0},
+		{"missing-token", "pshell-input;;other;C.UTF-8", 0},
+		{"invalid-charset", "pshell-input;owner;C;C.UTF-8", 0},
+		{"unsafe-locale", "pshell-input;owner;other;C.UTF-8$(id)", 0},
+		{"extra-field", "pshell-input;owner;other;C.UTF-8;extra", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			screen := New(80, 24, 0)
@@ -36,5 +36,5 @@ func TestInputEnvironmentRequiresOwnedTokenAndValidatedFields(t *testing.T) {
 	}
 	screen := New(80, 24, 0)
 	screen.SetInputEnvironment(func(InputEnvironment) { t.Fatal("unowned terminal trusted environment") })
-	screen.Write([]byte("\x1b]777;motty-input;;other;C.UTF-8\x07"))
+	screen.Write([]byte("\x1b]777;pshell-input;;other;C.UTF-8\x07"))
 }

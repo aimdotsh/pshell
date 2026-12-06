@@ -41,7 +41,7 @@ while [ "$field" -le 22 ]; do
 done
 `
 
-const processIdentityCommand = `# motty-process-identities
+const processIdentityCommand = `# pshell-process-identities
 LC_ALL=C; export LC_ALL
 boot=
 IFS= read -r boot < /proc/sys/kernel/random/boot_id 2>/dev/null || exit 1
@@ -200,8 +200,8 @@ func guardedProcessAction(ctx context.Context, runner Runner, process Process, a
 	if _, err := rand.Read(random[:]); err != nil {
 		return err
 	}
-	marker := "motty-guard-" + hex.EncodeToString(random[:]) + ":"
-	command := `# motty-process-guard
+	marker := "pshell-guard-" + hex.EncodeToString(random[:]) + ":"
+	command := `# pshell-process-guard
 LC_ALL=C; export LC_ALL; set -f
 refuse() { printf '%s%s\n' '` + marker + `' "$1"; exit 1; }
 boot=

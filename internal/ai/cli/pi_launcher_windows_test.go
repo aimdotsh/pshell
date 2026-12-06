@@ -253,7 +253,7 @@ func TestPiOfficialLauncherFollowsVersionChange(t *testing.T) {
 	bin := filepath.Join(root, "bin")
 	launcher := filepath.Join(bin, "pi.cmd")
 	writePiLauncherFixture(t, launcher, `node "%~dp0pi-launcher.js" %*`)
-	// A managed launcher chooses its release at execution time. Motty must
+	// A managed launcher chooses its release at execution time. pshell must
 	// keep invoking it after current-version changes, rather than pin a release.
 	writePiLauncherFixture(t, filepath.Join(bin, "pi-launcher.js"), `const fs = require("node:fs");
 const path = require("node:path");

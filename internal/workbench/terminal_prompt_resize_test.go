@@ -46,7 +46,7 @@ func TestAShellAtItsPromptIsToldItsSizeWhenItHolds(t *testing.T) {
 func TestAProgramGetsItsSizeAtOnce(t *testing.T) {
 	state, _, _, shell := liveSession(t)
 	inputGuardPrompt(state, &state.sessions[0], shell, "utf8", "")
-	shell.say("\x1b]133;C;motty=" + state.sessions[0].term.folderToken + "\x07")
+	shell.say("\x1b]133;C;pshell=" + state.sessions[0].term.folderToken + "\x07")
 	state.Wake()
 	before := shell.resizeCount()
 	state.Resize(gfx.Size{Width: 1100, Height: 760})
@@ -65,7 +65,7 @@ func TestShellSizesWaitForThePointerRelease(t *testing.T) {
 	state, _, _, shell := liveSession(t)
 	session := &state.sessions[0]
 	inputGuardPrompt(state, session, shell, "utf8", "")
-	shell.say("\x1b]133;C;motty=" + session.term.folderToken + "\x07")
+	shell.say("\x1b]133;C;pshell=" + session.term.folderToken + "\x07")
 	state.Wake()
 	state.Pointer(gfx.PointerEvent{Kind: gfx.PointerDown, X: 10, Y: 10, Button: gfx.PointerButtonPrimary, Captured: true})
 	state.Resize(gfx.Size{Width: 1200, Height: 800})

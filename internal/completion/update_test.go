@@ -60,7 +60,7 @@ func TestInstallCatalogReplacesAtomicallyAndLoadsBack(t *testing.T) {
 	}
 	// A damaged file is refused rather than half read; the caller then keeps
 	// the built-in snapshot.
-	if err := os.WriteFile(path, []byte("motty-completion\t1\ntruncated"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("pshell-completion\t1\ntruncated"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LoadInstalled(path); err == nil {

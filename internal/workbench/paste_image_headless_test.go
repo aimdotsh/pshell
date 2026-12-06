@@ -71,11 +71,11 @@ func TestImageOnlyClipboardPastesIntoLocalTerminalThroughNativeShortcut(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			entries, err := os.ReadDir(filepath.Join(cache, "motty", "paste"))
+			entries, err := os.ReadDir(filepath.Join(cache, "pshell", "paste"))
 			if err != nil || len(entries) != 1 {
 				t.Fatalf("saved images = %v, err = %v", entries, err)
 			}
-			name := filepath.Join(cache, "motty", "paste", entries[0].Name())
+			name := filepath.Join(cache, "pshell", "paste", entries[0].Name())
 			if data, err := os.ReadFile(name); err != nil || !bytes.Equal(data, picture) {
 				t.Fatalf("saved picture %q: %v", name, err)
 			}

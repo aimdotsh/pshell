@@ -21,7 +21,11 @@ const (
 	maxHostTagRunes          = 32
 )
 
-const hostCatalogFormat = "motty-host-catalog"
+const hostCatalogFormat = "pshell-host-catalog"
+
+// legacyHostCatalogFormat is the plain catalog marker an earlier version wrote.
+// It is accepted when importing, never written.
+const legacyHostCatalogFormat = "motty-host-catalog"
 
 type hostIcon uint8
 

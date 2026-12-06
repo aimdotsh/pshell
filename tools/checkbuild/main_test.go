@@ -116,7 +116,7 @@ func TestSharedReleaseClonePreservesExecutableBuildInformation(t *testing.T) {
 	}
 	for _, target := range []string{runtime.GOOS, other} {
 		t.Run(target, func(t *testing.T) {
-			program := filepath.Join(root, "motty-"+target+".exe")
+			program := filepath.Join(root, "pshell-"+target+".exe")
 			command := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -buildid=", "-o", program, ".")
 			command.Dir = clone
 			command.Env = append(os.Environ(), "GOOS="+target, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=")

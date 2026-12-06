@@ -6,14 +6,14 @@ const windowsGPUProbe = `
 function Get-GPUAdapters {
     $adapters=@()
     try {
-        if (!('MottyGPU' -as [type])) {
+        if (!('PShellGPU' -as [type])) {
             Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMottyFactory {
+interface IPShellFactory {
     [PreserveSig] int SetPrivateData(ref Guid id, uint size, IntPtr data);
     [PreserveSig] int SetPrivateDataInterface(ref Guid id, IntPtr data);
     [PreserveSig] int GetPrivateData(ref Guid id, ref uint size, IntPtr data);
@@ -23,11 +23,11 @@ interface IMottyFactory {
     [PreserveSig] int GetWindowAssociation(out IntPtr window);
     [PreserveSig] int CreateSwapChain(IntPtr device, IntPtr description, out IntPtr chain);
     [PreserveSig] int CreateSoftwareAdapter(IntPtr module, out IntPtr adapter);
-    [PreserveSig] int EnumAdapters1(uint index, out IMottyAdapter adapter);
+    [PreserveSig] int EnumAdapters1(uint index, out IPShellAdapter adapter);
 }
 
 [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-interface IMottyAdapter {
+interface IPShellAdapter {
     [PreserveSig] int SetPrivateData(ref Guid id, uint size, IntPtr data);
     [PreserveSig] int SetPrivateDataInterface(ref Guid id, IntPtr data);
     [PreserveSig] int GetPrivateData(ref Guid id, ref uint size, IntPtr data);
@@ -35,35 +35,35 @@ interface IMottyAdapter {
     [PreserveSig] int EnumOutputs(uint index, out IntPtr output);
     [PreserveSig] int GetDesc(IntPtr description);
     [PreserveSig] int CheckInterfaceSupport(ref Guid id, out long version);
-    [PreserveSig] int GetDesc1(out MottyAdapterDescription description);
+    [PreserveSig] int GetDesc1(out PShellAdapterDescription description);
 }
 
 [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
-struct MottyAdapterDescription {
+struct PShellAdapterDescription {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Name;
     public uint Vendor, Device, SubSystem, Revision;
     public UIntPtr VideoMemory, SystemMemory, SharedMemory;
     public uint LuidLow, LuidHigh, Flags;
 }
 
-public class MottyGPU {
+public class PShellGPU {
     public string Name, Luid, DeviceKey;
     [DllImport("dxgi.dll")]
-    static extern int CreateDXGIFactory1(ref Guid id, out IMottyFactory factory);
+    static extern int CreateDXGIFactory1(ref Guid id, out IPShellFactory factory);
 
-    public static MottyGPU[] Get() {
-        var adapters=new List<MottyGPU>();
+    public static PShellGPU[] Get() {
+        var adapters=new List<PShellGPU>();
         Guid id=new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
-        IMottyFactory factory;
+        IPShellFactory factory;
         if (CreateDXGIFactory1(ref id, out factory)!=0) return adapters.ToArray();
         try {
             for (uint index=0; index<16; index++) {
-                IMottyAdapter adapter;
+                IPShellAdapter adapter;
                 if (factory.EnumAdapters1(index, out adapter)!=0) break;
                 try {
-                    MottyAdapterDescription description;
+                    PShellAdapterDescription description;
                     if (adapter.GetDesc1(out description)!=0 || (description.Flags & 2)!=0) continue;
-                    adapters.Add(new MottyGPU {
+                    adapters.Add(new PShellGPU {
                         Name=description.Name,
                         Luid=String.Format("luid_0x{0:X8}_0x{1:X8}", description.LuidHigh, description.LuidLow),
                         DeviceKey=String.Format("PCI\\VEN_{0:X4}&DEV_{1:X4}&SUBSYS_{2:X8}&REV_{3:X2}", description.Vendor, description.Device, description.SubSystem, description.Revision)
@@ -76,7 +76,7 @@ public class MottyGPU {
 }
 '@
         }
-        $adapters=@([MottyGPU]::Get())
+        $adapters=@([PShellGPU]::Get())
     } catch { }
     $controllers=@()
     try { $controllers=@(Query 'Win32_VideoController' | Select-Object -First 16) } catch { }

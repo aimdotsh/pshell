@@ -11,7 +11,7 @@ package term
 // Two things prove that no program owns the terminal any more. The shell
 // drawing its own prompt is one: it is the moment the modes belong to nobody.
 // A shell that has just started is the other, and the stronger one, because a
-// new process never asked for any of them; that is the proof Motty has when a
+// new process never asked for any of them; that is the proof pshell has when a
 // connection drops and the program's teardown goes down with it. Bracketed
 // paste is left alone, because the line editor arms it for every prompt and it
 // never garbles a keystroke.

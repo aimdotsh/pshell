@@ -23,7 +23,7 @@ import (
 	"pshell/internal/i18n"
 )
 
-// The settings of the MCP server that works without the window (`motty
+// The settings of the MCP server that works without the window (`pshell
 // mcp-serve`, see agent_mcp.go): what agents may do, which hosts they have, the
 // client configuration that starts it, and what they did.
 
@@ -151,7 +151,7 @@ func (state *State) applyAIAgentMode(mode gate.Mode) {
 func (state *State) agentExecutable() string {
 	path, err := state.options.Executable()
 	if err != nil {
-		return "motty"
+		return "pshell"
 	}
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
@@ -271,7 +271,7 @@ func (state *State) aiAgentPreview() string {
 	if cfg.agentPreviewConfig == "" || cfg.agentPreviewClient != cfg.agentClient {
 		program := cfg.agentProgram
 		if program == "" {
-			program = "motty"
+			program = "pshell"
 		}
 		cfg.agentPreviewClient = cfg.agentClient
 		cfg.agentPreviewConfig = aiAgentConfigForDataDir(cfg.agentClient, program, cfg.agentDataDir)
@@ -312,7 +312,7 @@ func (state *State) aiCopyText(target gfx.ID, value string) {
 	cfg.copied = aiCopyDone
 }
 
-// aiAgentConfig is what a client needs to start `motty mcp-serve` itself: the
+// aiAgentConfig is what a client needs to start `pshell mcp-serve` itself: the
 // program and its one argument. There is no address and no token. The forms
 // follow each client's own way of naming a program to start; clients whose
 // stdio form is not documented get the common mcpServers entry.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build, sign and launch one Motty development build. The default watch mode
+# Build, sign and launch one pshell development build. The default watch mode
 # rebuilds and restarts it whenever a Go file here or in ../viva changes.
 set -u
 cd "$(dirname "$0")/.."
@@ -40,7 +40,7 @@ stop() {
 }
 
 build_sign_launch() {
-	say building "building motty-dev from $PWD"
+	say building "building pshell-dev from $PWD"
 	SECONDS=0
 	if ! go build -tags dev -o "$bin" ./cmd/pshell; then {
 		say fail "build failed" >&2
@@ -56,9 +56,9 @@ build_sign_launch() {
 	case "$DEV_LAUNCH_RESULT" in
 	started)
 		if [ -n "${PSHELL_DATA_DIR:-}" ]; then
-			say ok "motty-dev reported a window; pid $DEV_LAUNCH_PID (data: $PSHELL_DATA_DIR)"
+			say ok "pshell-dev reported a window; pid $DEV_LAUNCH_PID (data: $PSHELL_DATA_DIR)"
 		else
-			say ok "motty-dev reported a window; pid $DEV_LAUNCH_PID (data: default)"
+			say ok "pshell-dev reported a window; pid $DEV_LAUNCH_PID (data: default)"
 		fi
 		;;
 	handoff)
@@ -66,7 +66,7 @@ build_sign_launch() {
 		say dim "quit the running copy before retrying"
 		;;
 	*)
-		say fail "motty-dev failed to start; see $launch_log" >&2
+		say fail "pshell-dev failed to start; see $launch_log" >&2
 		return 1
 		;;
 	esac

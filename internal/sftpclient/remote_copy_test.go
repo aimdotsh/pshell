@@ -88,7 +88,7 @@ func TestRemoteCopyStreamsBetweenServers(t *testing.T) {
 	if err != nil || !bytes.Equal(got, content) {
 		t.Fatalf("destination content = %q, %v", got, err)
 	}
-	if partials, err := filepath.Glob(filepath.Join(destinationRoot, ".motty.*.part")); err != nil || len(partials) != 0 {
+	if partials, err := filepath.Glob(filepath.Join(destinationRoot, ".pshell.*.part")); err != nil || len(partials) != 0 {
 		t.Fatalf("partial file leaked: %v, %v", partials, err)
 	}
 	snapshot := snapshotOf(worker, id)

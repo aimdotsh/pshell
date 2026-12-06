@@ -128,7 +128,7 @@ func StartDetailsDarwin(runner DetailRunner, notify func(), seconds int, selecte
 //
 // Nothing here relies on word splitting of unquoted variables: the command may
 // be run by zsh, bash or dash as the login shell.
-const darwinCommand = `# motty-stats-darwin-v1
+const darwinCommand = `# pshell-stats-darwin-v1
 LC_ALL=C
 export LC_ALL
 if [ "$(uname -s 2>/dev/null)" != Darwin ]; then
@@ -292,7 +292,7 @@ const darwinInterfaceAwk = darwinNetHeader + `
 		if (++count >= 64) exit
 	}`
 
-const detailsCommandDarwin = `# motty-monitor-details-darwin-v1
+const detailsCommandDarwin = `# pshell-monitor-details-darwin-v1
 LC_ALL=C
 export LC_ALL
 cores=$(sysctl -n hw.logicalcpu 2>/dev/null)

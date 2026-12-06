@@ -4,7 +4,7 @@
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
 #   PSHELL_LANG=en python3 tools/headless_drive.py "$(mktemp -d)" tools/e2e/readme_hosts_light.txt
 #
-# The appearance is chosen in Settings, not by the `appearance` line alone: Motty
+# The appearance is chosen in Settings, not by the `appearance` line alone: pshell
 # opens pinned to dark and ignores the system appearance until the reader asks
 # for another look, so `appearance light` on its own changes nothing visible.
 # The light palette comes from Settings > Appearance > Theme > Light.

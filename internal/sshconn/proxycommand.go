@@ -29,7 +29,7 @@ const maxProxyCommand = 2048
 const maxProxyCommandStderr = 4 << 10
 
 // ExpandProxyCommand fills in the tokens of a proxy command for one connection,
-// those of OpenSSH that Motty knows: %h the host, %p the port, %r the user and
+// those of OpenSSH that pshell knows: %h the host, %p the port, %r the user and
 // %% a percent sign. A value that a shell or the Windows command line would read
 // as syntax is refused, so a host name cannot carry a command of its own.
 func ExpandProxyCommand(command, host string, port int, user string) (string, error) {

@@ -1,6 +1,6 @@
 # Development builds
 
-Motty has two kinds of build: the release build, which is what users install,
+pshell has two kinds of build: the release build, which is what users install,
 and the development build, which you run while changing the code. This page
 covers how to launch one, where its data lives, how it is signed on macOS, and
 which storage format it writes.
@@ -13,7 +13,7 @@ Build and launch one development binary with:
 make run
 ```
 
-The binary is built with `-tags dev`, so its window and tray say `Motty Dev`
+The binary is built with `-tags dev`, so its window and tray say `pshell Dev`
 and its Dock icon carries a red `DEV` badge. The logo and wordmark inside the
 window are the release ones, so the interface itself looks like what ships and
 the running copy is still told apart at a glance.
@@ -40,8 +40,8 @@ record /tmp/new-host 800 60 input
 
 ## Data directories
 
-Development builds use `motty-dev` under the platform's configuration
-directory, separate from the release build's unchanged `motty` directory.
+Development builds use `pshell-dev` under the platform's configuration
+directory, separate from the release build's unchanged `pshell` directory.
 Their vault keys also use a separate system-secret namespace, so the two
 default copies can run side by side without upgrading each other's databases.
 
@@ -64,7 +64,7 @@ Portable development builds use `pshell-dev-data`.
 
 On macOS the standard entry creates or reuses a private local development
 signing identity under
-`~/Library/Application Support/motty/development-signing`. The first access
+`~/Library/Application Support/pshell/development-signing`. The first access
 may require one system Keychain authorization. Subsequent content-different
 rebuilds reuse that authorization while the same identity and unlocked Keychain
 remain available. This does not bypass a locked Keychain, a changed ACL or an

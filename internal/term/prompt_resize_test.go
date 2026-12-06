@@ -12,7 +12,7 @@ import (
 func TestResizeLeavesTheShellPromptForTheShellToRedraw(t *testing.T) {
 	prompt := "Tdaofei@user-System-Product-Name:/data/Tdaofei/project/DefMamba-main$ (base) "
 	visible := strings.TrimRight(prompt, " ") // the retained text drops trailing blanks
-	promptMarker := "\x1b]133;A;motty=t\x07"
+	promptMarker := "\x1b]133;A;pshell=t\x07"
 	for _, test := range []struct {
 		name   string
 		cols   int
@@ -48,7 +48,7 @@ func TestResizeLeavesTheShellPromptForTheShellToRedraw(t *testing.T) {
 func TestResizeReflowsOutputAfterThePromptEnds(t *testing.T) {
 	terminal := New(40, 8, 100)
 	terminal.SetPromptToken("t")
-	feed(terminal, "\x1b]133;A;motty=t\x07$ \x1b]133;C;motty=t\x07")
+	feed(terminal, "\x1b]133;A;pshell=t\x07$ \x1b]133;C;pshell=t\x07")
 	line := "output that is longer than the terminal is wide"
 	feed(terminal, line)
 	terminal.Resize(20, 8)
@@ -64,7 +64,7 @@ func TestResizeKeepsThePromptOnScreenUntilTheShellRedraws(t *testing.T) {
 	prompt := "Tdaofei@user-System-Product-Name:/data/Tdaofei/project/DefMamba-main$ (base) "
 	terminal := New(118, 12, 100)
 	terminal.SetPromptToken("t")
-	feed(terminal, "\x1b]133;A;motty=t\x07"+prompt)
+	feed(terminal, "\x1b]133;A;pshell=t\x07"+prompt)
 	terminal.Resize(65, 12)
 	text := string(terminal.AppendRetainedText(nil))
 	if len(text) < 32 || !strings.HasPrefix(prompt, text) {
@@ -79,7 +79,7 @@ func TestResizeBackToItsWidthRestoresThePrompt(t *testing.T) {
 	prompt := "Tdaofei@user-System-Product-Name:/data/Tdaofei/project/DefMamba-main$ (base) "
 	terminal := New(118, 12, 100)
 	terminal.SetPromptToken("t")
-	feed(terminal, "\x1b]133;A;motty=t\x07"+prompt)
+	feed(terminal, "\x1b]133;A;pshell=t\x07"+prompt)
 	terminal.Resize(60, 12)
 	terminal.Resize(118, 12)
 	text := string(terminal.AppendRetainedText(nil))
@@ -98,7 +98,7 @@ func TestResizeKeepsThePromptWhenInputArrivesFirst(t *testing.T) {
 	prompt := "user@host:~$ "
 	terminal := New(60, 8, 100)
 	terminal.SetPromptToken("t")
-	feed(terminal, "\x1b]133;A;motty=t\x07"+prompt)
+	feed(terminal, "\x1b]133;A;pshell=t\x07"+prompt)
 	terminal.Resize(40, 8)
 	feed(terminal, "ls")
 	if text := string(terminal.AppendRetainedText(nil)); !strings.Contains(text, prompt+"ls") {
@@ -116,7 +116,7 @@ func TestResizeKeepsThePromptWhenEchoedInputWraps(t *testing.T) {
 	prompt := "$ "
 	terminal := New(20, 6, 100)
 	terminal.SetPromptToken("t")
-	feed(terminal, "\x1b]133;A;motty=t\x07"+prompt)
+	feed(terminal, "\x1b]133;A;pshell=t\x07"+prompt)
 	terminal.Resize(10, 6)
 	input := strings.Repeat("x", 24)
 	feed(terminal, input)
@@ -140,14 +140,14 @@ func TestResizeKeepsTheFirstInjectedPromptWhenInputArrivesFirst(t *testing.T) {
 	// Pre-injection login output and initial unintegrated prompt.
 	feed(terminal, "Last login: Thu Nov 26 15:04:26 2026 from 192.168.131.72\r\n"+prompt)
 	// First integrated prompt after the hidden activation line's ready marker.
-	feed(terminal, "\x1b]133;D;0;motty=t\x07\x1b]133;A;motty=t\x07\x1b]7;file://ubuntu/home/abc\x07"+
-		"\x1b]7777;motty-first-prompt\x07\r\x1b[2K"+prompt+"\x1b]133;B;motty=t\x07")
+	feed(terminal, "\x1b]133;D;0;pshell=t\x07\x1b]133;A;pshell=t\x07\x1b]7;file://ubuntu/home/abc\x07"+
+		"\x1b]7777;pshell-first-prompt\x07\r\x1b[2K"+prompt+"\x1b]133;B;pshell=t\x07")
 	terminal.Resize(60, 8)
 	feed(terminal, "docker")
 	if got := terminal.RowText(1); got != prompt+"docker" {
 		t.Fatalf("prompt row after typing = %q, want %q", got, prompt+"docker")
 	}
-	feed(terminal, "\r\x1b[K\r\x1b]7777;motty-first-prompt\x07\r\x1b[2K"+prompt+"\x1b]133;B;motty=t\x07docker")
+	feed(terminal, "\r\x1b[K\r\x1b]7777;pshell-first-prompt\x07\r\x1b[2K"+prompt+"\x1b]133;B;pshell=t\x07docker")
 	if got := terminal.RowText(1); got != prompt+"docker" {
 		t.Fatalf("prompt row after redraw = %q, want %q", got, prompt+"docker")
 	}
@@ -161,7 +161,7 @@ func TestResizeKeepsPromptAfterCarriageReturnOrNarrowClamp(t *testing.T) {
 		terminal := New(60, 6, 100)
 		terminal.SetPromptToken("t")
 		feed(terminal, "partial-output")
-		feed(terminal, "\x1b]133;A;motty=t\x07\r\x1b[2K$ \x1b]133;B;motty=t\x07")
+		feed(terminal, "\x1b]133;A;pshell=t\x07\r\x1b[2K$ \x1b]133;B;pshell=t\x07")
 		terminal.Resize(40, 6)
 		feed(terminal, "docker")
 		if got := terminal.RowText(0); got != "$ docker" {
@@ -172,7 +172,7 @@ func TestResizeKeepsPromptAfterCarriageReturnOrNarrowClamp(t *testing.T) {
 		terminal := New(60, 6, 100)
 		terminal.SetPromptToken("t")
 		feed(terminal, "01234567890123456789")
-		feed(terminal, "\x1b]133;A;motty=t\x07$ \x1b]133;B;motty=t\x07")
+		feed(terminal, "\x1b]133;A;pshell=t\x07$ \x1b]133;B;pshell=t\x07")
 		terminal.Resize(15, 6)
 		feed(terminal, "d")
 		if got := terminal.RowText(0); !strings.HasPrefix(got, "01234567890123") {
@@ -183,7 +183,7 @@ func TestResizeKeepsPromptAfterCarriageReturnOrNarrowClamp(t *testing.T) {
 		terminal := New(60, 6, 100)
 		terminal.SetPromptToken("t")
 		feed(terminal, "abc@ubuntu2404:~$ ")
-		feed(terminal, "\x1b]133;A;motty=t\x07\r\x1b[2K\x1b[4C$ \x1b]133;B;motty=t\x07")
+		feed(terminal, "\x1b]133;A;pshell=t\x07\r\x1b[2K\x1b[4C$ \x1b]133;B;pshell=t\x07")
 		terminal.Resize(40, 6)
 		feed(terminal, "docker")
 		if got := terminal.RowText(0); got != "    $ docker" {

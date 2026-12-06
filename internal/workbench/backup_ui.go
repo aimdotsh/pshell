@@ -341,9 +341,9 @@ func (state *State) runExportBackup(form *formDialog) string {
 	}
 	path, err := state.options.SaveFile(app.SaveFileOptions{
 		Title:            m.BackupSaveTitle,
-		SuggestedName:    "pshell-" + state.options.WallNow().Format("20060102") + ".mottybak",
-		DefaultExtension: "mottybak",
-		Filters:          []app.FileFilter{{Name: "pshell backup", Pattern: "*.mottybak"}},
+		SuggestedName:    "pshell-" + state.options.WallNow().Format("20060102") + ".pshellbak",
+		DefaultExtension: "pshellbak",
+		Filters:          []app.FileFilter{{Name: "pshell backup", Pattern: "*.pshellbak"}},
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && path == "" {
 		return ""
@@ -366,7 +366,7 @@ func (state *State) openRestoreBackup() {
 	}
 	paths, err := state.options.OpenFiles(app.OpenFileOptions{
 		Title:   m.BackupPickerTitle,
-		Filters: []app.FileFilter{{Name: "pshell backup", Pattern: "*.mottybak"}},
+		Filters: []app.FileFilter{{Name: "pshell backup", Pattern: "*.pshellbak;*.mottybak"}},
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		return

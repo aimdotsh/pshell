@@ -82,7 +82,7 @@ type noteFolderLink struct {
 	// Root marks the directory the user linked; the folders below it are found by
 	// reading it.
 	Root bool `json:"root,omitempty"`
-	// Hidden are files, as paths below the root, that the user removed from Motty
+	// Hidden are files, as paths below the root, that the user removed from pshell
 	// and that must not come back when the directory is read again.
 	Hidden []string `json:"hidden,omitempty"`
 }

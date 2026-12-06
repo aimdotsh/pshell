@@ -224,7 +224,7 @@ func (state *State) planTabbyPrivateKey(path string) (string, []vault.Change, er
 	if _, found, err := vaultFile.Get(passphraseSecretName(ref)); err != nil || found {
 		return ref, changes, err
 	}
-	// If Motty already knows the file's passphrase, carry it over to its copy.
+	// If pshell already knows the file's passphrase, carry it over to its copy.
 	password, found, err := vaultFile.Get(passphraseSecretName(path))
 	if err != nil {
 		return "", nil, err

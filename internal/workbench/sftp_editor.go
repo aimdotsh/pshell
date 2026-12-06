@@ -43,14 +43,14 @@ func (state *State) editorRequestFor(view *sftpView, folder *sftpFolder, session
 	host := session.host
 	request.host = editorHost{
 		address: host.Address, user: state.hostCatalog.login(host), systemUser: state.hostCatalog.systemUser,
-		port: host.Port, mottyJump: hasMottyJump(state, host),
+		port: host.Port, pshellJump: hasPShellJump(state, host),
 	}
 	request.aliases, request.configPath = state.sshAliases(host), state.sshConfigPath()
 	return request
 }
 
-// hasMottyJump reports whether Motty reaches the host through a jump host.
-func hasMottyJump(state *State, host Host) bool {
+// hasPShellJump reports whether pshell reaches the host through a jump host.
+func hasPShellJump(state *State, host Host) bool {
 	_, jumped := state.routeJump(host.ID)
 	return jumped
 }

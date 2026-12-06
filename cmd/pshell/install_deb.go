@@ -21,7 +21,7 @@ func runInstallDeb(args []string) int {
 		return 2
 	}
 	if err := selfupdate.RunPrivilegedDeb(*path, *version, *signature); err != nil {
-		fmt.Fprintln(os.Stderr, "motty install-deb:", err)
+		fmt.Fprintln(os.Stderr, "pshell install-deb:", err)
 		return 1
 	}
 	return 0

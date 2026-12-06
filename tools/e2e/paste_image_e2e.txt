@@ -12,7 +12,7 @@
 #     python3 tools/headless_drive.py "$(mktemp -d)" tools/e2e/paste_image_e2e.txt
 #
 # What to look for: the `ls -l` line shows one paste-*.png of 69 bytes with mode
-# -rw------- under .cache/motty/paste, and the status line names the same path.
+# -rw------- under .cache/pshell/paste, and the status line names the same path.
 # A second paste with the clipboard holding text types that text instead.
 
 click "Search"
@@ -30,7 +30,7 @@ clipimage /tmp/paste-image.png
 type ls -l
 key space
 key cmd+v
-waitfor ".cache/motty/paste/paste-" 8000
+waitfor ".cache/pshell/paste/paste-" 8000
 key enter
 waitfor "-rw-------" 5000
 settle 500

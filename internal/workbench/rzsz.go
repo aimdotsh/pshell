@@ -568,7 +568,10 @@ func (target *rzszDownload) Open(info zmodem.FileInfo) (io.WriteCloser, error) {
 			return nil, fmt.Errorf("%s already exists", final)
 		}
 	}
-	partial := final + ".motty-partial"
+	// A partial left by an earlier version has no resume value; it is removed
+	// before the transfer so a failed run does not leave both behind.
+	_ = os.Remove(final + ".motty-partial")
+	partial := final + ".pshell-partial"
 	if info, err := os.Lstat(partial); err == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return nil, errors.New("local symbolic links are refused")

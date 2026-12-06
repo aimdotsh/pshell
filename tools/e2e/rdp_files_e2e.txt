@@ -9,7 +9,7 @@
 #   printf 'hello' > hello-中文.txt; head -c 3145745 /dev/urandom > big.bin
 #   printf inner > folder/inner.txt; head -c 204800 /dev/urandom > folder/deeper/x.bin
 #   (find . -type f -exec shasum -a 256 {} \; | sort -k2) > /tmp/pshell-rdp-files.sha
-#   # on the server: an empty C:\Users\Public\mottypaste that everyone may write to
+#   # on the server: an empty C:\Users\Public\pshellpaste that everyone may write to
 #
 # Run, with the server's address, port, account and password in place of the words in
 # capitals (the file holds no secret):
@@ -53,7 +53,7 @@ settle 3000
 # empty list so the keyboard is there and the paste goes to the list.
 key cmd+r
 settle 2500
-type explorer C:\Users\Public\mottypaste
+type explorer C:\Users\Public\pshellpaste
 key enter
 settle 6000
 key cmd+up

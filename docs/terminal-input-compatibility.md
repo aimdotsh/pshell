@@ -1,13 +1,13 @@
 # Terminal input compatibility
 
-Motty keeps the terminal as the input surface. It does not silently convert
+pshell keeps the terminal as the input surface. It does not silently convert
 Chinese text, punctuation, paths or passwords into another command.
 
 ## Mistyped command characters
 
 At a recognized Bash/Zsh command prompt, an unquoted fullwidth space,
 minus-like character or smart quote can look like ordinary shell syntax while
-meaning something different. Before sending that text, Motty shows the exact
+meaning something different. Before sending that text, pshell shows the exact
 character/code point and offers **Use ASCII**, **Keep original**, or **Cancel
 input**. The initial focus is Cancel. Confirming a choice sends only the held
 text, never Enter; the command still needs the user's normal execution key.
@@ -36,7 +36,7 @@ in that shell only; locale-sensitive formatting may also change. It does not
 install locales or modify system settings or user startup files. The shell's own
 history/audit may record the explicit repair command, as it does other commands.
 
-Motty reports success only after the owning shell confirms UTF-8. If no
+pshell reports success only after the owning shell confirms UTF-8. If no
 candidate is verified, the action stays unavailable. A partly typed command is
 never cleared to run the repair. The warning can be hidden for this session.
 
@@ -65,7 +65,7 @@ never cleared to run the repair. The warning can be hidden for this session.
   completions** to **Shortcut**, select **Connection name** or **Terminal
   title** under **Settings > Terminal > Tab name**, and reconnect. **Current
   path** and either automatic completion mode independently enable shell
-  integration; Motty does not force a different shell startup just to enable
+  integration; pshell does not force a different shell startup just to enable
   correction.
 
 This is not a general shell parser, a second command editor, automatic locale

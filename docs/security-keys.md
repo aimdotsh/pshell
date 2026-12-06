@@ -5,20 +5,20 @@ An OpenSSH security key — a key whose type starts with `sk-`, such as
 the device. The private half in the key file is only a handle, so the key can
 authenticate only through an ssh-agent that can reach the device.
 
-Motty does not drive CTAP itself. It uses OpenSSH's `ssh-agent` and
+pshell does not drive CTAP itself. It uses OpenSSH's `ssh-agent` and
 `ssh-sk-helper`, the same components `ssh` uses.
 
 ## How a connection uses the key
 
-1. Motty reads the public half of an `sk-*` identity from the key file or the
+1. pshell reads the public half of an `sk-*` identity from the key file or the
    vault. The public half is in the clear even when the file is encrypted, so
    the key can be named before the device is touched.
 2. After the server's host key is accepted, the key is offered to the server by
    its public half. A key the server does not accept is never signed with, so
    the agent is not started for it.
-3. When the server accepts a security key, Motty prepares a short-lived agent
+3. When the server accepts a security key, pshell prepares a short-lived agent
    for that connection: it starts `ssh-agent`, loads the key with `ssh-add`,
-   and points `SSH_ASKPASS` at Motty's own hidden helper. A PIN or passphrase
+   and points `SSH_ASKPASS` at pshell's own hidden helper. A PIN or passphrase
    prompt from `ssh-add` or `ssh-sk-helper` opens a dialog in the window
    instead of waiting for a terminal. If that agent cannot be started, a key
    already loaded in the default agent still works.
@@ -41,20 +41,20 @@ that keeps it exists only for that connection.
   OpenSSH Authentication Agent service may not support `sk-*` keys or show a
   PIN prompt.
 - Linux: the distribution's `openssh-client` package.
-- The authentication helper starts Motty itself in a hidden mode. This works
+- The authentication helper starts pshell itself in a hidden mode. This works
   for the installed application and for a development build that runs from its
   own executable.
 
 ## Limits
 
 - CTAP2/HID is not implemented; a key must be usable through an agent.
-- Motty does not create security keys. Generate one with
+- pshell does not create security keys. Generate one with
   `ssh-keygen -t ed25519-sk` (or `-t ecdsa-sk`) and import the private key.
 - Agent forwarding forwards the host's configured agent, not the
   per-connection security-key agent. If a remote shell needs the security key,
   load it into your login agent and forward that.
 - The passphrase of an encrypted `sk-*` key file is asked by `ssh-add` on each
-  connection; Motty does not keep it.
+  connection; pshell does not keep it.
 - The protocol path is covered by tests with a simulated authenticator and a
   fake agent. Touch, PIN and device-enumeration behavior on real hardware
   depends on the device, `libfido2` and the agent, and has not been verified on

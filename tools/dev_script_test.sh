@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercises the development entry point without building Motty or opening a
+# Exercises the development entry point without building pshell or opening a
 # window. These checks cover one-shot dependency handling, signing failure, and
 # watch-mode process ownership.
 set -eu
@@ -70,7 +70,7 @@ EOF
 
 chmod +x "$stub_dir/go" "$stub_dir/uname" "$stub_dir/codesign" "$stub_dir/security"
 export PATH="$stub_dir:/usr/bin:/bin:/usr/sbin:/sbin"
-export PSHELL_DEV_BIN=$case_dir/motty-dev
+export PSHELL_DEV_BIN=$case_dir/pshell-dev
 export PSHELL_DEV_LOG=$case_dir/launch.log
 export PSHELL_DEV_SIGN_IDENTITY='Developer ID Application: Script Test'
 export PSHELL_DEV_SIGN_SECURITY=$stub_dir/security
@@ -112,7 +112,7 @@ tools/dev.sh --once >"$case_dir/once.log" 2>&1
 once_rc=$?
 set -e
 assert_eq "$once_rc" 0 "one-shot result"
-assert_contains "$(cat "$case_dir/once.log")" "motty-dev reported a window" "one-shot startup report"
+assert_contains "$(cat "$case_dir/once.log")" "pshell-dev reported a window" "one-shot startup report"
 assert_contains "$(cat "$PSHELL_TEST_LOG")" "go build -tags dev" "one-shot build"
 assert_contains "$(cat "$PSHELL_TEST_LOG")" "codesign --force" "one-shot signing"
 assert_not_contains "$(cat "$PSHELL_TEST_LOG")" "fswatch" "one-shot fswatch"
@@ -128,7 +128,7 @@ tools/dev.sh --once >"$case_dir/child-failure.log" 2>&1
 once_rc=$?
 set -e
 assert_eq "$once_rc" 7 "post-start child failure result"
-assert_contains "$(cat "$case_dir/child-failure.log")" "motty-dev reported a window" "post-start failure launch report"
+assert_contains "$(cat "$case_dir/child-failure.log")" "pshell-dev reported a window" "post-start failure launch report"
 unset PSHELL_TEST_CHILD_EXIT
 
 # The release build never enters this script, and the script has one build/sign
@@ -147,7 +147,7 @@ once_rc=$?
 set -e
 assert_eq "$once_rc" 1 "failed signing result"
 assert_contains "$(cat "$case_dir/failure.log")" "development signing failed" "failed signing message"
-assert_not_contains "$(cat "$case_dir/failure.log")" "motty-dev reported a window" "failed signing must not launch"
+assert_not_contains "$(cat "$case_dir/failure.log")" "pshell-dev reported a window" "failed signing must not launch"
 assert_eq "$(wc -l <"$PSHELL_TEST_CHILD_LOG" | tr -d ' ')" 0 "failed signing child launches"
 unset PSHELL_TEST_SIGN_FAIL
 

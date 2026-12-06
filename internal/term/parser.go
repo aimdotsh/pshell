@@ -528,7 +528,7 @@ func (t *Terminal) endOSC() {
 	case 133:
 		suffix := ""
 		if t.promptToken != "" {
-			suffix = ";motty=" + t.promptToken
+			suffix = ";pshell=" + t.promptToken
 		}
 		// The owning shell's prompt is drawn after the command it just finished,
 		// so this is where a program that never restored its modes loses them.

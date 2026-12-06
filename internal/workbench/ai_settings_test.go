@@ -1079,7 +1079,7 @@ func TestAIExternalAccessSettingsPersistAndCopy(t *testing.T) {
 		t.Fatalf("copy should be enabled: %+v", hit)
 	}
 	state.Click(hitAISetMCPCopy)
-	want := `claude mcp add --transport http motty http://127.0.0.1:4455/mcp --header "Authorization: Bearer ` + state.ai.mcpToken + `"`
+	want := `claude mcp add --transport http pshell http://127.0.0.1:4455/mcp --header "Authorization: Bearer ` + state.ai.mcpToken + `"`
 	if len(world.clip) != 1 || world.clip[0] != want {
 		t.Fatalf("clipboard = %q, want %q", world.clip, want)
 	}

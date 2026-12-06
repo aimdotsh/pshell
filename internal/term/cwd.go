@@ -121,7 +121,7 @@ func (t *Terminal) homeDirectoryReport(text []byte) {
 		return
 	}
 	parts := strings.SplitN(string(text), ";", 3)
-	if len(parts) != 3 || parts[0] != "motty-home" || parts[1] != t.promptToken {
+	if len(parts) != 3 || parts[0] != "pshell-home" || parts[1] != t.promptToken {
 		return
 	}
 	home, err := url.PathUnescape(parts[2])

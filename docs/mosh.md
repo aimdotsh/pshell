@@ -30,7 +30,7 @@ host, or run `mosh` inside an SSH terminal.
 
 - `mosh-server` installed on the remote host (for example `apt install mosh` on
   Debian/Ubuntu, `dnf install mosh` on Fedora, `brew install mosh` on macOS).
-- A UTF-8 locale on the host. Motty finds one (`locale`, then `locale -a`) and
+- A UTF-8 locale on the host. pshell finds one (`locale`, then `locale -a`) and
   passes it with `-l`. A host configured for a non-UTF-8 encoding cannot use
   Mosh; the host form rejects that combination.
 - A direct UDP path from this computer to the host. Mosh's UDP port is chosen by

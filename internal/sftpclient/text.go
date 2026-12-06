@@ -347,7 +347,7 @@ func openEditTemporary(client transferRemote, remotePath string) (TransferFile, 
 	identity := sha256.Sum256([]byte(remotePath))
 	directory := path.Dir(remotePath)
 	for attempt := 0; attempt < 16; attempt++ {
-		target := path.Join(directory, fmt.Sprintf(".motty.edit-%x-%02x.part", identity[:8], attempt))
+		target := path.Join(directory, fmt.Sprintf(".pshell.edit-%x-%02x.part", identity[:8], attempt))
 		file, err := client.OpenTransferFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 		if err == nil {
 			return file, target, nil

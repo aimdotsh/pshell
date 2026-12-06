@@ -11,13 +11,13 @@ import (
 	"pshell/internal/shellkind"
 )
 
-const shellIntegrationProbe = `printf '\036motty-shell:%s\037\n' "$SHELL"`
+const shellIntegrationProbe = `printf '\036pshell-shell:%s\037\n' "$SHELL"`
 
 // shellProbe asks the login shell what it is: its path for the integration
 // script, and the family for callers that type commands into it. It runs on a
 // command session opened after the interactive shell, never before it.
 const shellProbe = shellIntegrationProbe + `
-echo "motty-shell:$PSVersionTable$FISH_VERSION"`
+echo "pshell-shell:$PSVersionTable$FISH_VERSION"`
 
 // ProbeShell learns the server's login shell over a command session. It must be
 // called only after the interactive shell session is open: on the first session
@@ -36,7 +36,7 @@ func (conn *Conn) ProbeShell(ctx context.Context) (path string, kind shellkind.K
 		return "", shellkind.Unknown
 	}
 	kind = shellkind.ParseProbe(string(data))
-	_, value, ok := strings.Cut(string(data), "\x1emotty-shell:")
+	_, value, ok := strings.Cut(string(data), "\x1epshell-shell:")
 	if !ok {
 		return "", kind
 	}
@@ -62,12 +62,12 @@ func IntegrationArgs(shell, token string) []string {
 // OSC string: the terminal drops it while the script's echo is hidden, and
 // nothing else interprets it.
 func IntegrationReadyMarker(token string) []byte {
-	return []byte("\x1b]7777;motty-ready;" + token + "\x07")
+	return []byte("\x1b]7777;pshell-ready;" + token + "\x07")
 }
 
 // integrationSuffix binds an OSC 133 report to the shell this connection
 // started. The terminal parser accepts a report only with this suffix.
-const integrationSuffix = ";motty="
+const integrationSuffix = ";pshell="
 
 // IntegrationCommandStartMarker reports the start of a command line, as the
 // injected Bash and Zsh integration scripts print it. The token binds the
@@ -100,7 +100,7 @@ func (conn *Conn) UploadIntegration(ctx context.Context, shellPath, token, direc
 	}
 	var body string
 	if name == "bash" {
-		body = "_motty_runtime=$(mktemp -d \"${TMPDIR:-/tmp}/motty-inject.XXXXXXXX\") || _motty_runtime=\n" +
+		body = "_pshell_runtime=$(mktemp -d \"${TMPDIR:-/tmp}/pshell-inject.XXXXXXXX\") || _pshell_runtime=\n" +
 			start + bashHooks(directoryReportFunction, false) + "\n" + firstPromptEraseBash + "\n"
 	} else {
 		body = start + zshIntegration(directoryReportFunction) + "\n" + firstPromptEraseZsh + "\n"
@@ -109,7 +109,7 @@ func (conn *Conn) UploadIntegration(ctx context.Context, shellPath, token, direc
 	body = strings.ReplaceAll(body, "__PSHELL_SUFFIX__", integrationSuffix+token)
 	// One command: create a private directory, print its path, and write the
 	// script from stdin. The path is the only output.
-	upload := `d=$(mktemp -d "${TMPDIR:-/tmp}/motty-shell.XXXXXXXX") || exit 1; chmod 700 "$d"; printf '%s\n' "$d"; umask 077; cat > "$d/init"`
+	upload := `d=$(mktemp -d "${TMPDIR:-/tmp}/pshell-shell.XXXXXXXX") || exit 1; chmod 700 "$d"; printf '%s\n' "$d"; umask 077; cat > "$d/init"`
 	probes := conn.probeState()
 	probes.begin()
 	output, err := conn.RunCommandInput(ctx, upload, []byte(body), 4096)
@@ -128,7 +128,7 @@ func (conn *Conn) UploadIntegration(ctx context.Context, shellPath, token, direc
 // terminal matches it when the line's echo arrives only after its hidden window
 // has closed (a link that delivered the line past the window's deadline), so
 // the echo is still recognized as ours and not shown.
-const integrationEchoTag = ": motty-"
+const integrationEchoTag = ": pshell-"
 
 // IntegrationEchoTag identifies the activation line's echo: the same token
 // binds it to this shell, as the ready marker does. A shell echoes the tag as
@@ -139,7 +139,7 @@ func IntegrationEchoTag(token string) []byte { return []byte(integrationEchoTag 
 // running shell. The ready marker is on the last line that is still under the
 // history guard, so restoring history can never record it.
 func integrationActivation(name, token, file, dir string) string {
-	ready := "printf '\\033]7777;motty-ready;" + token + "\\007'"
+	ready := "printf '\\033]7777;pshell-ready;" + token + "\\007'"
 	// One line, read while history is off: sourcing, cleanup, dropping the one
 	// guard line the shell recorded, restoring the user's history, and the ready
 	// marker. Bash may prompt between physical lines, so keeping the install on
@@ -153,9 +153,9 @@ func integrationActivation(name, token, file, dir string) string {
 		// The first line turns history off; the shell records it before it
 		// runs. The last entry is deleted only when it is that line, so a shell
 		// that never recorded it (HISTCONTROL=ignorespace) keeps its history.
-		prune := `_motty_hist=$(HISTTIMEFORMAT= history 1); case $_motty_hist in *"_motty_hist_on="*) history -d "$(printf '%s\n' "$_motty_hist" | awk '{print $1}')" 2>/dev/null ;; esac; set -o history; unset _motty_hist`
-		return " " + tag + "_motty_hist_on=; if [[ -o history ]]; then _motty_hist_on=1; set +o history; fi\n" +
-			install + "; if [[ -n ${_motty_hist_on-} ]]; then " + prune + "; fi; unset _motty_hist_on; " + ready + "\n"
+		prune := `_pshell_hist=$(HISTTIMEFORMAT= history 1); case $_pshell_hist in *"_pshell_hist_on="*) history -d "$(printf '%s\n' "$_pshell_hist" | awk '{print $1}')" 2>/dev/null ;; esac; set -o history; unset _pshell_hist`
+		return " " + tag + "_pshell_hist_on=; if [[ -o history ]]; then _pshell_hist_on=1; set +o history; fi\n" +
+			install + "; if [[ -n ${_pshell_hist_on-} ]]; then " + prune + "; fi; unset _pshell_hist_on; " + ready + "\n"
 	case "zsh":
 		// The leading space lets a shell with HIST_IGNORE_SPACE keep the one
 		// line it records out of its history; Zsh offers no entry deletion.
@@ -231,58 +231,58 @@ func validIntegrationToken(token string) bool {
 // that sources the user's own files and then reports through report.
 func startScript(name, report, suffix string, forceTrap bool) string {
 	script := `if [ -n "${2-}" ]; then cd -- "$2" 2>/dev/null; fi
-_motty_umask=$(umask)
+_pshell_umask=$(umask)
 umask 077
-_motty_dir=$(mktemp -d "${TMPDIR:-/tmp}/motty-shell.XXXXXXXX") || { umask "$_motty_umask"; exec "$1" -l; }
-trap 'rm -rf -- "$_motty_dir"' 0
+_pshell_dir=$(mktemp -d "${TMPDIR:-/tmp}/pshell-shell.XXXXXXXX") || { umask "$_pshell_umask"; exec "$1" -l; }
+trap 'rm -rf -- "$_pshell_dir"' 0
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 `
 	if name == "bash" {
-		script += "cat > \"$_motty_dir/bashrc\" <<'PSHELL_BASH'\n" + bashIntegration(report, forceTrap) + "\nPSHELL_BASH\n" +
-			`umask "$_motty_umask"
-PSHELL_SHELL_DIR=$_motty_dir "$1" --rcfile "$_motty_dir/bashrc" -i
+		script += "cat > \"$_pshell_dir/bashrc\" <<'PSHELL_BASH'\n" + bashIntegration(report, forceTrap) + "\nPSHELL_BASH\n" +
+			`umask "$_pshell_umask"
+PSHELL_SHELL_DIR=$_pshell_dir "$1" --rcfile "$_pshell_dir/bashrc" -i
 `
 	} else {
-		script += `cat > "$_motty_dir/.zshenv" <<'PSHELL_ENV'
-_motty_runtime=$ZDOTDIR
-_motty_user_zdotdir=$PSHELL_USER_ZDOTDIR
-_motty_user_zdotdir_set=$PSHELL_USER_ZDOTDIR_SET
+		script += `cat > "$_pshell_dir/.zshenv" <<'PSHELL_ENV'
+_pshell_runtime=$ZDOTDIR
+_pshell_user_zdotdir=$PSHELL_USER_ZDOTDIR
+_pshell_user_zdotdir_set=$PSHELL_USER_ZDOTDIR_SET
 unset PSHELL_USER_ZDOTDIR PSHELL_USER_ZDOTDIR_SET
-ZDOTDIR=$_motty_user_zdotdir
+ZDOTDIR=$_pshell_user_zdotdir
 [[ -r "$ZDOTDIR/.zshenv" ]] && source "$ZDOTDIR/.zshenv"
-_motty_user_zdotdir=${ZDOTDIR-$HOME}
-ZDOTDIR=$_motty_runtime
+_pshell_user_zdotdir=${ZDOTDIR-$HOME}
+ZDOTDIR=$_pshell_runtime
 PSHELL_ENV
-for _motty_file in .zprofile .zshrc .zlogin; do
-cat > "$_motty_dir/$_motty_file" <<'PSHELL_START'
-ZDOTDIR=$_motty_user_zdotdir
+for _pshell_file in .zprofile .zshrc .zlogin; do
+cat > "$_pshell_dir/$_pshell_file" <<'PSHELL_START'
+ZDOTDIR=$_pshell_user_zdotdir
 # /etc/zshrc can derive HISTFILE from the private ZDOTDIR. Repair that default
 # before the user's startup files choose their own history path.
-if [[ ${HISTFILE-} == "$_motty_runtime/.zsh_history" ]]; then
+if [[ ${HISTFILE-} == "$_pshell_runtime/.zsh_history" ]]; then
     HISTFILE=$ZDOTDIR/.zsh_history
 fi
 PSHELL_START
-printf '[[ -r "$ZDOTDIR/%s" ]] && source "$ZDOTDIR/%s"\n' "$_motty_file" "$_motty_file" >> "$_motty_dir/$_motty_file"
-if [ "$_motty_file" != .zlogin ]; then
-cat >> "$_motty_dir/$_motty_file" <<'PSHELL_NEXT'
-_motty_user_zdotdir=${ZDOTDIR-$HOME}
-ZDOTDIR=$_motty_runtime
+printf '[[ -r "$ZDOTDIR/%s" ]] && source "$ZDOTDIR/%s"\n' "$_pshell_file" "$_pshell_file" >> "$_pshell_dir/$_pshell_file"
+if [ "$_pshell_file" != .zlogin ]; then
+cat >> "$_pshell_dir/$_pshell_file" <<'PSHELL_NEXT'
+_pshell_user_zdotdir=${ZDOTDIR-$HOME}
+ZDOTDIR=$_pshell_runtime
 PSHELL_NEXT
 fi
 done
-cat >> "$_motty_dir/.zlogin" <<'PSHELL_ZSH'
+cat >> "$_pshell_dir/.zlogin" <<'PSHELL_ZSH'
 ` + zshIntegration(report) + `
 ` + firstPromptSPOffZsh + `
-if [[ -z $_motty_user_zdotdir_set && $ZDOTDIR == $HOME ]]; then unset ZDOTDIR; fi
-rm -rf -- "$_motty_runtime"
-unset _motty_runtime _motty_user_zdotdir _motty_user_zdotdir_set
+if [[ -z $_pshell_user_zdotdir_set && $ZDOTDIR == $HOME ]]; then unset ZDOTDIR; fi
+rm -rf -- "$_pshell_runtime"
+unset _pshell_runtime _pshell_user_zdotdir _pshell_user_zdotdir_set
 PSHELL_ZSH
-umask "$_motty_umask"
-PSHELL_USER_ZDOTDIR=${ZDOTDIR-$HOME} PSHELL_USER_ZDOTDIR_SET=${ZDOTDIR+x} ZDOTDIR=$_motty_dir "$1" -l
+umask "$_pshell_umask"
+PSHELL_USER_ZDOTDIR=${ZDOTDIR-$HOME} PSHELL_USER_ZDOTDIR_SET=${ZDOTDIR+x} ZDOTDIR=$_pshell_dir "$1" -l
 `
 	}
-	script += "_motty_status=$?\nexit \"$_motty_status\"\n"
+	script += "_pshell_status=$?\nexit \"$_pshell_status\"\n"
 	script = strings.ReplaceAll(script, "__PSHELL_INPUT_TOKEN__", strings.TrimPrefix(suffix, integrationSuffix))
 	return strings.ReplaceAll(script, "__PSHELL_SUFFIX__", suffix)
 }
@@ -300,27 +300,27 @@ func WSLIntegrationScript(token, startDirectory string) string {
 		return ""
 	}
 	suffix := integrationSuffix + token
-	return `_motty_cd=${` + startDirectory + `-}
+	return `_pshell_cd=${` + startDirectory + `-}
 unset ` + startDirectory + `
-if [ -n "$_motty_cd" ]; then
-    case $_motty_cd in
+if [ -n "$_pshell_cd" ]; then
+    case $_pshell_cd in
         /*) ;;
-        *) _motty_cd=$(wslpath -u "$_motty_cd" 2>/dev/null) ;;
+        *) _pshell_cd=$(wslpath -u "$_pshell_cd" 2>/dev/null) ;;
     esac
-    if [ -n "$_motty_cd" ]; then cd -- "$_motty_cd" 2>/dev/null; fi
+    if [ -n "$_pshell_cd" ]; then cd -- "$_pshell_cd" 2>/dev/null; fi
 fi
-unset _motty_cd
-_motty_shell=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)
-[ -x "$_motty_shell" ] || _motty_shell=${SHELL-}
-[ -x "$_motty_shell" ] || _motty_shell=/bin/sh
-set -- "$_motty_shell"
-case ${_motty_shell##*/} in
+unset _pshell_cd
+_pshell_shell=$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f7)
+[ -x "$_pshell_shell" ] || _pshell_shell=${SHELL-}
+[ -x "$_pshell_shell" ] || _pshell_shell=/bin/sh
+set -- "$_pshell_shell"
+case ${_pshell_shell##*/} in
 bash)
 ` + startScript("bash", wslReportFunction, suffix, false) + `;;
 zsh)
 ` + startScript("zsh", wslReportFunction, suffix, false) + `;;
 *)
-    exec "$_motty_shell" -l
+    exec "$_pshell_shell" -l
     ;;
 esac
 `
@@ -343,49 +343,49 @@ func validVariableName(name string) bool {
 // process, so it runs only when the folder has changed. A path with a control
 // character is not reported at all: it could end the report early and have the
 // rest read as terminal output.
-const wslReportFunction = `__motty_report() {
-    local _motty_status=$?
-    __motty_input_report
-    if [[ $PWD != "${_motty_wsl_pwd-}" ]]; then
-        _motty_wsl_pwd=$PWD
-        _motty_wsl_dir=$(wslpath -w "$PWD" 2>/dev/null)
-        case $_motty_wsl_dir in
-            *[[:cntrl:]]*) _motty_wsl_dir= ;;
+const wslReportFunction = `__pshell_report() {
+    local _pshell_status=$?
+    __pshell_input_report
+    if [[ $PWD != "${_pshell_wsl_pwd-}" ]]; then
+        _pshell_wsl_pwd=$PWD
+        _pshell_wsl_dir=$(wslpath -w "$PWD" 2>/dev/null)
+        case $_pshell_wsl_dir in
+            *[[:cntrl:]]*) _pshell_wsl_dir= ;;
         esac
     fi
-    if [[ ${_motty_wsl_home_source-} != "$HOME" ]]; then
-        _motty_wsl_home_source=$HOME
-        _motty_wsl_home=$(wslpath -w "$HOME" 2>/dev/null)
+    if [[ ${_pshell_wsl_home_source-} != "$HOME" ]]; then
+        _pshell_wsl_home_source=$HOME
+        _pshell_wsl_home=$(wslpath -w "$HOME" 2>/dev/null)
     fi
     printf '\033]133;A__PSHELL_SUFFIX__\007'
-    __motty_home_report "${_motty_wsl_home-}"
-    if [[ -n ${_motty_wsl_dir-} ]]; then
-        printf '\033]9;9;%s\007' "$_motty_wsl_dir"
+    __pshell_home_report "${_pshell_wsl_home-}"
+    if [[ -n ${_pshell_wsl_dir-} ]]; then
+        printf '\033]9;9;%s\007' "$_pshell_wsl_dir"
     fi
     case $PS1 in
-        *"$_motty_prompt_marker") ;;
-        *) PS1=$PS1$_motty_prompt_marker ;;
+        *"$_pshell_prompt_marker") ;;
+        *) PS1=$PS1$_pshell_prompt_marker ;;
     esac
-    return "$_motty_status"
+    return "$_pshell_status"
 }`
 
 // Share the byte encoder between cwd and token-bound home metadata, including
 // Windows paths produced by wslpath. Neither value is evaluated as shell code.
-const homeReportFunction = `__motty_encode_path() {
-    local LC_ALL=C _motty_char _motty_hex _motty_i
-    for ((_motty_i=0; _motty_i<${#1}; _motty_i++)); do
-        _motty_char=${1:_motty_i:1}
-        case $_motty_char in
-            [a-zA-Z0-9/._~-]) _motty_path=$_motty_path$_motty_char ;;
-            *) printf -v _motty_hex '%%%02X' "'$_motty_char"; _motty_path=$_motty_path%${_motty_hex: -2} ;;
+const homeReportFunction = `__pshell_encode_path() {
+    local LC_ALL=C _pshell_char _pshell_hex _pshell_i
+    for ((_pshell_i=0; _pshell_i<${#1}; _pshell_i++)); do
+        _pshell_char=${1:_pshell_i:1}
+        case $_pshell_char in
+            [a-zA-Z0-9/._~-]) _pshell_path=$_pshell_path$_pshell_char ;;
+            *) printf -v _pshell_hex '%%%02X' "'$_pshell_char"; _pshell_path=$_pshell_path%${_pshell_hex: -2} ;;
         esac
     done
 }
-__motty_home_report() {
+__pshell_home_report() {
     [[ -n '__PSHELL_INPUT_TOKEN__' ]] || return 0
-    local _motty_path=
-    __motty_encode_path "$1"
-    printf '\033]777;motty-home;__PSHELL_INPUT_TOKEN__;%s\007' "$_motty_path"
+    local _pshell_path=
+    __pshell_encode_path "$1"
+    printf '\033]777;pshell-home;__PSHELL_INPUT_TOKEN__;%s\007' "$_pshell_path"
 }
 `
 
@@ -419,40 +419,40 @@ __motty_home_report() {
 // spaces wrap and the redrawn prompt lands on the next row, leaving the old
 // one behind. The option is put back before the prompt after it.
 const (
-	firstPromptEraseBash = `_motty_first_prompt_erase='\[\e]7777;motty-first-prompt\a\r\e[2K\]'; _motty_first_prompt=1`
-	firstPromptEraseZsh  = `_motty_first_prompt_erase=$'%{\e]7777;motty-first-prompt\a\r\033[2K%}'; _motty_first_prompt=1; ` + firstPromptSPOffZsh
+	firstPromptEraseBash = `_pshell_first_prompt_erase='\[\e]7777;pshell-first-prompt\a\r\e[2K\]'; _pshell_first_prompt=1`
+	firstPromptEraseZsh  = `_pshell_first_prompt_erase=$'%{\e]7777;pshell-first-prompt\a\r\033[2K%}'; _pshell_first_prompt=1; ` + firstPromptSPOffZsh
 )
 
 // firstPromptSPOffZsh keeps PROMPT_SP off for the next prompt only; the
-// __motty_prompt_sp precmd hook puts the user's setting back after it. A shell
+// __pshell_prompt_sp precmd hook puts the user's setting back after it. A shell
 // the integration starts itself prints that prompt on a fresh line, so the mark
 // has nothing to protect, and it is not safe to print: it is a row of spaces
 // sized by the width the shell started with, and a terminal that is narrower by
 // the time they arrive (the pane is still being laid out) wraps them and leaves
 // a stray reverse-video % above the prompt.
-const firstPromptSPOffZsh = `_motty_prompt_sp_was=; [[ -o prompt_sp ]] && _motty_prompt_sp_was=1; unsetopt prompt_sp; _motty_prompt_sp_hold=1`
+const firstPromptSPOffZsh = `_pshell_prompt_sp_was=; [[ -o prompt_sp ]] && _pshell_prompt_sp_was=1; unsetopt prompt_sp; _pshell_prompt_sp_hold=1`
 
 // Encode bytes, not characters: file URI reserved characters and non-ASCII
 // paths must round-trip through the terminal parser without shell evaluation.
-const directoryReportFunction = `__motty_report() {
-    local _motty_status=$?
-    __motty_input_report
-    local _motty_path=
-    __motty_encode_path "$PWD"
+const directoryReportFunction = `__pshell_report() {
+    local _pshell_status=$?
+    __pshell_input_report
+    local _pshell_path=
+    __pshell_encode_path "$PWD"
     printf '\033]133;A__PSHELL_SUFFIX__\007'
-    __motty_home_report "$HOME"
-    printf '\033]7;file://%s%s\007' "${HOSTNAME:-${HOST:-}}" "$_motty_path"
-    if [[ -n ${_motty_first_prompt-} ]]; then
-        PS1=$_motty_first_prompt_erase$PS1
-        unset _motty_first_prompt
-    elif [[ -n ${_motty_first_prompt_erase-} ]]; then
-        PS1=${PS1/"$_motty_first_prompt_erase"/}
+    __pshell_home_report "$HOME"
+    printf '\033]7;file://%s%s\007' "${HOSTNAME:-${HOST:-}}" "$_pshell_path"
+    if [[ -n ${_pshell_first_prompt-} ]]; then
+        PS1=$_pshell_first_prompt_erase$PS1
+        unset _pshell_first_prompt
+    elif [[ -n ${_pshell_first_prompt_erase-} ]]; then
+        PS1=${PS1/"$_pshell_first_prompt_erase"/}
     fi
     case $PS1 in
-        *"$_motty_prompt_marker") ;;
-        *) PS1=$PS1$_motty_prompt_marker ;;
+        *"$_pshell_prompt_marker") ;;
+        *) PS1=$PS1$_pshell_prompt_marker ;;
     esac
-    return "$_motty_status"
+    return "$_pshell_status"
 }`
 
 func bashIntegration(report string, forceTrap bool) string {
@@ -471,64 +471,64 @@ func bashHooks(report string, forceTrap bool) string {
 	return inputEnvironmentFunction + homeReportFunction + commandFinishedFunction + report + strings.ReplaceAll(bashIntegrationTail, "__PSHELL_FORCE__", force)
 }
 
-const bashIntegrationHead = `_motty_runtime=$PSHELL_SHELL_DIR
+const bashIntegrationHead = `_pshell_runtime=$PSHELL_SHELL_DIR
 unset PSHELL_SHELL_DIR
 # A login shell reads /etc/profile and the first of these login profiles, and
 # ~/.bashrc only when that profile sources it. Sourcing ~/.bashrc here as well
 # would run the user's interactive startup twice.
 [[ -r /etc/profile ]] && source /etc/profile
-for _motty_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
-    if [[ -r $_motty_profile ]]; then source "$_motty_profile"; break; fi
+for _pshell_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+    if [[ -r $_pshell_profile ]]; then source "$_pshell_profile"; break; fi
 done
 `
 
 // Run before user prompt hooks, which may replace the command's exit status.
 // Return that status unchanged so the user's first hook still sees it.
-const commandFinishedFunction = `__motty_command_finished() {
-    local _motty_status=$?
-    printf '\033]133;D;%s__PSHELL_SUFFIX__\007' "$_motty_status"
-    return "$_motty_status"
+const commandFinishedFunction = `__pshell_command_finished() {
+    local _pshell_status=$?
+    printf '\033]133;D;%s__PSHELL_SUFFIX__\007' "$_pshell_status"
+    return "$_pshell_status"
 }
 `
 
 const bashIntegrationTail = `
-_motty_prompt_marker='\[\e]133;B__PSHELL_SUFFIX__\a\]'
+_pshell_prompt_marker='\[\e]133;B__PSHELL_SUFFIX__\a\]'
 # An exported PROMPT_COMMAND survives su/sudo into a shell that has none of
 # these functions. Gate each injected entry on a non-exported flag so an
 # inherited value expands to nothing there (no "command not found", $? and the
 # user's own entries untouched) while this shell expands it to the real hook.
-_motty_active=1
+_pshell_active=1
 # set -a (allexport) exports every assignment, including this flag; with it
 # exported, su's shell would inherit the gate switched on and the wrapped
 # entries would run again. Keep it local whatever the profile asked for.
-export -n _motty_active
+export -n _pshell_active
 # A site audit hook can make PROMPT_COMMAND readonly, and assigning to it then
 # fails whatever the profile asked for. The reports move into PS1's own command
 # substitution, which Bash expands for every prompt: it runs in a subshell, so it
 # can print the reports but keep no state between prompts. Command-start reports
 # need that state on Bash before 4.4, so only the prompt and folder are reported
 # there; PS0 still reports command starts where it exists.
-_motty_pc_flags=$(declare -p PROMPT_COMMAND 2>/dev/null)
-_motty_pc_flags=${_motty_pc_flags#declare -}
-_motty_pc_flags=${_motty_pc_flags%% *}
-_motty_ps1_flags=$(declare -p PS1 2>/dev/null)
-_motty_ps1_flags=${_motty_ps1_flags#declare -}
-_motty_ps1_flags=${_motty_ps1_flags%% *}
-if [[ $_motty_pc_flags == *r* ]]; then
-    if [[ $_motty_ps1_flags != *r* ]]; then
+_pshell_pc_flags=$(declare -p PROMPT_COMMAND 2>/dev/null)
+_pshell_pc_flags=${_pshell_pc_flags#declare -}
+_pshell_pc_flags=${_pshell_pc_flags%% *}
+_pshell_ps1_flags=$(declare -p PS1 2>/dev/null)
+_pshell_ps1_flags=${_pshell_ps1_flags#declare -}
+_pshell_ps1_flags=${_pshell_ps1_flags%% *}
+if [[ $_pshell_pc_flags == *r* ]]; then
+    if [[ $_pshell_ps1_flags != *r* ]]; then
         shopt -s promptvars
-        PS1='\[$(__motty_command_finished; __motty_report)\]'$PS1$_motty_prompt_marker
+        PS1='\[$(__pshell_command_finished; __pshell_report)\]'$PS1$_pshell_prompt_marker
     fi
 else
     case $(declare -p PROMPT_COMMAND 2>/dev/null) in
-        'declare -a '*) PROMPT_COMMAND=('${_motty_active:+__motty_command_finished}' "${PROMPT_COMMAND[@]}" '${_motty_active:+__motty_report}') ;;
-        *) PROMPT_COMMAND='${_motty_active:+__motty_command_finished}'$'\n'${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_motty_active:+__motty_report}' ;;
+        'declare -a '*) PROMPT_COMMAND=('${_pshell_active:+__pshell_command_finished}' "${PROMPT_COMMAND[@]}" '${_pshell_active:+__pshell_report}') ;;
+        *) PROMPT_COMMAND='${_pshell_active:+__pshell_command_finished}'$'\n'${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_pshell_active:+__pshell_report}' ;;
     esac
 fi
 if (( __PSHELL_FORCE__ == 0 && (BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4)) )); then
     PS0=$'\e]133;C__PSHELL_SUFFIX__\a'${PS0-}
     printf '\033]133;C__PSHELL_SUFFIX__\007'
-elif [[ $_motty_pc_flags != *r* ]]; then
+elif [[ $_pshell_pc_flags != *r* ]]; then
     # No PS0 before Bash 4.4: report the start of a command line from a DEBUG
     # trap, which runs before every simple command. PROMPT_COMMAND ends by
     # arming it, and the first command after that reports once and disarms.
@@ -538,69 +538,69 @@ elif [[ $_motty_pc_flags != *r* ]]; then
     case $(declare -p PROMPT_COMMAND 2>/dev/null) in
         'declare -a '*) ;;
         *)
-            __motty_disarm() { local _motty_status=$?; _motty_armed=0; return "$_motty_status"; }
-            __motty_arm() { _motty_armed=1; }
-            __motty_debug() {
-                [[ ${_motty_armed-} == 1 && $BASH_COMMAND != *__motty_disarm* && -z ${COMP_POINT-} ]] || return 0
-                _motty_armed=0
+            __pshell_disarm() { local _pshell_status=$?; _pshell_armed=0; return "$_pshell_status"; }
+            __pshell_arm() { _pshell_armed=1; }
+            __pshell_debug() {
+                [[ ${_pshell_armed-} == 1 && $BASH_COMMAND != *__pshell_disarm* && -z ${COMP_POINT-} ]] || return 0
+                _pshell_armed=0
                 printf '\033]133;C__PSHELL_SUFFIX__\007'
             }
-            _motty_armed=0
-            PROMPT_COMMAND='${_motty_active:+__motty_disarm}'$'\n'${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_motty_active:+__motty_arm}'
+            _pshell_armed=0
+            PROMPT_COMMAND='${_pshell_active:+__pshell_disarm}'$'\n'${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}'${_pshell_active:+__pshell_arm}'
             # Keep the user's own DEBUG trap and run it first, so that it sees
             # the same $?, $_ and BASH_COMMAND as without us. trap -p is read
             # through a file because a command substitution is a subshell.
-            trap -p DEBUG > "$_motty_runtime/debug-trap"
-            _motty_trap=$(<"$_motty_runtime/debug-trap")
-            __motty_unquote() { eval "set -- ${1#trap -- }"; _motty_trap=$1; }
-            if [[ -n $_motty_trap ]]; then
-                __motty_unquote "$_motty_trap"
-                trap -- "$_motty_trap"$'\n''__motty_debug' DEBUG
+            trap -p DEBUG > "$_pshell_runtime/debug-trap"
+            _pshell_trap=$(<"$_pshell_runtime/debug-trap")
+            __pshell_unquote() { eval "set -- ${1#trap -- }"; _pshell_trap=$1; }
+            if [[ -n $_pshell_trap ]]; then
+                __pshell_unquote "$_pshell_trap"
+                trap -- "$_pshell_trap"$'\n''__pshell_debug' DEBUG
             else
-                trap -- '__motty_debug' DEBUG
+                trap -- '__pshell_debug' DEBUG
             fi
-            unset -f __motty_unquote
-            unset _motty_trap
+            unset -f __pshell_unquote
+            unset _pshell_trap
             printf '\033]133;C__PSHELL_SUFFIX__\007'
             ;;
     esac
 fi
-rm -rf -- "$_motty_runtime"
-unset _motty_runtime _motty_profile _motty_pc_flags _motty_ps1_flags`
+rm -rf -- "$_pshell_runtime"
+unset _pshell_runtime _pshell_profile _pshell_pc_flags _pshell_ps1_flags`
 
 func zshIntegration(report string) string {
 	return inputEnvironmentFunction + homeReportFunction + commandFinishedFunction + report + zshIntegrationTail
 }
 
 const zshIntegrationTail = `
-_motty_prompt_marker=$'%{\e]133;B__PSHELL_SUFFIX__\a%}'
+_pshell_prompt_marker=$'%{\e]133;B__PSHELL_SUFFIX__\a%}'
 typeset -ga precmd_functions
 if (( $+functions[precmd] )); then
     # Copy the hook with its function flags, under a name the wrapper can call:
     # assigning the body alone loses flags and changes the $0 a hook sees.
-    functions -c precmd __motty_user_precmd
-    precmd() { __motty_command_finished; __motty_user_precmd; }
+    functions -c precmd __pshell_user_precmd
+    precmd() { __pshell_command_finished; __pshell_user_precmd; }
 else
-    precmd() { __motty_command_finished; return 0; }
+    precmd() { __pshell_command_finished; return 0; }
 fi
-precmd_functions+=(__motty_report)
+precmd_functions+=(__pshell_report)
 # The injection hides the activation line, so the first prompt is drawn with
 # the cursor still after the first one. PROMPT_SP would mark that partial line
 # with a full row of spaces, which wraps from there and leaves the old prompt
 # on its own row, so it stays off for that one prompt and the user's setting
 # comes back before the prompt after it.
-__motty_prompt_sp() {
-    if [[ -n ${_motty_prompt_sp_hold-} ]]; then
-        unset _motty_prompt_sp_hold
-        _motty_prompt_sp_restore=1
-    elif [[ -n ${_motty_prompt_sp_restore-} ]]; then
-        unset _motty_prompt_sp_restore
-        [[ -n ${_motty_prompt_sp_was-} ]] && setopt PROMPT_SP
-        unset _motty_prompt_sp_was
+__pshell_prompt_sp() {
+    if [[ -n ${_pshell_prompt_sp_hold-} ]]; then
+        unset _pshell_prompt_sp_hold
+        _pshell_prompt_sp_restore=1
+    elif [[ -n ${_pshell_prompt_sp_restore-} ]]; then
+        unset _pshell_prompt_sp_restore
+        [[ -n ${_pshell_prompt_sp_was-} ]] && setopt PROMPT_SP
+        unset _pshell_prompt_sp_was
     fi
 }
-precmd_functions+=(__motty_prompt_sp)
-__motty_command_start() { printf '\033]133;C__PSHELL_SUFFIX__\007'; }
+precmd_functions+=(__pshell_prompt_sp)
+__pshell_command_start() { printf '\033]133;C__PSHELL_SUFFIX__\007'; }
 typeset -ga preexec_functions
-preexec_functions=(__motty_command_start "${preexec_functions[@]}")
-__motty_command_start`
+preexec_functions=(__pshell_command_start "${preexec_functions[@]}")
+__pshell_command_start`

@@ -145,7 +145,7 @@ Host *
 	if !strings.HasPrefix(file, "Host mine\n    HostName mine.example\n    User me\n    Port 2200\n") {
 		t.Fatalf("the user's own block changed:\n%s", file)
 	}
-	if _, err := os.Stat(path + ".motty-backup"); err != nil {
+	if _, err := os.Stat(path + ".pshell-backup"); err != nil {
 		t.Fatalf("no copy of the file was kept: %v", err)
 	}
 

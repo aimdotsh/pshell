@@ -46,7 +46,7 @@ func TestTransfersSupportMaximumLengthNames(t *testing.T) {
 			t.Fatal("download changed bytes", err)
 		}
 		for _, directory := range []string{root, downloadDir} {
-			partials, err := filepath.Glob(filepath.Join(directory, ".motty.*.part"))
+			partials, err := filepath.Glob(filepath.Join(directory, ".pshell.*.part"))
 			if err != nil || len(partials) != 0 {
 				t.Fatal("partial file leaked", partials, err)
 			}

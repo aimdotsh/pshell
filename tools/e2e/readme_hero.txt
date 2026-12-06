@@ -7,8 +7,8 @@
 #   (cd tools/e2esshd && go build -o /tmp/e2esshd .) && /tmp/e2esshd 2222 &
 #   export SFTP_ROOT=<the "sftp root" path e2esshd prints>
 #   python3 tools/e2e/hero_fixture.py "$SFTP_ROOT"
-#   home=$(mktemp -d); mkdir -p "$home/motty-data"
-#   go run ./tools/e2e/heroseed "$home/motty-data/ai.db" "$SFTP_ROOT/logs/app.log"
+#   home=$(mktemp -d); mkdir -p "$home/pshell-data"
+#   go run ./tools/e2e/heroseed "$home/pshell-data/ai.db" "$SFTP_ROOT/logs/app.log"
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
 #   sed "s|\$SFTP_ROOT|$SFTP_ROOT|g" tools/e2e/readme_hero.txt > /tmp/readme-hero.txt
 #   PSHELL_LANG=en python3 tools/headless_drive.py "$home" /tmp/readme-hero.txt
@@ -21,8 +21,8 @@
 # fixture's log lines run to 80 characters, and a narrower terminal wraps them,
 # which reads as a broken log rather than a busy one.
 #
-# The seed has to land in <home>/motty-data/ai.db, not in an PSHELL_DATA_DIR of
-# its own: headless_drive.py sets PSHELL_DATA_DIR to <home>/motty-data and the
+# The seed has to land in <home>/pshell-data/ai.db, not in an PSHELL_DATA_DIR of
+# its own: headless_drive.py sets PSHELL_DATA_DIR to <home>/pshell-data and the
 # app reads the conversation from there.
 #
 # The host is saved rather than typed into the search box because the tab title

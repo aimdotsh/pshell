@@ -7,7 +7,7 @@ import "strings"
 // names are recognized.
 func missingContainerCLI(output []byte) bool {
 	text := strings.ToLower(strings.TrimSpace(string(output)))
-	if strings.Contains(text, "motty-docker-missing") {
+	if strings.Contains(text, "pshell-docker-missing") {
 		return true
 	}
 	for _, name := range [...]string{"docker", "podman"} {

@@ -65,7 +65,7 @@ func DecodeSelectedUpload(raw []byte) (SelectedUploadArgs, error) {
 }
 
 func transferSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{` + hostSessionProperty + `,"local_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute path on the computer running motty mcp-serve, within a configured --transfer-root."},"remote_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Full destination or source path on the remote host, not just a destination parent."},"recursive":{"type":"boolean","default":false},"existing":{"type":"string","enum":["fail","replace","resume"],"default":"fail","description":"SCP does not support resume; it is rejected rather than restarted."}},"required":["local_path","remote_path"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{` + hostSessionProperty + `,"local_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute path on the computer running pshell mcp-serve, within a configured --transfer-root."},"remote_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Full destination or source path on the remote host, not just a destination parent."},"recursive":{"type":"boolean","default":false},"existing":{"type":"string","enum":["fail","replace","resume"],"default":"fail","description":"SCP does not support resume; it is rejected rather than restarted."}},"required":["local_path","remote_path"],"additionalProperties":false}`)
 }
 
 type HostExecArgs struct {

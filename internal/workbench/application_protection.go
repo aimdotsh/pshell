@@ -18,7 +18,7 @@ import (
 	"github.com/vivaui/viva/gfx"
 )
 
-var errAppLocked = errors.New("Motty is locked")
+var errAppLocked = errors.New("pshell is locked")
 
 type appLockAction uint8
 
@@ -32,7 +32,12 @@ const (
 	appLockSystemUnlock
 )
 
-const appLockSystemService = "Motty application lock"
+const appLockSystemService = "pshell application lock"
+
+// legacyAppLockSystemService is the service an earlier version registered the
+// system-unlock marker under. It is read and cleaned up, never written, except
+// as the destination of a best-effort migration.
+const legacyAppLockSystemService = "Motty application lock"
 const appLockSystemMarker = "enabled"
 
 type appLockSystem struct {
@@ -86,8 +91,49 @@ func (system appLockSystem) enabled(id string) bool {
 	if id == "" {
 		return false
 	}
-	value, err := system.load(keyService(appLockSystemService), id)
-	return err == nil && string(value) == appLockSystemMarker
+	// The marker may sit under the current service or the one an earlier
+	// version used; the current name is asked first.
+	for _, service := range []string{appLockSystemService, legacyAppLockSystemService} {
+		value, err := system.load(keyService(service), id)
+		if err == nil && string(value) == appLockSystemMarker {
+			return true
+		}
+	}
+	return false
+}
+
+// migrateEnabled moves a marker found under the legacy service to the current
+// one, best effort: a failure leaves the legacy marker in place, which enabled
+// keeps reading.
+func (system appLockSystem) migrateEnabled(id string) {
+	if id == "" {
+		return
+	}
+	current := keyService(appLockSystemService)
+	if value, err := system.load(current, id); err == nil && string(value) == appLockSystemMarker {
+		return
+	}
+	legacy := keyService(legacyAppLockSystemService)
+	value, err := system.load(legacy, id)
+	if err != nil || string(value) != appLockSystemMarker {
+		return
+	}
+	if system.store(current, id, []byte(appLockSystemMarker)) == nil {
+		_ = system.remove(legacy, id)
+	}
+}
+
+// forget removes id from both services, so a marker written by either version
+// does not outlive the enrollment it belonged to.
+func (system appLockSystem) forget(id string) {
+	if id == "" {
+		return
+	}
+	for _, service := range []string{appLockSystemService, legacyAppLockSystemService} {
+		if err := system.remove(keyService(service), id); err != nil && !errors.Is(err, app.ErrSecretNotFound) {
+			log.Printf("pshell: remove retired app-lock setting: %v", err)
+		}
+	}
 }
 
 func (s *State) attachProtection() {
@@ -353,9 +399,7 @@ func (system appLockSystem) perform(ctx context.Context, record lockVerifier, pa
 			return record, err
 		}
 		if record.SystemID != "" {
-			if err = system.remove(service, record.SystemID); err != nil && !errors.Is(err, app.ErrSecretNotFound) {
-				log.Printf("pshell: remove retired app-lock setting: %v", err)
-			}
+			system.forget(record.SystemID)
 		}
 		return updated, nil
 	case appLockEnroll:
@@ -379,14 +423,20 @@ func (system appLockSystem) perform(ctx context.Context, record lockVerifier, pa
 			return record, err
 		}
 		if record.SystemID != "" {
-			_ = system.remove(service, record.SystemID)
+			system.forget(record.SystemID)
 		}
 		return updated, nil
 	case appLockSystemUnlock:
 		if !system.enabled(record.SystemID) {
 			return record, systemauth.ErrUnavailable
 		}
-		return record, system.verify(ctx, reason)
+		if err := system.verify(ctx, reason); err != nil {
+			return record, err
+		}
+		// The marker may still sit under the name an earlier version used; the
+		// unlock succeeded, so moving it to the current one is safe and cheap.
+		system.migrateEnabled(record.SystemID)
+		return record, nil
 	case appLockUnlock:
 		return record, nil
 	}

@@ -116,7 +116,7 @@ func (agent *securityKeyAgent) startLocked() error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp("", "motty-sk-")
+	dir, err := os.MkdirTemp("", "pshell-sk-")
 	if err != nil {
 		return fmt.Errorf("create a security-key directory: %w", err)
 	}

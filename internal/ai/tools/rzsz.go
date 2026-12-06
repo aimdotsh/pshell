@@ -26,7 +26,7 @@ func init() {
 				"Reports how many bytes have moved. A client timeout is not a failure: call rzsz_status. " +
 				"The screen stays at rz waiting to receive until the end either way.",
 			Schema: json.RawMessage(`{"type":"object","properties":{` + rzszSession +
-				`,"local_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute path of the file on the computer running Motty."}` +
+				`,"local_path":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute path of the file on the computer running pshell."}` +
 				`,"remote_dir":{"type":"string","maxLength":4096,"description":"Remote directory to enter before rz. Empty uses the shell's working directory."}` +
 				`,` + rzszReplace + `,` + rzszTimeout + `},"required":["local_path"],"additionalProperties":false}`),
 		},
@@ -39,7 +39,7 @@ func init() {
 				"The screen stays at rz waiting to receive until the end either way.",
 			Schema: json.RawMessage(`{"type":"object","properties":{` + rzszSession +
 				`,"remote_path":{"type":"string","minLength":1,"maxLength":4096,"description":"File path as the remote shell sees it."}` +
-				`,"local_dir":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute directory on the computer running Motty."}` +
+				`,"local_dir":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute directory on the computer running pshell."}` +
 				`,` + rzszReplace + `,` + rzszTimeout + `},"required":["local_dir","remote_path"],"additionalProperties":false}`),
 		},
 		Spec{

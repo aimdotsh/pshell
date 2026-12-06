@@ -1,5 +1,5 @@
 # End to end: a host's "Command after login" is typed into its shell once the
-# shell is ready, with Motty's shell integration reporting the prompt. Against the
+# shell is ready, with pshell's shell integration reporting the prompt. Against the
 # loopback SSH fixture started with E2E_ALLOW_EXEC=1 (the integration shim needs it):
 #
 #   go build -tags vivahead,dev -o /tmp/pshell-head ./cmd/pshell

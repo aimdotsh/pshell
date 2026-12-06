@@ -11,10 +11,10 @@ permissions:
   pull-requests: read # the `changes` job lists a pull request's files
 
 # Viva is pinned to one commit so that a run of this workflow tests exactly one
-# Motty tree against exactly one framework tree. Before this pin, every job
-# checked out Viva's default branch, so rerunning the same Motty SHA after a
+# pshell tree against exactly one framework tree. Before this pin, every job
+# checked out Viva's default branch, so rerunning the same pshell SHA after a
 # Viva push tested different code and could change a green result to red (or the
-# reverse) without any change on the Motty side. Move the pin in the same commit
+# reverse) without any change on the pshell side. Move the pin in the same commit
 # that needs a newer Viva API; do not check out the default branch here.
 env:
   VIVA_REF: ab697bf1c3b6a04030ad9662ad47fb11a789700f
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      # Motty's go.mod replaces Viva with the sibling ../viva checkout.
+      # pshell's go.mod replaces Viva with the sibling ../viva checkout.
       - uses: actions/checkout@v7
         with:
           path: pshell

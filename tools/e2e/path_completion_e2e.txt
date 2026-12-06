@@ -25,7 +25,7 @@ key enter
 settle 2500
 type rm -rf /tmp/pshell-path-e2e && mkdir -p /tmp/pshell-path-e2e && cd /tmp/pshell-path-e2e && printf 'alpha\n' > alpha-e2e.txt && mkdir -p docs-e2e
 key enter
-waitfor "motty-path-e2e" 4000
+waitfor "pshell-path-e2e" 4000
 settle 600
 type clear
 key enter

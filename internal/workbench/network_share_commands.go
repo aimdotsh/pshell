@@ -24,7 +24,7 @@ func localProxyEnableCommand(port uint16) string {
 	for _, name := range localProxyVariables {
 		fmt.Fprintf(&b, "PSHELL_PROXY_%s_SET=${%s+x}; PSHELL_PROXY_%s_VALUE=${%s-}\n", name, name, name, name)
 	}
-	b.WriteString("PSHELL_PROXY_ACTIVE=1\nelse\n  printf '%s\\n' 'Motty proxy backup already exists; settings unchanged.' >&2\nfi\n")
+	b.WriteString("PSHELL_PROXY_ACTIVE=1\nelse\n  printf '%s\\n' 'pshell proxy backup already exists; settings unchanged.' >&2\nfi\n")
 	b.WriteString("if [ \"${PSHELL_PROXY_ACTIVE-}\" = 1 ]; then\n")
 	for _, name := range localProxyVariables {
 		fmt.Fprintf(&b, "export %s='http://127.0.0.1:%d'\n", name, port)

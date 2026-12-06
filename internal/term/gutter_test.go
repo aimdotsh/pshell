@@ -196,7 +196,7 @@ func TestResizeRedrawStampsThePromptTime(t *testing.T) {
 	now := int64(100)
 	screen.SetClock(func() int64 { return now })
 	screen.SetPromptToken("t")
-	screen.Write([]byte("\x1b]133;A;motty=t\x07$ "))
+	screen.Write([]byte("\x1b]133;A;pshell=t\x07$ "))
 	if got := screen.Row(0).Written; got != 100 {
 		t.Fatalf("prompt written = %d, want 100", got)
 	}

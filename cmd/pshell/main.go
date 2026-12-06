@@ -14,6 +14,7 @@ import (
 	"runtime"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/app/singleinstance"
 	"github.com/vivaui/viva/gfx"
 	"pshell/assets"
 	"pshell/internal/buildinfo"
@@ -68,24 +69,28 @@ func main() {
 	}
 	args, background := launchArguments(os.Args[1:])
 	location := datadir.Current()
-	// A second launch hands what it was asked to open to the copy that runs, and
-	// exits. A headless test run is its own world and never meets the real one.
-	if os.Getenv("VIVA_HEADLESS") != "" {
-		if err := headlessClaim(location.Dir); err != nil {
-			fatal(err)
+	// Claim the running copy first, then move a profile an earlier version left
+	// in the default place. The claim serializes the move: a second copy hands
+	// over and exits instead of moving a directory this one is using. A move
+	// that fails ends the run rather than open the earlier profile for writing.
+	primary, claim, err := startupEntry(func() (bool, *singleinstance.Instance, error) {
+		if os.Getenv("VIVA_HEADLESS") != "" {
+			if err := headlessClaim(location.Dir); err != nil {
+				return false, nil, err
+			}
+			return true, nil, nil
 		}
-	} else {
-		primary, claim, err := claimLaunch(location.Dir, handoffArguments(args, background), func(more []string) {
+		return claimLaunch(location.Dir, handoffArguments(args, background), func(more []string) {
 			windows.launch(more)
 		})
-		if err != nil {
-			fatal(err)
-		} else if !primary {
-			explainSecondaryLaunch(os.Stderr)
-			return
-		} else {
-			defer claim.Close()
-		}
+	}, migrateLegacyDataDirectory)
+	if err != nil {
+		fatal(err)
+	} else if !primary {
+		explainSecondaryLaunch(os.Stderr)
+		return
+	} else if claim != nil {
+		defer claim.Close()
 	}
 	if len(args) > 0 {
 		windows.launch(args)
@@ -107,7 +112,7 @@ func main() {
 	// Security-key agents started for a connection are stopped on quit; a
 	// connection normally does this itself, but a quit can outrun one.
 	defer workbench.ShutdownSecurityKeyAgents()
-	err := app.RunApplication(func(application *app.Application) error {
+	err = app.RunApplication(func(application *app.Application) error {
 		// A terminal prints icons from the Nerd Fonts private-use area, and no
 		// system font is known to draw them: user prompts and file tools would
 		// otherwise show boxes on a machine without a Nerd Font installed. The

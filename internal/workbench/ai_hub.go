@@ -203,7 +203,7 @@ func (hub *AIHub) start(token string, mode gate.Mode, port int) error {
 	catalog := tools.All()
 	catalog = append(catalog, tools.ExternalNotes(mode == gate.ModeAllowAll)...)
 	server, err := mcp.New(mcp.Config{
-		Token: token, Dispatch: hub.dispatch, ServerName: "motty", Version: "1",
+		Token: token, Dispatch: hub.dispatch, ServerName: "pshell", Version: "1",
 		CallTimeout: mcpCallTimeout, Tools: catalog,
 	})
 	if err != nil {

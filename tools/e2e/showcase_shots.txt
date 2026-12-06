@@ -10,13 +10,13 @@
 #   export SFTP_ROOT=<the "sftp root" path e2esshd prints>
 #   python3 tools/e2e/hero_fixture.py "$SFTP_ROOT"    # the deploy tree, pinned dates
 #   home=$(mktemp -d)
-#   mkdir -p "$home/motty-data"
-#   go run ./tools/e2e/heroseed "$home/motty-data/ai.db" "$SFTP_ROOT/logs/app.log"
+#   mkdir -p "$home/pshell-data"
+#   go run ./tools/e2e/heroseed "$home/pshell-data/ai.db" "$SFTP_ROOT/logs/app.log"
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
 #   # substitute $SFTP_ROOT below, then run:
 #   python3 tools/headless_drive.py "$home" /tmp/showcase.txt
 #
-# The driver owns PSHELL_DATA_DIR: it points it at <home>/motty-data, so the
+# The driver owns PSHELL_DATA_DIR: it points it at <home>/pshell-data, so the
 # seeded database belongs there; an environment variable is overridden.
 #
 # The shot is 1560x975 points (2x = 3120x1950). The width is not decoration: the

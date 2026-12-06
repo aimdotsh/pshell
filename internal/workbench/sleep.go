@@ -6,7 +6,7 @@ import (
 
 // transferSleepReason is what the system's power diagnostics show while a
 // transfer holds the machine awake.
-const transferSleepReason = "Motty: file transfer"
+const transferSleepReason = "pshell: file transfer"
 
 // transferSleep is how many windows of this process have a transfer moving
 // bytes. One system request serves them all, and it exists only while the count
@@ -29,7 +29,7 @@ func (state *State) keepAwakeForTransfers(active bool) {
 
 // desktopSleepReason is what the system's power diagnostics show while a
 // remote desktop stays awake.
-const desktopSleepReason = "Motty: remote desktop"
+const desktopSleepReason = "pshell: remote desktop"
 
 // desktopSleep is how many windows of this process show a remote desktop. One
 // system request serves them all, and it exists only while the count is above

@@ -12,7 +12,7 @@ import (
 
 func TestMCPTransportClientsCopyIndependentlyAndSurviveRestart(t *testing.T) {
 	world := newSettingsWorldWith(t, newLister(), func(options *Options) {
-		options.Executable = func() (string, error) { return "/opt/motty/motty", nil }
+		options.Executable = func() (string, error) { return "/opt/pshell/pshell", nil }
 	})
 	state := world.state
 	state.selectSettingsCategory(settingsMCP)
@@ -25,7 +25,7 @@ func TestMCPTransportClientsCopyIndependentlyAndSurviveRestart(t *testing.T) {
 		t.Fatal("an export preference reconfigured MCP permissions")
 	}
 	state.Click(hitAISetMCPCopy)
-	if got := world.clip[len(world.clip)-1]; !strings.HasPrefix(got, "[mcp_servers.motty]") || !strings.Contains(got, "transport-test-token") || strings.Contains(got, "mcp-serve") {
+	if got := world.clip[len(world.clip)-1]; !strings.HasPrefix(got, "[mcp_servers.pshell]") || !strings.Contains(got, "transport-test-token") || strings.Contains(got, "mcp-serve") {
 		t.Fatalf("HTTP copy used the other transport: %s", got)
 	}
 	state.Click(hitAISetAgentCopy)

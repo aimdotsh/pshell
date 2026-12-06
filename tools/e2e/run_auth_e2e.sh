@@ -6,7 +6,7 @@
 #   tools/e2e/run_auth_e2e.sh
 #
 # Everything stays on this machine: the servers listen on 127.0.0.1 only, the
-# agent is a throwaway process, and every motty run gets empty temporary
+# agent is a throwaway process, and every pshell run gets empty temporary
 # directories. A failed step fails the script.
 set -e
 cd "$(dirname "$0")/../.."
@@ -71,8 +71,8 @@ echo "== host certificate =="
 start_fixture 2246 E2E_HOST_CERT=1
 wait_listening 2246
 home=$(mktemp -d)
-mkdir -p "$home/motty-data"
-echo "@cert-authority [127.0.0.1]:2246 $(fixture_line 2246 host-ca)" >"$home/motty-data/known_hosts"
+mkdir -p "$home/pshell-data"
+echo "@cert-authority [127.0.0.1]:2246 $(fixture_line 2246 host-ca)" >"$home/pshell-data/known_hosts"
 PSHELL_LANG=en python3 tools/headless_drive.py "$home" tools/e2e/host_cert_e2e.txt
 rm -rf "$home"
 kill "$fixture_pid" 2>/dev/null || true

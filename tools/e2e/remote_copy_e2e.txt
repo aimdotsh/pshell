@@ -1,6 +1,6 @@
 # lang: en
 # Two loopback SSH servers, a file copied from A's file panel to B's file panel
-# through Motty's memory. Start two e2esshd instances first:
+# through pshell's memory. Start two e2esshd instances first:
 #   cd tools/e2esshd && go build -o /tmp/e2esshd . && /tmp/e2esshd 2232 &
 #   /tmp/e2esshd 2233 &
 # Write a file named server-copy-demo.txt into the first server's sftp root
@@ -45,5 +45,5 @@ settle 300
 click "Paste files"
 waitfor "Remote copy" 5000
 settle 1200
-shot /tmp/motty832-remote-copy.png
+shot /tmp/pshell832-remote-copy.png
 texts

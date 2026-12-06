@@ -20,7 +20,7 @@ import (
 	"pshell/internal/term"
 )
 
-// pwshSession is a real interactive PowerShell on a pty, with Motty's own
+// pwshSession is a real interactive PowerShell on a pty, with pshell's own
 // terminal emulator in the middle: PSReadLine redraws the line and asks the
 // terminal where the cursor is, so a fixed script of answers would not behave
 // as a user's terminal does. Commands run one after the other in one session,
@@ -143,7 +143,7 @@ func testPowerShell(t *testing.T, s *pwshSession) {
 		{"native success", "uname -s | Out-Null; Write-Output done", "done", 0},
 		{"native exit code", "sh -c 'exit 7'", "", 7},
 		{"stale native code is cleared", "Write-Output ok", "ok", 0},
-		{"failed cmdlet", "Get-Item /no/such/motty/path 2>$null", "", 1},
+		{"failed cmdlet", "Get-Item /no/such/pshell/path 2>$null", "", 1},
 		{"multi-line", "Write-Output a\nWrite-Output b", "a\nb", 0},
 		{"multi-line ends failing", "Write-Output a\nsh -c 'exit 3'", "a", 3},
 		{"trailing comment", "Write-Output hi # a comment", "hi", 0},
@@ -155,8 +155,8 @@ func testPowerShell(t *testing.T, s *pwshSession) {
 		{"trailing backtick continuation is dropped", "Write-Output hi `", "hi", 0},
 		{"no trailing newline output", "[Console]::Out.Write('abc')", "abc", 0},
 		{"empty", "", "", 0},
-		{"variables persist", "$motty = 41", "", 0},
-		{"variables persist across commands", "$motty + 1", "42", 0},
+		{"variables persist", "$pshell = 41", "", 0},
+		{"variables persist across commands", "$pshell + 1", "42", 0},
 		{"terminating error still completes", "throw 'boom'", "~boom", 1},
 		{"unicode output", "Write-Output 'héllo ✓'", "héllo ✓", 0},
 		{"native high status", "sh -c 'exit 255'", "", 255},

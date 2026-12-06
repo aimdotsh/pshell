@@ -175,7 +175,7 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
 	state.workspaceCardRegions = state.workspaceCardRegions[:0]
 	state.pixelScale = canvas.PixelScale()
 	state.titlebarLeading, state.titlebarTrailing = canvas.TitlebarInsets()
-	// Motty keeps one central click handler. The event pass of a click names its
+	// pshell keeps one central click handler. The event pass of a click names its
 	// target here; the handler runs once this paint has returned, outside it,
 	// because it may open a native dialog or block. The repaint that follows
 	// shows the result. Asking also makes the runtime deliver clicks at all.
@@ -2357,7 +2357,7 @@ func (state *State) sessionStatus(session *Session) (string, gfx.Color) {
 }
 
 // paintHostGridTable paints the card grid's scroll bar over the page's
-// declaration. The cards keep Motty's own scroll position and paint themselves
+// declaration. The cards keep pshell's own scroll position and paint themselves
 // in the page; only the bar is painted after it. Only the list view is a
 // framework Tree.
 func (state *State) paintHostGridTable(canvas *gfx.Canvas, treeBounds gfx.Rect) {

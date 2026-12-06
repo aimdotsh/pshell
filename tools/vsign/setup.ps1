@@ -71,7 +71,7 @@ $entries = [ordered]@{
   SSIGNCODE_OPERATOR_FILE  = $operatorFile
   SSIGNCODE_OPERATOR_PWD   = $env:VSIGN_OPERATOR_PWD
   # viva splits this at blanks and runs it without a shell; {file} is the path.
-  WINDOWS_SIGN_COMMAND     = "pwsh -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $($env:GITHUB_WORKSPACE -replace '\\', '/')/motty/tools/vsign/sign.ps1 {file}"
+  WINDOWS_SIGN_COMMAND     = "pwsh -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $($env:GITHUB_WORKSPACE -replace '\\', '/')/pshell/tools/vsign/sign.ps1 {file}"
 }
 foreach ($entry in $entries.GetEnumerator()) {
   "$($entry.Key)=$($entry.Value)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append

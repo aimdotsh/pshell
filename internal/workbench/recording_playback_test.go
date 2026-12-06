@@ -283,3 +283,16 @@ func TestADraggedFileIsAcceptedOnHoverAndPlayedOnDrop(t *testing.T) {
 		t.Fatal("a hover is accepted over the playback dialog")
 	}
 }
+
+func TestTruncationIsWrittenUnderTheCurrentKeyAndReadFromTheOldOne(t *testing.T) {
+	recording := terminalRecording{cols: 80, rows: 24, truncated: true}
+	data := encodeAsciicast(&recording, "")
+	header := string(bytes.SplitN(data, []byte{'\n'}, 2)[0])
+	if !strings.Contains(header, `"pshell_truncated":true`) || strings.Contains(header, "motty") {
+		t.Fatalf("header = %s", header)
+	}
+	file, err := decodeRecordingFile([]byte(`{"version":2,"width":80,"height":24,"motty_truncated":true}` + "\n"))
+	if err != nil || !file.truncated {
+		t.Fatalf("an old truncated recording = %+v, %v", file, err)
+	}
+}

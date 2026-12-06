@@ -7,17 +7,17 @@ func TestParseProbeNamesTheShellThatAnsweredIt(t *testing.T) {
 		name, output string
 		want         Kind
 	}{
-		{"posix shells expand the variables to nothing", "motty-shell:\n", POSIX},
-		{"posix over a windows pty", "motty-shell:\r\n", POSIX},
-		{"pwsh prints the version table's type", "motty-shell:System.Collections.Hashtable\r\n", PowerShell},
-		{"windows powershell", "motty-shell:System.Management.Automation.PSVersionHashtable\r\n", PowerShell},
-		{"fish prints its version", "motty-shell:3.7.1\n", Fish},
-		{"cmd.exe echoes the quotes", "\"motty-shell:$PSVersionTable$FISH_VERSION\"\r\n", Cmd},
-		{"nushell does not interpolate", "motty-shell:$PSVersionTable$FISH_VERSION\n", Nushell},
-		{"a login banner before the answer is skipped", "Welcome\nmotty-shell:\n", POSIX},
+		{"posix shells expand the variables to nothing", "pshell-shell:\n", POSIX},
+		{"posix over a windows pty", "pshell-shell:\r\n", POSIX},
+		{"pwsh prints the version table's type", "pshell-shell:System.Collections.Hashtable\r\n", PowerShell},
+		{"windows powershell", "pshell-shell:System.Management.Automation.PSVersionHashtable\r\n", PowerShell},
+		{"fish prints its version", "pshell-shell:3.7.1\n", Fish},
+		{"cmd.exe echoes the quotes", "\"pshell-shell:$PSVersionTable$FISH_VERSION\"\r\n", Cmd},
+		{"nushell does not interpolate", "pshell-shell:$PSVersionTable$FISH_VERSION\n", Nushell},
+		{"a login banner before the answer is skipped", "Welcome\npshell-shell:\n", POSIX},
 		{"no answer", "", Unknown},
 		{"an unrelated answer", "command not found\n", Unknown},
-		{"an answer nobody expects", "motty-shell:weird\n", Unknown},
+		{"an answer nobody expects", "pshell-shell:weird\n", Unknown},
 	}
 	for _, tc := range tests {
 		if got := ParseProbe(tc.output); got != tc.want {

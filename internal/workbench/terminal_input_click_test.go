@@ -13,7 +13,7 @@ func inputClickState(t *testing.T) (*State, *Session, *fakeShell, terminalGeomet
 	session.term.shell = shell
 	session.term.commandReporting = true
 	session.term.screen.SetPromptToken("t")
-	session.term.screen.Write([]byte("\x1b]133;A;motty=t\a$ \x1b]133;B;motty=t\ahello")) // cursor at column 7
+	session.term.screen.Write([]byte("\x1b]133;A;pshell=t\a$ \x1b]133;B;pshell=t\ahello")) // cursor at column 7
 	return state, session, shell, geometry
 }
 
@@ -69,7 +69,7 @@ func TestOptionClickLeavesTheKeyboardAloneWhereItCannotPlaceTheCursor(t *testing
 	session.term.commandReporting = false // a shell that never reports commands may be running one
 	clickTerminal(state, session, geometry, 3, gfx.ModifierAlt)
 	session.term.commandReporting = true
-	session.term.screen.Write([]byte("\x1b]133;C;motty=t\a")) // a command is running
+	session.term.screen.Write([]byte("\x1b]133;C;pshell=t\a")) // a command is running
 	clickTerminal(state, session, geometry, 3, gfx.ModifierAlt)
 	if shell.typed() != "" {
 		t.Fatalf("sent %q", shell.typed())
