@@ -1,6 +1,6 @@
 # RealVNC RA2 support
 
-Motty supports RealVNC RSA-AES **RA2 (security type 5)** for servers using
+pshell supports RealVNC RSA-AES **RA2 (security type 5)** for servers using
 system-account authentication with session encryption, such as **Always on**
 encryption and **UNIX password** authentication on a Raspberry Pi.
 
@@ -12,7 +12,7 @@ encryption and **UNIX password** authentication on a Raspberry Pi.
 
 RA2 is selected ahead of unencrypted authentication when offered. Rejection of
 the server key, cancellation, or a cryptographic error ends the connection;
-Motty does not retry with a weaker scheme after that failure. Legacy-only
+pshell does not retry with a weaker scheme after that failure. Legacy-only
 servers retain their existing None/VNC Authentication selection behavior.
 
 ## Connecting and trust
@@ -23,7 +23,7 @@ from the VNC system account. Saved system-account passwords belong to the host
 and account and are separate from traditional VNC passwords.
 
 When no system account was configured and exactly one nonempty system username
-is saved for the host, Motty reuses that account and password after verifying
+is saved for the host, pshell reuses that account and password after verifying
 the server's identity. This also keeps an SSH tunnel's account separate from
 the VNC system account. Multiple saved accounts are left for the user to choose.
 
@@ -53,7 +53,7 @@ changed the pin while the trust prompt was open.
 
 ## Upgrade note
 
-When a server offers both RA2 and VNC Authentication, Motty now selects RA2.
+When a server offers both RA2 and VNC Authentication, pshell now selects RA2.
 Existing RealVNC connections may therefore show a server-key trust prompt on
 their first connection after upgrading.
 
@@ -100,7 +100,7 @@ negotiation, the server's RSA-AES proof and the UserPass subtype. A Windows
 client was then used with a real Raspberry Pi system account to complete RA2
 login, display the encrypted desktop and share text through the clipboard.
 
-On 2026-11-06, the user tested `motty-vnc-ra2-autologin.exe` against a real
+On 2026-11-06, the user tested `pshell-vnc-ra2-autologin.exe` against a real
 Raspberry Pi. System-account login and desktop display succeeded, and the saved
 account/password were reused automatically without a credential dialog.
 The user also reported progressive, scan-like desktop updates during window

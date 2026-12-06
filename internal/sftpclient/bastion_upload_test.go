@@ -243,7 +243,7 @@ func TestBastionFolderUploadFallsBackToSerialAfterConcurrentFailure(t *testing.T
 			t.Fatalf("remote %s: err=%v len=%d want=%d", rel, err, len(got), len(want))
 		}
 	}
-	partials, err := filepath.Glob(filepath.Join(root, "assets", ".motty.*.part"))
+	partials, err := filepath.Glob(filepath.Join(root, "assets", ".pshell.*.part"))
 	if err != nil || len(partials) != 0 {
 		t.Fatalf("leftover partials = %v, %v", partials, err)
 	}

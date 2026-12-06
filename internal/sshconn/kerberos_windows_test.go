@@ -10,7 +10,7 @@ import "testing"
 func TestKerberosWindowsWithoutTicket(t *testing.T) {
 	client := &kerberosClient{conn: &Conn{}}
 	defer client.DeleteSecContext()
-	token, _, err := client.InitSecContext("host@motty-kerberos-test.invalid", nil, false)
+	token, _, err := client.InitSecContext("host@pshell-kerberos-test.invalid", nil, false)
 	if err == nil {
 		t.Fatalf("InitSecContext without a realm returned a token of %d bytes", len(token))
 	}

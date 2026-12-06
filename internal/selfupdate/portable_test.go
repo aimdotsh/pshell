@@ -95,7 +95,7 @@ func TestSignedPortableUpgradePreservesTheDataAndReplacesTheProgramAndConpty(t *
 	t.Cleanup(func() { releaseKey, run = previousKey, previousRun })
 	server := serve(t, archive)
 	asset := assetFor(server, archive)
-	asset.Name = "motty-1.2.3-windows-" + runtime.GOARCH + ".zip"
+	asset.Name = "pshell-1.2.3-windows-" + runtime.GOARCH + ".zip"
 	asset.Signature, err = updatesign.Sign(private, bytes.NewReader(archive), "1.2.3", asset.Name, time.Unix(1_700_000_000, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestUpdaterPrepareUsesExplicitClient(t *testing.T) {
 
 	server := serve(t, archive)
 	asset := assetFor(server, archive)
-	asset.Name = "motty-1.2.3-windows-" + runtime.GOARCH + ".zip"
+	asset.Name = "pshell-1.2.3-windows-" + runtime.GOARCH + ".zip"
 	asset.Signature, err = updatesign.Sign(private, bytes.NewReader(archive), "1.2.3", asset.Name, time.Unix(1_700_000_000, 0))
 	if err != nil {
 		t.Fatal(err)

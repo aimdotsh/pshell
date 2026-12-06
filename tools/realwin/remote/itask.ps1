@@ -6,7 +6,7 @@
 # The script's output and errors are captured to mt-probe\last.out and echoed here; the exit
 # code is 1 when the script threw, so callers can tell.
 param([string]$Script, [string]$ScriptArgs = "")
-$name = "MottyRealWin"
+$name = "PShellRealWin"
 $work = Split-Path $Script
 $log = Join-Path $work "last.out"
 Remove-Item $log -ErrorAction SilentlyContinue

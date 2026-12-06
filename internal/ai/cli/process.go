@@ -28,7 +28,7 @@ type command struct {
 	input     string
 }
 
-// PathEnv carries the user's login PATH into a process Motty starts on its own
+// PathEnv carries the user's login PATH into a process pshell starts on its own
 // terminal, such as a CLI login. It is empty where the inherited PATH is already
 // the user's.
 func PathEnv() []string {

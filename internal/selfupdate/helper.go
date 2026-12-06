@@ -19,7 +19,7 @@ func stageHelper(install Install, dir string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	helper := filepath.Join(dir, "motty-update")
+	helper := filepath.Join(dir, "pshell-update")
 	if runtime.GOOS == "windows" {
 		helper += ".exe"
 	}

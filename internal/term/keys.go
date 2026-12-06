@@ -8,7 +8,7 @@ import (
 )
 
 // The bytes the Backspace key can stand for. DEL is the erase character of
-// every modern Unix, which an sshd also tells the pty when Motty names it
+// every modern Unix, which an sshd also tells the pty when pshell names it
 // (sshconn), and is what the key sends unless a host chooses otherwise. A
 // device console with a line editor of its own may erase on BS alone, which no
 // handshake can tell the terminal, so a serial or Telnet host can choose it.

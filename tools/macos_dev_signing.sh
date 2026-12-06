@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# Manage Motty's private, persistent macOS development signing identity.
+# Manage pshell's private, persistent macOS development signing identity.
 #
 # The identity is deliberately separate from release certificates and from the
 # application vault. It proves only that successive local development builds
 # came from the same developer certificate.
 
 MDS_FORMAT=1
-MDS_IDENTIFIER=dev.motty.app.development
+MDS_IDENTIFIER=dev.pshell.app.development
+# MDS_LEGACY_IDENTIFIER is the identifier an earlier version wrote into an
+# existing identity.conf. That identity is reused as it is, so the certificate
+# and the designated requirement it signed with keep working without a prompt.
+MDS_LEGACY_IDENTIFIER=dev.motty.app.development
+MDS_SIGNING_IDENTIFIER=$MDS_IDENTIFIER
 MDS_CONFIG_NAME=identity.conf
 MDS_KEYCHAIN_NAME=development-signing.keychain-db
 MDS_PASSWORD_NAME=keychain-password
 MDS_LOCK_NAME=init.lock
 
 mds_error() {
-	printf 'motty development signing: %s\n' "$*" >&2
+	printf 'pshell development signing: %s\n' "$*" >&2
 }
 
 mds_security() {
@@ -73,7 +78,16 @@ mds_prepare_directory() {
 			mds_error "HOME is unset; set PSHELL_DEV_SIGNING_DIR or restore the user configuration path"
 			return 1
 		fi
-		requested="$HOME/Library/Application Support/motty/development-signing"
+		default_requested="$HOME/Library/Application Support/pshell/development-signing"
+		legacy_requested="$HOME/Library/Application Support/motty/development-signing"
+		requested=$default_requested
+		# An identity the earlier version created under its default path is
+		# reused where it is instead of creating a second one beside it. A new
+		# path that already holds an identity (even an empty parent directory
+		# does not count) still wins.
+		if [ ! -e "$default_requested/identity.conf" ] && [ -d "$legacy_requested" ]; then {
+			requested=$legacy_requested
+		}; fi
 	}; fi
 	case "$requested" in
 	/*) ;;
@@ -315,9 +329,12 @@ mds_read_config() {
 		mds_error "the development signing configuration is incomplete; manual repair is required"
 		return 1
 	}; fi
-	if [ "$format" != "$MDS_FORMAT" ] || [ "$identifier" != "$MDS_IDENTIFIER" ] ||
-		[ "$keychain" != "$MDS_KEYCHAIN" ]; then {
+	if [ "$format" != "$MDS_FORMAT" ] || [ "$keychain" != "$MDS_KEYCHAIN" ]; then {
 		mds_error "the development signing configuration does not match this identity location; manual repair is required"
+		return 1
+	}; fi
+	if [ "$identifier" != "$MDS_IDENTIFIER" ] && [ "$identifier" != "$MDS_LEGACY_IDENTIFIER" ]; then {
+		mds_error "the development signing configuration has an unknown identifier; manual repair is required"
 		return 1
 	}; fi
 	identity=$(mds_normalize_fingerprint "$identity")
@@ -338,6 +355,7 @@ mds_read_config() {
 	esac
 	MDS_EXPECTED_IDENTITY=$identity
 	MDS_EXPECTED_CERTIFICATE=$certificate
+	MDS_SIGNING_IDENTIFIER=$identifier
 }
 
 mds_ensure_search_list() {
@@ -494,8 +512,8 @@ distinguished_name = subject
 x509_extensions = signing
 
 [subject]
-CN = Motty Development Signing
-O = Motty Development
+CN = pshell Development Signing
+O = pshell Development
 
 [signing]
 basicConstraints = critical,CA:FALSE
@@ -517,7 +535,7 @@ EOF
 	}; fi
 	if ! mds_run_sensitive "packaging the development identity" \
 		mds_openssl pkcs12 -export -inkey "$key" -in "$certificate" \
-		-out "$p12" -name "Motty Development Signing" -passout "pass:$p12_password"; then {
+		-out "$p12" -name "pshell Development Signing" -passout "pass:$p12_password"; then {
 		return 1
 	}; fi
 	if ! mds_run_sensitive "creating the private development keychain" \
@@ -637,11 +655,11 @@ macos_dev_signing_verify() {
 		return 1
 	fi
 	# codesign echoes the signed path but not key material. The requirement
-	# explicitly binds both the development identifier and this certificate.
-	requirement=$(printf 'identifier "%s" and certificate leaf = H"%s"' "$MDS_IDENTIFIER" "$MDS_CERTIFICATE_SHA1")
+	# explicitly binds both the identity's own identifier and this certificate.
+	requirement=$(printf 'identifier "%s" and certificate leaf = H"%s"' "$MDS_SIGNING_IDENTIFIER" "$MDS_CERTIFICATE_SHA1")
 	if ! mds_run_sensitive "signing the development executable" \
 		mds_codesign --force --sign "$MDS_IDENTITY" --keychain "$MDS_KEYCHAIN" \
-		--identifier "$MDS_IDENTIFIER" --requirements "=designated => $requirement" \
+		--identifier "$MDS_SIGNING_IDENTIFIER" --requirements "=designated => $requirement" \
 		--timestamp=none "$binary"; then {
 		return 1
 	}; fi

@@ -9,7 +9,7 @@
 #
 # The fixture speaks RFB 3.8 with no authentication and answers every update
 # request with the whole desktop as a Raw rectangle. That is the smallest
-# picture a reader can recognise as a remote screen; the encodings Motty
+# picture a reader can recognise as a remote screen; the encodings pshell
 # negotiates -- Hextile, ZRLE and the rest -- are covered by the protocol tests,
 # not by this shot.
 #

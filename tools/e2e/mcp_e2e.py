@@ -16,7 +16,7 @@ honoring Approve and Deny, and the stdio bridge speaking to the same server.
 import json, os, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 
 home = tempfile.mkdtemp()
-data = os.path.join(home, "motty-data")
+data = os.path.join(home, "pshell-data")
 os.makedirs(data, exist_ok=True)
 env = dict(os.environ, VIVA_HEADLESS="1", HOME=home, PSHELL_DATA_DIR=data)
 proc = subprocess.Popen(["/tmp/pshell-head"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -91,7 +91,7 @@ def pumped(name, args, ms=1500):
 check("no token is refused", rpc("initialize", tok="")[0] == 401)
 check("a wrong token is refused", rpc("initialize", tok="x" * 30)[0] == 401)
 status, data = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})
-check("initialize", status == 200 and "motty" in data, data[:100])
+check("initialize", status == 200 and "pshell" in data, data[:100])
 names = [x["name"] for x in json.loads(rpc("tools/list")[1])["result"]["tools"]]
 check("tools are listed", "terminal_exec" in names and "sftp_list" in names and "list_hosts" in names, names)
 err, text = pumped("list_hosts", {})
@@ -198,12 +198,12 @@ bridge.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"
 bridge.stdin.flush()
 first = json.loads(bridge.stdout.readline())
 second = json.loads(bridge.stdout.readline())
-check("the stdio bridge initializes", first.get("result", {}).get("serverInfo", {}).get("name") == "motty", first)
+check("the stdio bridge initializes", first.get("result", {}).get("serverInfo", {}).get("name") == "pshell", first)
 check("the stdio bridge lists tools", len(second.get("result", {}).get("tools", [])) == 9, second)
 bridge.stdin.close(); bridge.wait(timeout=5)
 bad = subprocess.run(["/tmp/pshell-bin", "mcp-bridge", "--url", url], env=dict(os.environ, PSHELL_MCP_TOKEN="x" * 30),
                      input=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n", capture_output=True, text=True, timeout=15)
-check("the bridge with a wrong token does not get tools", "motty" not in bad.stdout or bad.returncode != 0, bad.stdout)
+check("the bridge with a wrong token does not get tools", "pshell" not in bad.stdout or bad.returncode != 0, bad.stdout)
 
 proc.stdin.write("quit\n"); proc.stdin.flush()
 sys.exit(1 if failures else 0)

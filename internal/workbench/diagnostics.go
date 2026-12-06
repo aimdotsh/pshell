@@ -119,7 +119,7 @@ func (state *State) diagnosticReport() string {
 	report := diag.NewReport(redactor)
 	now := state.options.WallNow()
 
-	report.Section("Motty diagnostics")
+	report.Section("pshell diagnostics")
 	report.Fact("created", now.UTC().Format(time.RFC3339))
 	report.Fact("version", update.Current)
 	if info, ok := debug.ReadBuildInfo(); ok {

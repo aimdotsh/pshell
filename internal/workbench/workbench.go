@@ -2808,7 +2808,7 @@ func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
 	}
 	if event.Kind == gfx.PointerDown && event.Target.IsZero() {
 		// A press on bare ground blurs the window; with a desktop holding the keyboard the
-		// keyboard stays the desktop's, as after a click on one of Motty's controls.
+		// keyboard stays the desktop's, as after a click on one of pshell's controls.
 		defer func() {
 			if outcome.Focus.IsZero() && !outcome.Blur && state.desktopHoldsTheKeyboard() {
 				outcome.Focus = state.activeTerminalFocusHit()

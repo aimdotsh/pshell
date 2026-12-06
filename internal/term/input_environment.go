@@ -15,7 +15,7 @@ func (t *Terminal) inputEnvironmentReport(text []byte) {
 		return
 	}
 	parts := strings.Split(string(text), ";")
-	if len(parts) != 4 || parts[0] != "motty-input" || parts[1] != t.promptToken {
+	if len(parts) != 4 || parts[0] != "pshell-input" || parts[1] != t.promptToken {
 		return
 	}
 	if parts[2] != "utf8" && parts[2] != "other" && parts[2] != "unknown" {

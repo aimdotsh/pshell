@@ -934,7 +934,7 @@ func (conn *Conn) handshake(endpoint Endpoint, socket net.Conn, known *hostKeys)
 			return nil
 		},
 		HostKeyAlgorithms: hostKeyAlgorithms(known.algorithms(address), wanted.HostKeys),
-		ClientVersion:     "SSH-2.0-Motty",
+		ClientVersion:     "SSH-2.0-pshell",
 	}
 
 	if authentication.RequirePublicKey {

@@ -245,7 +245,7 @@ func insetRect(bounds gfx.Rect, ratio float32) gfx.Rect {
 }
 
 // wslDistroBadgeArt is the badge of a WSL distribution: the mark of the system
-// it is, the same one a server of that distribution wears. A distribution Motty
+// it is, the same one a server of that distribution wears. A distribution pshell
 // has no mark for is still Linux, so it gets the Linux badge.
 func wslDistroBadgeArt(distro string, dark bool) (badgeArt, bool) {
 	system := wslDistroSystem(distro)

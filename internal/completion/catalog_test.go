@@ -23,7 +23,7 @@ func TestDecodeRejectsInvalidImportStatistics(t *testing.T) {
 func TestEncodeDecodeRoundTrip(t *testing.T) {
 	catalog := testCatalog(t)
 	encoded := catalog.Encode()
-	if !bytes.HasPrefix(encoded, []byte("motty-completion\t1\n")) {
+	if !bytes.HasPrefix(encoded, []byte("pshell-completion\t1\n")) {
 		t.Fatalf("unexpected header: %q", encoded[:20])
 	}
 	decoded, err := Decode(encoded)
@@ -104,7 +104,7 @@ func TestDecodeRejectsCommandNamesThatAreNotPlainTokens(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sum := sha256.Sum256([]byte(body))
 			nodes := strings.Count(body, "N\t")
-			data := fmt.Sprintf("motty-completion\t1\nsource\ts\nrelease\tv1.0.0\ncommit\tc\nlicense\tMIT\nroots\t1\nnodes\t%d\nflags\t0\nvalues\t0\ndigest\t%s\n\n%s",
+			data := fmt.Sprintf("pshell-completion\t1\nsource\ts\nrelease\tv1.0.0\ncommit\tc\nlicense\tMIT\nroots\t1\nnodes\t%d\nflags\t0\nvalues\t0\ndigest\t%s\n\n%s",
 				nodes, hex.EncodeToString(sum[:]), body)
 			if _, err := Decode([]byte(data)); err == nil {
 				t.Fatal("a catalog with an unsafe command name was accepted")

@@ -1,11 +1,11 @@
 #!/bin/sh
-# End to end for `motty mcp-serve`, the MCP server that needs no window, against
+# End to end for `pshell mcp-serve`, the MCP server that needs no window, against
 # the loopback SSH fixture:
 #
 #   tools/e2e/run_agent_mcp_e2e.sh
 #
 # The window side (the headless build) saves two hosts, opens one to agents, trusts
-# the fixture's key and lets agents run commands; the real `motty mcp-serve` is then
+# the fixture's key and lets agents run commands; the real `pshell mcp-serve` is then
 # driven over stdio by agent_mcp_e2e.py; the window side shows and clears what the
 # agent did. Everything stays on this machine: the server listens on 127.0.0.1
 # only, and the run has its own HOME and data directory, so neither the real saved
@@ -45,10 +45,10 @@ drive() { # script
 
 echo "== window: hosts, trust, mode =="
 drive tools/e2e/agent_mcp_setup_e2e.txt >"$work/setup.log" 2>&1 || { cat "$work/setup.log"; exit 1; }
-[ "$(sqlite3 "$work/home/motty-data/ai.db" "select value from settings where key='ai.mcp.stdio.mode'")" = ask ] || { echo "the mode was not saved"; exit 1; }
+[ "$(sqlite3 "$work/home/pshell-data/ai.db" "select value from settings where key='ai.mcp.stdio.mode'")" = ask ] || { echo "the mode was not saved"; exit 1; }
 
 echo "== mcp-serve over stdio =="
-python3 tools/e2e/agent_mcp_e2e.py "$bin" "$work/home" "$work/home/motty-data"
+python3 tools/e2e/agent_mcp_e2e.py "$bin" "$work/home" "$work/home/pshell-data"
 
 echo "== window: what the agent did =="
 drive tools/e2e/agent_mcp_activity_e2e.txt >"$work/activity.log" 2>&1 || { cat "$work/activity.log"; exit 1; }
@@ -56,5 +56,5 @@ grep -q "agent-host  terminal_exec rm -rf /tmp/pshell-agent-e2e — refused" "$w
 grep -q "closed-host  terminal_exec echo nope — failed" "$work/activity.log" || { echo "the activity list lacks the call on the closed host"; exit 1; }
 grep -q "terminal_exec echo [$][(][(]6[*]7[)][)]marker — ran" "$work/activity.log" || { echo "the activity list lacks the last command"; exit 1; }
 if grep -q "42marker" "$work/activity.log"; then echo "output leaked into the log"; exit 1; fi
-[ "$(sqlite3 "$work/home/motty-data/ai.db" "select count(*) from agent_audit")" = 0 ] || { echo "Clear did not empty the log"; exit 1; }
+[ "$(sqlite3 "$work/home/pshell-data/ai.db" "select count(*) from agent_audit")" = 0 ] || { echo "Clear did not empty the log"; exit 1; }
 echo "agent MCP end to end verified"

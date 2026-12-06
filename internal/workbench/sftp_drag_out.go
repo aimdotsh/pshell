@@ -20,7 +20,7 @@ import (
 // target copies it; a local row's paths are offered as they are. Either way a
 // drag out copies and never deletes what it came from.
 //
-// The drag starts when the pointer leaves every Motty window. Until then the
+// The drag starts when the pointer leaves every pshell window. Until then the
 // gesture belongs to the panes, which move, copy and download inside the
 // application.
 
@@ -32,7 +32,7 @@ func pointOutsideViewport(event gfx.PointerEvent) bool {
 }
 
 // ownWindowAt reports whether a screen point is over one of this process's
-// windows, other than exclude. A drag that is merely over another Motty window
+// windows, other than exclude. A drag that is merely over another pshell window
 // must not become the system's drag: the panes handle their own targets.
 func (state *State) ownWindowAt(at gfx.Point, exclude *sftpWindow) bool {
 	for _, member := range state.dropStates() {

@@ -79,7 +79,7 @@ func compressCommand(source, destination string) string {
 	parent := path.Dir(destination)
 	return "( " + tools + archiveToolCheck("mktemp") + archiveToolCheck("ln") +
 		archiveDestinationCheck(destination) + "stage=$(mktemp -d -- " +
-		shellQuote(path.Join(parent, ".motty-compress.XXXXXXXX")) + ") || exit; " +
+		shellQuote(path.Join(parent, ".pshell-compress.XXXXXXXX")) + ") || exit; " +
 		"trap 'rm -rf -- \"$stage\"' 0; " +
 		"cd -- " + shellQuote(path.Dir(source)) + " || exit; " + pack + " || exit; " +
 		"if ! ln -- \"$stage/" + payload + "\" " + shellQuote(destination) + "; then " +

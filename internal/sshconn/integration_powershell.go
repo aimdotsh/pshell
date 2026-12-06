@@ -84,24 +84,24 @@ func isASCIILetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <
 // powerShellIntegration is the activation script. The comment first on the line
 // is the echo tag the terminal matches (see IntegrationEchoTag); the ready
 // marker is built at run time, so the echoed line never contains it.
-const powerShellIntegration = `<# : motty-__PSHELL_TOKEN__ #> ` +
+const powerShellIntegration = `<# : pshell-__PSHELL_TOKEN__ #> ` +
 	`if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { ` +
 	`__PSHELL_START__` +
-	`$global:__MottyUri = { param($p) $u = $null; ` +
+	`$global:__pshellUri = { param($p) $u = $null; ` +
 	`if ($p -match '^[A-Za-z]:[\\/]') { $u = '/' + $p.Replace('\', '/') } elseif ($p.StartsWith('/')) { $u = $p }; ` +
 	`if ($u) { [Uri]::EscapeDataString($u).Replace('%2F', '/').Replace('%3A', ':') } }; ` +
-	`$global:__MottyOriginalPrompt = $function:prompt; ` +
+	`$global:__pshellOriginalPrompt = $function:prompt; ` +
 	`function global:prompt { ` +
 	`$failed = -not $global:?; ` +
-	`if ($failed) { Write-Error 'motty-prompt-status' -ErrorAction Ignore }; ` +
-	`$original = $global:__MottyOriginalPrompt.Invoke(); ` +
+	`if ($failed) { Write-Error 'pshell-prompt-status' -ErrorAction Ignore }; ` +
+	`$original = $global:__pshellOriginalPrompt.Invoke(); ` +
 	`$esc = [char]27; $bel = [char]7; ` +
-	`$report = "$esc]133;A;motty=__PSHELL_TOKEN__$bel"; ` +
-	`$home_ = & $global:__MottyUri $HOME; ` +
-	`if ($home_) { $report += "$esc]777;motty-home;__PSHELL_TOKEN__;$home_$bel" }; ` +
+	`$report = "$esc]133;A;pshell=__PSHELL_TOKEN__$bel"; ` +
+	`$home_ = & $global:__pshellUri $HOME; ` +
+	`if ($home_) { $report += "$esc]777;pshell-home;__PSHELL_TOKEN__;$home_$bel" }; ` +
 	`if ($pwd.Provider.Name -eq 'FileSystem') { ` +
-	`$folder = & $global:__MottyUri $pwd.ProviderPath; ` +
+	`$folder = & $global:__pshellUri $pwd.ProviderPath; ` +
 	`if ($folder) { $report += "$esc]7;file://${env:COMPUTERNAME}$folder$bel" } }; ` +
-	`return "$report$original$esc]133;B;motty=__PSHELL_TOKEN__$bel" } ` +
+	`return "$report$original$esc]133;B;pshell=__PSHELL_TOKEN__$bel" } ` +
 	`}; ` +
-	`[Console]::Out.Write([string]::Concat([char]27, ']7777;motty-ready;__PSHELL_TOKEN__', [char]7__PSHELL_REWIND__))`
+	`[Console]::Out.Write([string]::Concat([char]27, ']7777;pshell-ready;__PSHELL_TOKEN__', [char]7__PSHELL_REWIND__))`

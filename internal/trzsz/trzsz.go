@@ -11,8 +11,8 @@
 // control client, neither of which is part of the stream.
 //
 // The protocol negotiates its version: a client that offers 1 keeps every server
-// that ever implemented it, and the version 1 data path is the one Motty needs.
-// Motty never overwrites a file it did not create, so the later versions' resume
+// that ever implemented it, and the version 1 data path is the one pshell needs.
+// pshell never overwrites a file it did not create, so the later versions' resume
 // support would have nothing to resume, and the directory tree is carried by the
 // name and size messages either way. Version 1 therefore loses no behaviour the
 // transfer UI has.

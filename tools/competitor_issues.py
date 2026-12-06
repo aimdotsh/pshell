@@ -38,7 +38,7 @@ def request(path, params):
     url = API + path + "?" + urllib.parse.urlencode(params)
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "motty-competitor-issues",
+        "User-Agent": "pshell-competitor-issues",
     }
     token = os.environ.get("GITHUB_TOKEN")
     if token:

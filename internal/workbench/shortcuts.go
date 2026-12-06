@@ -60,7 +60,7 @@ const (
 // shortcutMap is the shortcut table: the chord of each action, and the label
 // settings shows for it. keymap.Table keeps the chords and refuses a chord two
 // actions would share; what an action means and how the digit row is read are
-// Motty's.
+// pshell's.
 type shortcutMap struct {
 	chords keymap.Table[shortcutAction]
 	labels [shortcutActionCount]string
@@ -644,7 +644,7 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
 		return gfx.EventResult{}
 	}
 	if _, view := state.focusedDesktop(event.Target); view != nil && (isEscapeChord(event) || !view.released) {
-		// The keyboard belongs to the remote desktop: none of Motty's shortcuts run.
+		// The keyboard belongs to the remote desktop: none of pshell's shortcuts run.
 		return state.desktopShortcut(view, event)
 	}
 	if result, handled := state.sftpTabShortcut(event); handled {

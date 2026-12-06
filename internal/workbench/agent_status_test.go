@@ -24,12 +24,12 @@ import (
 // details listing.
 func monitorHandler(channel ssh.Channel, command string, closed <-chan struct{}) {
 	switch {
-	case strings.Contains(command, "motty-stats-v2"):
+	case strings.Contains(command, "pshell-stats-v2"):
 		io.WriteString(channel, "gop-stats-v2 100 1000 0 0 1000 400 10.00\n")
 		io.WriteString(channel, "gop-stats-v2 150 1100 0 0 1000 400 10.25\n")
 		<-closed
 		return
-	case strings.Contains(command, "motty-monitor-details-v1"):
+	case strings.Contains(command, "pshell-monitor-details-v1"):
 		io.WriteString(channel, "info\t4\t0.10\t0.20\t0.30\t100.0\t6.1.0\n")
 		io.WriteString(channel, "disk\t1000\t900\t100\t90%\t0\t/data\n")
 		io.WriteString(channel, "disk\t2000\t200\t1800\t10%\t0\t/\n")

@@ -17,13 +17,13 @@ import (
 )
 
 // runMCPServe is the MCP server that needs no window: an MCP client starts
-// `motty mcp-serve` as a child process and talks to it over stdio. It works on
+// `pshell mcp-serve` as a child process and talks to it over stdio. It works on
 // the saved hosts the user opened to agents, over connections of its own, and
 // ends with its client. Only the protocol goes to stdout; what it has to say
 // about itself goes to stderr.
 func runMCPServe(args []string) int {
 	flags := flag.NewFlagSet("mcp-serve", flag.ContinueOnError)
-	dir := flags.String("data-dir", datadir.Current().Dir, "Motty configuration directory")
+	dir := flags.String("data-dir", datadir.Current().Dir, "pshell configuration directory")
 	var transferRoots []string
 	flags.Func("transfer-root", "Allow MCP file transfers within this local directory (repeatable; requires full access)", func(value string) error {
 		transferRoots = append(transferRoots, value)
@@ -33,7 +33,7 @@ func runMCPServe(args []string) int {
 		return 2
 	}
 	if flags.NArg() > 0 {
-		fmt.Fprintln(os.Stderr, "usage: motty mcp-serve [--data-dir directory] [--transfer-root directory ...]")
+		fmt.Fprintln(os.Stderr, "usage: pshell mcp-serve [--data-dir directory] [--transfer-root directory ...]")
 		return 2
 	}
 	profileDir := *dir
@@ -55,7 +55,7 @@ func runMCPServe(args []string) int {
 	defer cancel()
 	// On Windows the client's pipes are often inherited by other processes, so
 	// stdin may never reach EOF once the client exits and the server would stay
-	// alive holding motty.exe open; watchParent ends it with the client. Where
+	// alive holding pshell.exe open; watchParent ends it with the client. Where
 	// the pipe closes by itself, watchParent does nothing.
 	defer watchParent(cancel)()
 	err := workbench.ServeAgentMCP(ctx, os.Stdin, os.Stdout, workbench.AgentOptions{
@@ -66,7 +66,7 @@ func runMCPServe(args []string) int {
 		TransferRoots:  transferRoots,
 	})
 	if err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "motty mcp-serve:", err)
+		fmt.Fprintln(os.Stderr, "pshell mcp-serve:", err)
 		return 1
 	}
 	return 0

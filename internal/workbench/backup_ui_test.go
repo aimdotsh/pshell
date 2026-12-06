@@ -25,7 +25,7 @@ const testBackupPassword = "correct horse battery"
 func backupTestState(t *testing.T) (*State, Options, string) {
 	t.Helper()
 	_, options := newWorld(t)
-	saved := filepath.Join(t.TempDir(), "out.mottybak")
+	saved := filepath.Join(t.TempDir(), "out.pshellbak")
 	options.SaveFile = func(app.SaveFileOptions) (string, error) { return saved, nil }
 	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return []string{saved}, nil }
 	state := newTestState(t, options)

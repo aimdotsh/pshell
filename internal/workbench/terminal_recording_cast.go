@@ -14,12 +14,12 @@ import (
 
 // Terminal recordings are exchanged as asciicast files (https://docs.asciinema.org/manual/asciicast/v2/):
 // the first line is a JSON header, every following line is one
-// [seconds, code, data] event. Motty writes version 2, which every player and
+// [seconds, code, data] event. pshell writes version 2, which every player and
 // converter reads, and plays versions 2 and 3 as well as the binary .mottyrec
 // files earlier releases exported.
 
 const (
-	// recordingFileMaxBytes bounds a file opened for playback. Motty's own
+	// recordingFileMaxBytes bounds a file opened for playback. pshell's own
 	// recordings stay far below it; a longer file from another recorder is
 	// refused instead of being held in memory.
 	recordingFileMaxBytes  = 64 << 20
@@ -33,17 +33,20 @@ const (
 )
 
 // castHeader is the first line of an asciicast file, for both versions. A
-// field another recorder adds is ignored; MottyTruncated is ours and says the
+// field another recorder adds is ignored; PShellTruncated is ours and says the
 // recording stopped at its size limit.
 type castHeader struct {
-	Version        int       `json:"version"`
-	Width          int       `json:"width,omitempty"`
-	Height         int       `json:"height,omitempty"`
-	Term           *castTerm `json:"term,omitempty"`
-	Timestamp      int64     `json:"timestamp,omitempty"`
-	Title          string    `json:"title,omitempty"`
-	Env            *castEnv  `json:"env,omitempty"`
-	MottyTruncated bool      `json:"motty_truncated,omitempty"`
+	Version         int       `json:"version"`
+	Width           int       `json:"width,omitempty"`
+	Height          int       `json:"height,omitempty"`
+	Term            *castTerm `json:"term,omitempty"`
+	Timestamp       int64     `json:"timestamp,omitempty"`
+	Title           string    `json:"title,omitempty"`
+	Env             *castEnv  `json:"env,omitempty"`
+	PShellTruncated bool      `json:"pshell_truncated,omitempty"`
+	// LegacyTruncated is the same field under the key an earlier version wrote.
+	// It is only read; a recording saved again carries pshell_truncated.
+	LegacyTruncated bool `json:"motty_truncated,omitempty"`
 }
 
 type castTerm struct {
@@ -76,7 +79,7 @@ func (file *recordingFile) duration() time.Duration {
 func encodeAsciicast(recording *terminalRecording, title string) []byte {
 	header := castHeader{
 		Version: 2, Width: recording.cols, Height: recording.rows,
-		Title: title, Env: &castEnv{Term: "xterm-256color"}, MottyTruncated: recording.truncated,
+		Title: title, Env: &castEnv{Term: "xterm-256color"}, PShellTruncated: recording.truncated,
 	}
 	if header.Width <= 0 || header.Height <= 0 {
 		header.Width, header.Height = castDefaultCols, castDefaultRows
@@ -174,7 +177,7 @@ func incompleteTail(data []byte) int {
 	return 0
 }
 
-// decodeRecordingFile reads a recording in any format Motty has exported or
+// decodeRecordingFile reads a recording in any format pshell has exported or
 // that an asciicast recorder writes.
 func decodeRecordingFile(data []byte) (*recordingFile, error) {
 	switch {
@@ -206,7 +209,7 @@ func decodeAsciicast(data []byte) (*recordingFile, error) {
 	if err := json.Unmarshal(bytes.TrimSpace(line), &header); err != nil || header.Version != 2 && header.Version != 3 {
 		return nil, errors.New("not a terminal recording")
 	}
-	file := &recordingFile{cols: castDefaultCols, rows: castDefaultRows, title: header.Title, truncated: header.MottyTruncated}
+	file := &recordingFile{cols: castDefaultCols, rows: castDefaultRows, title: header.Title, truncated: header.PShellTruncated || header.LegacyTruncated}
 	if header.Timestamp > 0 {
 		file.started = time.Unix(header.Timestamp, 0)
 	}

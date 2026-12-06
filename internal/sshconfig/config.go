@@ -7,14 +7,19 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ErrChanged reports that a file was changed by someone else between loading
 // it and saving it. Nothing was written; load it again and redo the edits.
 var ErrChanged = errors.New("SSH config changed while it was being edited")
 
-// backupSuffix names the copy of a file kept before Motty first rewrites it.
-const backupSuffix = ".motty-backup"
+// backupSuffix names the copy of a file kept before pshell first rewrites it.
+const backupSuffix = ".pshell-backup"
+
+// legacyBackupSuffix is the copy name an earlier version used. It is never
+// written, removed or overwritten: an old copy stays as the user left it.
+const legacyBackupSuffix = ".motty-backup"
 
 // Config is an OpenSSH client configuration, with its Include files, held so it
 // can be read as the statically evaluable hosts it describes and edited without
@@ -108,7 +113,7 @@ func (c *Config) Changed() bool {
 // and a rename, keeping its permissions, and only if it still holds what was
 // loaded; a file that changed meanwhile is ErrChanged and nothing is written.
 // The first time a file is rewritten, its previous content is kept beside it
-// under the same name with ".motty-backup" added.
+// under the same name with ".pshell-backup" added.
 func (c *Config) Save() error {
 	var edited []*doc
 	for _, path := range c.order {
@@ -131,12 +136,29 @@ func (c *Config) Save() error {
 		}
 	}
 	for _, d := range edited {
+		c.upgradeLegacyFence(d)
 		if err := writeDoc(d); err != nil {
 			return err
 		}
 		d.raw, d.exists, d.dirty = d.bytes(), true, false
 	}
 	return nil
+}
+
+// upgradeLegacyFence rewrites the fence an earlier version wrote with the
+// current marker when the file is being saved anyway. The hosts inside it are
+// untouched.
+func (c *Config) upgradeLegacyFence(d *doc) {
+	fence, ok, err := c.region()
+	if err != nil || !ok || fence.d != d {
+		return
+	}
+	if strings.HasPrefix(strings.TrimSpace(d.lines[fence.begin].text), legacyManagedBeginPrefix) {
+		d.setText(fence.begin, managedBegin)
+	}
+	if strings.HasPrefix(strings.TrimSpace(d.lines[fence.end].text), legacyManagedEndPrefix) {
+		d.setText(fence.end, managedEnd)
+	}
 }
 
 func writeDoc(d *doc) error {

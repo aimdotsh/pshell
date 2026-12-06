@@ -112,7 +112,7 @@ func TestRunPatternsChunksWithoutChangingTheSelection(t *testing.T) {
 
 // Package status lines sit between the names in go test -list output.
 func TestParseNamesKeepsOnlyNames(t *testing.T) {
-	out := []byte("TestAlpha\nTestBravo\nok  \tmotty/internal/x\t0.021s\nFuzzCharlie\n?   \tmotty/internal/y\t[no test files]\nTestAlpha\n")
+	out := []byte("TestAlpha\nTestBravo\nok  \tpshell/internal/x\t0.021s\nFuzzCharlie\n?   \tpshell/internal/y\t[no test files]\nTestAlpha\n")
 	got := parseNames(out)
 	want := []string{"FuzzCharlie", "TestAlpha", "TestBravo"}
 	if len(got) != len(want) {

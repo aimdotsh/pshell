@@ -3,8 +3,6 @@
 /build/
 /pshell
 /pshell-dev*
-/motty
-/motty-dev*
 /go.work
 /go.work.sum
 /.dev-data/

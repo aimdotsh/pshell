@@ -5,8 +5,8 @@
 #
 #   E2E_HOST_CERT=1 /tmp/pshell-e2esshd 2246   # prints "host-ca <base64>"
 #   home=$(mktemp -d)
-#   mkdir -p "$home/motty-data"
-#   echo "@cert-authority [127.0.0.1]:2246 ssh-ed25519 <base64>" > "$home/motty-data/known_hosts"
+#   mkdir -p "$home/pshell-data"
+#   echo "@cert-authority [127.0.0.1]:2246 ssh-ed25519 <base64>" > "$home/pshell-data/known_hosts"
 #   PSHELL_LANG=en python3 tools/headless_drive.py "$home" tools/e2e/host_cert_e2e.txt
 #
 # The password prompt arriving at once is the proof: no host-key dialog stood

@@ -226,7 +226,7 @@ type terminal struct {
 	syncBuf terminalSync
 	syncAt  time.Duration
 	// login is the command this shell still has to be given after login; see
-	// login_command.go. integrated says the shell was started with Motty's
+	// login_command.go. integrated says the shell was started with pshell's
 	// prompt reporting, which will announce when it is ready.
 	login      loginCommand
 	integrated bool

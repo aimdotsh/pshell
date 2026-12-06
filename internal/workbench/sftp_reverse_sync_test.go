@@ -365,5 +365,5 @@ func folderSyncMarker(session *Session, kind string) string {
 	if kind == "C" {
 		return string(sshconn.IntegrationCommandStartMarker(session.term.folderToken))
 	}
-	return "\x1b]133;" + kind + ";motty=" + session.term.folderToken + "\x07"
+	return "\x1b]133;" + kind + ";pshell=" + session.term.folderToken + "\x07"
 }

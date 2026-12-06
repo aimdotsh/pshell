@@ -32,9 +32,9 @@ def free_port():
 
 
 def verify():
-    with tempfile.TemporaryDirectory(prefix="motty-external-edit-e2e-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="pshell-external-edit-e2e-") as scratch:
         root = Path(scratch)
-        binary = Path(os.environ.get("PSHELL_HEAD", str(root / "motty-head")))
+        binary = Path(os.environ.get("PSHELL_HEAD", str(root / "pshell-head")))
         if "PSHELL_HEAD" not in os.environ:
             subprocess.run(["go", "build", "-tags", "vivahead", "-o", str(binary), "./cmd/pshell"], cwd=ROOT, check=True)
         server_binary = root / "e2esshd"
@@ -54,7 +54,7 @@ def verify():
                     remote_file = Path(line.removeprefix("sftp root ").strip()) / "alpha.txt"
                     break
             home = root / "home"
-            data = home / "motty-data"
+            data = home / "pshell-data"
             data.mkdir(parents=True)
             process = subprocess.Popen([str(binary)], cwd=ROOT,
                                        env=dict(os.environ, VIVA_HEADLESS="1", HOME=str(home),

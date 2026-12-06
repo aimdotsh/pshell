@@ -118,7 +118,7 @@ func TestKeysPageImportsPersistsAndRemovesIdentities(t *testing.T) {
 	restarted.selectedIdentityID = restarted.identities[1].ID
 	restarted.Click(hitKeysRemove)
 	if restarted.modal != modalForm || len(restarted.identities) != 2 {
-		t.Fatalf("removing a key that exists only in Motty did not ask: modal %d", restarted.modal)
+		t.Fatalf("removing a key that exists only in pshell did not ask: modal %d", restarted.modal)
 	}
 	restarted.Click(hitFormSubmit)
 	if len(restarted.identities) != 1 || restarted.identities[0].Name != "id_locked" {

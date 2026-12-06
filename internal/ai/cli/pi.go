@@ -19,7 +19,7 @@ func piAgentPath(dir string) string { return filepath.Join(dir, "pi-agent") }
 
 // Pi reads MCP servers from the same agent directory as its login and settings
 // and offers no flag for a different file, so the whole directory is redirected.
-// The private copy carries only Motty's server; the user's login and provider
+// The private copy carries only pshell's server; the user's login and provider
 // definitions are shared so a refreshed token lands in the file Pi and its other
 // runs read next.
 func piAgentDir(dir string) (string, error) {
@@ -111,7 +111,7 @@ func piModelSettings(source, target string) error {
 	return nil
 }
 
-// writePiMCP registers Motty's server as the only one. Direct exposure declares
+// writePiMCP registers pshell's server as the only one. Direct exposure declares
 // each tool to the model, so calls arrive as tool calls rather than as codemode
 // scripts; the timeout matches the MCP server's own call limit.
 func writePiMCP(agent, server, url, token string) error {
@@ -134,7 +134,7 @@ func writePiMCP(agent, server, url, token string) error {
 	return nil
 }
 
-// verifyPiMCP proves the isolated directory reaches Motty's server and sees
+// verifyPiMCP proves the isolated directory reaches pshell's server and sees
 // exactly the scoped tools. Pi starts no other server, so a listing entry that
 // differs is a configuration the model would not be given.
 func verifyPiMCP(ctx context.Context, c command, server string, want []string) error {

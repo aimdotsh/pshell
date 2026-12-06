@@ -1,9 +1,9 @@
-"""Insert timing probes into scratch copies of viva and motty. Fails loudly when an anchor
+"""Insert timing probes into scratch copies of viva and pshell. Fails loudly when an anchor
 has moved, instead of silently producing an uninstrumented build."""
 import sys
 from pathlib import Path
 
-viva, motty = Path(sys.argv[1]), Path(sys.argv[2])
+viva, pshell = Path(sys.argv[1]), Path(sys.argv[2])
 
 CLOCK = 'float64(time.Now().UnixMicro()%1000000000)/1000'
 
@@ -63,13 +63,13 @@ edit(win / "renderer_windows.go",
      "	return hresult(comCall2(renderer.swap, 8, sync, 0))\n}",
      '	trace("draw-done")\n	status := comCall2(renderer.swap, 8, sync, 0)\n	trace("Present-returned")\n	return hresult(status)\n}')
 
-(motty / "internal/workbench/trace_tmp.go").write_text(tracer("workbench", "traceTmp", "PSHELL_PUMP_TRACE"))
-edit(motty / "internal/workbench/terminal.go",
+(pshell / "internal/workbench/trace_tmp.go").write_text(tracer("workbench", "traceTmp", "PSHELL_PUMP_TRACE"))
+edit(pshell / "internal/workbench/terminal.go",
      "	data := t.rx\n	wasExec := t.exec != nil\n",
      '	data := t.rx\n	if len(data) > 0 {\n		traceTmp("pump drained=%d", len(data))\n	}\n	wasExec := t.exec != nil\n')
 
-(motty / "internal/localshell/trace_tmp.go").write_text(tracer("localshell", "trace", "PSHELL_SHELL_TRACE"))
-shell = motty / "internal/localshell/shell.go"
+(pshell / "internal/localshell/trace_tmp.go").write_text(tracer("localshell", "trace", "PSHELL_SHELL_TRACE"))
+shell = pshell / "internal/localshell/shell.go"
 edit(shell, "		if n > 0 {\n			shell.mu.Lock()", '		if n > 0 {\n			trace("read n=%d", n)\n			shell.mu.Lock()')
 edit(shell, "		if _, err := shell.b.io.Write(data); err != nil {", '		trace("write-begin n=%d", len(data))\n		if _, err := shell.b.io.Write(data); err != nil {')
 edit(shell, "	select {\n	case shell.input <- append", '	trace("Write called n=%d", len(p))\n	select {\n	case shell.input <- append')

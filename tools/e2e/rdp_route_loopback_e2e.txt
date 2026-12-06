@@ -4,12 +4,12 @@
 # server of its own, so the picture can only appear if the route carried it.
 #
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
-#   docker build --platform linux/amd64 -t motty-e2e-rdp:latest tools/live/rdp
-#   docker run -d --name motty-e2e-rdp -p 127.0.0.1:3389:3389 motty-e2e-rdp:latest
+#   docker build --platform linux/amd64 -t pshell-e2e-rdp:latest tools/live/rdp
+#   docker run -d --name pshell-e2e-rdp -p 127.0.0.1:3389:3389 pshell-e2e-rdp:latest
 #   (cd tools/e2esshd && go build -o /tmp/e2esshd .) && /tmp/e2esshd 2222 127.0.0.1:3389 &
 #   python3 tools/headless_drive.py "$(mktemp -d)" tools/e2e/rdp_route_loopback_e2e.txt
 #
-# The SSH fixture's password is "secret"; the RDP account is motty / motty-pw.
+# The SSH fixture's password is "secret"; the RDP account is pshell / pshell-pw.
 
 click "新建主机"
 settle 400
@@ -36,7 +36,7 @@ type xrdp
 click 500 245
 type 127.0.0.1
 click 500 310
-type motty
+type pshell
 click "添加主机"
 settle 400
 
@@ -61,7 +61,7 @@ waitfor "RDP certificate" 15000
 settle 500
 click id:shell/host-key-trust
 waitfor "密码" 15000
-type motty-pw
+type pshell-pw
 key enter
 waitfor "经 SSH" 30000
 settle 2000

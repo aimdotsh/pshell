@@ -1,8 +1,8 @@
-# End to end for the MCP server that works without the window (motty mcp-serve):
+# End to end for the MCP server that works without the window (pshell mcp-serve):
 # the window side. It adds a host and opens it to agents, adds another that stays
 # closed, connects to the first once so that the fixture's host key is trusted
 # (mcp-serve never trusts a key by itself), and lets agents run commands.
-# tools/e2e/run_agent_mcp_e2e.sh runs it, then drives the real `motty mcp-serve`
+# tools/e2e/run_agent_mcp_e2e.sh runs it, then drives the real `pshell mcp-serve`
 # with tools/e2e/agent_mcp_e2e.py. The fields are clicked by id: a second dialog
 # does not focus its first one.
 click "New Host"

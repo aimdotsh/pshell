@@ -1,6 +1,6 @@
 # End to end: an RDP host against a real xrdp server (tools/live/rdp_live.sh docker
-# starts it: container motty-e2e-rdp, port 3389 on loopback, user motty, password
-# motty-pw). The UI language of the machine decides the labels below; these are
+# starts it: container pshell-e2e-rdp, port 3389 on loopback, user pshell, password
+# pshell-pw). The UI language of the machine decides the labels below; these are
 # the Chinese ones. The certificate question is asked once, and the password after
 # it; the picture is the server's xterm, and what is typed shows up in it.
 #
@@ -14,7 +14,7 @@ type xrdp-test
 click 654 311
 type 127.0.0.1
 click 542 381
-type motty
+type pshell
 click "添加主机"
 texts "xrdp-test"
 dblclick 400 145
@@ -22,13 +22,13 @@ waitfor "信任此主机" 30000
 shot /tmp/rdp-e2e-cert.png
 click "信任并保存"
 waitfor "密码" 8000
-type motty-pw
+type pshell-pw
 key enter
 waitfor "TLS" 30000
 settle 2500
 shot /tmp/rdp-e2e-desktop.png
 click 300 200
-type echo typed-through-motty
+type echo typed-through-pshell
 key enter
 settle 1500
 shot /tmp/rdp-e2e-typed.png

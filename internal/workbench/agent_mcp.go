@@ -31,7 +31,7 @@ import (
 	"pshell/internal/vault"
 )
 
-// This file is the MCP server that runs without a window: `motty mcp-serve`.
+// This file is the MCP server that runs without a window: `pshell mcp-serve`.
 // An MCP client starts it as a child process and talks to it over stdio. It
 // reads what the application saved (the hosts, the vault, the trusted host keys,
 // the note library) and works on the hosts the user opened to agents, over
@@ -139,12 +139,12 @@ func ServeAgentMCP(ctx context.Context, in io.Reader, out io.Writer, options Age
 	backend.allowWrites = mode == gate.ModeAllowAll
 	backend.auditLog = log
 	if len(backend.currentHosts()) == 0 {
-		fmt.Fprintln(options.Log, "motty mcp-serve: no host is open to agents; turn it on in the host's settings in Motty")
+		fmt.Fprintln(options.Log, "pshell mcp-serve: no host is open to agents; turn it on in the host's settings in pshell")
 	}
 	// Only the separately confirmed full-access mode skips approvals. In other
 	// modes nothing can approve a call, so policy requests remain refusals.
 	agentGate := gate.Gate{Backend: backend, Policy: risk.Policy{Enabled: true, AutoUpTo: risk.Low}, Mode: mode, NotesEnabled: true, NotesWriteFullAccess: true}
-	instructions := "Tools to work on the saved hosts the user opened to you in Motty. Call list_hosts or list_sessions to get a host id. " +
+	instructions := "Tools to work on the saved hosts the user opened to you in pshell. Call list_hosts or list_sessions to get a host id. " +
 		"A host connects when you first use it. Commands run without a terminal and keep no state between calls. " +
 		"note_query searches the user's local note library; note_edit changes it and is offered only with full access."
 	if mode != gate.ModeObserve {
@@ -153,7 +153,7 @@ func ServeAgentMCP(ctx context.Context, in io.Reader, out io.Writer, options Age
 	if mode == gate.ModeAllowAll {
 		instructions += " The user enabled full access for these hosts. Commands and file changes run without approval. Note edits also write the Markdown file a linked note points to."
 		if len(backend.transferRoots) == 0 {
-			instructions += " File transfer tools (sftp_upload, sftp_download, transfer_cancel) are off: the user can allow a local directory under Settings > Without Motty open, or start the server with --transfer-root <local directory>."
+			instructions += " File transfer tools (sftp_upload, sftp_download, transfer_cancel) are off: the user can allow a local directory under Settings > Without pshell open, or start the server with --transfer-root <local directory>."
 		}
 	} else {
 		instructions += " Nobody can approve anything here, so a call that would need approval is refused."
@@ -167,7 +167,7 @@ func ServeAgentMCP(ctx context.Context, in io.Reader, out io.Writer, options Age
 			NoteWrites: mode == gate.ModeAllowAll,
 		}),
 		Dispatch:     backend.audited(agentGate, log),
-		ServerName:   "motty",
+		ServerName:   "pshell",
 		Version:      "1",
 		CallTimeout:  mcpCallTimeout,
 		Instructions: instructions,
@@ -190,7 +190,7 @@ func savedTransferRoots(value string, log io.Writer) []string {
 	var usable []string
 	for _, root := range parseTransferRoots(value) {
 		if _, err := validateTransferRoots([]string{root}); err != nil {
-			fmt.Fprintln(log, "motty mcp-serve: ignoring the allowed transfer directory:", err)
+			fmt.Fprintln(log, "pshell mcp-serve: ignoring the allowed transfer directory:", err)
 			continue
 		}
 		usable = append(usable, root)
@@ -217,9 +217,9 @@ func readAgentCatalog(statePath string) (hostCatalog, error) {
 	var tooNew *configstore.TooNewError
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return hostCatalog{}, fmt.Errorf("no saved hosts at %s: start Motty once and add a host", statePath)
+		return hostCatalog{}, fmt.Errorf("no saved hosts at %s: start pshell once and add a host", statePath)
 	case errors.As(err, &tooNew):
-		return hostCatalog{}, fmt.Errorf("the saved hosts were written by a newer Motty (%s); update Motty", tooNew.Found)
+		return hostCatalog{}, fmt.Errorf("the saved hosts were written by a newer pshell (%s); update pshell", tooNew.Found)
 	case err != nil:
 		return hostCatalog{}, fmt.Errorf("cannot read the saved hosts: %w", err)
 	}
@@ -260,7 +260,7 @@ type agentBackend struct {
 
 	// permitted holds the catalog ids of the hosts open to agents right now. It
 	// is refreshed from the saved state once per tool call (RefreshPermissions),
-	// so a host opened or closed in Motty takes effect without restarting this
+	// so a host opened or closed in pshell takes effect without restarting this
 	// server. A transient read error leaves the last good set in place; a state
 	// that says its format is newer than this build, or that is gone, closes
 	// everything, because that is a definite answer rather than a passing one.
@@ -353,7 +353,7 @@ func (b *agentBackend) RefreshPermissions(ctx context.Context) error {
 			// last good set; closing on it would flap every open host. Say so:
 			// a state that stays unreadable must not fail open in silence.
 			if b.options.Log != nil {
-				fmt.Fprintf(b.options.Log, "motty mcp-serve: keeping the hosts open to agents: %v\n", err)
+				fmt.Fprintf(b.options.Log, "pshell mcp-serve: keeping the hosts open to agents: %v\n", err)
 			}
 			b.refreshMu.Unlock()
 			// The caller must be able to refuse the call: a permission set that
@@ -778,7 +778,7 @@ func (b *agentBackend) Remove(ctx context.Context, args tools.SFTPRemoveArgs) er
 // dial connects to a host and answers every question the connection asks from
 // the vault. It never asks a person: an unknown host key, a password that is not
 // saved, a one-time code or a locked vault ends the attempt with a message that
-// says what to do in Motty.
+// says what to do in pshell.
 func (b *agentBackend) dial(ctx context.Context, host Host) (*sshconn.Conn, error) {
 	secrets, err := vault.Open(b.options.VaultPath, b.options.Keystore)
 	if err != nil {
@@ -793,10 +793,10 @@ func (b *agentBackend) dial(ctx context.Context, host Host) (*sshconn.Conn, erro
 			default:
 			}
 		},
-		ProxyLocked: errors.New("the saved proxy password is locked; unlock the saved passwords in Motty"),
+		ProxyLocked: errors.New("the saved proxy password is locked; unlock the saved passwords in pshell"),
 		// A proxy command runs a program on this computer; an agent does not
 		// get to start one.
-		ProxyCommandRefused: errors.New("this host connects through a proxy command, which Motty does not run for agents"),
+		ProxyCommandRefused: errors.New("this host connects through a proxy command, which pshell does not run for agents"),
 	}
 	if secrets != nil {
 		env.Passwords = secrets
@@ -809,7 +809,7 @@ func (b *agentBackend) dial(ctx context.Context, host Host) (*sshconn.Conn, erro
 	}
 	config, _, valid := catalog.sshConfigFor(host, host, env)
 	if !valid {
-		return nil, fmt.Errorf("%s: its jump route is broken; fix it in Motty", host.Label)
+		return nil, fmt.Errorf("%s: its jump route is broken; fix it in pshell", host.Label)
 	}
 	conn := sshconn.Dial(config)
 	limit := time.NewTimer(agentDialLimit)
@@ -854,7 +854,7 @@ func (b *agentBackend) answerAgentPrompt(conn *sshconn.Conn, host Host, status s
 		value, found, err := secrets.Get(name)
 		switch {
 		case errors.Is(err, vault.ErrNeedsConversion):
-			return "", errors.New("the saved passwords are still locked by the master password of an earlier version, which an agent cannot enter; open Motty and enter it once")
+			return "", errors.New("the saved passwords are still locked by the master password of an earlier version, which an agent cannot enter; open pshell and enter it once")
 		case err != nil || !found:
 			return "", nil
 		}
@@ -864,15 +864,15 @@ func (b *agentBackend) answerAgentPrompt(conn *sshconn.Conn, host Host, status s
 	case sshconn.PhaseHostKeyPrompt:
 		conn.RejectHostKey()
 		if status.HostKey.Changed {
-			return fmt.Errorf("%s: the host key changed (trusted %s, offered %s); confirm the change in the Motty window before agents can use this host",
+			return fmt.Errorf("%s: the host key changed (trusted %s, offered %s); confirm the change in the pshell window before agents can use this host",
 				formatEndpoint(status.Endpoint), strings.Join(status.HostKey.Known, ", "), status.HostKey.Fingerprint)
 		}
-		return fmt.Errorf("the host key %s (%s) of %s is not trusted yet; connect to it once from the Motty window to trust it",
+		return fmt.Errorf("the host key %s (%s) of %s is not trusted yet; connect to it once from the pshell window to trust it",
 			status.HostKey.Fingerprint, status.HostKey.Type, status.HostKey.Address)
 	case sshconn.PhasePasswordPrompt:
 		who := formatEndpoint(status.Endpoint)
 		if status.Attempt > 1 {
-			return fmt.Errorf("the saved password for %s was refused; update it in Motty", who)
+			return fmt.Errorf("the saved password for %s was refused; update it in pshell", who)
 		}
 		if !isPasswordQuestion(status.Questions) {
 			return fmt.Errorf("%s asks for more than a password (a one-time code?), which an agent cannot answer", who)
@@ -882,7 +882,7 @@ func (b *agentBackend) answerAgentPrompt(conn *sshconn.Conn, host Host, status s
 			return err
 		}
 		if password == "" {
-			return fmt.Errorf("no password is saved for %s; save one in Motty, or sign in with a key", who)
+			return fmt.Errorf("no password is saved for %s; save one in pshell, or sign in with a key", who)
 		}
 		conn.SubmitPassword(password)
 	case sshconn.PhaseKeyPassphrasePrompt:
@@ -906,7 +906,7 @@ func (b *agentBackend) answerAgentPrompt(conn *sshconn.Conn, host Host, status s
 func explainAgentDial(host Host, status sshconn.Status) error {
 	switch {
 	case errors.Is(status.Err, sshconn.ErrHostKeyChanged):
-		return fmt.Errorf("%s: the host key changed (trusted %s, offered %s); resolve it in Motty before agents can use this host",
+		return fmt.Errorf("%s: the host key changed (trusted %s, offered %s); resolve it in pshell before agents can use this host",
 			host.Label, strings.Join(status.HostKey.Known, ", "), status.HostKey.Fingerprint)
 	case status.Err != nil:
 		return fmt.Errorf("%s: %w", host.Label, status.Err)

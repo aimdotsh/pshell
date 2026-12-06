@@ -1,4 +1,4 @@
-# Motty 性能排查报告
+# pshell 性能排查报告
 
 - 日期：2026-10-23
 - 范围：本仓库全部 Go 包，重点是终端、渲染、SSH/SFTP、持久化、启动与空闲行为。
@@ -10,23 +10,23 @@
 
 ## 0. 结论摘要
 
-Motty 的基础性能是健康的：空闲 CPU 实测低于 0.01%，常驻约 50 MB，冷启动约 80–103 ms（无头），
+pshell 的基础性能是健康的：空闲 CPU 实测低于 0.01%，常驻约 50 MB，冷启动约 80–103 ms（无头），
 稳定帧的窗口绘制约 30–100 µs 且 0 alloc。真正值得做的优化集中在少数几个热点上，按收益排序：
 
 | 优先级 | 编号 | 位置 | 问题 | 实测/推算影响 | 归属 |
 |---|---|---|---|---|---|
-| ~~P0~~ | ~~H1~~ | ~~`highlight` / 终端行缓存~~ | ~~每行跑 4 条正则；高亮占终端刷新帧 CPU 的 **55%**~~ | ~~单行 22.7 µs → 字面量匹配原型 **0.5–0.95 µs**（13–27×）；预计整帧约 2×~~ | ~~Motty~~ |
-| ~~P0~~ | ~~S1~~ | ~~`sftpclient` 传输~~ | ~~32 KiB 读/写各等一次 RTT；未用并发读写~~ | ~~已落地流水线：下载 `WriteTo`、上传 16 路、续传校验 8 路~~ | ~~Motty~~ |
-| ~~P1~~ | ~~S2~~ | ~~`sftpclient.describe`~~ | ~~每个符号链接串行 2 次 RTT，最多 200 个，结果全齐才返回列表~~ | ~~已落地渐进式：首屏 **4 次往返**（实测 9 ms @2 ms RTT）；链接在后台补齐~~ | ~~Motty~~ |
-| ~~P1~~ | ~~W1~~ | ~~`persist_records.splitState`~~ | ~~每次保存把整个状态 JSON 编码→解码→逐条再编码~~ | ~~已落地增量保存：单设置 1.08 ms / 301 KB（完整 2.99 ms / 900 KB）；多字段也走增量~~ | ~~Motty~~ |
-| ~~P1~~ | ~~W2~~ | ~~`terminal_find.refreshIfChanged`~~ | ~~find 打开时每次终端版本变化整段重扫~~ | ~~5000 行回滚区 **1.62 ms/次**；流式输出时可达 60 次/秒~~ | ~~Motty~~ |
-| ~~P2~~ | ~~W3~~ | ~~`sftp.listLocal` / `prepareSFTPRows`~~ | ~~本地目录枚举、排序、行格式化全在窗口线程~~ | ~~已落地：本地只同步读前 513 项，其余枚举/排序/行准备离线程；远程大列表（含链接）也离线程~~ | ~~Motty~~ |
-| ~~P2~~ | ~~W4~~ | ~~`persist.restoreShared` / `uniqueCatalogID`~~ | ~~主机目录恢复时逐台线性查重，O(n²)~~ | ~~5000 主机启动 **73.8 ms / 30.7 MB**；`uniqueCatalogID` 占 profile **32%**~~ | ~~Motty~~ |
-| ~~P2~~ | ~~T1~~ | ~~`pump`~~ | ~~一次 Wake 最多解析 1 MiB 输出~~ | ~~已落地：每 Wake 最多 128 KiB，余量下一帧；1 MiB 不再一次停顿~~ | ~~Motty~~ |
-| ~~P2~~ | ~~T2~~ | ~~`term` 滚动/打印~~ | ~~每次滚屏复制整屏指针；ASCII 逐字符写~~ | ~~已落地批量 ASCII（210 → **305 MB/s**）；环形屏原型无可测收益，未采用~~ | ~~Motty~~ |
-| P3 | M1 | 内存预算 | 回滚区按行数；列表缓存按目录数 | 已给 SFTP 列表缓存加 **32 MB** 字节上限；回滚区/图片上限未变 | Motty |
-| ~~P3~~ | ~~A1~~ | ~~AI 流解析~~ | ~~每 MB 流产生约 12 MB 垃圾~~ | ~~SSE 解析已 2 allocs/MiB；OpenAI 流 7.0 MB/166k allocs per MiB（复用 chunk）~~ | ~~Motty~~ |
-| P3 | R1 | RDP 解码 | 1080p planar/nscodec 解码约 3.6 ms/帧 | 1080p 0.94/1.56 ms；4K planar 7.4 ms、NSCodec 4.5 ms、RLE 9.4 ms（8 路）；60 fps 预算内 | Motty |
+| ~~P0~~ | ~~H1~~ | ~~`highlight` / 终端行缓存~~ | ~~每行跑 4 条正则；高亮占终端刷新帧 CPU 的 **55%**~~ | ~~单行 22.7 µs → 字面量匹配原型 **0.5–0.95 µs**（13–27×）；预计整帧约 2×~~ | ~~pshell~~ |
+| ~~P0~~ | ~~S1~~ | ~~`sftpclient` 传输~~ | ~~32 KiB 读/写各等一次 RTT；未用并发读写~~ | ~~已落地流水线：下载 `WriteTo`、上传 16 路、续传校验 8 路~~ | ~~pshell~~ |
+| ~~P1~~ | ~~S2~~ | ~~`sftpclient.describe`~~ | ~~每个符号链接串行 2 次 RTT，最多 200 个，结果全齐才返回列表~~ | ~~已落地渐进式：首屏 **4 次往返**（实测 9 ms @2 ms RTT）；链接在后台补齐~~ | ~~pshell~~ |
+| ~~P1~~ | ~~W1~~ | ~~`persist_records.splitState`~~ | ~~每次保存把整个状态 JSON 编码→解码→逐条再编码~~ | ~~已落地增量保存：单设置 1.08 ms / 301 KB（完整 2.99 ms / 900 KB）；多字段也走增量~~ | ~~pshell~~ |
+| ~~P1~~ | ~~W2~~ | ~~`terminal_find.refreshIfChanged`~~ | ~~find 打开时每次终端版本变化整段重扫~~ | ~~5000 行回滚区 **1.62 ms/次**；流式输出时可达 60 次/秒~~ | ~~pshell~~ |
+| ~~P2~~ | ~~W3~~ | ~~`sftp.listLocal` / `prepareSFTPRows`~~ | ~~本地目录枚举、排序、行格式化全在窗口线程~~ | ~~已落地：本地只同步读前 513 项，其余枚举/排序/行准备离线程；远程大列表（含链接）也离线程~~ | ~~pshell~~ |
+| ~~P2~~ | ~~W4~~ | ~~`persist.restoreShared` / `uniqueCatalogID`~~ | ~~主机目录恢复时逐台线性查重，O(n²)~~ | ~~5000 主机启动 **73.8 ms / 30.7 MB**；`uniqueCatalogID` 占 profile **32%**~~ | ~~pshell~~ |
+| ~~P2~~ | ~~T1~~ | ~~`pump`~~ | ~~一次 Wake 最多解析 1 MiB 输出~~ | ~~已落地：每 Wake 最多 128 KiB，余量下一帧；1 MiB 不再一次停顿~~ | ~~pshell~~ |
+| ~~P2~~ | ~~T2~~ | ~~`term` 滚动/打印~~ | ~~每次滚屏复制整屏指针；ASCII 逐字符写~~ | ~~已落地批量 ASCII（210 → **305 MB/s**）；环形屏原型无可测收益，未采用~~ | ~~pshell~~ |
+| P3 | M1 | 内存预算 | 回滚区按行数；列表缓存按目录数 | 已给 SFTP 列表缓存加 **32 MB** 字节上限；回滚区/图片上限未变 | pshell |
+| ~~P3~~ | ~~A1~~ | ~~AI 流解析~~ | ~~每 MB 流产生约 12 MB 垃圾~~ | ~~SSE 解析已 2 allocs/MiB；OpenAI 流 7.0 MB/166k allocs per MiB（复用 chunk）~~ | ~~pshell~~ |
+| P3 | R1 | RDP 解码 | 1080p planar/nscodec 解码约 3.6 ms/帧 | 1080p 0.94/1.56 ms；4K planar 7.4 ms、NSCodec 4.5 ms、RLE 9.4 ms（8 路）；60 fps 预算内 | pshell |
 | P3 | V1 | Viva 图标重放 | 每次重绘重放三角面 | hover 帧 profile 的 **18%**；1 µs/图标 | Viva |
 
 > “实测”指本机 benchmark/进程测量；“推算”指由代码路径与常量推导、未在真实广域网上验证。
@@ -70,10 +70,10 @@ SFTP 的往返次数和传输并发是广域网体验的最大短板；保存与
 | 空闲 goroutine | 19 | 10 个 GC worker、runtime 后台任务、1 个等 stdin 的 `select`；无 timer/ticker/netpoll |
 | 可执行文件 | 30 MB（未剥离）/ 21 MB（`-s -w`） | 图标数据包约占一部分 |
 | Go 包初始化 | 34 ms | `modernc.org/libc/.../netdb` 3.3 ms / 3.6 MB；icons 2.2 ms；workbench 2.3 ms |
-| Motty 状态初始化 | 0.34 ms（空 DB）/ 1.19 ms（新建 DB） | `workbench.New`；不含 Viva/窗口 |
+| pshell 状态初始化 | 0.34 ms（空 DB）/ 1.19 ms（新建 DB） | `workbench.New`；不含 Viva/窗口 |
 | 主机目录对启动的影响 | 300 台 2.7 ms；5000 台 **73.8 ms** | 见 §3.6.1 的 O(n²) 查重 |
 
-启动的 80–103 ms 里 Motty 自己的状态装载在空/常规目录下只占 0.3–2.7 ms；其余主要是
+启动的 80–103 ms 里 pshell 自己的状态装载在空/常规目录下只占 0.3–2.7 ms；其余主要是
 Go init、Viva/平台初始化与进程启动。**常规规模下启动不是瓶颈**；数千主机的目录会让
 启动多花几十毫秒，见 §3.6.1。
 
@@ -220,7 +220,7 @@ IPv4 改成专用四段数字扫描，保留优先级（红→黄→绿→青）
   见 [`internal/sftpclient/client.go:54`](../internal/sftpclient/client.go#L54)；
   默认 `maxPacket = 32 KiB`，`File.Read` 在请求不超过一个 packet 时**一次请求一次往返**。
 - pkg/sftp 自带 `File.WriteTo`（默认开启并发读）与 `File.ReadFrom`/`UseConcurrentWrites`
-  （并发写），Motty 没有用；动态类型本来是 `*sftp.File`，但被 `io.ReadCloser` 包装后
+  （并发写），pshell 没有用；动态类型本来是 `*sftp.File`，但被 `io.ReadCloser` 包装后
   手写 copy 绕开了 `io.Copy` 的 `WriterTo`/`ReaderFrom` 优化。
 
 **推算**
@@ -235,7 +235,7 @@ IPv4 改成专用四段数字扫描，保留优先级（红→黄→绿→青）
 | 50 ms | 0.65 MB/s | 1.3 MB/s |
 | 100 ms | 0.33 MB/s | 0.65 MB/s |
 
-局域网上限由服务器和 SSH 窗口决定，问题不明显；Motty 是 SSH 客户端，广域网才是主场景，
+局域网上限由服务器和 SSH 窗口决定，问题不明显；pshell 是 SSH 客户端，广域网才是主场景，
 这里的上限会直接变成用户感知的“传大文件很慢”。
 
 **落地结果（2026-10-23，部分）**
@@ -645,7 +645,7 @@ SFTP 列表缓存现在同时按目录数（16）和估算字节（32 MB）淘�
 ### 3.12 启动、二进制与依赖
 
 - 启动 80–103 ms，其中 Go 包初始化 34 ms；`modernc.org/libc` 的 netdb 占 3.3 ms/3.6 MB，
-  icons 2.2 ms，workbench 2.3 ms。Motty 自身状态 <1.2 ms。
+  icons 2.2 ms，workbench 2.3 ms。pshell 自身状态 <1.2 ms。
 - 21 MB（剥离）二进制对冷启动的 page-in 有影响，但本次没有测冷 page cache；
   如果将来要压缩启动时间，优先看图标数据包和 netdb 的按需化，而不是应用层。
 - 空闲 work 已经很好：没有 ticker/polling 常驻；keepalive 每个连接一个 ticker（有连接时才有）；
@@ -699,7 +699,7 @@ SFTP 列表缓存现在同时按目录数（16）和估算字节（32 MB）淘�
 
 **验收方式**：每个阶段先加/改 benchmark，记录 before/after 的 ns/op、B/op、allocs/op；
 UI 路径再用无头 `layout`/`texts` 或 `shot` 验证行为不变；涉及终端语义的加拆分输入测试，
-涉及字节协议的加 fuzz。跨仓库（V1）按 AGENTS 的 Viva 流程另开任务，不混在 Motty 的 PR 里。
+涉及字节协议的加 fuzz。跨仓库（V1）按 AGENTS 的 Viva 流程另开任务，不混在 pshell 的 PR 里。
 
 ## 6. 复现
 
@@ -711,9 +711,9 @@ go test -tags vivahead ./... -run '^$' -bench . -benchmem -benchtime 200ms -coun
 # 关键热点 + profile
 go test -tags vivahead ./internal/workbench -run '^$' \
   -bench 'BenchmarkPaintTerminalFlood$|BenchmarkPrepareALogLine$|BenchmarkSaveNothingShared$' \
-  -benchtime 3s -cpuprofile /tmp/motty.cpu -memprofile /tmp/motty.mem
-go tool pprof -top -nodecount=30 /tmp/motty.cpu
-go tool pprof -top -alloc_space -nodecount=20 /tmp/motty.mem
+  -benchtime 3s -cpuprofile /tmp/pshell.cpu -memprofile /tmp/pshell.mem
+go tool pprof -top -nodecount=30 /tmp/pshell.cpu
+go tool pprof -top -alloc_space -nodecount=20 /tmp/pshell.mem
 
 # 终端解析
 go test ./internal/term -run '^$' -bench 'BenchmarkWrite' -benchtime 3s \
@@ -776,8 +776,8 @@ BenchmarkDecodeTileDataParallel    12452 ns/op    16843 B/op      2 allocs/op
 - **真实窗口**：按 AGENTS 未打开真实应用窗口；CoreText 排版、Metal 呈现、vsync、
   窗口拖动时的 live resize 行为都没有实测。本文的绘制数字是无头 painter/driver 的
   CPU 成本，真实 GPU 呈现会另有开销。
-- **平台**：Motty 只在 macOS/arm64 上跑过完整测试；Viva 的 `cmd/viva-measure` 已在
-  Linux 和 Windows 测试机上跑过真实窗口启动/idle，但 Motty 的 Linux/Windows 文本引擎、
+- **平台**：pshell 只在 macOS/arm64 上跑过完整测试；Viva 的 `cmd/viva-measure` 已在
+  Linux 和 Windows 测试机上跑过真实窗口启动/idle，但 pshell 的 Linux/Windows 文本引擎、
   DPI、GPU 后端和真实窗口仍没有验证。
 - **广域网**：SFTP 的 RTT 表是代码与包语义推算；符号链接往返是 2 ms 模拟 RTT；
   没有在真实 50/100 ms 链路上跑过。`e2esshd` 回环测不出这个差距。
@@ -1058,8 +1058,8 @@ R1 的 4K/60 fps、启动期 netdb/图标按需化仍可继续。每项落地时
   1056 → **207 ns**（5×）；`BenchmarkPainterIconPageHoverToggle` 115.0 →
   **108.6 µs**。
 - 验证：Viva `gofmt`、`go vet ./...`、`go test ./...`、`go vet -tags vivahead`、
-  Windows/wasm vet、`go test -race ./ui` 通过；配对 Motty 工作树
-  `/Users/skyler/VsCodeProjects/wt/perf-icons/motty` 的 headless build 与
+  Windows/wasm vet、`go test -race ./ui` 通过；配对 pshell 工作树
+  `/Users/skyler/VsCodeProjects/wt/perf-icons/pshell` 的 headless build 与
   workbench 用例/驱动 benchmark 通过。
 - **合并结果**：已通过 ff-only 合并进**本地 Viva main**（`0dc103c`）。合并前把共享
   检出中来源不明的未提交工作保存到 WIP 分支 `wip/viva-uncommitted-2026-10-23`
@@ -1070,7 +1070,7 @@ R1 的 4K/60 fps、启动期 netdb/图标按需化仍可继续。每项落地时
   提交，故保留本地合并，`origin/perf-icon-replay` 分支已推送供 PR。
 - **注意**：`tools/testenv/README.md` 含测试环境地址和密码，仍保持未跟踪，**不得提交**
   到仓库；共享 Viva 工作区因此还有一个未跟踪文件。
-  本项没有 Motty 代码改动，因此没有 Motty 配对提交。
+  本项没有 pshell 代码改动，因此没有 pshell 配对提交。
 
 ### 12.4 第 7 项：AI 流分配（启动项仍待）
 
@@ -1089,11 +1089,11 @@ R1 的 4K/60 fps、启动期 netdb/图标按需化仍可继续。每项落地时
 
 ### 12.5 验证
 
-- Motty：`gofmt -l .` 无输出，`go vet ./...` 通过；全仓测试与 `-race` 在跳过
+- pshell：`gofmt -l .` 无输出，`go vet ./...` 通过；全仓测试与 `-race` 在跳过
   已知沙箱用例（localshell pty、remotetools `/bin/ps`、workbench 本地 pty/背景图）
   后全部通过。
 - Viva：完整 `gofmt`/`go vet`/`go test ./...`、跨平台 vet、ui race 通过（见 12.3）；
-  合并后在共享 Viva main 上重跑，全部通过。Motty 共享 main 对合并后的 Viva 做
+  合并后在共享 Viva main 上重跑，全部通过。pshell 共享 main 对合并后的 Viva 做
   headless build、workbench 用例和驱动 benchmark，通过。
 - 真实 Linux 测试机（软件 Vulkan/lavapipe）：`cmd/viva-measure` 打开窗口
   **1164 ms**（软件 GPU）、首帧 **6.8 ms**、idle CPU **0.03%**、idle paint **0**、

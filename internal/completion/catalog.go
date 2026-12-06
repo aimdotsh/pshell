@@ -25,6 +25,14 @@ import (
 // older reader is ignored rather than guessed at.
 const FormatVersion = 1
 
+const (
+	// formatKey marks a catalog written by this version.
+	formatKey = "pshell-completion"
+	// legacyFormatKey marks a cache an earlier version wrote. It is read, never
+	// written; a cache is disposable, so the next install replaces it.
+	legacyFormatKey = "motty-completion"
+)
+
 // Flag is one option of a command. Long and Short may both be set; at least one
 // is non-empty. Value reports whether the option consumes a value, and Optional
 // whether that value may be omitted (Carapace's '?' modifier).
@@ -338,7 +346,7 @@ func (c *Catalog) Encode() []byte {
 	sum := sha256.Sum256(bodyBytes)
 
 	var out strings.Builder
-	fmt.Fprintf(&out, "motty-completion\t%d\n", FormatVersion)
+	fmt.Fprintf(&out, "%s\t%d\n", formatKey, FormatVersion)
 	fmt.Fprintf(&out, "source\t%s\n", c.Source)
 	fmt.Fprintf(&out, "release\t%s\n", c.Release)
 	fmt.Fprintf(&out, "commit\t%s\n", c.Commit)
@@ -427,8 +435,20 @@ func Decode(data []byte) (*Catalog, error) {
 		}
 		meta[key] = value
 	}
-	if meta["motty-completion"] != strconv.Itoa(FormatVersion) {
-		return nil, fmt.Errorf("completion: unsupported catalog format %q", meta["motty-completion"])
+	// A cache written by an earlier version carries the old brand key. Both are
+	// read; a file that carries both is malformed, because its writer is unknown.
+	marker, current := meta[formatKey]
+	legacyMarker, legacy := meta[legacyFormatKey]
+	switch {
+	case current && legacy:
+		return nil, fmt.Errorf("completion: catalog carries both %q and %q", formatKey, legacyFormatKey)
+	case legacy:
+		marker = legacyMarker
+	case !current:
+		marker = ""
+	}
+	if marker != strconv.Itoa(FormatVersion) {
+		return nil, fmt.Errorf("completion: unsupported catalog format %q", marker)
 	}
 	want := make(map[string]int, 4)
 	for _, key := range []string{"roots", "nodes", "flags", "values"} {

@@ -18,7 +18,7 @@ func TestAPressTheWindowLosesStillFitsThePanes(t *testing.T) {
 	inputGuardPrompt(state, session, shell, "utf8", "")
 	// A program that draws its own screen is told its size at once, unless a
 	// press is held.
-	shell.say("\x1b]133;C;motty=" + session.term.folderToken + "\x07")
+	shell.say("\x1b]133;C;pshell=" + session.term.folderToken + "\x07")
 	state.Wake()
 	driver, err := app.NewDriver(state.WindowConfig(app.Config{
 		Title: "lost press", Width: 1200, Height: 800, Tree: Tree(),

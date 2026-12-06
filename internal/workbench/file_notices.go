@@ -132,7 +132,7 @@ func (notices *fileNotices) click(id gfx.ID) bool {
 }
 
 // paintAt draws the notices in the corner the notification-position setting
-// picks. A window that has no setting keeps the top center Motty has always
+// picks. A window that has no setting keeps the top center pshell has always
 // used.
 func (notices *fileNotices) paintAt(canvas *gfx.Canvas, theme gfx.Theme, bounds gfx.Rect, position components.ToastPosition) {
 	now := time.Now()

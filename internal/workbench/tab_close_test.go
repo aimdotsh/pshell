@@ -60,7 +60,7 @@ func TestTheDoNotAskBoxStopsTheQuestionAndSurvivesARestart(t *testing.T) {
 // promptMark is one shell-integration marker for the session's own token, as the
 // injected Bash or Zsh prompt prints it.
 func promptMark(shell *fakeShell, token, mark string) {
-	shell.say("\x1b]133;" + mark + ";motty=" + token + "\x07")
+	shell.say("\x1b]133;" + mark + ";pshell=" + token + "\x07")
 }
 
 // A remote shell that reports command starts and sits at its prompt has nothing

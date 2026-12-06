@@ -4,9 +4,9 @@
 # headless Viva with the `clipfiles` command and a conversation seeded with
 # heroseed (no model or key):
 #
-#   home=$(mktemp -d); mkdir -p "$home/motty-data"; dir=$(mktemp -d)
+#   home=$(mktemp -d); mkdir -p "$home/pshell-data"; dir=$(mktemp -d)
 #   printf 'WARN slow query ms=412\n' > "$dir/app.log"
-#   go run ./tools/e2e/heroseed "$home/motty-data/ai.db" "$dir/app.log"
+#   go run ./tools/e2e/heroseed "$home/pshell-data/ai.db" "$dir/app.log"
 #   printf 'deploy plan\n' > "$dir/notes.md"
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
 #   PSHELL_LANG=zh-CN python3 tools/headless_drive.py "$home" /tmp/ai-paste-files.txt   # clipfiles paths substituted

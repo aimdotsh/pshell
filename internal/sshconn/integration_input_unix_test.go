@@ -111,7 +111,7 @@ func TestInputEnvironmentProbePreservesErrexitWhenLocaleFails(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "locale"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	script := "set -e\n" + strings.ReplaceAll(inputEnvironmentFunction, "__PSHELL_INPUT_TOKEN__", "input-test") + "\n__motty_input_report\nprintf '__SURVIVED__\\n'\n"
+	script := "set -e\n" + strings.ReplaceAll(inputEnvironmentFunction, "__PSHELL_INPUT_TOKEN__", "input-test") + "\n__pshell_input_report\nprintf '__SURVIVED__\\n'\n"
 	command := exec.Command(program, "--noprofile", "--norc", "-c", script)
 	command.Env = []string{"PATH=" + bin, "LC_ALL=C"}
 	output, err := command.CombinedOutput()
@@ -128,7 +128,7 @@ func TestInputEnvironmentProbeReadsUnexportedShellLocale(t *testing.T) {
 				t.Skipf("shell unavailable: %v", err)
 			}
 			script := "unset LC_ALL LC_CTYPE\nLC_ALL=C\n" + strings.ReplaceAll(inputEnvironmentFunction, "__PSHELL_INPUT_TOKEN__", "input-test") +
-				"\n__motty_input_report\ntext='中文'\nprintf '__COUNT__%s\\n' \"${#text}\"\nprintf '__VALUE__%s\\n' \"$LC_ALL\"\n"
+				"\n__pshell_input_report\ntext='中文'\nprintf '__COUNT__%s\\n' \"${#text}\"\nprintf '__VALUE__%s\\n' \"$LC_ALL\"\n"
 			command := exec.Command(program, "-c", script)
 			home := t.TempDir()
 			command.Env = []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8", "HOME=" + home, "ZDOTDIR=" + home}

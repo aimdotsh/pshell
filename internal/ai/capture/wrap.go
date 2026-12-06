@@ -99,8 +99,8 @@ func (err ErrUnsupportedShell) Error() string {
 //
 // PowerShell gets
 //
-//	$global:LASTEXITCODE = 0; $global:__motty_ok = $false; try { . { <command>
-//	$global:__motty_ok = $? } } catch { $_ }; & { param($ok, $code) ... } $global:__motty_ok $LASTEXITCODE; Remove-Variable __motty_ok -Scope Global
+//	$global:LASTEXITCODE = 0; $global:__pshell_ok = $false; try { . { <command>
+//	$global:__pshell_ok = $? } } catch { $_ }; & { param($ok, $code) ... } $global:__pshell_ok $LASTEXITCODE; Remove-Variable __pshell_ok -Scope Global
 //
 // The command is dot-sourced, so its variables stay in the user's session as
 // they do in a POSIX brace group, and the closing brace is on its own line for
@@ -131,13 +131,13 @@ func WrapFor(kind shellkind.Kind, command, nonce string) ([]byte, error) {
 func wrapPowerShell(cmd, nonce string) []byte {
 	var sb strings.Builder
 	sb.Grow(len(cmd) + 256)
-	sb.WriteString("$global:LASTEXITCODE = 0; $global:__motty_ok = $false; try { . { ")
+	sb.WriteString("$global:LASTEXITCODE = 0; $global:__pshell_ok = $false; try { . { ")
 	sb.WriteString(cmd)
-	sb.WriteString("\n$global:__motty_ok = $? } } catch { $_ }; & { param($ok, $code) \"`n{0}{1}{2}`n\" -f '")
+	sb.WriteString("\n$global:__pshell_ok = $? } } catch { $_ }; & { param($ok, $code) \"`n{0}{1}{2}`n\" -f '")
 	sb.WriteString(markerPrefix)
 	sb.WriteString("', '")
 	sb.WriteString(cleanNonce(nonce))
-	sb.WriteString("', $(if ($ok) { 0 } elseif ($code -lt 0) { $code + 4294967296 } elseif ($code) { $code } else { 1 }) } $global:__motty_ok $LASTEXITCODE; Remove-Variable __motty_ok -Scope Global\n")
+	sb.WriteString("', $(if ($ok) { 0 } elseif ($code -lt 0) { $code + 4294967296 } elseif ($code) { $code } else { 1 }) } $global:__pshell_ok $LASTEXITCODE; Remove-Variable __pshell_ok -Scope Global\n")
 	return []byte(strings.ReplaceAll(sb.String(), "\n", "\r"))
 }
 

@@ -214,7 +214,7 @@ func TestCompletionRegressionStaticGhostDrainsBeforeAccepting(t *testing.T) {
 		t.Fatalf("no expected ghost: %q %v", rest, ok)
 	}
 	before := w.shell.typed()
-	w.shell.say("\x1b]133;C;motty=" + w.session.term.folderToken + "\x07")
+	w.shell.say("\x1b]133;C;pshell=" + w.session.term.folderToken + "\x07")
 	w.state.Key(gfx.KeyEvent{Key: gfx.KeyRight, Target: terminalHit(w.state, 0)})
 	if got := w.shell.typed(); got != before {
 		t.Fatalf("stale static suffix reached running program: %q", got[len(before):])

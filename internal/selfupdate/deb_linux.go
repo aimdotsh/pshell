@@ -22,14 +22,14 @@ import (
 const DebCommand = "install-deb"
 
 func debInstalled(path string) bool {
-	if path != "/usr/bin/motty" {
+	if path != "/usr/bin/pshell" {
 		return false
 	}
 	output, err := exec.Command("/usr/bin/dpkg-query", "-S", "--", path).Output()
-	if err != nil || (strings.TrimSpace(string(output)) != "pshell: "+path && strings.TrimSpace(string(output)) != "motty:"+runtime.GOARCH+": "+path) {
+	if err != nil || (strings.TrimSpace(string(output)) != "pshell: "+path && strings.TrimSpace(string(output)) != "pshell:"+runtime.GOARCH+": "+path) {
 		return false
 	}
-	output, err = exec.Command("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}", "motty").Output()
+	output, err = exec.Command("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}", "pshell").Output()
 	return err == nil && strings.HasPrefix(string(output), "ii ")
 }
 
@@ -39,7 +39,7 @@ func polkitAvailable() bool {
 }
 
 func (job Job) applyDeb() error {
-	if job.Exe != "/usr/bin/motty" || job.Root != "/usr/bin" || !debInstalled(job.Exe) || !polkitAvailable() {
+	if job.Exe != "/usr/bin/pshell" || job.Root != "/usr/bin" || !debInstalled(job.Exe) || !polkitAvailable() {
 		return ErrUnsupported
 	}
 	cmd := debInstallCommand(job)
@@ -65,14 +65,14 @@ func debInstallError(err error, output []byte) error {
 // RunPrivilegedDeb copies the untrusted user's file into a root-owned private
 // directory, verifies that copy, then passes only that copy to dpkg.
 func RunPrivilegedDeb(path, version, signature string) error {
-	if os.Geteuid() != 0 || !debInstalled("/usr/bin/motty") || !update.Newer(update.Current, version) {
+	if os.Geteuid() != 0 || !debInstalled("/usr/bin/pshell") || !update.Newer(update.Current, version) {
 		return ErrUnsupported
 	}
-	name := fmt.Sprintf("motty_%s_%s.deb", version, runtime.GOARCH)
+	name := fmt.Sprintf("pshell_%s_%s.deb", version, runtime.GOARCH)
 	if filepath.Base(path) != name || update.StableNamePackage("linux", runtime.GOARCH, update.PackageDeb) == "" {
 		return ErrUnsupported
 	}
-	dir, err := os.MkdirTemp("/tmp", "motty-deb-")
+	dir, err := os.MkdirTemp("/tmp", "pshell-deb-")
 	if err != nil {
 		return err
 	}

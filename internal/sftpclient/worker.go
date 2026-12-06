@@ -1979,6 +1979,14 @@ func (worker *Worker) upload(client Remote, next request, generation uint64) (fi
 		task.finalInfo, task.finalExists, task.finalKnown = parent.lookup(path.Base(task.remote))
 		partial := remotePartialPath(task.remote, task.local)
 		task.partialInfo, task.partialExists, task.partialKnown = parent.lookup(path.Base(partial))
+		if !task.partialExists {
+			// A partial an earlier version left behind is adopted by the upload
+			// itself. The pre-listing only says so, so the upload takes the
+			// lookup-and-rename path instead of trusting a known absence.
+			if _, legacyExists, _ := parent.lookup(path.Base(legacyRemotePartialPath(task.remote, task.local))); legacyExists {
+				task.partialKnown = false
+			}
+		}
 	}
 	progress := &transferProgress{worker: worker, id: next.id}
 	if err := worker.uploadPlanned(advanced, next, generation, filesPlan, progress, gate); err != nil {
@@ -3014,6 +3022,25 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 			return 0, 0, err
 		}
 	}
+	if policy == ExistingResume && !partialExists {
+		// An upload cut short by an earlier version left its partial under the
+		// old brand name. The legacy name embeds the source identity digest, so
+		// only the source that wrote it adopts it. The rename keeps the old file
+		// untouched when it fails; the upload then simply starts from nothing.
+		legacy := legacyRemotePartialPath(remotePath, sourceIdentity)
+		legacyInfo, legacyExists, legacyErr := remoteLstat(client, legacy)
+		if legacyErr != nil {
+			return 0, 0, legacyErr
+		}
+		if legacyExists && !legacyInfo.IsDir() && legacyInfo.Mode()&os.ModeSymlink == 0 {
+			if renameErr := client.Rename(legacy, partial); renameErr == nil {
+				partialInfo, partialExists, err = remoteLstat(client, partial)
+				if err != nil {
+					return 0, 0, err
+				}
+			}
+		}
+	}
 	if partialExists && (partialInfo.IsDir() || partialInfo.Mode()&os.ModeSymlink != 0) {
 		return 0, 0, fmt.Errorf("%w: %s", ErrSymbolicLink, partial)
 	}
@@ -3616,7 +3643,7 @@ func (worker *Worker) legacyDownload(client Remote, remotePath, localPath string
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, source.Close()) }()
-	temporary, err := os.CreateTemp(filepath.Dir(localPath), "."+filepath.Base(localPath)+".motty-*")
+	temporary, err := os.CreateTemp(filepath.Dir(localPath), ".pshell-*")
 	if err != nil {
 		return 0, err
 	}
@@ -3673,6 +3700,22 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath 
 	partialInfo, partialExists, err := localLstat(partial)
 	if err != nil {
 		return 0, 0, err
+	}
+	if policy == ExistingResume && !partialExists {
+		// A download an earlier version left behind keeps its bytes under the
+		// old brand name; adopting it is a rename, so a failure leaves the old
+		// file where it is and the download starts over safely.
+		legacy := legacyLocalPartialPath(localPath)
+		if legacyInfo, legacyExists, legacyErr := localLstat(legacy); legacyErr != nil {
+			return 0, 0, legacyErr
+		} else if legacyExists && !legacyInfo.IsDir() && legacyInfo.Mode()&os.ModeSymlink == 0 {
+			if renameErr := os.Rename(legacy, partial); renameErr == nil {
+				partialInfo, partialExists, err = localLstat(partial)
+				if err != nil {
+					return 0, 0, err
+				}
+			}
+		}
 	}
 	if partialExists && (partialInfo.IsDir() || partialInfo.Mode()&os.ModeSymlink != 0) {
 		return 0, 0, fmt.Errorf("%w: %s", ErrSymbolicLink, partial)
@@ -4667,6 +4710,22 @@ func remotePartialPath(remotePath, sourceIdentity string) string {
 
 func localPartialPath(localPath string) string {
 	return filepath.Join(filepath.Dir(localPath), transferPartialName(filepath.Base(localPath), true))
+}
+
+// legacyRemotePartialPath is the partial path an earlier version wrote for the
+// same remote path and source. The source digest is part of the name, so a
+// legacy partial is adopted only for the source that wrote it.
+func legacyRemotePartialPath(remotePath, sourceIdentity string) string {
+	name := path.Base(remotePath)
+	if sourceIdentity != "" {
+		digest := sha256.Sum256([]byte(sourceIdentity))
+		name = fmt.Sprintf("%x.%s", digest[:4], name)
+	}
+	return path.Join(path.Dir(remotePath), legacyTransferPartialName(name, false))
+}
+
+func legacyLocalPartialPath(localPath string) string {
+	return filepath.Join(filepath.Dir(localPath), legacyTransferPartialName(filepath.Base(localPath), true))
 }
 
 // ValidEntryName reports whether a directory listing name is a single child.

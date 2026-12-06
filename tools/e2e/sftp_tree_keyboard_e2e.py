@@ -73,9 +73,9 @@ def wait_for_selected_row(process: subprocess.Popen) -> str:
 
 
 def verify() -> None:
-    with tempfile.TemporaryDirectory(prefix="motty-sftp-tree-e2e-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="pshell-sftp-tree-e2e-") as scratch:
         root = Path(scratch)
-        binary = Path(os.environ.get("PSHELL_HEAD", str(root / "motty-head")))
+        binary = Path(os.environ.get("PSHELL_HEAD", str(root / "pshell-head")))
         server_binary = root / "e2esshd"
         if "PSHELL_HEAD" not in os.environ:
             subprocess.run(["go", "build", "-tags", "vivahead", "-o", str(binary), "./cmd/pshell"], cwd=ROOT, check=True)
@@ -89,7 +89,7 @@ def verify() -> None:
             if ready != f"listening on 127.0.0.1:{port}":
                 raise AssertionError(f"loopback server did not start: {ready!r}")
             home = root / "home"
-            data = home / "motty-data"
+            data = home / "pshell-data"
             data.mkdir(parents=True)
             process = subprocess.Popen([str(binary)], cwd=ROOT,
                                        env=dict(os.environ, VIVA_HEADLESS="1", HOME=str(home),

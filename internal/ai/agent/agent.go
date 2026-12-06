@@ -575,7 +575,7 @@ func truncate(s string, max int) string {
 // the open sessions and may be empty.
 func DefaultSystem(sessionSummary string) string {
 	var b strings.Builder
-	b.WriteString(`You are an SSH operations assistant built into Motty, a native SSH client.
+	b.WriteString(`You are an SSH operations assistant built into pshell, a native SSH client.
 
 How you work:
 - Commands execute in the addressed terminal session and remain visible in that session's tab, even when another tab is active.

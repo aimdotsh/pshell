@@ -24,9 +24,9 @@ func TestReadProcessEnvironmentUsesTheSelectedPIDAndPreservesValues(t *testing.T
 	raw := []byte("LANG=zh_CN.UTF-8\x00CONNECTION=alpha=beta\x00EMPTY=\x00malformed\x00")
 	identity := "linux:12345678-1234-1234-1234-123456789abc:432101"
 	runner := &environmentRunner{output: []byte(
-		"motty-env-before 12345678-1234-1234-1234-123456789abc 432101\n" +
+		"pshell-env-before 12345678-1234-1234-1234-123456789abc 432101\n" +
 			base64.StdEncoding.EncodeToString(raw) +
-			"\nmotty-env-after 12345678-1234-1234-1234-123456789abc 432101\n",
+			"\npshell-env-after 12345678-1234-1234-1234-123456789abc 432101\n",
 	)}
 	variables, err := ReadProcessEnvironment(context.Background(), runner, Process{PID: 4321, StartIdentity: identity})
 	if err != nil {
@@ -51,9 +51,9 @@ func TestReadProcessEnvironmentRejectsUnsupportedHosts(t *testing.T) {
 
 func TestReadProcessEnvironmentRejectsPIDReuse(t *testing.T) {
 	runner := &environmentRunner{output: []byte(
-		"motty-env-before 12345678-1234-1234-1234-123456789abc 100\n" +
+		"pshell-env-before 12345678-1234-1234-1234-123456789abc 100\n" +
 			"TEFHPUxDT0FHRT14Cg==\n" +
-			"motty-env-after 12345678-1234-1234-1234-123456789abc 200\n",
+			"pshell-env-after 12345678-1234-1234-1234-123456789abc 200\n",
 	)}
 	_, err := ReadProcessEnvironment(context.Background(), runner,
 		Process{PID: 42, StartIdentity: "linux:12345678-1234-1234-1234-123456789abc:100"})
@@ -64,7 +64,7 @@ func TestReadProcessEnvironmentRejectsPIDReuse(t *testing.T) {
 
 func TestReadProcessEnvironmentClassifiesExitBeforeEnvironmentRead(t *testing.T) {
 	runner := &environmentRunner{
-		output: []byte("motty-env-before 12345678-1234-1234-1234-123456789abc 100\n"),
+		output: []byte("pshell-env-before 12345678-1234-1234-1234-123456789abc 100\n"),
 		err:    errors.New("exit status 1"),
 	}
 	_, err := ReadProcessEnvironment(context.Background(), runner,
@@ -72,7 +72,7 @@ func TestReadProcessEnvironmentClassifiesExitBeforeEnvironmentRead(t *testing.T)
 	if !errors.Is(err, ErrProcessChanged) {
 		t.Fatalf("err=%v, want ErrProcessChanged instead of leaking the command marker", err)
 	}
-	if strings.Contains(err.Error(), "motty-env-before") {
+	if strings.Contains(err.Error(), "pshell-env-before") {
 		t.Fatalf("internal command marker leaked to the user: %q", err)
 	}
 }
@@ -80,8 +80,8 @@ func TestReadProcessEnvironmentClassifiesExitBeforeEnvironmentRead(t *testing.T)
 func TestReadProcessEnvironmentClassifiesUnreadableProcEntry(t *testing.T) {
 	runner := &environmentRunner{
 		output: []byte(
-			"motty-env-before 12345678-1234-1234-1234-123456789abc 100\n" +
-				"motty-env-error unreadable\n",
+			"pshell-env-before 12345678-1234-1234-1234-123456789abc 100\n" +
+				"pshell-env-error unreadable\n",
 		),
 		err: errors.New("exit status 1"),
 	}
@@ -137,9 +137,9 @@ func TestReadProcessCommandReadsTheFullArgvAndChecksIdentity(t *testing.T) {
 	const identity = "linux:12345678-1234-1234-1234-123456789abc:432101"
 	raw := []byte("python3\x00/srv/application with spaces.py\x00--serve\x00")
 	runner := &environmentRunner{output: []byte(
-		"motty-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
+		"pshell-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
 			base64.StdEncoding.EncodeToString(raw) +
-			"\nmotty-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
+			"\npshell-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
 	)}
 	got, err := ReadProcessCommand(context.Background(), runner, Process{PID: 4321, StartIdentity: identity})
 	if err != nil {
@@ -158,9 +158,9 @@ func TestReadProcessCommandRejectsTruncationAndPIDReuse(t *testing.T) {
 	const identity = "linux:12345678-1234-1234-1234-123456789abc:432101"
 	tooLarge := make([]byte, maxProcessCommandBytes+1)
 	runner := &environmentRunner{output: []byte(
-		"motty-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
+		"pshell-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
 			base64.StdEncoding.EncodeToString(tooLarge) +
-			"\nmotty-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
+			"\npshell-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
 	)}
 	if _, err := ReadProcessCommand(context.Background(), runner,
 		Process{PID: 4321, StartIdentity: identity}); !errors.Is(err, ErrProcessCommandTooLarge) {
@@ -168,9 +168,9 @@ func TestReadProcessCommandRejectsTruncationAndPIDReuse(t *testing.T) {
 	}
 
 	runner.output = []byte(
-		"motty-command-before 12345678-1234-1234-1234-123456789abc 100\n" +
+		"pshell-command-before 12345678-1234-1234-1234-123456789abc 100\n" +
 			"c2xlZXAgMTAK\n" +
-			"motty-command-after 12345678-1234-1234-1234-123456789abc 200\n",
+			"pshell-command-after 12345678-1234-1234-1234-123456789abc 200\n",
 	)
 	if _, err := ReadProcessCommand(context.Background(), runner,
 		Process{PID: 4321, StartIdentity: identity}); !errors.Is(err, ErrProcessChanged) {
@@ -207,9 +207,9 @@ func TestReadProcessCommandFallsBackForAnEmptyCommandLine(t *testing.T) {
 	const identity = "linux:12345678-1234-1234-1234-123456789abc:432101"
 	// A kernel thread's /proc/<pid>/cmdline is readable but empty.
 	runner := &environmentRunner{output: []byte(
-		"motty-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
+		"pshell-command-before 12345678-1234-1234-1234-123456789abc 432101\n" +
 			base64.StdEncoding.EncodeToString([]byte("\x00")) +
-			"\nmotty-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
+			"\npshell-command-after 12345678-1234-1234-1234-123456789abc 432101\n",
 	)}
 	_, err := ReadProcessCommand(context.Background(), runner, Process{PID: 4321, StartIdentity: identity})
 	if !errors.Is(err, ErrProcessCommandUnsupported) {

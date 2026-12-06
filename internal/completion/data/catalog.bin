@@ -1,4 +1,4 @@
-motty-completion	1
+pshell-completion	1
 source	carapace-bin
 release	v1.8.1
 commit	6bc2b8d69a2474b6eeb626a85ef83254c2ab7d82

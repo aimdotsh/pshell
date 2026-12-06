@@ -49,7 +49,7 @@ func TestExportingDiagnosticsWritesAPrivateFileAndReportsWhereOrWhy(t *testing.T
 	state := newTestState(t, options)
 	state.openExportDiagnostics()
 	data, err := os.ReadFile(path)
-	if err != nil || !strings.HasPrefix(string(data), "== Motty diagnostics ==") || !strings.Contains(state.status, path) {
+	if err != nil || !strings.HasPrefix(string(data), "== pshell diagnostics ==") || !strings.Contains(state.status, path) {
 		t.Fatalf("err=%v status=%q data=%.60q", err, state.status, data)
 	}
 

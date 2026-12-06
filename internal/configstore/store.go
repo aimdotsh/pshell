@@ -402,7 +402,7 @@ func (s *Store) prepareWrite(ctx context.Context, tx *sql.Tx) error {
 func (s *Store) Snapshot() ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	file, err := os.CreateTemp("", "motty-config-snapshot-*")
+	file, err := os.CreateTemp("", "pshell-config-snapshot-*")
 	if err != nil {
 		return nil, err
 	}

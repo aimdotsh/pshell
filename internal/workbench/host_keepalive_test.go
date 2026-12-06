@@ -382,7 +382,7 @@ func TestIdleKeepAliveSkipsARunningCommand(t *testing.T) {
 	term := session.term
 	term.screen.SetPromptToken("t")
 	term.commandReporting = true
-	mark := func(kind string) { term.screen.Write([]byte("\x1b]133;" + kind + ";motty=t\a")) }
+	mark := func(kind string) { term.screen.Write([]byte("\x1b]133;" + kind + ";pshell=t\a")) }
 
 	mark("A")
 	term.screen.Write([]byte("$ "))

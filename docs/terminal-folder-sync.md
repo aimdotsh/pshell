@@ -34,7 +34,7 @@ arguments to `builtin cd`, rather than invoking aliases or shell functions.
 Complete submitted typeahead also blocks synchronization until the shell
 acknowledges those command starts. Multiline commands or input sent to a running
 program can conservatively leave unacknowledged input: at an empty shell prompt,
-press Ctrl+C once to clear that ambiguity, then navigate again. Motty never
+press Ctrl+C once to clear that ambiguity, then navigate again. pshell never
 sends an interrupt automatically. A reconnect rotates the session token and
 requires entirely fresh prompt authorization.
 
@@ -59,7 +59,7 @@ another `cd` back. Both preferences use the existing shared-settings storage.
 ## PowerShell on Windows hosts
 
 A Windows host's OpenSSH server starts the account's default shell. When the
-probe finds PowerShell (Windows PowerShell 5.1 or PowerShell 7), Motty types one
+probe finds PowerShell (Windows PowerShell 5.1 or PowerShell 7), pshell types one
 line into the running shell, after the banner and the first prompt, and hides
 its echo until a private ready marker. The line wraps the shell's `prompt`
 function, so a prompt of your own still draws, and reports the folder at every
@@ -73,7 +73,7 @@ submitted line and offers no way to take one back, so the activation line stays
 in that shell's history. A shell in constrained language mode cannot redefine
 its prompt and is left as it was; the same goes for cmd.exe and other shells.
 
-PowerShell has no hook that runs before every command, so Motty cannot tell an
+PowerShell has no hook that runs before every command, so pshell cannot tell an
 idle prompt from a running program there. The panel follows the terminal and a
 reconnect returns to the last folder, but a PowerShell prompt is never typed
 into on the panel's behalf: **Terminal follows file navigation**, **Go to this
@@ -84,11 +84,11 @@ folder in the terminal** and path completion stay off.
 Local shells report their folder the same way. **Settings > Terminal > Local
 terminal folder** chooses what that is used for:
 
-Restored local tabs always start when Motty reopens, whatever **Settings >
+Restored local tabs always start when pshell reopens, whatever **Settings >
 Connection > On restore** says: starting a local shell connects to nothing, so
 that setting only governs remote tabs. The choice below is where they start.
 
-- **Last folder** is the default. Reopening Motty starts each restored local tab
+- **Last folder** is the default. Reopening pshell starts each restored local tab
   in the folder it was last in. A new local
   terminal starts in the folder of the local tab in front, or else in the last
   folder any local shell reported; that folder outlives the tab and the app.
@@ -122,7 +122,7 @@ the last folder stay on this device rather than in synced settings.
   (ADR 0004): `PROMPT_COMMAND` arms it at the end, and the first command of the
   next line reports once and disarms. An existing `DEBUG` trap of the user is
   kept and runs first, so it sees the same `$?` and `BASH_COMMAND`. A `DEBUG`
-  trap that the user's startup files set *after* Motty's replaces it; reverse
+  trap that the user's startup files set *after* pshell's replaces it; reverse
   sync then stays off for that shell and the file panel says why. An array
   `PROMPT_COMMAND` (Bash 5.1+) always has `PS0` and never takes this path.
 - To keep ordinary SSH shell startup entirely, disable both directions, set
@@ -135,7 +135,7 @@ the last folder stay on this device rather than in synced settings.
 ## WSL
 
 On Windows, each installed WSL distribution is an entry in **Settings > Terminal
-> Local shell**. Motty starts it with `wsl.exe -d <distribution> --cd ~ -e
+> Local shell**. pshell starts it with `wsl.exe -d <distribution> --cd ~ -e
 /bin/sh -c <script>`; the script travels Base64-encoded in a single argument
 with no quote, backslash or newline for `wsl.exe` to re-split, and it takes the
 distribution's login shell from `getent passwd`. Bash and Zsh then start through
@@ -159,7 +159,7 @@ panel, are typed as the distribution sees them: `/mnt/c/...` for a Windows
 drive, assuming the default mount point, and `/...` for the distribution's own
 files.
 
-Typing `wsl` into a PowerShell or CMD terminal starts a shell Motty did not
+Typing `wsl` into a PowerShell or CMD terminal starts a shell pshell did not
 start, so it reports nothing and the panel stays where it was. Choose the
 distribution as the local shell instead.
 

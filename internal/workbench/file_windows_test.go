@@ -226,7 +226,7 @@ func TestDocumentLocalSavePreservesBytesAndRejectsExternalChanges(t *testing.T) 
 		if err := saveLocalDocument(location, raw, revision); !errors.Is(err, sftpclient.ErrRemoteChanged) {
 			t.Fatal("external update overwritten", err)
 		}
-		files, _ := filepath.Glob(filepath.Join(filepath.Dir(location), ".motty-edit-*"))
+		files, _ := filepath.Glob(filepath.Join(filepath.Dir(location), ".pshell-edit-*"))
 		if len(files) != 0 {
 			t.Fatal("temporary file leaked")
 		}

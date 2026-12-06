@@ -16,7 +16,7 @@ import (
 
 // E2E_NO_SFTP=1 turns the fixture into the kind of server that has no SFTP
 // subsystem and only accepts a short list of commands: the scp source and sink,
-// and the fixed listing, directory and file commands Motty's SCP backend sends.
+// and the fixed listing, directory and file commands pshell's SCP backend sends.
 // Nothing goes through a shell. A command is matched against its exact shape,
 // its quoted words are decoded, every path is resolved inside the fixture root,
 // and the real binary is started with those words as its argv.

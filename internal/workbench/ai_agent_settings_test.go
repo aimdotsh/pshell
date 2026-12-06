@@ -12,8 +12,8 @@ import (
 	"pshell/internal/ai/store"
 )
 
-func TestAgentConfigurationStartsMottyMcpServeForEveryClient(t *testing.T) {
-	const exe = "/Applications/Motty.app/Contents/MacOS/motty"
+func TestAgentConfigurationStartspshellMcpServeForEveryClient(t *testing.T) {
+	const exe = "/Applications/pshell.app/Contents/MacOS/pshell"
 	for index, name := range aiMCPClientNames {
 		client := aiMCPClient(index)
 		t.Run(name, func(t *testing.T) {
@@ -63,21 +63,21 @@ func TestAgentConfigurationStartsMottyMcpServeForEveryClient(t *testing.T) {
 }
 
 func TestAProgramPathWithASpaceSurvivesTheClientCommandLine(t *testing.T) {
-	if got := shellWord("/usr/local/bin/motty"); got != "/usr/local/bin/motty" {
+	if got := shellWord("/usr/local/bin/pshell"); got != "/usr/local/bin/pshell" {
 		t.Fatalf("a plain path was quoted: %s", got)
 	}
-	quoted := shellWord("/Users/a b/Motty.app/motty")
-	if quoted == "/Users/a b/Motty.app/motty" || !strings.Contains(quoted, "a b") {
+	quoted := shellWord("/Users/a b/pshell.app/pshell")
+	if quoted == "/Users/a b/pshell.app/pshell" || !strings.Contains(quoted, "a b") {
 		t.Fatalf("a path with a space is not quoted: %s", quoted)
 	}
-	if got := aiAgentConfig(aiMCPClaude, "/Users/a b/motty"); !strings.Contains(got, quoted[:1]+"/Users/a b/motty") {
+	if got := aiAgentConfig(aiMCPClaude, "/Users/a b/pshell"); !strings.Contains(got, quoted[:1]+"/Users/a b/pshell") {
 		t.Fatalf("the command does not quote the path: %s", got)
 	}
 }
 
 func TestAgentSettingsStoreTheModeCopyTheConfigurationAndShowAndClearTheActivity(t *testing.T) {
 	world := newSettingsWorldWith(t, newLister(), func(options *Options) {
-		options.Executable = func() (string, error) { return "/opt/motty/motty", nil }
+		options.Executable = func() (string, error) { return "/opt/pshell/pshell", nil }
 	})
 	state := world.state
 	state.selectSettingsCategory(settingsMCP)
@@ -107,7 +107,7 @@ func TestAgentSettingsStoreTheModeCopyTheConfigurationAndShowAndClearTheActivity
 	}
 
 	state.Click(hitAISetAgentCopy)
-	if got := world.clip[len(world.clip)-1]; !strings.HasPrefix(got, "claude mcp add pshell-hosts -- /opt/motty/motty mcp-serve --data-dir ") {
+	if got := world.clip[len(world.clip)-1]; !strings.HasPrefix(got, "claude mcp add pshell-hosts -- /opt/pshell/pshell mcp-serve --data-dir ") {
 		t.Fatalf("copied %q", got)
 	}
 	chooseMCPClient(t, state, true, aiMCPCodex)
@@ -145,7 +145,7 @@ func TestAgentSettingsStoreTheModeCopyTheConfigurationAndShowAndClearTheActivity
 }
 
 func TestAgentConfigurationKeepsTheCurrentDataDirectoryForEveryClient(t *testing.T) {
-	const executable = "/Applications/Motty.app/Contents/MacOS/motty"
+	const executable = "/Applications/pshell.app/Contents/MacOS/pshell"
 	const directory = "/home/test/profile with spaces"
 	for index, name := range aiMCPClientNames {
 		t.Run(name, func(t *testing.T) {

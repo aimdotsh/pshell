@@ -18,7 +18,7 @@ import (
 )
 
 // The installer fixture records the actual CreateProcess command line. It
-// never installs anything or opens Motty, including for a real-looking /D= path.
+// never installs anything or opens pshell, including for a real-looking /D= path.
 func TestMain(m *testing.M) {
 	if os.Getenv("PSHELL_TEST_HOLD_IMAGE") == "1" {
 		fmt.Fprintln(os.Stdout, "ready")
@@ -61,7 +61,7 @@ func testWindowsUpdateWithRunningMCPImage(t *testing.T, fail bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(t.TempDir(), "Motty 自定义目录")
+	root := filepath.Join(t.TempDir(), "pshell 自定义目录")
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestWindowsPortableUpdateKeepsMappedProcessesAndData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(t.TempDir(), "Portable Motty")
+	root := filepath.Join(t.TempDir(), "Portable pshell")
 	dataDir := filepath.Join(root, "pshell-data")
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		t.Fatal(err)
@@ -200,14 +200,14 @@ func TestWindowsInstallerKeepsTheExactCustomDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	installer := filepath.Join(t.TempDir(), "Motty 更新 setup.exe")
+	installer := filepath.Join(t.TempDir(), "pshell 更新 setup.exe")
 	if err := copyExecutable(exe, installer); err != nil {
 		t.Fatal(err)
 	}
 	for _, root := range []string{
-		`D:\Program Files\motty`,
-		`D:\开发 工具\Motty & SSH`,
-		`C:\Users\me\AppData\Local\Programs\Motty`,
+		`D:\Program Files\pshell`,
+		`D:\开发 工具\pshell & SSH`,
+		`C:\Users\me\AppData\Local\Programs\pshell`,
 		`D:\`,
 	} {
 		t.Run(root, func(t *testing.T) {

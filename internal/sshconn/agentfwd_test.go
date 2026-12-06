@@ -72,7 +72,7 @@ func startAgentServer(t *testing.T, comment string) *testAgent {
 	if err := keyring.Add(agent.AddedKey{PrivateKey: private, Comment: comment}); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := os.MkdirTemp("", "motty-agent-")
+	dir, err := os.MkdirTemp("", "pshell-agent-")
 	if err != nil {
 		t.Fatal(err)
 	}

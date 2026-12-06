@@ -96,7 +96,7 @@ func TestSFTPRemoteCopyPasteBetweenServers(t *testing.T) {
 	})
 	secondRemote.mu.Lock()
 	body := string(secondRemote.files["/home/test/notes.txt"])
-	partial := secondRemote.files["/home/test/.motty.notes.txt.part"]
+	partial := secondRemote.files["/home/test/.pshell.notes.txt.part"]
 	secondRemote.mu.Unlock()
 	if body != "hello world" || partial != nil {
 		t.Fatalf("destination file = %q, partial = %q", body, partial)

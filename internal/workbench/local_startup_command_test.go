@@ -46,7 +46,7 @@ func TestLocalShellStartupCommandRunsAtItsFirstPrompt(t *testing.T) {
 	if shell.typed() != "" {
 		t.Fatalf("typed before the prompt: %q", shell.typed())
 	}
-	shell.say("\x1b]133;A;motty=" + token + "\x07$ \x1b]133;B;motty=" + token + "\x07")
+	shell.say("\x1b]133;A;pshell=" + token + "\x07$ \x1b]133;B;pshell=" + token + "\x07")
 	wakeLocalStartup(state, session)
 	if shell.typed() != "export LANG=zh_CN.UTF-8\r" {
 		t.Fatalf("typed %q once the prompt ended", shell.typed())
@@ -80,7 +80,7 @@ func TestLocalShellStartupCommandYieldsToTypedInput(t *testing.T) {
 	state, session, shell, _ := localStartupSession(t, "cd /srv")
 	token := session.term.folderToken
 	state.typed(session, []byte("ls"))
-	shell.say("\x1b]133;A;motty=" + token + "\x07$ \x1b]133;B;motty=" + token + "\x07")
+	shell.say("\x1b]133;A;pshell=" + token + "\x07$ \x1b]133;B;pshell=" + token + "\x07")
 	wakeLocalStartup(state, session)
 	if shell.typed() != "ls" {
 		t.Fatalf("the startup command was typed over the user's line: %q", shell.typed())
@@ -95,7 +95,7 @@ func TestLocalShellStartupCommandYieldsToTypedInput(t *testing.T) {
 func TestLocalShellStartupCommandDoesNotFallBackAfterPromptStartOrUserSubmit(t *testing.T) {
 	state, session, shell, now := localStartupSession(t, "echo startup")
 	token := session.term.folderToken
-	shell.say("\x1b]133;A;motty=" + token + "\x07")
+	shell.say("\x1b]133;A;pshell=" + token + "\x07")
 	wakeLocalStartup(state, session)
 	*now += time.Minute
 	wakeLocalStartup(state, session)
@@ -103,7 +103,7 @@ func TestLocalShellStartupCommandDoesNotFallBackAfterPromptStartOrUserSubmit(t *
 		t.Fatal("quiet fallback typed into an unfinished integrated prompt")
 	}
 	state.typed(session, []byte("echo user\r"))
-	shell.say("\x1b]133;B;motty=" + token + "\x07")
+	shell.say("\x1b]133;B;pshell=" + token + "\x07")
 	wakeLocalStartup(state, session)
 	if shell.typed() != "echo user\r" || session.term.login.line != "" {
 		t.Fatal("startup command survived user input and reached the running command")

@@ -25,7 +25,7 @@ const processFixture = `    1 root      0.1  0.2    10-02:03:04 /sbin/init
 
 const processIdentityFixture = "boot 12345678-1234-1234-1234-123456789abc\n1 101\n2211 221101\n3000 300001\n"
 
-var processGuardMarker = regexp.MustCompile(`motty-guard-[0-9a-f]{32}:`)
+var processGuardMarker = regexp.MustCompile(`pshell-guard-[0-9a-f]{32}:`)
 var processGuardAction = regexp.MustCompile(`\n(kill -(TERM|KILL|HUP) ([0-9]+)|renice (-?[0-9]+) -p ([0-9]+)) 2>&1\n`)
 var processEnvironmentPID = regexp.MustCompile(`(?m)^pid=([0-9]+)$`)
 
@@ -66,7 +66,7 @@ func dockerFixtureCommand(command string) string {
 	if rest, ok := strings.CutPrefix(command, "if command -v docker >/dev/null 2>&1; then "); ok {
 		first, _, _ := strings.Cut(rest, "; elif ")
 		if first == "printf 'docker\\n'" {
-			return "motty-container-runtime"
+			return "pshell-container-runtime"
 		}
 		return first
 	}
@@ -79,12 +79,12 @@ func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byt
 	command = dockerFixtureCommand(command)
 	server.commands = append(server.commands, command)
 	switch {
-	case strings.HasPrefix(command, "# motty-process-identities\n"):
+	case strings.HasPrefix(command, "# pshell-process-identities\n"):
 		if server.identities != "" {
 			return []byte(server.identities), nil
 		}
 		return []byte(processIdentityFixture), nil
-	case strings.HasPrefix(command, "# motty-process-environment\n"):
+	case strings.HasPrefix(command, "# pshell-process-environment\n"):
 		if err := server.failures["environment"]; err != nil {
 			if server.environmentFailure != "" {
 				return []byte(server.environmentFailure), err
@@ -115,11 +115,11 @@ func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byt
 		}
 		const boot = "12345678-1234-1234-1234-123456789abc"
 		return []byte(
-			"motty-env-before " + boot + " " + ticks + "\n" +
+			"pshell-env-before " + boot + " " + ticks + "\n" +
 				base64.StdEncoding.EncodeToString([]byte(environment)) +
-				"\nmotty-env-after " + boot + " " + ticks + "\n",
+				"\npshell-env-after " + boot + " " + ticks + "\n",
 		), nil
-	case strings.HasPrefix(command, "# motty-process-command\n"):
+	case strings.HasPrefix(command, "# pshell-process-command\n"):
 		if err := server.failures["command"]; err != nil {
 			if server.commandFailure != "" {
 				return []byte(server.commandFailure), err
@@ -160,11 +160,11 @@ func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byt
 		}
 		const boot = "12345678-1234-1234-1234-123456789abc"
 		return []byte(
-			"motty-command-before " + boot + " " + ticks + "\n" +
+			"pshell-command-before " + boot + " " + ticks + "\n" +
 				base64.StdEncoding.EncodeToString([]byte(processCommand)) +
-				"\nmotty-command-after " + boot + " " + ticks + "\n",
+				"\npshell-command-after " + boot + " " + ticks + "\n",
 		), nil
-	case strings.HasPrefix(command, "# motty-process-guard\n"):
+	case strings.HasPrefix(command, "# pshell-process-guard\n"):
 		marker, action := processGuardMarker.FindString(command), processGuardAction.FindStringSubmatch(command)
 		if marker == "" || len(action) != 6 {
 			return nil, errors.New("malformed guard protocol")
@@ -234,7 +234,7 @@ func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byt
 			return []byte(server.containerInspect), nil
 		}
 		return []byte(containerInspectFixture), nil
-	case command == "motty-container-runtime":
+	case command == "pshell-container-runtime":
 		return []byte("docker\n"), nil
 	case strings.HasPrefix(command, "docker images"):
 		return []byte(imageFixture), nil
@@ -643,7 +643,7 @@ func TestRemoteToolsReadFromOldHostCannotReplaceNewHostRows(t *testing.T) {
 	b.term.live = true
 	startA, releaseA := make(chan struct{}), make(chan struct{})
 	world.conns[0].runCommand = func(_ context.Context, command string, _ int) ([]byte, error) {
-		if strings.HasPrefix(command, "# motty-process-identities\n") {
+		if strings.HasPrefix(command, "# pshell-process-identities\n") {
 			return nil, errors.New("identity unavailable")
 		}
 		close(startA)

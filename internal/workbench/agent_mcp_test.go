@@ -359,7 +359,7 @@ func TestAgentHostListEmptyWithoutPermission(t *testing.T) {
 }
 
 // TestListHostsFollowsTheSavedState keeps the server's host list in step with
-// the saved state: a host the user opens to agents in Motty while the server is
+// the saved state: a host the user opens to agents in pshell while the server is
 // running is listed without restarting the client's server, and a host closed
 // again drops out.
 func TestListHostsFollowsTheSavedState(t *testing.T) {
@@ -588,7 +588,7 @@ func TestAgentNeverTrustsAHostKeyItWasNotGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := backend.Exec(context.Background(), tools.TerminalExecArgs{Session: "host_web", Command: "echo hello"})
-	if err == nil || !strings.Contains(err.Error(), "connect to it once from the Motty window") {
+	if err == nil || !strings.Contains(err.Error(), "connect to it once from the pshell window") {
 		t.Fatalf("an unknown host key gave %v", err)
 	}
 	if data, _ := os.ReadFile(world.options.KnownHostsPath); strings.TrimSpace(string(data)) != "" {

@@ -103,7 +103,7 @@ func fatalText(language i18n.Language, err error, logDir string) (title, body st
 		title = buildinfo.ProductName + " 无法启动"
 		body = fmt.Sprintf("%v", err)
 		if logDir != "" {
-			body += "\n\n日志保存在:\n" + filepath.ToSlash(logDir) + "\n反馈问题时请附上其中的 motty.log。"
+			body += "\n\n日志保存在:\n" + filepath.ToSlash(logDir) + "\n反馈问题时请附上其中的 pshell.log。"
 		}
 		return title, body
 	}
@@ -111,14 +111,14 @@ func fatalText(language i18n.Language, err error, logDir string) (title, body st
 		title = buildinfo.ProductName + " 無法啟動"
 		body = fmt.Sprintf("%v", err)
 		if logDir != "" {
-			body += "\n\n記錄儲存在：\n" + filepath.ToSlash(logDir) + "\n回報問題時請附上其中的 motty.log。"
+			body += "\n\n記錄儲存在：\n" + filepath.ToSlash(logDir) + "\n回報問題時請附上其中的 pshell.log。"
 		}
 		return title, body
 	}
 	title = buildinfo.ProductName + " could not start"
 	body = fmt.Sprintf("%v", err)
 	if logDir != "" {
-		body += "\n\nThe log is kept in:\n" + filepath.ToSlash(logDir) + "\nPlease attach motty.log to a bug report."
+		body += "\n\nThe log is kept in:\n" + filepath.ToSlash(logDir) + "\nPlease attach pshell.log to a bug report."
 	}
 	return title, body
 }

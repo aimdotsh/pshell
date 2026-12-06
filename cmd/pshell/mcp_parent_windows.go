@@ -14,7 +14,7 @@ import (
 // watchParent ends the MCP server when the process that started it is gone. On
 // Windows the pipes a client hands to its child are frequently inherited by
 // other processes, so stdin never reaches EOF when the client exits, and the
-// server would stay alive holding motty.exe open, which makes the next update
+// server would stay alive holding pshell.exe open, which makes the next update
 // fail. Nothing here polls: the watch waits on the parent's process handle,
 // which Windows signals when the process ends.
 func watchParent(cancel context.CancelFunc) (stop func()) {

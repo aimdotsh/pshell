@@ -5,7 +5,7 @@
 # shell" runs nc there instead, and the listener carries the HTTP request to the
 # service the shell reaches.
 #
-#   python3 -m http.server 28080 --bind 127.0.0.1 --directory /tmp/mottyfwd &
+#   python3 -m http.server 28080 --bind 127.0.0.1 --directory /tmp/pshellfwd &
 #   (cd tools/e2esshd && go build -o /tmp/e2esshd .)
 #   E2E_NO_DIRECT=1 /tmp/e2esshd 2291 &
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell

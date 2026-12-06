@@ -1,6 +1,6 @@
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
-// Package updatesign checks that a release package was signed by the key Motty
+// Package updatesign checks that a release package was signed by the key pshell
 // publishes its updates with. The release feed carries one signature per
 // package, made over the package's bytes with a signed comment naming the
 // version and the file; the comment is what stops a changed feed from passing
@@ -31,12 +31,12 @@ var ErrUnsigned = errors.New("updatesign: the release has no signature")
 
 // ErrSignature means the signature is not one this key made for this package,
 // version and file.
-var ErrSignature = errors.New("updatesign: the package is not signed by Motty")
+var ErrSignature = errors.New("updatesign: the package is not signed by pshell")
 
 // unsignedComment is the unauthenticated line above the signature. It is
 // cosmetic: nothing reads it, and it is only here so a person opening the file
 // sees what made it.
-const unsignedComment = "signature from the Motty release key"
+const unsignedComment = "signature from the pshell release key"
 
 // ReleaseKey returns the key release signatures are checked against.
 func ReleaseKey() minisign.PublicKey {

@@ -141,7 +141,7 @@ type proxyRecord struct {
 	ID       uint32
 	TargetID uint32
 	JumpID   uint32
-	// Stopped keeps the route configured but out of Motty's own connections, which
+	// Stopped keeps the route configured but out of pshell's own connections, which
 	// then go straight to the target. It is not part of what is synced with the
 	// SSH config, which keeps describing the route, and does not touch sessions
 	// that are already open.

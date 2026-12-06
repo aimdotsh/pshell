@@ -12,7 +12,7 @@
 #
 # Needs the folder on the server (the upload script) and a fresh home. Afterwards
 # <home>/Downloads/App.app holds the same links, each with its target text as the
-# server has it, and no .motty partial is left.
+# server has it, and no .pshell partial is left.
 # lang: en
 click "Search"
 type tester@127.0.0.1:2261

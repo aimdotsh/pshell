@@ -63,7 +63,7 @@ type Reason uint8
 
 const (
 	ReasonNone Reason = iota
-	// ReasonNotUserInstall is a copy Motty does not own, such as a development
+	// ReasonNotUserInstall is a copy pshell does not own, such as a development
 	// build or a portable copy managed by another installer.
 	ReasonNotUserInstall
 	// ReasonNotWritable is a standard installation the user cannot change.
@@ -164,7 +164,7 @@ func scoopOwned(dir string, env Env) bool {
 
 // writable reports whether files can be made in dir.
 func writable(dir string) bool {
-	file, err := os.CreateTemp(dir, ".motty-write-*")
+	file, err := os.CreateTemp(dir, ".pshell-write-*")
 	if err != nil {
 		return false
 	}
@@ -232,7 +232,7 @@ func Detect(exe string, env Env) (Install, Reason) {
 		}
 		install.Kind, install.Root = KindWindowsSetup, dir
 	case "linux":
-		if exe == "/usr/bin/motty" && env.DebInstalled != nil && env.DebInstalled(exe) {
+		if exe == "/usr/bin/pshell" && env.DebInstalled != nil && env.DebInstalled(exe) {
 			install.Kind, install.Root = KindLinuxDeb, filepath.Dir(exe)
 			if env.PolkitAvailable == nil || !env.PolkitAvailable() {
 				return install, ReasonAuthorizationUnavailable

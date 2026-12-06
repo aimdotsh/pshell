@@ -296,7 +296,7 @@ func readUpdate(ctx context.Context, client *http.Client, endpoint, accept, serv
 	if err != nil {
 		return err
 	}
-	request.Header.Set("User-Agent", "motty")
+	request.Header.Set("User-Agent", "pshell")
 	if accept != "" {
 		request.Header.Set("Accept", accept)
 	}

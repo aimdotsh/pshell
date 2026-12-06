@@ -20,11 +20,11 @@ settle 2500
 key cmd+shift+s
 waitfor "alpha.txt" 5000
 settle 600
-shot /tmp/motty832-step1-a-panel.png
+shot /tmp/pshell832-step1-a-panel.png
 click "server-copy-demo.txt"
 rightclick "server-copy-demo.txt"
 settle 400
-shot /tmp/motty832-step2-copy-menu.png
+shot /tmp/pshell832-step2-copy-menu.png
 click "Copy files"
 settle 500
 click "Hosts"
@@ -41,14 +41,14 @@ settle 2500
 key cmd+shift+s
 waitfor "alpha.txt" 5000
 settle 600
-shot /tmp/motty832-step3-b-panel.png
+shot /tmp/pshell832-step3-b-panel.png
 rightclick "alpha.txt"
 settle 400
-shot /tmp/motty832-step4-paste-menu.png
+shot /tmp/pshell832-step4-paste-menu.png
 click "Paste files"
 waitfor "Remote copy" 5000
 settle 1200
-shot /tmp/motty832-step5-transfer.png
+shot /tmp/pshell832-step5-transfer.png
 settle 600
-shot /tmp/motty832-step6-done.png
+shot /tmp/pshell832-step6-done.png
 texts

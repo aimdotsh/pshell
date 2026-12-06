@@ -32,7 +32,7 @@ var (
 
 const (
 	// pasteImageDir is where the copies go, under the server's home directory.
-	pasteImageDir = ".cache/motty/paste"
+	pasteImageDir = ".cache/pshell/paste"
 	// pasteImageKeep is how long a copy stays; older ones are removed by the next
 	// upload.
 	pasteImageKeep = 7 * 24 * time.Hour
@@ -98,7 +98,7 @@ func saveLocalPastedImage(png []byte, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	directory := filepath.Join(cache, "motty", "paste")
+	directory := filepath.Join(cache, "pshell", "paste")
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return "", err
 	}
