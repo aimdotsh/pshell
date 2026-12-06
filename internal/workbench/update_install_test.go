@@ -101,7 +101,7 @@ func updateWindowOffering(t *testing.T, release update.Release, updater *fakeUpd
 	options.Quit = func() { *quits++ }
 	options.OpenURL = func(url string) error { *opened = append(*opened, url); return nil }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	return state
 }
@@ -399,7 +399,7 @@ func TestInstallingAsksBeforeDroppingOpenSessions(t *testing.T) {
 	fake.shell(t).say("\x1b[0m")
 	state.Wake()
 
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	state.Click(hitUpdateInstall)
 	if state.modal != modalForm || !strings.HasPrefix(state.form.description, "1 ") || updater.launches() != 0 {
@@ -613,7 +613,7 @@ func TestSwitchingUpdateSourceInDialogKeepsDialogAndChecks(t *testing.T) {
 	options.Quit = func() { quits++ }
 	options.OpenURL = func(url string) error { opened = append(opened, url); return nil }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 
 	// Initial state: release1 is shown in dialog
@@ -761,7 +761,7 @@ func TestDownloadUsesDirectClientAfterDirectCheck(t *testing.T) {
 
 	// 1. Check via system proxy fails with ErrUnavailable.
 	checkErr = fmt.Errorf("%w: proxy unavailable", proxy.ErrUnavailable)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if !state.update.proxyFailed {
 		t.Fatal("expected proxyFailed = true")
@@ -769,7 +769,7 @@ func TestDownloadUsesDirectClientAfterDirectCheck(t *testing.T) {
 
 	// 2. Direct retry check succeeds and offers the release.
 	checkErr = nil
-	state.Click(hitSettingsUpdateDirectRetry)
+	state.checkForUpdatesDirect(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	if !state.update.direct {
 		t.Fatal("expected state.update.direct = true after direct check")
@@ -782,7 +782,7 @@ func TestDownloadUsesDirectClientAfterDirectCheck(t *testing.T) {
 
 	// 4. Subsequent check via default proxy resets state.update.direct back to false.
 	state.modal = modalNone
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	if state.update.direct {
 		t.Fatal("expected state.update.direct = false after normal proxy check")

@@ -718,8 +718,6 @@ type ToolsMessages struct {
 	GeneralRelaunchRaise            string
 	GeneralRelaunchNewWindow        string
 	GeneralUpdate                   string
-	GeneralUpdateDescription        string
-	GeneralUpdateCheck              string
 	GeneralUpdateDirectRetry        string
 	GeneralUpdateDirectRetryNote    string
 	GeneralUpdateDownload           string
@@ -727,8 +725,6 @@ type ToolsMessages struct {
 	GeneralUpdateSourceDescription  string
 	GeneralUpdateSourceOfficial     string
 	GeneralUpdateSourceCNB          string
-	GeneralUpdateStartup            string
-	GeneralUpdateStartupDescription string
 	UpdateChecking                  string
 	UpdateLatestFmt                 string
 	UpdateAvailableFmt              string
@@ -749,7 +745,6 @@ type ToolsMessages struct {
 	UpdateWhyNoPackage              string
 	UpdateWhyPackageUnknown         string
 	UpdateWhyUnsigned               string
-	GeneralUpdateInstall            string
 	UpdateNoticeDetail              string
 	UpdateNoticeAction              string
 	UpdateConfirmTitle              string

@@ -3,12 +3,15 @@
 package workbench
 
 import (
+	"net/http"
+	"reflect"
 	"runtime/debug"
 	"strings"
 	"testing"
 
 	"github.com/vivaui/viva/gfx"
 	"pshell/internal/i18n"
+	"pshell/internal/update"
 )
 
 func TestAboutBuildMetadataAndMissingInformation(t *testing.T) {
@@ -70,13 +73,12 @@ func TestAboutShowsTheBuildAndOpensTheCommunityLinks(t *testing.T) {
 		t.Fatalf("the category is named %q", state.settingsCategoryName(settingsAbout))
 	}
 	facts := aboutFacts()
-	tools := state.messages.Tools
-	for _, want := range []string{about.Tagline, about.InfoTitle, about.UpdateTitle, tools.GeneralUpdateStartup, tools.GeneralUpdate, about.ProjectTitle, about.Repo, about.Issues, about.Docs, about.Viva, facts.versionText, facts.platform, facts.runtime} {
+	for _, want := range []string{about.Tagline, about.InfoTitle, about.UpdateTitle, about.UpdateDownload, about.UpdateDownloadAction, about.ProjectTitle, about.Repo, about.Issues, about.Docs, about.Viva, facts.versionText, facts.platform, facts.runtime} {
 		if !contains(texts, want) {
 			t.Errorf("the About page does not paint %q", want)
 		}
 	}
-	for _, id := range []gfx.ID{hitAboutCopyInfo, hitSettingsUpdateStartToggle, hitSettingsUpdateCheck, hitAboutIssues, hitAboutRepo, hitAboutDocs, hitAboutViva} {
+	for _, id := range []gfx.ID{hitAboutCopyInfo, hitSettingsUpdateDownloadSite, hitAboutIssues, hitAboutRepo, hitAboutDocs, hitAboutViva} {
 		if _, ok := hitByID(&canvas, id); !ok {
 			t.Errorf("the About page does not paint %d", id)
 		}
@@ -151,4 +153,57 @@ func TestAboutWebsiteIsSearchableAndOpensFromTheCard(t *testing.T) {
 		}
 	}
 	t.Fatal("settings search did not find the official website")
+}
+
+// The update section is a way to the official download page, not a check: this
+// build never asks a release feed, so the controls that only ever answered
+// "disabled" are gone and pressing the entry only opens the browser.
+func TestTheUpdateSectionOpensTheOfficialDownloadPageWithoutChecking(t *testing.T) {
+	options := testOptions(t)
+	var opened []string
+	options.OpenURL = func(url string) error { opened = append(opened, url); return nil }
+	checks := 0
+	options.CheckUpdate = func(*http.Client) (update.Release, error) {
+		checks++
+		return update.Release{}, nil
+	}
+	state := newTestState(t, options)
+	state.setLanguage(i18n.English)
+	openAboutSettings(state)
+	var canvas gfx.Canvas
+	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 1200})
+	var texts []string
+	for _, text := range canvas.Texts() {
+		texts = append(texts, text.Value)
+	}
+
+	about := state.messages.About
+	if !contains(texts, about.UpdateDownload) || !contains(texts, about.UpdateDownloadAction) {
+		t.Fatalf("the update section does not offer the download: %q", texts)
+	}
+	if !contains(texts, "SHA-256") {
+		t.Error("the update section does not say how to check the package")
+	}
+	// The labels of the removed controls, which no longer exist in the
+	// catalogue, must not come back either.
+	for _, gone := range []string{"Check now", "Update source", "Check automatically"} {
+		if contains(texts, gone) {
+			t.Errorf("the update section still paints the removed control %q", gone)
+		}
+	}
+
+	hit, ok := hitByID(&canvas, hitSettingsUpdateDownloadSite)
+	if !ok {
+		t.Fatal("the download entry is not painted")
+	}
+	if hit.Label != about.UpdateDownloadAction {
+		t.Fatalf("the download entry says %q, want %q", hit.Label, about.UpdateDownloadAction)
+	}
+	state.Click(hitSettingsUpdateDownloadSite)
+	if !reflect.DeepEqual(opened, []string{"https://pshell.liups.com/zh/download/"}) {
+		t.Fatalf("opened %v, want the official download page", opened)
+	}
+	if checks != 0 {
+		t.Fatalf("opening the download page started %d release checks", checks)
+	}
 }

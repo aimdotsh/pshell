@@ -191,17 +191,13 @@ func TestCheckingForUpdatesOffersTheDownloadOfANewerVersion(t *testing.T) {
 	if contains(texts, state.messages.Tools.GeneralUpdateDownload) {
 		t.Fatal("a download button before any check")
 	}
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
-	state.Click(hitUpdateLater)
-	if state.modal != modalNone {
-		t.Fatal("Later left the dialog open")
-	}
 	_, texts = paintedTexts(state)
 	if !contains(texts, "99.0.0") || !contains(texts, state.messages.Tools.GeneralUpdateDownload) {
-		t.Fatalf("the result is not shown: %q", texts)
+		t.Fatalf("the dialog does not offer the download: %q", texts)
 	}
-	state.Click(hitSettingsUpdateDownload)
+	state.Click(hitUpdateDownload)
 	if !reflect.DeepEqual(opened, []string{"https://example.com/release"}) {
 		t.Fatalf("opened %q", opened)
 	}
@@ -216,7 +212,7 @@ func TestANewVersionIsOfferedInADialogWithItsNotesAsMarkdown(t *testing.T) {
 	var opened []string
 	options.OpenURL = func(url string) error { opened = append(opened, url); return nil }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	canvas, texts := paintedTexts(state)
 	if !contains(texts, "99.0.0") || !contains(texts, "Fixed") || !contains(texts, "the thing") {
@@ -254,7 +250,7 @@ func TestALinkInTheReleaseNotesOpensInTheBrowser(t *testing.T) {
 	var opened []string
 	options.OpenURL = func(url string) error { opened = append(opened, url); return nil }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	paintedTexts(state)
 	state.Click(hitUpdateNotesLinks.At(0))
@@ -274,7 +270,7 @@ func TestASkippedVersionStaysQuietAtStartupButNotWhenAsked(t *testing.T) {
 		return update.Release{Version: version, URL: "https://example.com/r"}, nil
 	}
 	state := New(options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	state.Click(hitUpdateSkip)
 	state.Close()
@@ -285,7 +281,7 @@ func TestASkippedVersionStaysQuietAtStartupButNotWhenAsked(t *testing.T) {
 	if again.modal == modalUpdate || again.update.offer {
 		t.Fatal("a skipped version was offered again at startup")
 	}
-	again.Click(hitSettingsUpdateCheck)
+	again.checkForUpdates(true)
 	waitUpdate(t, again, func() bool { return again.modal == modalUpdate })
 	again.Close()
 
@@ -327,7 +323,7 @@ func TestAnAvailableUpdateStaysInTheBarUntilThereIsNone(t *testing.T) {
 	if inBar() {
 		t.Fatal("an update button before any update is known")
 	}
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return state.modal == modalUpdate })
 	state.Click(hitUpdateLater)
 	if !inBar() {
@@ -350,20 +346,20 @@ func TestCheckingForUpdatesSaysSoWhenCurrentOrFailed(t *testing.T) {
 	var failure error
 	options.CheckUpdate = func(*http.Client) (update.Release, error) { return answer, failure }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if state.update.available || !strings.Contains(state.update.text, update.Current) {
 		t.Fatalf("current: %+v", state.update)
 	}
 	failure = errors.New("offline")
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if !strings.Contains(state.update.text, "offline") {
 		t.Fatalf("failed: %q", state.update.text)
 	}
 }
 
-func TestTheAutoCheckIsOnByDefaultRunsAndCanBeTurnedOff(t *testing.T) {
+func TestTheAutoCheckRunsAtStartup(t *testing.T) {
 	_, options := newWorld(t)
 	options.Invalidate = func() {}
 	options.CheckUpdate = func(*http.Client) (update.Release, error) {
@@ -378,18 +374,6 @@ func TestTheAutoCheckIsOnByDefaultRunsAndCanBeTurnedOff(t *testing.T) {
 	waitUpdate(t, state, func() bool { return state.update.available })
 	if !strings.Contains(state.status, "99.0.0") {
 		t.Fatalf("status %q does not announce the version", state.status)
-	}
-	state.Click(hitUpdateLater)
-	state.Click(hitSettingsUpdateStartToggle)
-	if state.update.timer != nil {
-		t.Fatal("turning the check off left a timer armed")
-	}
-	state.Close()
-
-	again := New(options)
-	defer again.Close()
-	if again.updateAtStart {
-		t.Fatal("turning the check off was not saved")
 	}
 }
 
@@ -631,7 +615,7 @@ func TestAMissingReleaseIsSaidPlainlyNotAsAFailure(t *testing.T) {
 	options.Invalidate = func() {}
 	options.CheckUpdate = func(*http.Client) (update.Release, error) { return update.Release{}, update.ErrNoRelease }
 	state := newTestState(t, options)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if state.update.text != state.messages.Tools.UpdateNoReleaseText || state.update.available {
 		t.Fatalf("text %q, available %v", state.update.text, state.update.available)
@@ -880,7 +864,7 @@ func TestAFailedLinkDoesNotShowItsPassword(t *testing.T) {
 	}
 }
 
-func TestUpdateCheckOffersDirectRetryWhenProxyUnavailable(t *testing.T) {
+func TestADirectCheckPassesAClientThatSkipsTheProxy(t *testing.T) {
 	_, options := newWorld(t)
 	options.Invalidate = func() {}
 	var (
@@ -895,31 +879,18 @@ func TestUpdateCheckOffersDirectRetryWhenProxyUnavailable(t *testing.T) {
 		return update.Release{Version: update.Current}, nil
 	}
 	state := newTestState(t, options)
-	openAboutSettings(state)
 
-	// 1. Initial state: no direct retry button
-	_, texts := paintedTexts(state)
-	if contains(texts, state.messages.Tools.GeneralUpdateDirectRetry) {
-		t.Fatal("direct retry button must not appear before a proxy failure")
-	}
-
-	// 2. Normal check fails with proxy.ErrUnavailable.
+	// A check through the system proxy fails when the proxy cannot be read.
 	checkErr = fmt.Errorf("%w: proxy settings cannot be read", proxy.ErrUnavailable)
-	state.Click(hitSettingsUpdateCheck)
+	state.checkForUpdates(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if !state.update.proxyFailed {
 		t.Fatal("expected proxyFailed = true")
 	}
 
-	// 3. UI now shows direct retry button
-	_, texts = paintedTexts(state)
-	if !contains(texts, state.messages.Tools.GeneralUpdateDirectRetry) {
-		t.Fatalf("expected direct retry button in texts: %q", texts)
-	}
-
-	// 4. Click direct retry button: should use direct client (Proxy == nil)
+	// The retry that skips the proxy passes a client of its own.
 	checkErr = nil
-	state.Click(hitSettingsUpdateDirectRetry)
+	state.checkForUpdatesDirect(true)
 	waitUpdate(t, state, func() bool { return !state.update.checking })
 	if gotClient == nil {
 		t.Fatal("expected direct retry to pass a client")
@@ -932,13 +903,9 @@ func TestUpdateCheckOffersDirectRetryWhenProxyUnavailable(t *testing.T) {
 		t.Fatal("expected direct client to have nil Proxy")
 	}
 
-	// 5. Successful check clears proxyFailed and hides direct retry button
+	// A successful check clears the failure.
 	if state.update.proxyFailed {
 		t.Fatal("expected proxyFailed = false after successful retry")
-	}
-	_, texts = paintedTexts(state)
-	if contains(texts, state.messages.Tools.GeneralUpdateDirectRetry) {
-		t.Fatal("direct retry button must disappear after successful check")
 	}
 }
 

@@ -43,15 +43,12 @@ var (
 )
 
 var (
-	hitSettingsLoginToggle       = tree.ID(launchHits, "settings-login")
-	hitSettingsTrayIconToggle    = tree.ID(launchHits, "settings-tray-icon")
-	hitSettingsUpdateCheck       = tree.ID(launchHits, "settings-update-check")
-	hitSettingsUpdateDirectRetry = tree.ID(launchHits, "settings-update-direct-retry")
-	hitSettingsUpdateDownload    = tree.ID(launchHits, "settings-update-download")
-	hitUpdateNoticeAction        = tree.ID(launchHits, "update-notice-action")
-	hitUpdateToolbar             = tree.ID(launchHits, "update-toolbar")
-	hitSettingsUpdateStartToggle = tree.ID(launchHits, "settings-update-start")
-	hitSettingsDiagnostics       = tree.ID(launchHits, "settings-diagnostics")
+	hitSettingsLoginToggle        = tree.ID(launchHits, "settings-login")
+	hitSettingsTrayIconToggle     = tree.ID(launchHits, "settings-tray-icon")
+	hitSettingsUpdateDownloadSite = tree.ID(launchHits, "settings-update-download-site")
+	hitUpdateNoticeAction         = tree.ID(launchHits, "update-notice-action")
+	hitUpdateToolbar              = tree.ID(launchHits, "update-toolbar")
+	hitSettingsDiagnostics        = tree.ID(launchHits, "settings-diagnostics")
 )
 
 // LoginStart reads and changes whether the program starts when the user signs in.
@@ -330,28 +327,14 @@ func (state *State) paintTrayIconSetting(page *settingsPage) {
 	page.toggleRow(m.GeneralTrayIcon, m.GeneralTrayIconDescription, !state.trayIconOff, hitSettingsTrayIconToggle)
 }
 
-// paintUpdateRows declares the update controls as rows of a settings card. They
-// are the About page's, beside the version facts they act on.
+// paintUpdateRows declares how this copy is brought up to date. This build
+// never asks a release feed whether a newer version exists, so the row says so
+// and sends the user to the official download page: the package is fetched by
+// hand there, and its SHA-256 is checked there.
 func (state *State) paintUpdateRows(page *settingsPage) {
-	m := state.messages.Tools
-	settingsChoiceRow(page, m.GeneralUpdateSource, m.GeneralUpdateSourceDescription, &state.update.source, settingsUpdateSourceChoices[:], state.settingsUpdateSourceLabel, state.changeUpdateSource, nil)
-	page.toggleRow(m.GeneralUpdateStartup, m.GeneralUpdateStartupDescription, state.updateAtStart, hitSettingsUpdateStartToggle)
-	description := m.GeneralUpdateDescription
-	if state.update.text != "" {
-		description = state.update.text
-	}
-	actions := []components.ButtonAction{{ID: hitSettingsUpdateCheck, Label: m.GeneralUpdateCheck, Variant: components.ButtonOutline, Disabled: state.update.checking}}
-	if state.update.proxyFailed && !state.update.checking {
-		actions = append(actions, components.ButtonAction{ID: hitSettingsUpdateDirectRetry, Label: m.GeneralUpdateDirectRetry, Variant: components.ButtonOutline})
-	}
-	if state.update.available {
-		label := m.GeneralUpdateDownload
-		if state.canInstallUpdate() {
-			label = m.GeneralUpdateInstall
-		}
-		actions = append(actions, components.ButtonAction{ID: hitSettingsUpdateDownload, Label: label})
-	}
-	page.actionRow(m.GeneralUpdate, description, false, actions...)
+	m := state.messages.About
+	page.actionRowWrap(m.UpdateDownload, m.UpdateOffline, false,
+		components.ButtonAction{ID: hitSettingsUpdateDownloadSite, Label: m.UpdateDownloadAction})
 }
 
 // paintDiagnosticsSetting is the exported report of what this copy is doing,
@@ -382,18 +365,8 @@ func (state *State) clickLaunchSettings(id gfx.ID) bool {
 			state.options.SetTrayIcon(!state.trayIconOff)
 		}
 		state.save()
-	case hitSettingsUpdateStartToggle:
-		state.updateAtStart = !state.updateAtStart
-		if state.updateAtStart {
-			state.scheduleUpdateCheck(state.update.firstDelay)
-		} else {
-			state.stopUpdateCheck()
-		}
-		state.save()
-	case hitSettingsUpdateCheck:
-		state.checkForUpdates(true)
-	case hitSettingsUpdateDirectRetry:
-		state.checkForUpdatesDirect(true)
+	case hitSettingsUpdateDownloadSite:
+		state.openExternal(aboutDownloadURL)
 	case hitSettingsDiagnostics:
 		state.openExportDiagnostics()
 	case hitUpdateNoticeAction, hitUpdateToolbar:
@@ -402,8 +375,6 @@ func (state *State) clickLaunchSettings(id gfx.ID) bool {
 		state.fileNotices.dismissAction(hitUpdateNoticeAction)
 		state.update.offer = true
 		state.showNextPrompt()
-	case hitSettingsUpdateDownload:
-		state.openUpdateOffer()
 	default:
 		return false
 	}
@@ -422,18 +393,6 @@ func (state *State) announceUpdate(version string) {
 	state.fileNotices.showAction(fmt.Sprintf(m.UpdateAvailableFmt, version), m.UpdateNoticeDetail, components.ToastInfo, hitUpdateNoticeAction, m.UpdateNoticeAction)
 	if state.options.Invalidate != nil {
 		state.options.Invalidate()
-	}
-}
-
-// openUpdateOffer shows what the update would do, or the release page when this
-// program cannot replace itself.
-func (state *State) openUpdateOffer() {
-	switch {
-	case state.canInstallUpdate():
-		state.update.offer = true
-		state.showNextPrompt()
-	case state.update.available:
-		state.openExternal(state.update.release.URL)
 	}
 }
 
