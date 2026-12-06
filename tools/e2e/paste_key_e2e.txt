@@ -1,4 +1,4 @@
-# End to end: a private key pasted into Motty (never a file) signs in. The fixture
+# End to end: a private key pasted into pshell (never a file) signs in. The fixture
 # accepts only the public key in E2E_EXTRA_PUBKEY and refuses passwords.
 #
 #   ssh-keygen -q -t ed25519 -N "" -f /tmp/e2e-paste

@@ -23,15 +23,15 @@ general proxy. Remote `tcpip-forward` requests must name a literal loopback IP;
 their listeners close on cancellation or with the owning SSH connection, and
 the server logs each `remote-listen` and `remote-forward` event for path checks.
 The terminal resource-monitor fixture accepts only the fixed
-`motty-stats-v2` exec protocol and streams deterministic CPU, memory, and
+`pshell-stats-v2` exec protocol and streams deterministic CPU, memory, and
 network counters, a reading every 200 ms until the client closes the session; arbitrary exec requests are rejected unless the server is started with `E2E_ALLOW_EXEC=1`, which runs them with `/bin/sh -c` (for checking features that run a command on the server).
 This permits one instance to act as a jump host for another local fixture:
 
-With `E2E_ALLOW_EXEC=1` a command requested together with a terminal runs on a pty, as sshd does, which is how Motty starts its folder-reporting shell. `E2E_LOGIN_SHELL=/path/to/bash` makes that shell the account's login shell: `$SHELL` names it for the client's probe, and a plain shell request starts it too. Use it to check Bash versions older than the system's.
+With `E2E_ALLOW_EXEC=1` a command requested together with a terminal runs on a pty, as sshd does, which is how pshell starts its folder-reporting shell. `E2E_LOGIN_SHELL=/path/to/bash` makes that shell the account's login shell: `$SHELL` names it for the client's probe, and a plain shell request starts it too. Use it to check Bash versions older than the system's.
 
 `E2E_HANG_EXEC=1` accepts every command except the resource-monitor one and never answers it. A client that probes the host for its system therefore has to give up at its own timeout, and the session must be left open: closing a session whose command still runs ends the whole connection on a minimal server such as dropbear. The fixture only stops answering — it never ends the connection itself — so an e2e run shows the client keeps the session, not that it survives dropbear tearing the connection down.
 
-`E2E_NO_SFTP=1` makes it a server without an SFTP subsystem: the subsystem request is refused and the only commands accepted are the `scp -f`/`scp -t` source and sink and the fixed listing, `mkdir`, `rm`, `rmdir`, `mv`, `chmod` and `ln` commands of Motty's SCP backend, matched by exact shape, run without a shell and confined to the fixture root (see `tools/e2e/scp_e2e.txt`).
+`E2E_NO_SFTP=1` makes it a server without an SFTP subsystem: the subsystem request is refused and the only commands accepted are the `scp -f`/`scp -t` source and sink and the fixed listing, `mkdir`, `rm`, `rmdir`, `mv`, `chmod` and `ln` commands of pshell's SCP backend, matched by exact shape, run without a shell and confined to the fixture root (see `tools/e2e/scp_e2e.txt`).
 
 `E2E_MAX_SFTP=n` refuses an SFTP subsystem request while n are open, as a server with a small `MaxSessions` does; every subsystem opened, refused or closed is logged. Use it to see how a second channel for a folder search behaves (see `tools/e2e/sftp_search_e2e.txt`).
 `E2ESSHD_BANNER=SSH-2.0-OpenSSH_9.0` makes the server announce a real implementation instead of `SSH-2.0-GopE2E`. The client only probes for and starts its shell integration (the OSC 7 directory report path completion reads) on a banner it recognizes, so a check that needs that integration must also run with `E2E_ALLOW_EXEC=1` (see `tools/e2e/path_completion_e2e.txt`).

@@ -88,10 +88,10 @@ func TestEchoServerUppercasesBytes(t *testing.T) {
 }
 
 func TestStatsFixtureAcceptsOnlyTheResourceProtocol(t *testing.T) {
-	if !isStatsCommand("# motty-stats-v2\ncollect") {
+	if !isStatsCommand("# pshell-stats-v2\ncollect") {
 		t.Fatal("the resource monitor command was refused")
 	}
-	for _, command := range []string{"uname -a", "", "gop-stats-v2", "# motty-stats-v1"} {
+	for _, command := range []string{"uname -a", "", "gop-stats-v2", "# pshell-stats-v1"} {
 		if isStatsCommand(command) {
 			t.Fatalf("arbitrary command %q accepted", command)
 		}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End to end: download over loopback SFTP, then reveal the actual local file.
 
-Builds a Viva headless Motty and tools/e2esshd in a throwaway directory. The
+Builds a Viva headless pshell and tools/e2esshd in a throwaway directory. The
 file-manager request is captured by Viva's driver; no real window is opened.
 Run from the repository root with `python3 tools/e2e/reveal_download_e2e.py`.
 """
@@ -25,9 +25,9 @@ def free_loopback_port() -> int:
 
 
 def verify() -> None:
-    with tempfile.TemporaryDirectory(prefix="motty-reveal-e2e-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="pshell-reveal-e2e-") as scratch:
         root = Path(scratch)
-        binary = root / "motty-head"
+        binary = root / "pshell-head"
         server_binary = root / "e2esshd"
         subprocess.run(["go", "build", "-tags", "vivahead,dev", "-o", str(binary), "./cmd/pshell"], cwd=ROOT, check=True)
         subprocess.run(["go", "build", "-o", str(server_binary), "."], cwd=ROOT / "tools/e2esshd", check=True)

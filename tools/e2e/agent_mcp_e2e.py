@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End to end for the MCP server that needs no window, `motty mcp-serve`, run as
+"""End to end for the MCP server that needs no window, `pshell mcp-serve`, run as
 a real child process over stdio against the loopback SSH fixture. Normally started
 by tools/e2e/run_agent_mcp_e2e.sh, which first runs the window side
 (agent_mcp_setup_e2e.txt) to save the hosts and trust the fixture's key:
@@ -111,7 +111,7 @@ open(os.path.join(fresh, "known_hosts"), "w").close()
 server = Server(fresh)
 server.rpc("initialize", {"protocolVersion": "2025-06-18"})
 error, text = server.call("terminal_exec", {"command": "echo should-not-run"})
-check("an untrusted host key is refused with what to do", error and "connect to it once from the Motty window" in text and "should-not-run" not in text, text)
+check("an untrusted host key is refused with what to do", error and "connect to it once from the pshell window" in text and "should-not-run" not in text, text)
 check("it did not trust the key by itself", open(os.path.join(fresh, "known_hosts")).read().strip() == "")
 server.close()
 

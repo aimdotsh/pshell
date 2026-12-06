@@ -77,7 +77,7 @@ find-identity)
 		printf '  1) %s "%s"\n     1 valid identities found\n' \
 			"$PSHELL_STUB_CUSTOM_IDENTITY_SHA1" "$PSHELL_STUB_CUSTOM_IDENTITY"
 	else
-		printf '  1) %s "Motty Development Signing"\n     1 valid identities found\n' \
+		printf '  1) %s "pshell Development Signing"\n     1 valid identities found\n' \
 			"$PSHELL_STUB_IDENTITY"
 	fi
 	;;
@@ -361,7 +361,7 @@ assert_mode "$resolved/identity.conf" 600
 assert_mode "$resolved/development-signing.keychain-db" 600
 assert_mode "$resolved/keychain-password" 600
 assert_absent "$resolved/init.lock"
-assert_contains "$(cat "$resolved/identity.conf")" "identifier=dev.motty.app.development" "configuration identifier"
+assert_contains "$(cat "$resolved/identity.conf")" "identifier=dev.pshell.app.development" "configuration identifier"
 assert_contains "$(cat "$resolved/identity.conf")" "identity_sha1=$identity" "configuration identity"
 assert_contains "$(cat "$resolved/identity.conf")" "certificate_sha256=$fingerprint" "configuration certificate"
 assert_eq "$(head -1 "$PSHELL_STUB_SEARCH")" "\"$resolved/development-signing.keychain-db\"" "private keychain search-list position"
@@ -542,20 +542,20 @@ assert_eq "$(count_command create-keychain)" 1 "concurrent keychain creations"
 # Signing with the default identity binds the requested identifier and the
 # SHA-1 leaf certificate identity, then verifies that exact requirement.
 new_case sign-default
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 0 "default development signing"
 assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "--identifier" "default signing identifier option"
-assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "dev.motty.app.development" "default signing identifier"
+assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "dev.pshell.app.development" "default signing identifier"
 assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "--keychain" "default signing keychain option"
-assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "=designated => identifier \"dev.motty.app.development\" and certificate leaf = H\"$certificate_sha1\"" "embedded designated requirement"
-assert_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "identifier \"dev.motty.app.development\" and certificate leaf = H\"$certificate_sha1\"" "verified designated requirement"
+assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "=designated => identifier \"dev.pshell.app.development\" and certificate leaf = H\"$certificate_sha1\"" "embedded designated requirement"
+assert_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "identifier \"dev.pshell.app.development\" and certificate leaf = H\"$certificate_sha1\"" "verified designated requirement"
 assert_eq "$(sed -n '1p' "$PSHELL_STUB_VERIFY_ARGS")" "--strict" "verification strict option"
-assert_eq "$(sed -n '2p' "$PSHELL_STUB_VERIFY_ARGS")" "-R=identifier \"dev.motty.app.development\" and certificate leaf = H\"$certificate_sha1\"" "verification requirement without leading equals"
+assert_eq "$(sed -n '2p' "$PSHELL_STUB_VERIFY_ARGS")" "-R=identifier \"dev.pshell.app.development\" and certificate leaf = H\"$certificate_sha1\"" "verification requirement without leading equals"
 assert_not_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "$fingerprint" "verification must use the SHA-1 certificate fingerprint"
 assert_eq "$(count_command codesign---force)" 1 "default signing calls"
 assert_eq "$(count_command codesign---verify)" 1 "default verification calls"
@@ -563,26 +563,26 @@ assert_eq "$(count_command codesign---verify)" 1 "default verification calls"
 # With an explicit identity, the helper signs but does not initialize or unlock
 # the default private identity.
 new_case sign-custom
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 export PSHELL_STUB_CUSTOM_IDENTITY=$custom_identity
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" "$custom_identity" >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" "$custom_identity" >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 0 "explicit identity signing"
 assert_absent "$PSHELL_CASE/identity with space"
 assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "$custom_identity" "explicit signing identity"
 assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "--identifier" "explicit signing identifier option"
-assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "=designated => identifier \"dev.motty.app.development\" and certificate leaf = H\"$custom_sha1\"" "explicit embedded requirement"
-assert_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "identifier \"dev.motty.app.development\" and certificate leaf = H\"$custom_sha1\"" "explicit verification requirement"
+assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "=designated => identifier \"dev.pshell.app.development\" and certificate leaf = H\"$custom_sha1\"" "explicit embedded requirement"
+assert_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "identifier \"dev.pshell.app.development\" and certificate leaf = H\"$custom_sha1\"" "explicit verification requirement"
 assert_not_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "$certificate_sha1" "explicit verification must not use the default certificate"
 
 new_case sign-custom-missing
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" "$custom_identity" >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" "$custom_identity" >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 1 "unknown explicit identity"
@@ -591,10 +591,10 @@ assert_eq "$(count_command codesign---force)" 0 "unknown explicit identity signi
 
 # Explicitly unsigned runs are still accepted, but warn about authorization.
 new_case sign-none
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" none >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" none >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 0 "explicit unsigned signing"
@@ -604,13 +604,13 @@ assert_eq "$(wc -l <"$PSHELL_STUB_OPS" | tr -d ' ')" 0 "unsigned run system comm
 
 # A failed sign or verification stops the launch attempt.
 new_case sign-failure
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 ensure "$PSHELL_CASE/create.log"
 assert_eq "$ENSURE_RC" 0 "sign-failure fixture initialization"
 export PSHELL_STUB_FAIL_CODESIGN=sign
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 1 "failed signing"
@@ -618,13 +618,13 @@ assert_contains "$(cat "$PSHELL_CASE/sign.log")" "signing the development execut
 assert_eq "$(grep -c '^codesign---verify$' "$PSHELL_STUB_OPS" || true)" 0 "verification after signing failure"
 
 new_case verify-failure
-printf '#!/bin/sh\n' >"$PSHELL_CASE/motty-dev"
-chmod +x "$PSHELL_CASE/motty-dev"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
 ensure "$PSHELL_CASE/create.log"
 assert_eq "$ENSURE_RC" 0 "verify-failure fixture initialization"
 export PSHELL_STUB_FAIL_CODESIGN=verify
 set +e
-macos_dev_signing_sign "$PSHELL_CASE/motty-dev" >"$PSHELL_CASE/sign.log" 2>&1
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" >"$PSHELL_CASE/sign.log" 2>&1
 sign_rc=$?
 set -e
 assert_eq "$sign_rc" 1 "failed verification"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prove this machine can render motty without a window: build the headless
+# Prove this machine can render pshell without a window: build the headless
 # entry, run one session from an empty home, and check the parts a screenshot
 # needs. This is the gate in .private/specs/pr-ui-preview-screenshots.md, step
 # 1: it answers "can the real binary take a picture here" before any CI work.
@@ -57,7 +57,7 @@ rm -rf "$out"
 mkdir -p "$out/home" "$out/data"
 home=$out/home
 data=$out/data
-bin=${binary:-$out/motty-head}
+bin=${binary:-$out/pshell-head}
 png=$out/first-run.png
 stdout=$out/stdout.txt
 stderr=$out/stderr.txt

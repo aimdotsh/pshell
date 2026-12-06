@@ -4,8 +4,8 @@
 # Docker (see remote_tools_e2e.txt for the setup). Chinese labels; the language of
 # the machine decides them.
 #
-# The volume motty-e2e-vol and the network motty-e2e-net are created and stay
-# until removed: `docker volume rm motty-e2e-vol; docker network rm motty-e2e-net`.
+# The volume pshell-e2e-vol and the network pshell-e2e-net are created and stay
+# until removed: `docker volume rm pshell-e2e-vol; docker network rm pshell-e2e-net`.
 # The pull uses redis:alpine, so it needs the image already here or the network.
 
 click 462 68
@@ -30,20 +30,20 @@ click "卷"
 settle 1500
 click "新建"
 waitfor "新建卷" 2000
-type motty-e2e-vol
+type pshell-e2e-vol
 shot /tmp/docker-new-volume.png
 key enter
 settle 2500
-waitfor "motty-e2e-vol" 4000
+waitfor "pshell-e2e-vol" 4000
 
 click "网络"
 settle 1500
 click "新建"
 waitfor "新建网络" 2000
-type motty-e2e-net
+type pshell-e2e-net
 key enter
 settle 2500
-waitfor "motty-e2e-net" 4000
+waitfor "pshell-e2e-net" 4000
 shot /tmp/docker-networks.png
 
 click "镜像"

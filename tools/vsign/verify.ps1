@@ -8,8 +8,8 @@ param([Parameter(Mandatory = $true, Position = 0)][string]$Directory)
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$installers = @(Get-ChildItem -LiteralPath $Directory -Filter "motty-*-windows-*-setup.exe")
-$zips = @(Get-ChildItem -LiteralPath $Directory -Filter "motty-*-windows-*.zip")
+$installers = @(Get-ChildItem -LiteralPath $Directory -Filter "pshell-*-windows-*-setup.exe")
+$zips = @(Get-ChildItem -LiteralPath $Directory -Filter "pshell-*-windows-*.zip")
 if ($installers.Count -eq 0 -or $zips.Count -eq 0) { throw "no Windows installers or zips in $Directory" }
 
 if ([string]::IsNullOrWhiteSpace($env:VSIGN_SERVER)) {
@@ -33,8 +33,8 @@ foreach ($zip in $zips) {
   $scratch = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString("N"))
   try {
     Expand-Archive -LiteralPath $zip.FullName -DestinationPath $scratch
-    $program = Join-Path $scratch "motty.exe"
-    if (!(Test-Path -LiteralPath $program)) { throw "$($zip.Name) holds no motty.exe" }
+    $program = Join-Path $scratch "pshell.exe"
+    if (!(Test-Path -LiteralPath $program)) { throw "$($zip.Name) holds no pshell.exe" }
     Assert-Signed $program
   }
   finally { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }

@@ -1,4 +1,4 @@
-# End to end: a bastion's xshell:// link opens Motty after asking, and the
+# End to end: a bastion's xshell:// link opens pshell after asking, and the
 # password embedded in the link answers the first password question itself.
 # Against the loopback SSH fixture:
 #

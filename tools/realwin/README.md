@@ -1,4 +1,4 @@
-# realwin: driving Motty on the physical Windows machine
+# realwin: driving pshell on the physical Windows machine
 
 Scripts for the physical Windows 11 machine used for platform testing (real GPU,
 2880x1800, 200% scale): a real event loop, GPU timing, refresh rate and high DPI.
@@ -49,7 +49,7 @@ compositor delay: that needs a camera or a present-statistics probe.
 
 ## Safety
 
-- The installed Motty and its data are never touched: the probe is `motty-trace.exe` with
+- The installed pshell and its data are never touched: the probe is `pshell-trace.exe` with
   `PSHELL_DATA_DIR` set, and `stop` / `start` only act on that name.
 - Input is real. Do not run a scenario while someone is using the machine; check
   `realwin.sh status` first.

@@ -9,7 +9,7 @@
 #   PSHELL_LANG=en python3 tools/headless_drive.py "$(mktemp -d)" /tmp/readme-sftp-light.txt
 #
 # Light is chosen in Settings before connecting, not with the appearance line:
-# Motty opens pinned to dark and ignores the system appearance until asked.
+# pshell opens pinned to dark and ignores the system appearance until asked.
 #
 # The shell is moved into the fixture root and cleared before the session, so
 # neither this computer's home directory nor the command echo ends up in the

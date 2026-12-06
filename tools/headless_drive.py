@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive a motty headless build from a script file, no window involved.
+"""Drive a pshell headless build from a script file, no window involved.
 
     go build -tags vivahead,dev -o /tmp/pshell-head ./cmd/pshell
     python3 tools/headless_drive.py /tmp/some-home commands.txt
@@ -106,7 +106,7 @@ def script_language(script: str, from_environment: str) -> str:
 
 def run(home: str, script: str, fail_fast: bool = False) -> int:
     os.makedirs(home, exist_ok=True)
-    data = os.path.join(home, "motty-data")
+    data = os.path.join(home, "pshell-data")
     os.makedirs(data, exist_ok=True)
     binary = BINARY
     env = dict(os.environ, VIVA_HEADLESS="1", HOME=home, PSHELL_DATA_DIR=data)

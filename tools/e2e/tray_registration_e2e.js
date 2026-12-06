@@ -3,7 +3,7 @@ import GLib from 'gi://GLib';
 import System from 'system';
 
 if (ARGV.length !== 1) {
-    printerr('usage: dbus-run-session -- gjs -m tray_registration_e2e.js /path/to/motty');
+    printerr('usage: dbus-run-session -- gjs -m tray_registration_e2e.js /path/to/pshell');
     System.exit(2);
 }
 

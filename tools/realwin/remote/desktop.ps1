@@ -22,7 +22,7 @@ public static class RW {
 $Work = Join-Path $env:USERPROFILE "mt-probe"
 $Scale = [RW]::GetDpiForSystem() / 96.0
 
-function Get-ProbeProcess([string]$Name = "motty-trace") { Get-Process $Name -ErrorAction SilentlyContinue | Select-Object -First 1 }
+function Get-ProbeProcess([string]$Name = "pshell-trace") { Get-Process $Name -ErrorAction SilentlyContinue | Select-Object -First 1 }
 
 function Foreground-Pid {
   $pidOut = 0

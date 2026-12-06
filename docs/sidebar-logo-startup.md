@@ -5,15 +5,15 @@ Verified on 2026-10-22. Companion Viva change: branch
 
 ## Ownership and cause
 
-Motty owns the embedded lockup, theme choice, and sidebar layout. Viva owns
-native image-resource residency and upload decisions. Motty pre-paints its
+pshell owns the embedded lockup, theme choice, and sidebar layout. Viva owns
+native image-resource residency and upload decisions. pshell pre-paints its
 canvas before opening an application-managed window. Viva reconciles that
 canvas, then paints again with the native text engine. When this second
 preparation pass changes text/layout but not the logo, the old painter marks
 the logo as retained even though the native renderer has received no pixels.
 Leaving the page and returning supplies the missing upload later.
 
-Viva now uploads every bitmap in the final initial frame. Motty needs no
+Viva now uploads every bitmap in the final initial frame. pshell needs no
 production-code change, navigation shim, redraw request, timer, or ID churn.
 The public driver's `Label.BitmapUpload` diagnostic lets the application test
 check the actual native upload decision, rather than just the presence of
@@ -23,7 +23,7 @@ image bytes in a canvas.
 
 - Viva's first-frame regression fails without the upload fix when the second
   preparation pass changes a caption but retains the bitmap.
-- Motty's real startup paint followed by `headless.Open` fails without the fix
+- pshell's real startup paint followed by `headless.Open` fails without the fix
   for both light and dark themes; with the fix the initial frame uploads the
   visible sidebar lockup without navigation. Advancing idle time causes no paint.
 - The macOS `vivahead` test sends the actual prepared window frame to the native
@@ -32,10 +32,10 @@ image bytes in a canvas.
 - A fresh temporary-home headless application launch and a light-theme relaunch
   both show the logo on their first screenshot, taken with `shot PATH now`.
   Both `layout` checks report zero problems.
-- The focused Viva and Motty startup tests also pass on the shared Debian 12
+- The focused Viva and pshell startup tests also pass on the shared Debian 12
   x86_64 and Windows 11 x86_64 machines without opening application windows.
 - Viva's full format/vet/test gates, headless vet, Windows vet, and WebAssembly
-  vet pass. Motty's full format/vet/test/race gates pass.
+  vet pass. pshell's full format/vet/test/race gates pass.
 
 Artifacts are preserved in the task worktree's `artifacts/` directory:
 first-frame screenshots, headless scripts/logs, before/after Metal results,
@@ -52,8 +52,8 @@ claim. The runtime painter gains no persistent field or cache. The diagnostic
 `app.Label` remains 184 bytes on arm64 because its new flag uses existing padding.
 Viva's idle-driver test verifies no added goroutines and no work after settling.
 
-Native stripped Motty builds (`go build -trimpath -ldflags='-s -w' ./cmd/pshell`)
-are 21,416,818 bytes before and after. Motty's warmed paint allocation test also
+Native stripped pshell builds (`go build -trimpath -ldflags='-s -w' ./cmd/pshell`)
+are 21,416,818 bytes before and after. pshell's warmed paint allocation test also
 passes. No new dependency, poller, timer, background worker, or frame request is
 introduced.
 

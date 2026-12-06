@@ -13,7 +13,7 @@ in a package.
 | `macos_dev_signing.sh` | Creates or reuses the private local macOS development identity, signs the executable, and verifies its identifier and certificate-bound designated requirement. `PSHELL_DEV_SIGN_IDENTITY` overrides the identity; `none` explicitly disables signing. |
 | `macos_dev_signing_integration_test.sh` | Opt-in real macOS Keychain test. It compiles two materially different probes, signs both with the development identity, and checks CDHash, requirement reuse, authorization reuse and rejection of an ad-hoc control in an isolated Keychain. |
 | `release.sh` | Builds the release packages, checksums, signing and optional upload. See `docs/release.md`. |
-| `realwin/` | Drives and times a probe build of Motty on a physical Windows machine over SSH, in the logged-in desktop session: scenarios, screenshots, and key-to-screen and frame-pacing traces from a patched scratch copy. Endpoint comes from a git-ignored `local.sh`. See `realwin/README.md`. |
+| `realwin/` | Drives and times a probe build of pshell on a physical Windows machine over SSH, in the logged-in desktop session: scenarios, screenshots, and key-to-screen and frame-pacing traces from a patched scratch copy. Endpoint comes from a git-ignored `local.sh`. See `realwin/README.md`. |
 | `testslice/` | Prints the `-run` pattern for one shard of a package's tests, picked by test-name hash, so `make race-workbench` can spread the workbench suite over the parallel jobs in `tests.yml`. |
 | `competitor_issues.py` | Fetches closed issues (and pull requests, dropped) from the Netcatty and NyaTerm repositories into JSON for requirement mining. `--state`, `--label`, `--summary`. |
 
@@ -21,7 +21,7 @@ Run the first two from the repository root.
 
 ## Linux tray registration
 
-`e2e/tray_registration_e2e.js` runs a real Motty executable against an isolated
+`e2e/tray_registration_e2e.js` runs a real pshell executable against an isolated
 session bus and a GLib StatusNotifier host. The host requests the icon and menu
 before acknowledging registration. Both must be readable without an unrelated
 bus event waking the application. The probe emits such an event afterward to
@@ -43,8 +43,8 @@ a real protocol and application check, not a GNOME Shell rendering check.
 ## Development launch and signing
 
 Use `make run` for one build and `make dev` for the edit loop. Development uses
-the platform's `motty-dev` directory and a separate system-secret namespace;
-release continues to use `motty`. Each default directory has its own
+the platform's `pshell-dev` directory and a separate system-secret namespace;
+release continues to use `pshell`. Each default directory has its own
 single-instance claim. An explicit `PSHELL_DATA_DIR` still wins, but two copies
 pointing at the same directory share a claim, not live cross-process refresh.
 The old `development_workspace` record remains readable for existing profiles.
@@ -75,7 +75,7 @@ PSHELL_IMPORT_SSH_PORT=22483 go test -tags 'dev vivahead' ./internal/workbench -
 
 On macOS, the standard entry initializes a private self-signed identity and
 private Keychain under
-`~/Library/Application Support/motty/development-signing` when needed. The first
+`~/Library/Application Support/pshell/development-signing` when needed. The first
 access may ask for system authorization. A later content-different rebuild
 signed with the same identity and an unlocked Keychain reuses that authorization;
 this is not a promise to suppress prompts after locking, ACL changes or an
@@ -90,7 +90,7 @@ warning. `go run -tags dev ./cmd/pshell` bypasses these helpers; `go run
 The helper preserves incomplete, expired, mismatched or interrupted signing
 material for manual repair. Do not delete the identity directory or rotate the
 vault key to avoid an authorization prompt. Inspect the reported path and
-configuration first; the integration test never reads the real `motty vault`
+configuration first; the integration test never reads the real `pshell vault`
 item, data key or release certificate. Run the real-keychain check only when
 explicitly intended:
 
@@ -172,13 +172,13 @@ because headless startup refuses the default directory. That file isolation is
 not system-secret isolation and does not make real credentials safe to test.
 
 `e2e/portable_e2e.py` runs a portable copy: the headless build is copied beside a
-`motty-data` folder and started without `PSHELL_DATA_DIR`. It checks that the data
+`pshell-data` folder and started without `PSHELL_DATA_DIR`. It checks that the data
 stays in that folder, that a password can be saved at once with its key in a
 `vault.key` file there, and that a restart signs in with it. Set `PSHELL_E2E_PORT` when the loopback SSH fixture is not on 2222.
 
-`e2e/run_agent_mcp_e2e.sh` runs everything for `motty mcp-serve` (the MCP server
+`e2e/run_agent_mcp_e2e.sh` runs everything for `pshell mcp-serve` (the MCP server
 that needs no window) by itself: it builds, starts a fixture, drives the window side
-(`agent_mcp_setup_e2e.txt`, `agent_mcp_activity_e2e.txt`) and the real `motty
+(`agent_mcp_setup_e2e.txt`, `agent_mcp_activity_e2e.txt`) and the real `pshell
 mcp-serve` over stdio (`agent_mcp_e2e.py`), with its own HOME and data directory.
 
 Fixtures:

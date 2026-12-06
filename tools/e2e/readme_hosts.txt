@@ -1,6 +1,6 @@
 # The README's host-list shot (assets/readme-hosts.png). The catalog it imports
 # is a fixture of demo hosts, not anyone's real network: the file is a normal
-# Motty host catalog, so the same path a reader uses to move a machine between
+# pshell host catalog, so the same path a reader uses to move a machine between
 # computers is the one that builds this picture.
 #
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell

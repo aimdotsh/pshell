@@ -11,7 +11,7 @@ type alice
 key tab
 type test-server-password
 key tab
-type motty/backup.mottybak
+type pshell/backup.pshellbak
 key tab
 type test-backup-password
 click "Save"

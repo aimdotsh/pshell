@@ -1,5 +1,5 @@
 {
-  "format": "motty-host-catalog",
+  "format": "pshell-host-catalog",
   "version": 4,
   "hosts": [
     {"id": "web-01", "label": "web-01", "group": "Production", "tags": ["nginx", "web"], "icon": "ubuntu", "address": "10.0.1.11", "user": "deploy", "port": 22, "color": "#3fb950"},

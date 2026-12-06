@@ -20,7 +20,7 @@
 # listener cell carries the "Remote · " prefix and is cut off at this width, and
 # a clipped address in the README reads as a defect rather than as the feature.
 #
-# Light is chosen in Settings rather than with the appearance line: Motty opens
+# Light is chosen in Settings rather than with the appearance line: pshell opens
 # pinned to dark and ignores the system appearance until the reader asks.
 #
 # Where a rule travels is chosen in the host picker, not left on the default:

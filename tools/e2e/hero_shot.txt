@@ -41,7 +41,7 @@
 # resize the panels, not text over text.
 #
 # For the light variant add `click "Switch to light theme"` after `appearance`
-# (appearance only changes the system setting, not Motty's theme), and shoot to
+# (appearance only changes the system setting, not pshell's theme), and shoot to
 # another path. Convert with: cwebp -q 88 -m 6 in.png -o out.webp
 resize 1400 875
 appearance dark

@@ -1,7 +1,7 @@
 # End to end: a VNC host reached through SSH, against the loopback SSH fixture
 # (port 2222, allowed to reach 127.0.0.1:5901) and a real VNC server there (see
 # tools/live/vnc_live.sh docker). The password of the fixture is "secret", the VNC
-# server's "motty-pw". The UI language of the machine decides the labels below;
+# server's "pshell-pw". The UI language of the machine decides the labels below;
 # these are the Chinese ones.
 #
 #   go build -tags vivahead -o /tmp/pshell-head ./cmd/pshell
@@ -45,7 +45,7 @@ waitfor "密码" 5000
 type secret
 key enter
 waitfor "VNC 127.0.0.1:5901" 8000
-type motty-pw
+type pshell-pw
 key enter
 waitfor "经 SSH" 8000
 settle 1000

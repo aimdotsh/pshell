@@ -23,7 +23,7 @@ codesign=/usr/bin/codesign
 root=$(mktemp -d)
 root_real=$(cd -P "$root" && pwd -P)
 keychain=$root/keychain/integration.keychain-db
-service=motty-dev-signing-integration
+service=pshell-dev-signing-integration
 account=probe-secret
 
 cleanup() {

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Manage Motty's private, persistent macOS development signing identity.
+# Manage pshell's private, persistent macOS development signing identity.
 #
 # The identity is deliberately separate from release certificates and from the
 # application vault. It proves only that successive local development builds
 # came from the same developer certificate.
 
 MDS_FORMAT=1
-MDS_IDENTIFIER=dev.motty.app.development
+MDS_IDENTIFIER=dev.pshell.app.development
 MDS_CONFIG_NAME=identity.conf
 MDS_KEYCHAIN_NAME=development-signing.keychain-db
 MDS_PASSWORD_NAME=keychain-password
 MDS_LOCK_NAME=init.lock
 
 mds_error() {
-	printf 'motty development signing: %s\n' "$*" >&2
+	printf 'pshell development signing: %s\n' "$*" >&2
 }
 
 mds_security() {
@@ -73,7 +73,7 @@ mds_prepare_directory() {
 			mds_error "HOME is unset; set PSHELL_DEV_SIGNING_DIR or restore the user configuration path"
 			return 1
 		fi
-		requested="$HOME/Library/Application Support/motty/development-signing"
+		requested="$HOME/Library/Application Support/pshell/development-signing"
 	}; fi
 	case "$requested" in
 	/*) ;;
@@ -494,8 +494,8 @@ distinguished_name = subject
 x509_extensions = signing
 
 [subject]
-CN = Motty Development Signing
-O = Motty Development
+CN = pshell Development Signing
+O = pshell Development
 
 [signing]
 basicConstraints = critical,CA:FALSE
@@ -517,7 +517,7 @@ EOF
 	}; fi
 	if ! mds_run_sensitive "packaging the development identity" \
 		mds_openssl pkcs12 -export -inkey "$key" -in "$certificate" \
-		-out "$p12" -name "Motty Development Signing" -passout "pass:$p12_password"; then {
+		-out "$p12" -name "pshell Development Signing" -passout "pass:$p12_password"; then {
 		return 1
 	}; fi
 	if ! mds_run_sensitive "creating the private development keychain" \
