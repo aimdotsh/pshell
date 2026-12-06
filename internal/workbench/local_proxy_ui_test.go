@@ -11,27 +11,30 @@ import (
 	"testing"
 )
 
-func TestDockerProxyCommandsNameTheCurrentDropInAndCleanTheLegacyOne(t *testing.T) {
-	config := localProxyDockerConfigCommand(7897)
+func TestDockerProxyCommandInstallsBeforeItCleansAndRestarts(t *testing.T) {
+	command := localProxyDockerConfigCommand(7897)
 	for _, want := range []string{
+		"pshell-proxy.conf.tmp",
+		"mv /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp /etc/systemd/system/docker.service.d/pshell-proxy.conf",
 		"rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf",
-		"pshell-proxy.conf",
 		"HTTP_PROXY=http://127.0.0.1:7897",
 		"HTTPS_PROXY=http://127.0.0.1:7897",
 	} {
-		if !strings.Contains(config, want) {
-			t.Fatalf("config command lacks %q:\n%s", want, config)
+		if !strings.Contains(command, want) {
+			t.Fatalf("config command lacks %q:\n%s", want, command)
 		}
 	}
-	if strings.Index(config, "motty-proxy.conf") < strings.Index(config, "pshell-proxy.conf") {
-		t.Fatal("the legacy drop-in is removed before the new one is written")
-	}
-	if strings.Index(config, "systemctl restart") < strings.Index(config, "rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf") {
-		t.Fatal("Docker is restarted before the legacy drop-in is removed")
+	write := strings.Index(command, "pshell-proxy.conf.tmp")
+	install := strings.Index(command, "mv /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp")
+	clean := strings.Index(command, "rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf")
+	restart := strings.Index(command, "systemctl restart docker")
+	if write < 0 || install < 0 || clean < 0 || restart < 0 || !(write < install && install < clean && clean < restart) {
+		t.Fatalf("order write=%d install=%d clean=%d restart=%d:\n%s", write, install, clean, restart, command)
 	}
 
 	restore := localProxyDockerRestoreCommand()
 	for _, want := range []string{
+		"rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp",
 		"rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf",
 		"rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf",
 	} {
@@ -44,10 +47,10 @@ func TestDockerProxyCommandsNameTheCurrentDropInAndCleanTheLegacyOne(t *testing.
 	}
 }
 
-// TestDockerProxyCommandKeepsTheLegacyDropInWhenTheWriteFails runs the command
-// the user copies with a sudo stand-in, so the ordering and the failed-write
-// branch are exercised instead of only their text.
-func TestDockerProxyCommandKeepsTheLegacyDropInWhenTheWriteFails(t *testing.T) {
+// TestDockerProxyCommandLeavesTheInstalledDropInIntact runs the command the user
+// copies with a sudo stand-in, so a partial write is exercised rather than only
+// its text.
+func TestDockerProxyCommandLeavesTheInstalledDropInIntact(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the copied command is a POSIX shell script, which a Windows test cannot run")
 	}
@@ -61,31 +64,34 @@ func TestDockerProxyCommandKeepsTheLegacyDropInWhenTheWriteFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	operations := filepath.Join(root, "operations.log")
-	newFile := filepath.Join(root, "pshell-proxy.conf")
-	oldFile := filepath.Join(root, "motty-proxy.conf")
 	sudo := `#!/bin/sh
 command_name=$1
 shift
 printf '%s\n' "$command_name" >>"$PSHELL_STUB_OPERATIONS"
+mapped() { printf '%s/%s' "$PSHELL_STUB_ROOT" "${1##*/}"; }
 case "$command_name" in
 mkdir)
 	exit 0
 	;;
 tee)
-	if [ "${PSHELL_STUB_FAIL_TEE:-0}" = 1 ]; then
-		cat >/dev/null
+	destination=$(mapped "$1")
+	if [ "${PSHELL_STUB_PARTIAL_WRITE:-0}" = 1 ]; then
+		content=$(cat)
+		printf '%s\n' "$content" | head -n 1 >"$destination"
 		exit 1
 	fi
-	cat >"$PSHELL_STUB_NEW_FILE"
+	cat >"$destination"
+	;;
+mv)
+	source=$(mapped "$1")
+	target=$(mapped "$2")
+	mv "$source" "$target"
 	;;
 rm)
 	for argument in "$@"; do
 		case "$argument" in
 		-*) ;;
-		*)
-			name=${argument##*/}
-			rm -f "$PSHELL_STUB_ROOT/$name"
-			;;
+		*) rm -f "$(mapped "$argument")" ;;
 		esac
 	done
 	;;
@@ -99,16 +105,15 @@ esac
 	if err := os.WriteFile(filepath.Join(bin, "sudo"), []byte(sudo), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	environment := func(failTee bool) []string {
+	environment := func(partialWrite bool) []string {
 		extra := map[string]string{
-			"PATH":                   bin + string(os.PathListSeparator) + os.Getenv("PATH"),
-			"PSHELL_STUB_OPERATIONS": operations,
-			"PSHELL_STUB_NEW_FILE":   newFile,
-			"PSHELL_STUB_ROOT":       root,
-			"PSHELL_STUB_FAIL_TEE":   "0",
+			"PATH":                      bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+			"PSHELL_STUB_OPERATIONS":    operations,
+			"PSHELL_STUB_ROOT":          root,
+			"PSHELL_STUB_PARTIAL_WRITE": "0",
 		}
-		if failTee {
-			extra["PSHELL_STUB_FAIL_TEE"] = "1"
+		if partialWrite {
+			extra["PSHELL_STUB_PARTIAL_WRITE"] = "1"
 		}
 		env := make([]string, 0, len(os.Environ())+len(extra))
 		for _, entry := range os.Environ() {
@@ -123,70 +128,90 @@ esac
 		}
 		return env
 	}
-	run := func(failTee bool) {
+	installed := filepath.Join(root, "pshell-proxy.conf")
+	legacy := filepath.Join(root, "motty-proxy.conf")
+	temporary := filepath.Join(root, "pshell-proxy.conf.tmp")
+	reset := func(t *testing.T) {
 		t.Helper()
-		if err := os.WriteFile(operations, nil, 0o600); err != nil {
+		for _, path := range []string{operations, temporary} {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(installed, []byte("previous\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		command := exec.Command(shell, "-c", localProxyDockerConfigCommand(7897))
-		command.Env = environment(failTee)
-		if output, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("running the proxy command: %v: %s", err, output)
+		if err := os.WriteFile(legacy, []byte("legacy\n"), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
+	run := func(t *testing.T, partialWrite bool) (string, error) {
+		t.Helper()
+		command := exec.Command(shell, "-c", localProxyDockerConfigCommand(7897))
+		command.Env = environment(partialWrite)
+		output, err := command.CombinedOutput()
+		recorded, readErr := os.ReadFile(operations)
+		if readErr != nil {
+			t.Fatalf("the command ran without a sudo stand-in: %v\n%s", readErr, output)
+		}
+		return string(recorded), err
+	}
 
-	t.Run("successful write", func(t *testing.T) {
-		if err := os.WriteFile(oldFile, []byte("legacy\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		run(false)
-		written, err := os.ReadFile(newFile)
+	t.Run("successful install", func(t *testing.T) {
+		reset(t)
+		recorded, err := run(t, false)
 		if err != nil {
-			t.Fatalf("the new drop-in was not written: %v", err)
+			t.Fatalf("the command failed: %v\n%s", err, recorded)
 		}
-		if !strings.Contains(string(written), "HTTP_PROXY=http://127.0.0.1:7897") ||
-			!strings.Contains(string(written), "HTTPS_PROXY=http://127.0.0.1:7897") {
-			t.Fatalf("the new drop-in lacks the proxy environment:\n%s", written)
-		}
-		if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
-			t.Fatalf("the legacy drop-in remains after a successful write: %v", err)
-		}
-		recorded, err := os.ReadFile(operations)
+		content, err := os.ReadFile(installed)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("the drop-in was not installed: %v", err)
 		}
-		order := string(recorded)
-		if strings.Index(order, "tee") > strings.Index(order, "rm") {
-			t.Fatalf("the legacy drop-in was removed before the new one was written:\n%s", order)
+		if !strings.Contains(string(content), "HTTP_PROXY=http://127.0.0.1:7897") ||
+			!strings.Contains(string(content), "HTTPS_PROXY=http://127.0.0.1:7897") {
+			t.Fatalf("the installed drop-in lacks the proxy environment:\n%s", content)
 		}
-		if strings.Count(order, "systemctl") != 2 {
-			t.Fatalf("Docker was not reloaded and restarted exactly once:\n%s", order)
+		if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+			t.Fatalf("the legacy drop-in remains: %v", err)
 		}
-		if strings.Index(order, "systemctl") < strings.Index(order, "rm") {
-			t.Fatalf("Docker was restarted before the legacy drop-in was removed:\n%s", order)
+		if _, err := os.Stat(temporary); !os.IsNotExist(err) {
+			t.Fatalf("the temporary file remains: %v", err)
+		}
+		teeAt := strings.Index(recorded, "tee")
+		installAt := strings.Index(recorded, "mv")
+		cleanAt := strings.Index(recorded, "rm")
+		if teeAt < 0 || installAt < 0 || cleanAt < 0 || !(teeAt < installAt && installAt < cleanAt) {
+			t.Fatalf("operations out of order:\n%s", recorded)
+		}
+		if strings.Count(recorded, "systemctl") != 2 {
+			t.Fatalf("Docker was not reloaded and restarted once:\n%s", recorded)
+		}
+		if strings.Index(recorded, "systemctl") < cleanAt {
+			t.Fatalf("Docker was restarted before the legacy drop-in was removed:\n%s", recorded)
 		}
 	})
 
-	t.Run("failed write", func(t *testing.T) {
-		if err := os.Remove(newFile); err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
+	t.Run("a partial write keeps the installed drop-in", func(t *testing.T) {
+		reset(t)
+		recorded, err := run(t, true)
+		if err == nil {
+			t.Fatalf("a failed write returned success:\n%s", recorded)
 		}
-		if err := os.WriteFile(oldFile, []byte("legacy\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		run(true)
-		if _, err := os.Stat(oldFile); err != nil {
-			t.Fatalf("a failed write removed the legacy drop-in: %v", err)
-		}
-		if _, err := os.Stat(newFile); !os.IsNotExist(err) {
-			t.Fatalf("a failed write still produced the new drop-in: %v", err)
-		}
-		recorded, err := os.ReadFile(operations)
+		content, err := os.ReadFile(installed)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(recorded), "rm") || strings.Contains(string(recorded), "systemctl") {
-			t.Fatalf("a failed write still cleaned up or restarted Docker:\n%s", recorded)
+		if string(content) != "previous\n" {
+			t.Fatalf("a failed write damaged the installed drop-in: %q", content)
+		}
+		if _, err := os.Stat(legacy); err != nil {
+			t.Fatalf("a failed write removed the legacy drop-in: %v", err)
+		}
+		if _, err := os.Stat(temporary); !os.IsNotExist(err) {
+			t.Fatalf("a failed write left the temporary file: %v", err)
+		}
+		if strings.Contains(recorded, "mv") || strings.Contains(recorded, "systemctl") {
+			t.Fatalf("a failed write installed the file or restarted Docker:\n%s", recorded)
 		}
 	})
 }

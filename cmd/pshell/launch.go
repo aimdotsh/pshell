@@ -272,6 +272,29 @@ func claimLaunch(dataDir string, args []string, onLaunch func([]string)) (primar
 	return primary, claim, nil
 }
 
+// startupEntry is the order of the first steps of a run: claim the running
+// copy, and only then move a profile an earlier version left in the default
+// place to the current name.
+//
+// The order is what keeps two copies apart. The claim of the default location
+// names the application, not the directory the profile lives in, so the claim
+// stays the same while the profile moves. A second copy finds the claim taken,
+// hands off and exits without touching the directory this one uses.
+//
+// A move that fails ends the run: the earlier profile is left as it is, and the
+// next start tries the move again.
+func startupEntry(claim func() (bool, *singleinstance.Instance, error), migrate func() error) (bool, *singleinstance.Instance, error) {
+	primary, instance, err := claim()
+	if err != nil || !primary {
+		return primary, instance, err
+	}
+	if err := migrate(); err != nil {
+		instance.Close()
+		return false, nil, err
+	}
+	return true, instance, nil
+}
+
 // headlessClaim permits a headless test run to skip the desktop claim only when
 // it names a data directory other than the user's. HOME isolation alone is not
 // enough: it does not isolate the system keychain.

@@ -677,12 +677,13 @@ func localProxyDockerConfigCommand(port uint16) string {
 	if port == 0 {
 		return ""
 	}
-	// The new drop-in is written first. A failed write keeps the legacy file and
-	// leaves Docker untouched, so the working proxy is never removed; the old
-	// file is cleaned and Docker reloaded only after the new one is installed.
-	return fmt.Sprintf("if sudo mkdir -p /etc/systemd/system/docker.service.d &&\nsudo tee /etc/systemd/system/docker.service.d/pshell-proxy.conf >/dev/null <<'EOF'\n[Service]\nEnvironment=\"HTTP_PROXY=http://127.0.0.1:%d\"\nEnvironment=\"HTTPS_PROXY=http://127.0.0.1:%d\"\nEOF\nthen\nsudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf &&\nsudo systemctl daemon-reload && sudo systemctl restart docker\nfi", port, port)
+	// The new drop-in is written beside its destination and moved into place, so
+	// a write that fails part way leaves the installed drop-in untouched. Only a
+	// successful install removes the legacy drop-in and reloads Docker, and a
+	// failed write reports the failure instead of returning success.
+	return fmt.Sprintf("if sudo mkdir -p /etc/systemd/system/docker.service.d &&\nsudo tee /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp >/dev/null <<'EOF'\n[Service]\nEnvironment=\"HTTP_PROXY=http://127.0.0.1:%d\"\nEnvironment=\"HTTPS_PROXY=http://127.0.0.1:%d\"\nEOF\nthen\nsudo mv /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp /etc/systemd/system/docker.service.d/pshell-proxy.conf &&\nsudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf &&\nsudo systemctl daemon-reload && sudo systemctl restart docker\nelse\nsudo rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp\nfalse\nfi", port, port)
 }
 
 func localProxyDockerRestoreCommand() string {
-	return "sudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf\nsudo rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf\nsudo systemctl daemon-reload && sudo systemctl restart docker"
+	return "sudo rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf.tmp &&\nsudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf &&\nsudo rm -f /etc/systemd/system/docker.service.d/pshell-proxy.conf &&\nsudo systemctl daemon-reload && sudo systemctl restart docker"
 }
