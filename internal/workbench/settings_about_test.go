@@ -162,9 +162,11 @@ func TestTheUpdateSectionOpensTheOfficialDownloadPageWithoutChecking(t *testing.
 	options := testOptions(t)
 	var opened []string
 	options.OpenURL = func(url string) error { opened = append(opened, url); return nil }
-	checks := 0
+	// A release feed, so that a check asked for anywhere would have an answer
+	// to give. The assertion below reads the state, not the answer: a check
+	// marks the state before it asks the feed, so a check that was started is
+	// already visible while its answer is still on its way.
 	options.CheckUpdate = func(*http.Client) (update.Release, error) {
-		checks++
 		return update.Release{}, nil
 	}
 	state := newTestState(t, options)
@@ -203,7 +205,14 @@ func TestTheUpdateSectionOpensTheOfficialDownloadPageWithoutChecking(t *testing.
 	if !reflect.DeepEqual(opened, []string{"https://pshell.liups.com/zh/download/"}) {
 		t.Fatalf("opened %v, want the official download page", opened)
 	}
-	if checks != 0 {
-		t.Fatalf("opening the download page started %d release checks", checks)
+	// The serial counts the checks that were started and never goes back, so
+	// this reads a check that was asked for even when its answer is still on
+	// its way.
+	if state.update.checkSerial != 0 || state.update.checking {
+		t.Fatalf("the update section started a release check: serial %d, checking %v",
+			state.update.checkSerial, state.update.checking)
+	}
+	if state.update.available || state.update.release.Version != "" {
+		t.Fatalf("the update section learned about a release: %+v", state.update.release)
 	}
 }

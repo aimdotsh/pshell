@@ -377,6 +377,38 @@ func TestTheAutoCheckRunsAtStartup(t *testing.T) {
 	}
 }
 
+// The production build injects no release feed, so the guard that arms the
+// automatic check at startup cannot fire: the window comes up without a timer
+// and without a request. A feed is a test seam, and only there does the
+// automatic check run.
+func TestTheAutomaticCheckNeverStartsWithoutAReleaseFeed(t *testing.T) {
+	options := testOptions(t) // the production options: no release feed
+	state := newTestState(t, options)
+	state.Wake()
+	if state.updateStarted {
+		t.Fatal("the automatic check started without a release feed")
+	}
+	if state.update.timer != nil {
+		t.Fatal("an automatic check was scheduled without a release feed")
+	}
+	if state.update.checkSerial != 0 || state.update.checking {
+		t.Fatalf("a release check was asked for: serial %d, checking %v",
+			state.update.checkSerial, state.update.checking)
+	}
+
+	// The same window with a feed injected does arm the check: the guard, not
+	// the absence of a setting, is what keeps the production build quiet.
+	fed := testOptions(t)
+	fed.CheckUpdate = func(*http.Client) (update.Release, error) {
+		return update.Release{}, nil
+	}
+	other := newTestState(t, fed)
+	other.Wake()
+	if !other.updateStarted || other.update.timer == nil {
+		t.Fatal("a window with a release feed did not arm the automatic check")
+	}
+}
+
 func TestTheAutoCheckAsksAgainAfterItsInterval(t *testing.T) {
 	_, options := newWorld(t)
 	options.Invalidate = func() {}
