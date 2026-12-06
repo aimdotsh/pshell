@@ -541,6 +541,8 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 				log.Printf("pshell: external agent access: %v", err)
 			}
 		},
+		// 离线加固：应用不注入更新源回调，启动时不会发起任何在线更新检查
+		CheckUpdate: nil,
 	})
 	if place.adopt != nil {
 		place.adopt(state)

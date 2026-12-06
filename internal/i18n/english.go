@@ -2624,8 +2624,6 @@ var englishTools = ToolsMessages{
 	GeneralRelaunchRaise:            "Show existing window",
 	GeneralRelaunchNewWindow:        "New window",
 	GeneralUpdate:                   "Check for updates",
-	GeneralUpdateDescription:        "Looks for a newer version on GitHub and opens its download page. Nothing is installed for you.",
-	GeneralUpdateCheck:              "Check now",
 	GeneralUpdateDirectRetry:        "Retry directly",
 	GeneralUpdateDirectRetryNote:    "Retrying directly skips the system proxy for this attempt.",
 	GeneralUpdateDownload:           "Download",
@@ -2633,8 +2631,6 @@ var englishTools = ToolsMessages{
 	GeneralUpdateSourceDescription:  "Where checks and downloads go. CNB is the copy for mainland China; the official mirror answers when it cannot.",
 	GeneralUpdateSourceOfficial:     "Official mirror",
 	GeneralUpdateSourceCNB:          "CNB",
-	GeneralUpdateStartup:            "Check automatically",
-	GeneralUpdateStartupDescription: "Look for a newer version five seconds after starting, then every hour. The check lets the download host see your address.",
 	UpdateChecking:                  "Checking for updates…",
 	UpdateLatestFmt:                 "pshell %s is the newest version.",
 	UpdateAvailableFmt:              "pshell %s is available.",
@@ -2655,7 +2651,6 @@ var englishTools = ToolsMessages{
 	UpdateWhyNoPackage:              "This release has no package for this system.",
 	UpdateWhyPackageUnknown:         "pshell could not verify a package for this system. Try again in a moment, or download it from the release page.",
 	UpdateWhyUnsigned:               "This release is not signed for in-place installation; download it from the release page.",
-	GeneralUpdateInstall:            "Update",
 	UpdateNoticeDetail:              "Your sessions are not interrupted. Update whenever you are ready.",
 	UpdateNoticeAction:              "View",
 	UpdateConfirmTitle:              "Install the update and restart?",
@@ -3254,6 +3249,10 @@ var englishAbout = AboutMessages{
 	Runtime:          "Runtime",
 
 	UpdateTitle: "Updates",
+
+	UpdateDownload:       "Official download",
+	UpdateOffline:        "This offline build never checks online for updates and never downloads in the background. To upgrade, download the package from the official site by hand and verify its SHA-256.",
+	UpdateDownloadAction: "Open the download page",
 
 	CopyRow:         "Copy version info",
 	CopyDescription: "Version, platform and commit for a bug report.",

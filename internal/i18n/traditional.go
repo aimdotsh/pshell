@@ -2623,8 +2623,6 @@ var traditionalTools = ToolsMessages{
 	GeneralRelaunchRaise:            "顯示現有視窗",
 	GeneralRelaunchNewWindow:        "新增視窗",
 	GeneralUpdate:                   "檢查更新",
-	GeneralUpdateDescription:        "到 GitHub 查詢新版本並開啟下載頁，不會替你安裝任何東西。",
-	GeneralUpdateCheck:              "立即檢查",
 	GeneralUpdateDirectRetry:        "直連重試",
 	GeneralUpdateDirectRetryNote:    "直連重試將在本次嘗試中繞過系統代理。",
 	GeneralUpdateDownload:           "下載",
@@ -2632,8 +2630,6 @@ var traditionalTools = ToolsMessages{
 	GeneralUpdateSourceDescription:  "檢查和下載使用的位址。CNB 是中國大陸的鏡像；無法使用時會自動回到官方來源。",
 	GeneralUpdateSourceOfficial:     "官方鏡像",
 	GeneralUpdateSourceCNB:          "CNB",
-	GeneralUpdateStartup:            "自動檢查",
-	GeneralUpdateStartupDescription: "啟動五秒後查詢新版本，之後每小時一次。檢查會讓下載主機看到你的位址。",
 	UpdateChecking:                  "正在檢查更新…",
 	UpdateLatestFmt:                 "pshell %s 已是最新版本。",
 	UpdateAvailableFmt:              "pshell %s 可更新。",
@@ -2654,7 +2650,6 @@ var traditionalTools = ToolsMessages{
 	UpdateWhyNoPackage:              "此版本沒有適用於目前系統的安裝包。",
 	UpdateWhyPackageUnknown:         "暫時無法確認此版本是否有適用於目前系統的安裝包，請稍後重試，或從釋出頁下載。",
 	UpdateWhyUnsigned:               "此版本沒有用於自更新的簽名，請從下載頁安裝。",
-	GeneralUpdateInstall:            "更新",
 	UpdateNoticeDetail:              "不會打斷目前連線，準備好時再更新即可。",
 	UpdateNoticeAction:              "查看",
 	UpdateConfirmTitle:              "安裝更新並重啟？",
@@ -3253,6 +3248,10 @@ var traditionalAbout = AboutMessages{
 	Runtime:          "執行時",
 
 	UpdateTitle: "更新",
+
+	UpdateDownload:       "官網下載",
+	UpdateOffline:        "離線定製版不做線上檢查，也不會在背景下載。升級請手動到官網下載安裝包，並核對 SHA-256。",
+	UpdateDownloadAction: "前往官網下載",
 
 	CopyRow:         "複製版本資訊",
 	CopyDescription: "版本、平台和提交號，方便寫進 Issue。",

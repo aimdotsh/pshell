@@ -25,6 +25,10 @@ const (
 	aboutRepoURL     = "https://github.com/aimdotsh/pshell"
 	aboutUpstreamURL = "https://github.com/t8y2/motty"
 	aboutVivaURL     = "https://vivaui.dev"
+	// aboutDownloadURL is where the packages of every release are published.
+	// This build never asks whether a newer one exists, so the update group
+	// sends the user here to fetch the package by hand and check its SHA-256.
+	aboutDownloadURL = "https://pshell.liups.com/zh/download/"
 )
 
 // linkMark is how a place to go is drawn: the glyph and its size, the chip it

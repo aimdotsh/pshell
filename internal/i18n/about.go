@@ -22,6 +22,13 @@ type AboutMessages struct {
 	// the facts describe.
 	UpdateTitle string
 
+	// This build never asks a release feed whether a newer version exists, so
+	// the update group says so and sends the user to the official download
+	// page instead of pretending to check.
+	UpdateDownload       string // the row's name
+	UpdateOffline        string // what the row says about this build
+	UpdateDownloadAction string // the button's label
+
 	// Copying those facts for a bug report.
 	CopyRow         string
 	CopyDescription string

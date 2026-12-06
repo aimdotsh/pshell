@@ -2624,8 +2624,6 @@ var chineseTools = ToolsMessages{
 	GeneralRelaunchRaise:            "显示已有窗口",
 	GeneralRelaunchNewWindow:        "新建窗口",
 	GeneralUpdate:                   "检查更新",
-	GeneralUpdateDescription:        "到 GitHub 查找新版本并打开下载页,不会替你安装任何东西。",
-	GeneralUpdateCheck:              "立即检查",
 	GeneralUpdateDirectRetry:        "直连重试",
 	GeneralUpdateDirectRetryNote:    "直连重试将在本次尝试中绕过系统代理。",
 	GeneralUpdateDownload:           "下载",
@@ -2633,8 +2631,6 @@ var chineseTools = ToolsMessages{
 	GeneralUpdateSourceDescription:  "检查和下载使用的地址。CNB 是中国大陆的镜像；它不可用时自动回到官方源。",
 	GeneralUpdateSourceOfficial:     "官方镜像",
 	GeneralUpdateSourceCNB:          "CNB",
-	GeneralUpdateStartup:            "自动检查",
-	GeneralUpdateStartupDescription: "启动五秒后查找新版本，之后每小时一次。检查会让下载主机看到你的地址。",
 	UpdateChecking:                  "正在检查更新…",
 	UpdateLatestFmt:                 "pshell %s 已是最新版本。",
 	UpdateAvailableFmt:              "pshell %s 可更新。",
@@ -2655,7 +2651,6 @@ var chineseTools = ToolsMessages{
 	UpdateWhyNoPackage:              "此版本没有适用于当前系统的安装包。",
 	UpdateWhyPackageUnknown:         "暂时无法确认此版本是否有适用于当前系统的安装包，请稍后重试，或从发布页下载。",
 	UpdateWhyUnsigned:               "此版本没有用于自更新的签名，请从下载页安装。",
-	GeneralUpdateInstall:            "更新",
 	UpdateNoticeDetail:              "不会打断当前会话，准备好时再更新即可。",
 	UpdateNoticeAction:              "查看",
 	UpdateConfirmTitle:              "安装更新并重启？",
@@ -3254,6 +3249,10 @@ var chineseAbout = AboutMessages{
 	Runtime:          "运行时",
 
 	UpdateTitle: "更新",
+
+	UpdateDownload:       "官网下载",
+	UpdateOffline:        "离线定制版不做在线检查，也不会在后台下载。升级请手动到官网下载安装包，并核对 SHA-256。",
+	UpdateDownloadAction: "前往官网下载",
 
 	CopyRow:         "复制版本信息",
 	CopyDescription: "版本、平台和提交号，方便写进 Issue。",
