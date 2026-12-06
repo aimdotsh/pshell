@@ -677,9 +677,10 @@ func localProxyDockerConfigCommand(port uint16) string {
 	if port == 0 {
 		return ""
 	}
-	// The drop-in an earlier version wrote is removed first, so two files cannot
-	// set different proxies.
-	return fmt.Sprintf("sudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf\nsudo mkdir -p /etc/systemd/system/docker.service.d\nsudo tee /etc/systemd/system/docker.service.d/pshell-proxy.conf >/dev/null <<'EOF'\n[Service]\nEnvironment=\"HTTP_PROXY=http://127.0.0.1:%d\"\nEnvironment=\"HTTPS_PROXY=http://127.0.0.1:%d\"\nEOF\nsudo systemctl daemon-reload && sudo systemctl restart docker", port, port)
+	// The new drop-in is written first. A failed write keeps the legacy file and
+	// leaves Docker untouched, so the working proxy is never removed; the old
+	// file is cleaned and Docker reloaded only after the new one is installed.
+	return fmt.Sprintf("if sudo mkdir -p /etc/systemd/system/docker.service.d &&\nsudo tee /etc/systemd/system/docker.service.d/pshell-proxy.conf >/dev/null <<'EOF'\n[Service]\nEnvironment=\"HTTP_PROXY=http://127.0.0.1:%d\"\nEnvironment=\"HTTPS_PROXY=http://127.0.0.1:%d\"\nEOF\nthen\nsudo rm -f /etc/systemd/system/docker.service.d/motty-proxy.conf &&\nsudo systemctl daemon-reload && sudo systemctl restart docker\nfi", port, port)
 }
 
 func localProxyDockerRestoreCommand() string {

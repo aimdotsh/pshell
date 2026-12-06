@@ -351,6 +351,23 @@ count_command() {
 	awk -v command_name="$command_name" '$0 == command_name { n++ } END { print n + 0 }' "$PSHELL_STUB_OPS"
 }
 
+# write_legacy_identity lays down the material and identity.conf an earlier
+# version left behind, and prints the resolved directory holding it.
+write_legacy_identity() {
+	local dir=$1 identifier=$2 resolved
+	mkdir -p "$dir"
+	chmod 700 "$dir"
+	resolved=$(cd -P "$dir" && pwd -P)
+	: >"$resolved/development-signing.keychain-db"
+	chmod 600 "$resolved/development-signing.keychain-db"
+	printf 'SECRET_LEGACY_KEYCHAIN_PASSWORD\n' >"$resolved/keychain-password"
+	chmod 600 "$resolved/keychain-password"
+	printf 'format=%s\nidentifier=%s\nkeychain=%s\nidentity_sha1=%s\ncertificate_sha256=%s\n' \
+		"$MDS_FORMAT" "$identifier" "$resolved/development-signing.keychain-db" "$identity" "$fingerprint" >"$resolved/identity.conf"
+	chmod 600 "$resolved/identity.conf"
+	printf '%s\n' "$resolved"
+}
+
 # First creation, reuse, permissions, saved binding data and readable logs.
 new_case create-reuse
 ensure "$PSHELL_CASE/create.log"
@@ -382,6 +399,64 @@ assert_eq "$(count_command create-keychain)" 1 "reuse must not create another ke
 assert_eq "$(count_command openssl-req)" 1 "reuse must not generate another certificate"
 assert_eq "$(count_command add-trusted-cert)" 0 "reuse must not alter trust settings"
 assert_eq "$(grep -Fxc "\"$resolved/development-signing.keychain-db\"" "$PSHELL_STUB_SEARCH")" 1 "deduplicated search-list entry"
+
+# An identity created under the earlier default location is reused where it is,
+# so its certificate and the designated requirement it signed with keep working
+# without creating fresh material or re-authorizing the keychain.
+new_case legacy-default
+unset PSHELL_DEV_SIGNING_DIR
+export HOME="$PSHELL_CASE/home"
+legacy=$(write_legacy_identity "$HOME/Library/Application Support/motty/development-signing" "$MDS_LEGACY_IDENTIFIER")
+ensure "$PSHELL_CASE/legacy.log"
+assert_eq "$ENSURE_RC" 0 "legacy default identity reuse"
+assert_eq "$MDS_SIGNING_DIR" "$legacy" "legacy identity stays where it was"
+assert_eq "$MDS_SIGNING_IDENTIFIER" "$MDS_LEGACY_IDENTIFIER" "legacy signing identifier"
+assert_eq "$(count_command create-keychain)" 0 "legacy reuse must not create a keychain"
+assert_eq "$(count_command openssl-req)" 0 "legacy reuse must not create a certificate"
+assert_eq "$(count_command add-trusted-cert)" 0 "legacy reuse must not change trust settings"
+assert_absent "$HOME/Library/Application Support/pshell/development-signing"
+assert_not_contains "$(cat "$PSHELL_CASE/legacy.log")" "SECRET_LEGACY_KEYCHAIN_PASSWORD" "legacy keychain password output"
+printf '#!/bin/sh\n' >"$PSHELL_CASE/pshell-dev"
+chmod +x "$PSHELL_CASE/pshell-dev"
+set +e
+macos_dev_signing_sign "$PSHELL_CASE/pshell-dev" >"$PSHELL_CASE/legacy-sign.log" 2>&1
+sign_rc=$?
+set -e
+assert_eq "$sign_rc" 0 "legacy default identity signing"
+assert_contains "$(cat "$PSHELL_STUB_SIGN_ARGS")" "identifier \"dev.motty.app.development\" and certificate leaf = H\"$certificate_sha1\"" "legacy designated requirement"
+assert_contains "$(cat "$PSHELL_STUB_VERIFY_ARGS")" "identifier \"dev.motty.app.development\" and certificate leaf = H\"$certificate_sha1\"" "legacy verification requirement"
+assert_eq "$(count_command create-keychain)" 0 "legacy signing must not create a keychain"
+
+# A new-path identity that already exists still wins over the legacy one.
+new_case existing-new-wins
+unset PSHELL_DEV_SIGNING_DIR
+export HOME="$PSHELL_CASE/home"
+write_legacy_identity "$HOME/Library/Application Support/motty/development-signing" "$MDS_LEGACY_IDENTIFIER" >/dev/null
+current_identity=$(write_legacy_identity "$HOME/Library/Application Support/pshell/development-signing" "$MDS_IDENTIFIER")
+ensure "$PSHELL_CASE/new-wins.log"
+assert_eq "$ENSURE_RC" 0 "existing new identity reuse"
+assert_eq "$MDS_SIGNING_DIR" "$current_identity" "an existing new identity wins"
+assert_eq "$MDS_SIGNING_IDENTIFIER" "$MDS_IDENTIFIER" "new identity keeps its identifier"
+assert_eq "$(count_command create-keychain)" 0 "existing new identity must not create a keychain"
+
+# An explicit old path is accepted for the same reason: the saved identifier is
+# the identity's own, not a reason to reject it.
+new_case legacy-explicit
+legacy=$(write_legacy_identity "$PSHELL_SIGNING_DIR" "$MDS_LEGACY_IDENTIFIER")
+ensure "$PSHELL_CASE/legacy-explicit.log"
+assert_eq "$ENSURE_RC" 0 "explicit legacy identity reuse"
+assert_eq "$MDS_SIGNING_DIR" "$legacy" "explicit legacy identity directory"
+assert_eq "$MDS_SIGNING_IDENTIFIER" "$MDS_LEGACY_IDENTIFIER" "explicit legacy signing identifier"
+assert_eq "$(count_command create-keychain)" 0 "explicit legacy reuse must not create a keychain"
+assert_eq "$(count_command openssl-req)" 0 "explicit legacy reuse must not create a certificate"
+
+# An identifier that belongs to neither name is still refused.
+new_case unknown-identifier
+write_legacy_identity "$PSHELL_SIGNING_DIR" "dev.example.app.development" >/dev/null
+ensure "$PSHELL_CASE/unknown.log"
+assert_eq "$ENSURE_RC" 1 "unknown saved identifier"
+assert_contains "$(cat "$PSHELL_CASE/unknown.log")" "unknown identifier" "unknown identifier diagnosis"
+assert_eq "$(count_command create-keychain)" 0 "an unknown identifier must not create a keychain"
 
 # An existing entry that is not first must be moved to the front without
 # recreating the identity.

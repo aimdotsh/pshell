@@ -67,6 +67,16 @@ func main() {
 		os.Exit(runInstallDeb(os.Args[2:]))
 	}
 	args, background := launchArguments(os.Args[1:])
+	// Move a profile left under the earlier default name before any window opens
+	// it. On a failed move the legacy directory is used for this run, so the
+	// saved data is still read and the next start can try again.
+	if fallback, err := migrateLegacyDataDirectory(); err != nil {
+		log.Printf("pshell: moving the earlier data directory: %v", err)
+		if fallback != "" {
+			log.Printf("pshell: reading the earlier data directory at %s", fallback)
+			datadir.UseProfile(datadir.Location{Dir: fallback})
+		}
+	}
 	location := datadir.Current()
 	// A second launch hands what it was asked to open to the copy that runs, and
 	// exits. A headless test run is its own world and never meets the real one.

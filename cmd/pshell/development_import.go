@@ -31,7 +31,7 @@ func developmentImportDirectory(config string) string {
 	if info, err := os.Stat(filepath.Join(current, "config.db")); err == nil && !info.IsDir() {
 		return current
 	}
-	legacy := filepath.Join(config, "motty")
+	legacy := filepath.Join(config, legacyDataName)
 	if info, err := os.Stat(filepath.Join(legacy, "config.db")); err == nil && !info.IsDir() {
 		return legacy
 	}
