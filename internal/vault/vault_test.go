@@ -657,7 +657,7 @@ func legacyVault(t *testing.T, password string, secrets map[string]string) strin
 		t.Fatal(err)
 	}
 	nonce := bytes.Repeat([]byte{9}, gcm.NonceSize())
-	file := fileData{Version: fileVersion, KDF: &params, WrappedKey: gcm.Seal(nonce, nonce, key, []byte(wrapAssociated))}
+	file := fileData{Version: fileVersion, KDF: &params, WrappedKey: gcm.Seal(nonce, nonce, key, []byte(legacyWrapAssociated))}
 	for name, value := range secrets {
 		sealed, err := seal(key, plainRecord{Name: name, Value: value, Stamp: "s1"})
 		if err != nil {

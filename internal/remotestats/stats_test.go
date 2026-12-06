@@ -138,8 +138,8 @@ func TestWorkerRunsOneFixedCommandAndSamplesFromTheSecondReading(t *testing.T) {
 	firstSampleRead := make(chan struct{})
 	worker := start(streamFunc(func(ctx context.Context, got string, limit int, line func([]byte) bool) error {
 		commands.Add(1)
-		if !strings.Contains(got, "# motty-stats-v2") || limit != maxLineBytes {
-			t.Errorf("command marker=%v limit=%d", strings.Contains(got, "# motty-stats-v2"), limit)
+		if !strings.Contains(got, "# pshell-stats-v2") || limit != maxLineBytes {
+			t.Errorf("command marker=%v limit=%d", strings.Contains(got, "# pshell-stats-v2"), limit)
 		}
 		if !line([]byte(reading(1))) || !line([]byte(reading(2))) {
 			return nil

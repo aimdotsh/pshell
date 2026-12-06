@@ -23,7 +23,7 @@ func TestAgentOverANamedPipe(t *testing.T) {
 	if err := keyring.Add(agent.AddedKey{PrivateKey: private, Comment: "pipe-key"}); err != nil {
 		t.Fatal(err)
 	}
-	address := fmt.Sprintf(`\\.\pipe\motty-agent-test-%d`, os.Getpid())
+	address := fmt.Sprintf(`\\.\pipe\pshell-agent-test-%d`, os.Getpid())
 	listener, err := winio.ListenPipe(address, nil)
 	if err != nil {
 		t.Fatal(err)

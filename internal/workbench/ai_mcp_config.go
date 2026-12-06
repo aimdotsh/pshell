@@ -89,16 +89,16 @@ func aiMCPConfig(client aiMCPClient, endpoint, token string) string {
 	case aiMCPClaude:
 		return fmt.Sprintf(aiMCPClientFormat, endpoint, token)
 	case aiMCPCodeBuddy:
-		return fmt.Sprintf("codebuddy mcp add --scope local --transport http --header \"Authorization: Bearer %s\" -- motty %s", token, endpoint)
+		return fmt.Sprintf("codebuddy mcp add --scope local --transport http --header \"Authorization: Bearer %s\" -- pshell %s", token, endpoint)
 	case aiMCPCodex:
 		// JSON string escaping is also valid for TOML basic strings.
 		url, _ := json.Marshal(endpoint)
 		auth, _ := json.Marshal("Bearer " + token)
-		return fmt.Sprintf("[mcp_servers.motty]\nurl = %s\nhttp_headers = { Authorization = %s }", url, auth)
+		return fmt.Sprintf("[mcp_servers.pshell]\nurl = %s\nhttp_headers = { Authorization = %s }", url, auth)
 	case aiMCPDeepSeek:
 		url, _ := json.Marshal(endpoint)
 		auth, _ := json.Marshal("Bearer " + token)
-		return fmt.Sprintf("- insert:\n    - id: mcp-motty\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: motty\n        transport: streamable-http\n        url: %s\n        headers:\n          Authorization: %s", url, auth)
+		return fmt.Sprintf("- insert:\n    - id: mcp-pshell\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: pshell\n        transport: streamable-http\n        url: %s\n        headers:\n          Authorization: %s", url, auth)
 	}
 	server := map[string]any{"url": endpoint, "headers": map[string]string{"Authorization": "Bearer " + token}}
 	root := "mcpServers"
@@ -113,7 +113,7 @@ func aiMCPConfig(client aiMCPClient, endpoint, token string) string {
 		server["type"], server["enabled"], server["oauth"] = "remote", true, false
 	case aiMCPCherry:
 		delete(server, "url")
-		server["baseUrl"], server["type"], server["name"] = endpoint, "streamableHttp", "motty"
+		server["baseUrl"], server["type"], server["name"] = endpoint, "streamableHttp", "pshell"
 	case aiMCPPi:
 		// Pi's default exposure keeps MCP tools out of the model's tool list and
 		// reachable only from codemode scripts; direct exposure declares them.
@@ -122,9 +122,9 @@ func aiMCPConfig(client aiMCPClient, endpoint, token string) string {
 	if client == aiMCPVSCode {
 		root = "servers"
 	}
-	var config any = map[string]any{root: map[string]any{"motty": server}}
+	var config any = map[string]any{root: map[string]any{"pshell": server}}
 	if client == aiMCPZCode {
-		config = map[string]any{"mcp": map[string]any{"servers": map[string]any{"motty": server}}}
+		config = map[string]any{"mcp": map[string]any{"servers": map[string]any{"pshell": server}}}
 	}
 	value, _ := json.MarshalIndent(config, "", "  ")
 	return string(value)

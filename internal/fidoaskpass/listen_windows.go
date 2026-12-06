@@ -15,7 +15,7 @@ func listen(string) (ListenCloser, string, error) {
 	if _, err := rand.Read(random[:]); err != nil {
 		return nil, "", err
 	}
-	address := `\\.\pipe\motty-fido-` + hex.EncodeToString(random[:])
+	address := `\\.\pipe\pshell-fido-` + hex.EncodeToString(random[:])
 	listener, err := winio.ListenPipe(address, &winio.PipeConfig{
 		SecurityDescriptor: "D:P(A;;GA;;;OW)",
 	})

@@ -451,7 +451,7 @@ func dial(t *testing.T, server *testServer, mutate func(*Config)) *harness {
 	h := &harness{t: t, changes: make(chan struct{}, 1)}
 	config := Config{
 		Host: host, Port: port, User: "tester",
-		KnownHostsPath: filepath.Join(t.TempDir(), "motty", "known_hosts"),
+		KnownHostsPath: filepath.Join(t.TempDir(), "pshell", "known_hosts"),
 		IdentityFiles:  []string{}, // never read the developer's real keys
 		Notify: func() {
 			select {

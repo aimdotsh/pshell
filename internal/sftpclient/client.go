@@ -1,4 +1,4 @@
-// Package sftpclient owns motty's remote-file transport and bounded worker.
+// Package sftpclient owns pshell's remote-file transport and bounded worker.
 package sftpclient
 
 import (

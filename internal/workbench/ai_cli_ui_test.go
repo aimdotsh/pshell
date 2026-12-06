@@ -26,7 +26,7 @@ func TestCLILoginNativeInputAndFormRendering(t *testing.T) {
 	var invalidator app.Invalidator
 	s.options.Invalidate = invalidator.Invalidate
 	var field app.TextInput
-	config := app.Config{Title: "Motty CLI settings", Width: 1280, Height: 900, Tree: Tree(), Invalidator: &invalidator, OnWake: s.Wake, Paint: s.Paint, OnPointer: s.Pointer, OnKey: s.Key, OnShortcut: s.Shortcut, OnScroll: s.Scroll, OnResize: s.Resize, TextInput: func(c app.TextInputContext) *app.TextInput {
+	config := app.Config{Title: "pshell CLI settings", Width: 1280, Height: 900, Tree: Tree(), Invalidator: &invalidator, OnWake: s.Wake, Paint: s.Paint, OnPointer: s.Pointer, OnKey: s.Key, OnShortcut: s.Shortcut, OnScroll: s.Scroll, OnResize: s.Resize, TextInput: func(c app.TextInputContext) *app.TextInput {
 		if input := s.TerminalInput(c); input != nil {
 			return input
 		}

@@ -23,7 +23,7 @@ const (
 var hostStatusSpecs = []Spec{
 	{
 		Name: NameHostResources, Kind: Read,
-		Description: "Read CPU, memory and per-mount disk use once from one or more authorized hosts, in parallel. Each host returns collected_at, or its own error when it cannot be reached; the others still return. Uses the same sampling commands as the Motty monitor and changes nothing. CPU is measured over a brief interval; virtual filesystems are left out.",
+		Description: "Read CPU, memory and per-mount disk use once from one or more authorized hosts, in parallel. Each host returns collected_at, or its own error when it cannot be reached; the others still return. Uses the same sampling commands as the pshell monitor and changes nothing. CPU is measured over a brief interval; virtual filesystems are left out.",
 		Schema: json.RawMessage(`{"type":"object","properties":{` +
 			`"sessions":{"type":"array","minItems":1,"maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":256},"description":"Authorized host ids from list_sessions, one to eight. May be left out when only one host is available."}` +
 			`},"additionalProperties":false}`),

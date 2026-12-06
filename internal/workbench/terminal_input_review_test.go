@@ -55,7 +55,7 @@ func TestTerminalInputDrainsAlreadyReceivedTransitionsBeforeOpeningAndConfirming
 				state.terminalText(session.ID, app.TextEvent{Kind: app.TextInsert, Text: "\u3000"})
 			}
 			// The output already arrived, but the event loop has not called Wake.
-			shell.say("\x1b]133;C;motty=" + session.term.folderToken + "\x07Password: ")
+			shell.say("\x1b]133;C;pshell=" + session.term.folderToken + "\x07Password: ")
 			want := ""
 			switch action {
 			case "open-glyph":
@@ -191,7 +191,7 @@ func TestTerminalInputUnparsedReceivedBacklogCannotAuthorizeActions(t *testing.T
 			}
 			state.options.Invalidate = func() {}
 			session.term.pumpBudget = 0
-			shell.say(strings.Repeat("x", 2*pumpSlice+16) + "\x1b]133;C;motty=" + session.term.folderToken + "\x07Password: ")
+			shell.say(strings.Repeat("x", 2*pumpSlice+16) + "\x1b]133;C;pshell=" + session.term.folderToken + "\x07Password: ")
 			want := ""
 			switch action {
 			case "open-glyph":

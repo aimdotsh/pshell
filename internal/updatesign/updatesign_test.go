@@ -31,15 +31,15 @@ func signed(t *testing.T, privateKey minisign.PrivateKey, body []byte, version, 
 func TestASignatureNamesTheVersionAndFileItWasMadeFor(t *testing.T) {
 	publicKey, privateKey := keyPair(t)
 	body := []byte("the package bytes")
-	signature := signed(t, privateKey, body, "0.1.2", "motty-0.1.2-darwin-arm64.zip")
+	signature := signed(t, privateKey, body, "0.1.2", "pshell-0.1.2-darwin-arm64.zip")
 
-	if err := Verify(publicKey, bytes.NewReader(body), signature, "0.1.2", "motty-0.1.2-darwin-arm64.zip"); err != nil {
+	if err := Verify(publicKey, bytes.NewReader(body), signature, "0.1.2", "pshell-0.1.2-darwin-arm64.zip"); err != nil {
 		t.Fatalf("a good signature was refused: %v", err)
 	}
 	for name, test := range map[string]struct{ version, file string }{
-		"newer version": {"0.1.3", "motty-0.1.2-darwin-arm64.zip"},
-		"older version": {"0.1.1", "motty-0.1.2-darwin-arm64.zip"},
-		"another file":  {"0.1.2", "motty-0.1.2-linux-amd64.tar.gz"},
+		"newer version": {"0.1.3", "pshell-0.1.2-darwin-arm64.zip"},
+		"older version": {"0.1.1", "pshell-0.1.2-darwin-arm64.zip"},
+		"another file":  {"0.1.2", "pshell-0.1.2-linux-amd64.tar.gz"},
 	} {
 		if err := Verify(publicKey, bytes.NewReader(body), signature, test.version, test.file); !errors.Is(err, ErrSignature) {
 			t.Errorf("%s: %v", name, err)
@@ -62,7 +62,7 @@ func TestATamperedPackageIsRefused(t *testing.T) {
 	}
 }
 
-func TestAnotherKeyCannotSignForMotty(t *testing.T) {
+func TestAnotherKeyCannotSignForpshell(t *testing.T) {
 	_, otherPrivate := keyPair(t)
 	publicKey, _ := keyPair(t)
 	body := []byte("the package bytes")

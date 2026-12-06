@@ -19,7 +19,7 @@ import (
 // the ssh:// or sftp:// URL the target parser already reads, so the rest of the
 // application has one link form to care about.
 
-// errUnsupportedLink is a link Motty understands and cannot open: plain FTP,
+// errUnsupportedLink is a link pshell understands and cannot open: plain FTP,
 // which the file windows do not speak.
 var errUnsupportedLink = errors.New("workbench: link needs plain FTP")
 
@@ -29,9 +29,9 @@ type launchLink struct {
 	files bool // the file window, not a terminal
 }
 
-// normalizeLaunchLink turns a bastion's client link into the URL Motty parses.
+// normalizeLaunchLink turns a bastion's client link into the URL pshell parses.
 // handled is false for the links the parser already reads (ssh://, telnet://)
-// and for anything else. A link for a client Motty cannot be is reported as
+// and for anything else. A link for a client pshell cannot be is reported as
 // errUnsupportedLink.
 func normalizeLaunchLink(text string) (link launchLink, handled bool, err error) {
 	scheme, rest, known := splitLinkScheme(text)

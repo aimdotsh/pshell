@@ -20,12 +20,12 @@ import (
 func runApplyUpdate(args []string) int {
 	job, err := selfupdate.ParseJob(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "motty apply-update:", err)
+		fmt.Fprintln(os.Stderr, "pshell apply-update:", err)
 		return 2
 	}
 	fmt.Println(selfupdate.Ready)
 	if err := job.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "motty apply-update:", err)
+		fmt.Fprintln(os.Stderr, "pshell apply-update:", err)
 		return 1
 	}
 	return 0

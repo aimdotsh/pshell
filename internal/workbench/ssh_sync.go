@@ -51,7 +51,7 @@ type sshSyncFile struct {
 	Path  string        `json:"path,omitempty"`
 	Links []sshSyncLink `json:"links,omitempty"`
 	// Ignored are the aliases of blocks the user wrote that were taken out of
-	// Motty: they are not brought back while the file still has them.
+	// pshell: they are not brought back while the file still has them.
 	Ignored []string `json:"ignored,omitempty"`
 }
 

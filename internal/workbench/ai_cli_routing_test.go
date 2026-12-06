@@ -78,7 +78,7 @@ func TestSignedOutCLIStillSendsWithoutOfficialLogin(t *testing.T) {
 			session := &optionalAuthSession{requests: make(chan llm.Request, 1)}
 			s.options.AIProvider = func(actual store.Provider) llm.Provider {
 				if actual.Kind != kind || actual.CLIPath != p.CLIPath || actual.HasKey || actual.APIKey != "" {
-					t.Error("CLI route/path changed or Motty vault credentials injected", actual)
+					t.Error("CLI route/path changed or pshell vault credentials injected", actual)
 				}
 				return session
 			}

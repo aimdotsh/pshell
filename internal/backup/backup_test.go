@@ -85,13 +85,13 @@ func TestAWrongPasswordAndAChangedFileAreBothRefused(t *testing.T) {
 func TestOnlyBackupsOfThisProgramAreRecognised(t *testing.T) {
 	for name, data := range map[string]string{
 		"empty": "", "text": "hello", "other json": `{"format":"something-else"}`,
-		"absurd cost": `{"format":"motty-backup","version":2,"kdf":{"name":"argon2id","time":999999,"memory_kib":65536,"threads":4,"salt":"AAAAAAAAAAAAAAAAAAAAAA=="},"nonce":"AAAA","data":"AAAA"}`,
+		"absurd cost": `{"format":"pshell-backup","version":2,"kdf":{"name":"argon2id","time":999999,"memory_kib":65536,"threads":4,"salt":"AAAAAAAAAAAAAAAAAAAAAA=="},"nonce":"AAAA","data":"AAAA"}`,
 	} {
 		if _, err := Open([]byte(data), "correct horse"); !errors.Is(err, ErrNotBackup) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	newer, _ := json.Marshal(envelope{Format: format, Version: version + 1})
+	newer, _ := json.Marshal(envelope{Format: Format, Version: version + 1})
 	if _, err := Open(newer, "correct horse"); !errors.Is(err, ErrTooNew) {
 		t.Errorf("newer: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestAnOlderBackupWithAnEightCharacterPasswordStillOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := envelope{Format: format, Version: version, KDF: defaultKDF}
+	file := envelope{Format: Format, Version: version, KDF: defaultKDF}
 	file.KDF.Salt = make([]byte, saltSize)
 	gcm, err := newGCM(file.KDF.key(password))
 	if err != nil {

@@ -33,32 +33,32 @@ func ReadProcessCommand(ctx context.Context, runner Runner, process Process) (st
 		return "", err
 	}
 	pid := strconv.Itoa(process.PID)
-	command := `# motty-process-command
+	command := `# pshell-process-command
 LC_ALL=C; export LC_ALL
 pid=` + pid + `
 boot=
 IFS= read -r boot < /proc/sys/kernel/random/boot_id 2>/dev/null || exit 1
 [ -n "$boot" ] || exit 1
 command -v base64 >/dev/null 2>&1 || {
-  printf 'motty-command-error encoder\n'
+  printf 'pshell-command-error encoder\n'
   exit 1
 }
 read_ticks() {
 ` + readProcessTicks + `}
 path=/proc/$pid/stat
 read_ticks || {
-  printf 'motty-command-error unavailable\n'
+  printf 'pshell-command-error unavailable\n'
   exit 1
 }
 before=$ticks
-printf 'motty-command-before %s %s\n' "$boot" "$before"
+printf 'pshell-command-before %s %s\n' "$boot" "$before"
 [ -r "/proc/$pid/cmdline" ] || {
-  printf 'motty-command-error unreadable\n'
+  printf 'pshell-command-error unreadable\n'
   exit 1
 }
 head -c ` + strconv.Itoa(maxProcessCommandBytes+1) + ` < "/proc/$pid/cmdline" | base64
 read_ticks || exit 1
-printf 'motty-command-after %s %s\n' "$boot" "$ticks"
+printf 'pshell-command-after %s %s\n' "$boot" "$ticks"
 `
 	output, err := runner.RunCommand(ctx, command, maxProcessCommandOutput)
 	if err != nil {
@@ -78,22 +78,22 @@ func classifyProcessCommandFailure(output []byte, expectedIdentity string, comma
 	diagnostic := ""
 	for _, line := range lines {
 		switch {
-		case line == "motty-command-error unreadable":
+		case line == "pshell-command-error unreadable":
 			diagnostic = line
-		case line == "motty-command-error encoder" || line == "motty-command-error unavailable":
+		case line == "pshell-command-error encoder" || line == "pshell-command-error unavailable":
 			diagnostic = line
-		case strings.HasPrefix(line, "motty-command-before "):
+		case strings.HasPrefix(line, "pshell-command-before "):
 			before = line
-		case strings.HasPrefix(line, "motty-command-after "):
+		case strings.HasPrefix(line, "pshell-command-after "):
 			after = true
 		}
 	}
 	switch diagnostic {
-	case "motty-command-error unreadable":
+	case "pshell-command-error unreadable":
 		return &Failure{Message: "process command is unreadable", Err: errors.Join(ErrProcessCommandUnsupported, commandErr)}
-	case "motty-command-error encoder":
+	case "pshell-command-error encoder":
 		return &Failure{Message: "process command encoder is unavailable", Err: errors.Join(ErrProcessCommandUnsupported, commandErr)}
-	case "motty-command-error unavailable":
+	case "pshell-command-error unavailable":
 		return &Failure{Message: "process command is unavailable", Err: errors.Join(ErrProcessUnverifiable, commandErr)}
 	}
 	if before != "" && !after {
@@ -114,12 +114,12 @@ func parseProcessCommandOutput(output []byte, expectedIdentity string) (string, 
 	before, after := -1, -1
 	for index, line := range lines {
 		switch {
-		case strings.HasPrefix(line, "motty-command-before "):
+		case strings.HasPrefix(line, "pshell-command-before "):
 			if before >= 0 {
 				return "", ErrMalformed
 			}
 			before = index
-		case strings.HasPrefix(line, "motty-command-after "):
+		case strings.HasPrefix(line, "pshell-command-after "):
 			if after >= 0 {
 				return "", ErrMalformed
 			}

@@ -156,7 +156,7 @@ func TestWSLCommandLineDecodesToTheScriptWithItsShellStateRestored(t *testing.T)
 	if string(payload) != "unset IFS\nset +f\n"+script {
 		t.Fatalf("payload = %q", payload)
 	}
-	if !strings.Contains(line, "IFS=;set -f;eval $_motty_script") || !strings.Contains(line, "|| exec ${SHELL:-/bin/sh} -l;") {
+	if !strings.Contains(line, "IFS=;set -f;eval $_pshell_script") || !strings.Contains(line, "|| exec ${SHELL:-/bin/sh} -l;") {
 		t.Fatalf("line = %q", line)
 	}
 }

@@ -114,7 +114,7 @@ func TestWorkerSavesTextAtomicallyAndDetectsConflict(t *testing.T) {
 	if info, err := os.Stat(remotePath); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
 		t.Fatalf("mode = %+v, %v", info, err)
 	}
-	matches, err := filepath.Glob(filepath.Join(root, ".motty.*.part"))
+	matches, err := filepath.Glob(filepath.Join(root, ".pshell.*.part"))
 	if err != nil || len(matches) != 0 {
 		t.Fatalf("temporary files = %v, %v", matches, err)
 	}
@@ -200,7 +200,7 @@ func TestWorkerSavesTextInPlaceWhereDirectoryIsReadOnly(t *testing.T) {
 	if err != nil || !os.SameFile(before, after) || after.Mode().Perm() != before.Mode().Perm() {
 		t.Fatalf("in-place save must keep the file's identity and mode: %v %v, %v", before, after, err)
 	}
-	if matches, _ := filepath.Glob(filepath.Join(directory, ".motty.*.part")); len(matches) != 0 {
+	if matches, _ := filepath.Glob(filepath.Join(directory, ".pshell.*.part")); len(matches) != 0 {
 		t.Fatalf("temporary files = %v", matches)
 	}
 

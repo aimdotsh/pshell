@@ -83,7 +83,7 @@ func linuxShellCommand(script string) string {
 // figures appear almost immediately. It reads only Linux procfs and sums the
 // non-loopback interfaces. The loop ends when its output is closed. Process
 // rows are bounded by what MaxGPUs cards at MaxGPUProcesses each can carry.
-const command = `# motty-stats-v2
+const command = `# pshell-stats-v2
 LC_ALL=C
 export LC_ALL
 gpu_timeout=

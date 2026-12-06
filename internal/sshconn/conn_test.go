@@ -544,7 +544,7 @@ func TestAgentAuthenticatesWithoutUnlockingAnUnrelatedIdentity(t *testing.T) {
 	}
 }
 
-// A key Motty keeps for itself follows the same rule.
+// A key pshell keeps for itself follows the same rule.
 func TestAgentAuthenticatesWithoutUnlockingAStoredIdentity(t *testing.T) {
 	_, private := newPrivate(t)
 	block, err := ssh.MarshalPrivateKeyWithPassphrase(private, "", []byte("locked"))

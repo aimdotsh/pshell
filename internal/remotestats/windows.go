@@ -64,7 +64,7 @@ func StartWindows(runner Runner, notify func(), seconds int, selected ...Metrics
 	return startCommand(runner, notify, 20*time.Second, time.Duration(seconds)*time.Second+15*time.Second, WindowsCommand(seconds, selected...), kindWindows, selected...)
 }
 
-const windowsScript = `# motty-monitor-windows-v1
+const windowsScript = `# pshell-monitor-windows-v1
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)

@@ -298,7 +298,7 @@ func (state *State) externalEditResult(session *Session, view *sftpView, result 
 func (state *State) openInSystemEditor(session *Session, view *sftpView, remote string, content []byte, revision sftpclient.Revision, binary bool) {
 	m := state.messages.Tools
 	name := safeLocalName(remote)
-	dir, err := os.MkdirTemp("", "motty-edit-")
+	dir, err := os.MkdirTemp("", "pshell-edit-")
 	if err != nil {
 		view.errorText = fmt.Sprintf(m.ExtEditOpenFailedFmt, name, err)
 		return

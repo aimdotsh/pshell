@@ -176,7 +176,7 @@ func TestSessionLogsClearScopeOnlyTouchesItsOwnDatabase(t *testing.T) {
 	dir := filepath.Dir(options.StatePath)
 	sentinels := map[string][]byte{
 		"history.db":      []byte("command history stays"),
-		"motty.log":       []byte("diagnostics stay"),
+		"pshell.log":      []byte("diagnostics stay"),
 		"manual.mottyrec": []byte("manual recording stays"),
 	}
 	for name, content := range sentinels {

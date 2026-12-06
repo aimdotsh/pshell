@@ -141,7 +141,7 @@ func (w *DetailsWorker) Close() {
 	}
 }
 
-const detailsCommand = `# motty-monitor-details-v1
+const detailsCommand = `# pshell-monitor-details-v1
 LC_ALL=C
 export LC_ALL
 [ -r /proc/stat ] && [ -r /proc/loadavg ] && [ -r /proc/uptime ] || exit 1

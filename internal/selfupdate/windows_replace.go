@@ -29,7 +29,7 @@ func replaceWindowsExecutable(root, name string, install func() error) error {
 	exe, previous := filepath.Join(root, name), filepath.Join(dir, "previous.exe")
 	if err := os.Rename(exe, previous); err != nil {
 		os.Remove(dir)
-		return fmt.Errorf("setting the previous executable aside (close other Motty processes and retry): %w", err)
+		return fmt.Errorf("setting the previous executable aside (close other pshell processes and retry): %w", err)
 	}
 	err = install()
 	if err == nil {
@@ -67,7 +67,7 @@ func (job Job) applyPortable() error {
 			return ErrUnsupported
 		}
 	}
-	stage, err := os.MkdirTemp(job.Root, ".motty-portable-stage-")
+	stage, err := os.MkdirTemp(job.Root, ".pshell-portable-stage-")
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (job Job) applyPortable() error {
 	var rollbackConpty func() error
 	keepConptyBackup := false
 	if isDir(stagedConpty) {
-		work, err := os.MkdirTemp(job.Root, ".motty-conpty-stage-")
+		work, err := os.MkdirTemp(job.Root, ".pshell-conpty-stage-")
 		if err != nil {
 			return err
 		}

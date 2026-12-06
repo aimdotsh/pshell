@@ -604,7 +604,7 @@ func TestRepliesToQueries(t *testing.T) {
 		"\x1b[?25;1$y", "\x1b[?2004;2$y", "\x1b[?9999;0$y", "\x1b[4;2$y",
 		"\x1b[?1;1$y",
 		"\x1b]10;rgb:aaaa/bbbb/cccc\x1b\\", "\x1b]11;rgb:0101/0202/0303\x1b\\",
-		"\x1bP>|motty\x1b\\", "\x1b[8;24;80t",
+		"\x1bP>|pshell\x1b\\", "\x1b[8;24;80t",
 		"\x1b[6;21;10t", "\x1b[4;504;800t", "\x1b[5;504;800t", "\x1b[9;24;80t",
 	}
 	if strings.Join(replies, "|") != strings.Join(want, "|") {

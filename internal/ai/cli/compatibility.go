@@ -144,7 +144,7 @@ func probeAdapter(ctx context.Context, a adapter, c *command) error {
 	for _, check := range a.checks {
 		env := check.env
 		if check.isolate {
-			home, err := os.MkdirTemp("", "motty-cli-probe-")
+			home, err := os.MkdirTemp("", "pshell-cli-probe-")
 			if err != nil {
 				return errors.New("cli: runtime_directory_failed")
 			}

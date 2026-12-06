@@ -15,7 +15,7 @@ import (
 )
 
 // SessionProvider runs a native agent loop, but delegates every application
-// tool to Motty. Tool events in its output are diagnostics, not instructions.
+// tool to pshell. Tool events in its output are diagnostics, not instructions.
 type SessionProvider interface {
 	RunSession(context.Context, llm.Request, func(context.Context, llm.ToolCall) gate.Result, func(llm.Event)) error
 }

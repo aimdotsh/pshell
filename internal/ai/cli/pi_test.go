@@ -34,7 +34,7 @@ func TestPiCommandKeepsOnlyTheScopedMCPTools(t *testing.T) {
 	dir := t.TempDir()
 	token := "PRIVATE_TOKEN_123456789012345678901234"
 	req := llm.Request{Model: "default", Tools: []llm.ToolSpec{{Name: "list_sessions"}, {Name: "terminal_exec"}}}
-	cmd, err := buildCommand(store.KindPiCLI, command{program: "pi"}, req, dir, "http://127.0.0.1:1/mcp", token, nil, "motty_run")
+	cmd, err := buildCommand(store.KindPiCLI, command{program: "pi"}, req, dir, "http://127.0.0.1:1/mcp", token, nil, "pshell_run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestPiCommandKeepsOnlyTheScopedMCPTools(t *testing.T) {
 	if err := json.Unmarshal(raw, &config); err != nil {
 		t.Fatal(err)
 	}
-	entry, ok := config.Servers["motty_run"]
+	entry, ok := config.Servers["pshell_run"]
 	// One server only: a server inherited from the user's mcp.json would expose
 	// tools the approval gate never sees.
 	if !ok || len(config.Servers) != 1 || config.AutoEnableCodemode {
@@ -162,11 +162,11 @@ func TestPiMCPVerificationRequiresScopedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := command{program: exe, args: []string{"-test.run=^TestPiMCPHelper$"}, env: []string{"PSHELL_TEST_PI_MCP=yes", "PSHELL_TEST_PI_SERVER=motty_run"}}
+	base := command{program: exe, args: []string{"-test.run=^TestPiMCPHelper$"}, env: []string{"PSHELL_TEST_PI_MCP=yes", "PSHELL_TEST_PI_SERVER=pshell_run"}}
 	run := func(tools, state string) error {
 		c := base
 		c.env = append(append([]string{}, base.env...), "PSHELL_TEST_PI_TOOLS="+tools, "PSHELL_TEST_PI_STATE="+state)
-		return verifyPiMCP(t.Context(), c, "motty_run", []string{"list_sessions", "terminal_exec"})
+		return verifyPiMCP(t.Context(), c, "pshell_run", []string{"list_sessions", "terminal_exec"})
 	}
 	if err := run("terminal_exec,list_sessions", "connected"); err != nil {
 		t.Fatal(err)

@@ -83,22 +83,22 @@ func FromProgram(program string) Kind {
 // same shell as an interactive session). The double-quoted string expands
 // differently in each:
 //
-//   - POSIX shells print "motty-shell:", the variables being unset;
+//   - POSIX shells print "pshell-shell:", the variables being unset;
 //   - fish prints its version after the colon;
 //   - PowerShell prints its version table's type name, which starts "System.";
 //   - cmd.exe prints the quotes and the text unchanged;
 //   - nushell's double quotes do not interpolate, so the text is unchanged.
-const Probe = `echo "motty-shell:$PSVersionTable$FISH_VERSION"`
+const Probe = `echo "pshell-shell:$PSVersionTable$FISH_VERSION"`
 
 // ParseProbe classifies the output of [Probe]. Anything it cannot read is
 // Unknown, never a guess.
 func ParseProbe(output string) Kind {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, `"motty-shell:`) {
+		if strings.HasPrefix(line, `"pshell-shell:`) {
 			return Cmd
 		}
-		value, ok := strings.CutPrefix(line, "motty-shell:")
+		value, ok := strings.CutPrefix(line, "pshell-shell:")
 		if !ok {
 			continue
 		}

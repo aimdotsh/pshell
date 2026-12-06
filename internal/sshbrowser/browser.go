@@ -66,7 +66,7 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 	if err != nil {
 		return nil, err
 	}
-	profile, err := os.MkdirTemp("", "motty-ssh-browser-")
+	profile, err := os.MkdirTemp("", "pshell-ssh-browser-")
 	if err != nil {
 		return nil, fmt.Errorf("create browser profile: %w", err)
 	}

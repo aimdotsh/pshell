@@ -104,7 +104,7 @@ func (test *testSecurityKeyAgent) Unlock([]byte) error            { return nil }
 
 func startSecurityKeyAgent(t *testing.T, public ssh.PublicKey, private ed25519.PrivateKey) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "motty-sk-")
+	dir, err := os.MkdirTemp("", "pshell-sk-")
 	if err != nil {
 		t.Fatal(err)
 	}

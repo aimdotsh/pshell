@@ -20,6 +20,25 @@ func transferPartialName(base string, local bool) string {
 			}
 		}
 	}
+	if length+len(".pshell..part") <= 255 {
+		return ".pshell." + base + ".part"
+	}
+	digest := sha256.Sum256([]byte(base))
+	return fmt.Sprintf(".pshell.%x.part", digest[:16])
+}
+
+// legacyTransferPartialName is the partial name an earlier version wrote. It is
+// never written; a resume may adopt one by renaming it to the current name.
+func legacyTransferPartialName(base string, local bool) string {
+	length := len(base)
+	if local && runtime.GOOS == "windows" {
+		length = utf8.RuneCountInString(base)
+		for _, r := range base {
+			if r > 0xffff {
+				length++
+			}
+		}
+	}
 	if length+len(".motty..part") <= 255 {
 		return ".motty." + base + ".part"
 	}

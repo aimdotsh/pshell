@@ -187,7 +187,7 @@ type Options struct {
 	// profile. Nil disables discovery, including for explicit test profiles.
 	DevelopmentSource *DevelopmentSource
 	// KnownHostsPath is where trusted host keys are remembered. Empty means
-	// motty/known_hosts under the user's config directory.
+	// pshell/known_hosts under the user's config directory.
 	KnownHostsPath string
 	// SSHConfigPath is the OpenSSH config the sync with it reads and writes. Empty
 	// means .ssh/config under the user's home directory.

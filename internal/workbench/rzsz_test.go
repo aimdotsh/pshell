@@ -125,7 +125,7 @@ func TestRZSZUploadAndDownloadRoundTrip(t *testing.T) {
 	if err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("downloaded %q, %v", got, err)
 	}
-	if _, err := os.Stat(filepath.Join(destDir, "note.txt.motty-partial")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(destDir, "note.txt.pshell-partial")); !os.IsNotExist(err) {
 		t.Fatal("partial file was left behind")
 	}
 }
@@ -416,4 +416,31 @@ func TestACancelledClientLeavesTheRZSZTransferRunning(t *testing.T) {
 		t.Fatal("a cancelled client ended the armed job")
 	}
 	state.abortRZSZ(session.rzsz, errors.New("test is over"))
+}
+
+// TestRZSZDownloadClearsALegacyPartial checks that a download neither resumes
+// nor leaves behind the partial an earlier version wrote next to the target.
+func TestRZSZDownloadClearsALegacyPartial(t *testing.T) {
+	dir := t.TempDir()
+	name := "report.txt"
+	legacy := filepath.Join(dir, name+".motty-partial")
+	if err := os.WriteFile(legacy, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := &rzszDownload{dir: dir, name: name, overwrite: true}
+	writer, err := target.Open(zmodem.FileInfo{Name: name, Size: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, ok := writer.(*rzszFile)
+	if !ok {
+		t.Fatalf("download writer is %T", writer)
+	}
+	defer file.File.Close()
+	if _, err := os.Stat(legacy); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the legacy partial remains: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, name+".pshell-partial")); err != nil {
+		t.Fatalf("the current partial was not created: %v", err)
+	}
 }

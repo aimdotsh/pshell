@@ -27,7 +27,7 @@ func (runtime Runtime) CLI() string {
 
 // runtimeProbeCommand is the fixed command the system runner answers with the
 // name of the engine it would run, or the missing marker.
-const runtimeProbeCommand = "motty-container-runtime"
+const runtimeProbeCommand = "pshell-container-runtime"
 
 // DetectRuntime reports which engine the server runs commands with. A runner
 // that does not know the server's system has only the portable Docker command,

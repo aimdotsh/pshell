@@ -11,7 +11,7 @@ import (
 
 func inputGuardPrompt(state *State, session *Session, shell *fakeShell, charset, locale string) {
 	token := session.term.folderToken
-	shell.say("\x1b]133;C;motty=" + token + "\x07\x1b]777;motty-input;" + token + ";" + charset + ";" + locale + "\x07\x1b]133;A;motty=" + token + "\x07$ \x1b]133;B;motty=" + token + "\x07")
+	shell.say("\x1b]133;C;pshell=" + token + "\x07\x1b]777;pshell-input;" + token + ";" + charset + ";" + locale + "\x07\x1b]133;A;pshell=" + token + "\x07$ \x1b]133;B;pshell=" + token + "\x07")
 	state.Wake()
 }
 
@@ -99,10 +99,10 @@ func TestTerminalInputProtectionLeavesLiteralAndUnknownInputUntouched(t *testing
 			case "no-shell-report":
 				session.term.resetFolderSync()
 				token := session.term.folderToken
-				shell.say("\x1b]133;C;motty=" + token + "\x07\x1b]133;A;motty=" + token + "\x07$ \x1b]133;B;motty=" + token + "\x07")
+				shell.say("\x1b]133;C;pshell=" + token + "\x07\x1b]133;A;pshell=" + token + "\x07$ \x1b]133;B;pshell=" + token + "\x07")
 				state.Wake()
 			case "program":
-				shell.say("\x1b]133;C;motty=" + session.term.folderToken + "\x07Password: ")
+				shell.say("\x1b]133;C;pshell=" + session.term.folderToken + "\x07Password: ")
 				state.Wake()
 			case "password-no-marker":
 				shell.say("\r\nPassword: ")

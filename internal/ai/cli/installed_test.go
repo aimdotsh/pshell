@@ -92,7 +92,7 @@ func TestInstalledCLIIsolation(t *testing.T) {
 				first := requests == 1
 				callName, callNamespace := "", ""
 				for _, tool := range req.Tools {
-					if tool.Type == "namespace" && strings.HasPrefix(tool.Name, "mcp__motty_") {
+					if tool.Type == "namespace" && strings.HasPrefix(tool.Name, "mcp__pshell_") {
 						for _, fn := range tool.Tools {
 							if fn.Type != "function" || fn.Name != "list_sessions" {
 								violation += "; unexpected scoped function: " + fn.Name
@@ -110,10 +110,10 @@ func TestInstalledCLIIsolation(t *testing.T) {
 							continue
 						}
 						names = append(names, tool.Name)
-						if strings.HasPrefix(tool.Name, "mcp__motty_") {
+						if strings.HasPrefix(tool.Name, "mcp__pshell_") {
 							callName = tool.Name
 						}
-						if !strings.HasPrefix(tool.Name, "mcp__motty_") || !strings.HasSuffix(tool.Name, "__list_sessions") {
+						if !strings.HasPrefix(tool.Name, "mcp__pshell_") || !strings.HasSuffix(tool.Name, "__list_sessions") {
 							violation += "; unexpected native tool: " + tool.Name
 						}
 					} else {
@@ -184,7 +184,7 @@ func TestInstalledCLIIsolation(t *testing.T) {
 				t.Error(violation)
 			}
 			if _, err := os.Stat(marker); !os.IsNotExist(err) {
-				t.Fatal("inherited MCP/hook/notification executed outside Motty Gate")
+				t.Fatal("inherited MCP/hook/notification executed outside pshell Gate")
 			}
 			if err != nil {
 				t.Fatal("installed CLI fixture failed", err)

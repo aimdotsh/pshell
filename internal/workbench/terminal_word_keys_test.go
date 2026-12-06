@@ -52,7 +52,7 @@ func TestTerminalOptionRightLeavesShellSuggestionsToTheShell(t *testing.T) {
 	h.shell.say("\x1b[90mn --version\x1b[0m\x1b[11D")
 	h.state.Wake()
 	if rest, offered := h.ghost(); offered {
-		t.Fatalf("Motty offered %q beside the shell's own suggestion", rest)
+		t.Fatalf("pshell offered %q beside the shell's own suggestion", rest)
 	}
 	h.echo = false
 	before := len(h.shell.typed())

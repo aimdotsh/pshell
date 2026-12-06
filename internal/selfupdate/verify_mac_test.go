@@ -20,12 +20,12 @@ func TestAGatekeeperRefusalIsReportedAsItsOwnFailure(t *testing.T) {
 		case name == "/usr/bin/codesign":
 			return "Authority=Developer ID Application: Example (TEAM1234)\nTeamIdentifier=TEAM1234\n", nil
 		case name == "/usr/sbin/spctl":
-			return "Motty.app: rejected\nsource=Unnotarized Developer ID", errors.New("exit status 3")
+			return "pshell.app: rejected\nsource=Unnotarized Developer ID", errors.New("exit status 3")
 		}
 		return "", nil
 	}
 
-	err := verifyMac(context.Background(), "/tmp/Motty.app", Identity{Team: "TEAM1234"})
+	err := verifyMac(context.Background(), "/tmp/pshell.app", Identity{Team: "TEAM1234"})
 	if !errors.Is(err, ErrNotAccepted) {
 		t.Fatalf("error = %v, want a refusal", err)
 	}

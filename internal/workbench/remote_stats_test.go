@@ -55,7 +55,7 @@ func TestRemoteStatsRunOnlyAfterExplicitOptInAndStopCleanly(t *testing.T) {
 	state, _, fake, _ := liveSession(t)
 	stream := streamReadings(statsReadings...)
 	fake.streamCommand = func(ctx context.Context, command string, limit int, line func([]byte) bool) error {
-		if !strings.Contains(command, "# motty-stats-v2") {
+		if !strings.Contains(command, "# pshell-stats-v2") {
 			t.Errorf("unexpected monitor command %q", command)
 		}
 		return stream(ctx, command, limit, line)

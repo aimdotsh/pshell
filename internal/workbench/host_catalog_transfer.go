@@ -18,8 +18,11 @@ import (
 )
 
 const (
-	hostCatalogEncryptedFormat  = "motty-host-catalog-encrypted"
+	hostCatalogEncryptedFormat  = "pshell-host-catalog-encrypted"
 	hostCatalogEncryptedVersion = 1
+	// legacyHostCatalogEncryptedFormat is the encrypted marker an earlier
+	// version wrote. It is accepted when importing, never written.
+	legacyHostCatalogEncryptedFormat = "motty-host-catalog-encrypted"
 	// The two exports are saved under different names, so the files are told
 	// apart on disk: only the encrypted one holds saved passwords.
 	plainHostCatalogName     = "pshell-hosts.json"
@@ -126,7 +129,7 @@ func (state *State) writeExportedHostCatalog(data []byte, count int, suggestedNa
 		Title:            state.messages.ExportHosts,
 		SuggestedName:    suggestedName,
 		DefaultExtension: "json",
-		Filters:          []app.FileFilter{{Name: "Motty host catalog", Pattern: "*.json"}},
+		Filters:          []app.FileFilter{{Name: "pshell host catalog", Pattern: "*.json"}},
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && path == "" {
 		return
@@ -267,7 +270,7 @@ func catalogContainsGroup(hosts []Host, name string) bool {
 func (state *State) importHostCatalog() {
 	paths, err := state.options.OpenFiles(app.OpenFileOptions{
 		Title:   state.messages.HostCatalogPickerTitle,
-		Filters: []app.FileFilter{{Name: "Motty host catalog", Pattern: "*.json"}},
+		Filters: []app.FileFilter{{Name: "pshell host catalog", Pattern: "*.json"}},
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		return
@@ -323,7 +326,7 @@ func (state *State) promptEncryptedHostCatalogImport(data []byte) {
 			if password == "" {
 				return m.Tools.BackupErrWrong
 			}
-			plain, err := backup.OpenEnvelope(hostCatalogEncryptedFormat, hostCatalogEncryptedVersion, data, password)
+			plain, err := backup.OpenEnvelopeAny([]string{hostCatalogEncryptedFormat, legacyHostCatalogEncryptedFormat}, hostCatalogEncryptedVersion, data, password)
 			if err != nil {
 				if errors.Is(err, backup.ErrTooNew) {
 					return m.Tools.BackupErrTooNew
@@ -373,7 +376,7 @@ func isEncryptedHostCatalog(data []byte) (bool, error) {
 	if err := json.Unmarshal(data, &header); err != nil {
 		return false, err
 	}
-	if header.Format != hostCatalogEncryptedFormat {
+	if header.Format != hostCatalogEncryptedFormat && header.Format != legacyHostCatalogEncryptedFormat {
 		return false, nil
 	}
 	if header.Version > hostCatalogEncryptedVersion {
@@ -410,7 +413,7 @@ func parseHostCatalogDocument(data []byte) (hostCatalogDocument, error) {
 	if err := json.Unmarshal(data, &document); err != nil {
 		return hostCatalogDocument{}, err
 	}
-	if document.Format != hostCatalogFormat {
+	if document.Format != hostCatalogFormat && document.Format != legacyHostCatalogFormat {
 		return hostCatalogDocument{}, fmt.Errorf("unsupported format %q", document.Format)
 	}
 	if document.Version > hostCatalogSchemaVersion {

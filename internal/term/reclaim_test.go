@@ -11,8 +11,8 @@ func TestShellPromptReclaimsTheModesAKilledProgramLeft(t *testing.T) {
 	term := newTerm(40, 10)
 	term.SetPromptToken("tok")
 	// The first prompt, then a command that arms a full-screen TUI's modes.
-	term.Write([]byte("\x1b]133;A;motty=tok\a$ \x1b]133;B;motty=tok\a"))
-	term.Write([]byte("\x1b]133;C;motty=tok\a"))
+	term.Write([]byte("\x1b]133;A;pshell=tok\a$ \x1b]133;B;pshell=tok\a"))
+	term.Write([]byte("\x1b]133;C;pshell=tok\a"))
 	term.Write([]byte("\x1b[?1049h\x1b[?1003h\x1b[?1006h\x1b[?1004h\x1b[?1h\x1b[?2004h\x1b[?25l"))
 	term.Write([]byte("\x1b[>1u")) // the kitty keyboard protocol, as Bubble Tea asks for it
 	if modes := term.Modes(); modes.Mouse != MouseAny || !modes.AltScreen {
@@ -20,7 +20,7 @@ func TestShellPromptReclaimsTheModesAKilledProgramLeft(t *testing.T) {
 	}
 	// The program is killed; the shell reports the command as finished and
 	// draws its next prompt itself.
-	term.Write([]byte("\x1b]133;D;130;motty=tok\a\x1b]133;A;motty=tok\a$ \x1b]133;B;motty=tok\a"))
+	term.Write([]byte("\x1b]133;D;130;pshell=tok\a\x1b]133;A;pshell=tok\a$ \x1b]133;B;pshell=tok\a"))
 
 	modes := term.Modes()
 	if modes.AltScreen {
@@ -57,9 +57,9 @@ func TestShellPromptReclaimsTheModesAKilledProgramLeft(t *testing.T) {
 func TestAForeignPromptMarkerLeavesTheModesAlone(t *testing.T) {
 	term := newTerm(40, 10)
 	term.SetPromptToken("tok")
-	term.Write([]byte("\x1b]133;A;motty=tok\a$ \x1b]133;B;motty=tok\a\x1b]133;C;motty=tok\a"))
+	term.Write([]byte("\x1b]133;A;pshell=tok\a$ \x1b]133;B;pshell=tok\a\x1b]133;C;pshell=tok\a"))
 	term.Write([]byte("\x1b[?1049h\x1b[?1003h\x1b[?1006h"))
-	term.Write([]byte("\x1b]133;D;0;motty=other\a\x1b]133;A;motty=other\a\x1b]133;B;motty=other\a"))
+	term.Write([]byte("\x1b]133;D;0;pshell=other\a\x1b]133;A;pshell=other\a\x1b]133;B;pshell=other\a"))
 
 	modes := term.Modes()
 	if !modes.AltScreen || modes.Mouse != MouseAny {

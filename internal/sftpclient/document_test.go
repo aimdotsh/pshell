@@ -44,7 +44,7 @@ func TestWorkerSavesDocumentsWithLongPathsAndNames(t *testing.T) {
 			t.Fatalf("long-path save changed encoded bytes: %x, %v", actual, err)
 		}
 	}
-	leftovers, err := filepath.Glob(filepath.Join(localDirectory, ".motty.*.part"))
+	leftovers, err := filepath.Glob(filepath.Join(localDirectory, ".pshell.*.part"))
 	if err != nil || len(leftovers) != 0 {
 		t.Fatalf("temporary files leaked: %v, %v", leftovers, err)
 	}
@@ -81,7 +81,7 @@ func TestWorkerDocumentBytesRemainUnchangedAndRejectStaleRevision(t *testing.T) 
 		if conflict := waitResult(t, worker); !errors.Is(conflict.Err, ErrRemoteChanged) {
 			t.Fatalf("stale revision accepted: %+v", conflict)
 		}
-		files, _ := filepath.Glob(filepath.Join(root, ".motty.*.part"))
+		files, _ := filepath.Glob(filepath.Join(root, ".pshell.*.part"))
 		if len(files) != 0 {
 			t.Fatal("temporary file leaked", files)
 		}

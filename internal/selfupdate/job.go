@@ -14,7 +14,7 @@ import (
 )
 
 // Command is the argument that makes the program act as the helper instead of
-// the application: `motty apply-update --kind=… --pid=… …`.
+// the application: `pshell apply-update --kind=… --pid=… …`.
 const Command = "apply-update"
 
 // failureFile names, inside the updates directory, what went wrong the last time
@@ -93,7 +93,7 @@ func (job Job) Run() error {
 	if err := waitExit(ctx, job.PID); err != nil {
 		// The program is still running: touching its files could break it, and
 		// nothing has changed, so there is nothing to restart either.
-		return job.fail(fmt.Errorf("Motty did not quit: %w", err), false)
+		return job.fail(fmt.Errorf("pshell did not quit: %w", err), false)
 	}
 	var err error
 	switch job.Kind {

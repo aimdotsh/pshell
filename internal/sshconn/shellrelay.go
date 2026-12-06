@@ -95,10 +95,10 @@ func expandRelay(relay Relay, host string, port int, user string) (string, error
 // If anything fails the shell ends, so the connection fails at once instead of
 // waiting for a stream that will not come.
 func relayLine(command, nonce string) string {
-	return "stty raw -echo -iexten && printf '%s%s\\n' MOT TY" + nonce + " && exec " + command + "; exit"
+	return "stty raw -echo -iexten && printf '%s%s\\n' PSH ELL" + nonce + " && exec " + command + "; exit"
 }
 
-const relayMarker = "MOTTY"
+const relayMarker = "PSHELL"
 
 // dialRelay opens the connection to next through a relay run in a shell on
 // previous, and returns it once the next hop's SSH stream has begun.

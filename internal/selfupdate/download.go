@@ -47,7 +47,7 @@ func Download(ctx context.Context, client *http.Client, asset update.Asset, dir 
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("User-Agent", "motty/"+update.Current)
+	request.Header.Set("User-Agent", "pshell/"+update.Current)
 	response, err := client.Do(request)
 	if err != nil {
 		return "", err

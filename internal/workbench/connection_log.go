@@ -232,7 +232,7 @@ func connectionLogName(title string, at time.Time) string {
 
 func writePrivateAtomic(path string, data []byte) (err error) {
 	directory := filepath.Dir(path)
-	file, err := os.CreateTemp(directory, ".motty-log-*.tmp")
+	file, err := os.CreateTemp(directory, ".pshell-log-*.tmp")
 	if err != nil {
 		return err
 	}

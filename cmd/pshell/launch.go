@@ -372,7 +372,7 @@ func loginStart() *workbench.LoginStart {
 	return &workbench.LoginStart{
 		Enabled: func() (bool, error) { return app.AutostartEnabled(applicationID) },
 		Set: func(on bool) error {
-			return app.SetAutostart(app.Autostart{ID: applicationID, Name: "Motty", Args: []string{"--background"}}, on)
+			return app.SetAutostart(app.Autostart{ID: applicationID, Name: "pshell", Args: []string{"--background"}}, on)
 		},
 	}
 }

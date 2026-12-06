@@ -89,7 +89,7 @@ func (t *Terminal) csiDispatch(final byte) {
 		case 'c':
 			t.send(append(t.scratch[:0], "\x1b[>1;10;0c"...))
 		case 'q':
-			t.send(append(t.scratch[:0], "\x1bP>|motty\x1b\\"...))
+			t.send(append(t.scratch[:0], "\x1bP>|pshell\x1b\\"...))
 		case 'u':
 			t.kittyPush(uint32(t.arg(0, 0)))
 		}

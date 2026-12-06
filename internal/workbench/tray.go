@@ -125,10 +125,10 @@ func (tray *Tray) Tooltip() (text string, changed bool) {
 // productText puts this build's product name into an existing localized string.
 // The catalogs stay unchanged, so switching builds never changes global i18n.
 func productText(text string) string {
-	if buildinfo.ProductName == "Motty" {
+	if buildinfo.ProductName == "pshell" {
 		return text
 	}
-	return strings.ReplaceAll(text, "Motty", buildinfo.ProductName)
+	return strings.ReplaceAll(text, "pshell", buildinfo.ProductName)
 }
 
 // closeActionVisible reports whether closing a window can leave the application

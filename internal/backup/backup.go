@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -58,8 +59,12 @@ type Shortcut struct {
 }
 
 const (
-	format  = "motty-backup"
-	version = 2
+	// Format is the marker a new backup carries.
+	Format = "pshell-backup"
+	// legacyFormat is the marker an earlier version wrote. It is accepted when
+	// opening, never written.
+	legacyFormat = "motty-backup"
+	version      = 2
 	// MaxSize bounds a backup file, sealed or opened.
 	MaxSize = 64 << 20
 	// MinPasswordLength is the shortest password a backup is made with.
@@ -72,9 +77,9 @@ const (
 // Errors callers act on; test with errors.Is.
 var (
 	// ErrNotBackup means the data is not a backup of this program.
-	ErrNotBackup = errors.New("backup: not a Motty backup")
+	ErrNotBackup = errors.New("backup: not a pshell backup")
 	// ErrTooNew means the backup was made by a newer version.
-	ErrTooNew = errors.New("backup: made by a newer version of Motty")
+	ErrTooNew = errors.New("backup: made by a newer version of pshell")
 	// ErrWrongPassword means the password does not open the backup, or the backup
 	// was altered; the two cannot be told apart.
 	ErrWrongPassword = errors.New("backup: wrong password, or the file was changed")
@@ -136,7 +141,7 @@ func Seal(document Document, password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return SealEnvelope(format, version, plain, password)
+	return SealEnvelope(Format, version, plain, password)
 }
 
 // ValidateNewPassword checks the password policy for new encrypted exports.
@@ -184,9 +189,10 @@ func SealEnvelope(format string, version int, plain []byte, password string) ([]
 }
 
 // Open decrypts a backup. A file that is not a backup, or is one of another
-// version, is told apart from a wrong password.
+// version, is told apart from a wrong password. A backup written by an earlier
+// version under the old brand name opens too; nothing is rewritten on open.
 func Open(data []byte, password string) (Document, error) {
-	plain, err := OpenEnvelope(format, version, data, password)
+	plain, err := OpenEnvelopeAny([]string{Format, legacyFormat}, version, data, password)
 	if err != nil {
 		return Document{}, err
 	}
@@ -200,11 +206,19 @@ func Open(data []byte, password string) (Document, error) {
 // OpenEnvelope decrypts an envelope produced by SealEnvelope, verifying format
 // and maxVersion before deriving the key.
 func OpenEnvelope(format string, maxVersion int, data []byte, password string) ([]byte, error) {
+	return OpenEnvelopeAny([]string{format}, maxVersion, data, password)
+}
+
+// OpenEnvelopeAny is OpenEnvelope for a reader that accepts more than one
+// format marker, such as the old brand name of a file made before the rename.
+// The additional data is always built from the marker read from the file, so a
+// legacy file authenticates against the marker it was written with.
+func OpenEnvelopeAny(formats []string, maxVersion int, data []byte, password string) ([]byte, error) {
 	if len(data) > MaxSize+1<<16 {
 		return nil, ErrTooLarge
 	}
 	var file envelope
-	if err := json.Unmarshal(data, &file); err != nil || file.Format != format || file.Version < 1 {
+	if err := json.Unmarshal(data, &file); err != nil || !slices.Contains(formats, file.Format) || file.Version < 1 {
 		return nil, ErrNotBackup
 	}
 	if file.Version > maxVersion {

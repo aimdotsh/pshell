@@ -7,7 +7,7 @@ import (
 )
 
 // toastPlacement is the corner of the window the notices gather in. Top center
-// is what Motty has always used, so a state that never chose one keeps it.
+// is what pshell has always used, so a state that never chose one keeps it.
 type toastPlacement uint8
 
 const (

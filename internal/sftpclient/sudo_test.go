@@ -87,14 +87,14 @@ func sudoTestClient(t *testing.T, askPassword bool) (*ssh.Client, string) {
 					}
 					_ = request.Reply(true, nil)
 					if askPassword {
-						_, _ = io.WriteString(channel.Stderr(), "motty-sudo-password:")
+						_, _ = io.WriteString(channel.Stderr(), "pshell-sudo-password:")
 						password, readErr := bufio.NewReader(channel).ReadString('\n')
 						if readErr != nil || password != "secret\n" {
-							_, _ = io.WriteString(channel.Stderr(), "motty-sudo-password:")
+							_, _ = io.WriteString(channel.Stderr(), "pshell-sudo-password:")
 							return
 						}
 					}
-					_, _ = io.WriteString(channel.Stderr(), "motty-sudo-ready:")
+					_, _ = io.WriteString(channel.Stderr(), "pshell-sudo-ready:")
 					service, serveErr := sftp.NewServer(channel, sftp.WithServerWorkingDirectory(root))
 					if serveErr == nil {
 						_ = service.Serve()

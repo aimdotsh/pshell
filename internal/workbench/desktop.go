@@ -50,7 +50,7 @@ const (
 	desktopStripHeight = float32(24)
 	// desktopEscapeChord releases the keyboard from the remote desktop, and takes
 	// it again. It is a fixed chord, because while the keyboard is captured no
-	// configurable shortcut of Motty can run to change it.
+	// configurable shortcut of pshell can run to change it.
 	desktopEscapeChord = "Ctrl+Alt+G"
 	// desktopWheelStep is how far a scroll must travel, in logical pixels, to
 	// count as one notch of a wheel.
@@ -70,7 +70,7 @@ type desktopView struct {
 	// fit scales the picture to the pane; off shows it at its own size, panning
 	// with the pointer when it is larger than the pane.
 	fit bool
-	// released hands the keyboard back to Motty (its shortcuts work, nothing is
+	// released hands the keyboard back to pshell (its shortcuts work, nothing is
 	// sent) until the escape chord takes it again.
 	released         bool
 	ended            bool
@@ -790,7 +790,7 @@ func (view *desktopView) remoteHolds(event desktop.KeyEvent, except int) bool {
 // press sends a key going down. A press that repeats a key already down is sent
 // again with Repeat set: RDP servers do not repeat a key they see held, and a
 // backend whose server does repeat it ignores the flag. A repeat whose first
-// press went to a shortcut of Motty's is not sent, because the remote never had
+// press went to a shortcut of pshell's is not sent, because the remote never had
 // the key down.
 func (view *desktopView) press(local gfx.Key, text string, event desktop.KeyEvent) {
 	index := view.holding(local, text)
@@ -970,7 +970,7 @@ func isEscapeChord(event gfx.KeyEvent) bool {
 	return event.Modifiers == gfx.ModifierControl|gfx.ModifierAlt && strings.EqualFold(event.Text, "g")
 }
 
-// toggleCapture hands the keyboard to the remote desktop, or back to Motty.
+// toggleCapture hands the keyboard to the remote desktop, or back to pshell.
 func (state *State) toggleCapture(view *desktopView) {
 	view.released = !view.released
 	if view.released {
@@ -999,10 +999,10 @@ func (state *State) desktopHoldsTheKeyboard() bool {
 }
 
 // keepKeyboardOnDesktop gives the keyboard back to the remote desktop in front after a click on
-// one of Motty's own controls (a tab, a toolbar button, a menu entry). A press moves the focus to
+// one of pshell's own controls (a tab, a toolbar button, a menu entry). A press moves the focus to
 // the control, but while the desktop holds the keyboard every key, Alt+Tab included, is the
 // remote's, and only the focused desktop is sent them: left on the control, Alt+Tab would be a
-// Tab through Motty's controls and the modifier press would never leave the window. The picture
+// Tab through pshell's controls and the modifier press would never leave the window. The picture
 // asks for it in the paint that follows, so a control that opens its own field or menu in the
 // same click still decides where the keyboard goes.
 func (state *State) keepKeyboardOnDesktop() {
@@ -1039,8 +1039,8 @@ func (state *State) syncShortcutCapture() {
 	}
 }
 
-// desktopShortcut keeps Motty's own shortcuts from running while the keyboard
-// belongs to the remote desktop. Only the escape chord is Motty's then.
+// desktopShortcut keeps pshell's own shortcuts from running while the keyboard
+// belongs to the remote desktop. Only the escape chord is pshell's then.
 func (state *State) desktopShortcut(view *desktopView, event gfx.KeyEvent) gfx.EventResult {
 	if isEscapeChord(event) {
 		if !event.Repeat {
@@ -1061,7 +1061,7 @@ func (state *State) desktopShortcut(view *desktopView, event gfx.KeyEvent) gfx.E
 	}
 	// The paste shortcut of this computer, when what is to be pasted is files: the
 	// text system would paste text (and nothing at all from a clipboard that has
-	// none, as a file manager's copy on Windows is), so Motty presses the remote's
+	// none, as a file manager's copy on Windows is), so pshell presses the remote's
 	// own paste instead. Held until the files are offered, in an event of its own.
 	if !event.Release && event.Modifiers == primaryModifier && strings.EqualFold(event.Text, "v") {
 		if !event.Repeat && state.pasteFiles(view) {

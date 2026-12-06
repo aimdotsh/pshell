@@ -181,7 +181,7 @@ func testUploadPartial(t *testing.T, remote *workbenchSFTPRemote, dir string) []
 	defer remote.mu.Unlock()
 	for name, content := range remote.files {
 		base := path.Base(name)
-		if path.Dir(name) == dir && strings.HasPrefix(base, ".motty.") && strings.HasSuffix(base, ".part") {
+		if path.Dir(name) == dir && strings.HasPrefix(base, ".pshell.") && strings.HasSuffix(base, ".part") {
 			return append([]byte(nil), content...)
 		}
 	}

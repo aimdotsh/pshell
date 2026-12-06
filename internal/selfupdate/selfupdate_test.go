@@ -29,7 +29,7 @@ import (
 
 func assetFor(server *httptest.Server, body []byte) update.Asset {
 	sum := sha256.Sum256(body)
-	return update.Asset{Name: "motty-1.0.0-test.zip", URL: server.URL + "/pkg", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(body))}
+	return update.Asset{Name: "pshell-1.0.0-test.zip", URL: server.URL + "/pkg", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(body))}
 }
 
 func serve(t *testing.T, body []byte) *httptest.Server {
@@ -49,15 +49,15 @@ func TestAPackageMustCarryTheReleaseSignature(t *testing.T) {
 	t.Cleanup(func() { releaseKey = previous })
 
 	body := []byte("the package bytes")
-	path := filepath.Join(t.TempDir(), "motty-1.0.0-test.zip")
+	path := filepath.Join(t.TempDir(), "pshell-1.0.0-test.zip")
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	signature, err := updatesign.Sign(privateKey, bytes.NewReader(body), "1.0.0", "motty-1.0.0-test.zip", time.Unix(1_700_000_000, 0))
+	signature, err := updatesign.Sign(privateKey, bytes.NewReader(body), "1.0.0", "pshell-1.0.0-test.zip", time.Unix(1_700_000_000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	good := update.Release{Version: "1.0.0", Asset: update.Asset{Name: "motty-1.0.0-test.zip", Signature: signature}}
+	good := update.Release{Version: "1.0.0", Asset: update.Asset{Name: "pshell-1.0.0-test.zip", Signature: signature}}
 	if err := verifyReleasePackage(path, good); err != nil {
 		t.Fatalf("a signed package was refused: %v", err)
 	}
@@ -74,10 +74,10 @@ func TestAPackageMustCarryTheReleaseSignature(t *testing.T) {
 	}
 
 	for name, release := range map[string]update.Release{
-		"no signature":  {Version: "1.0.0", Asset: update.Asset{Name: "motty-1.0.0-test.zip"}},
-		"other version": {Version: "1.0.1", Asset: update.Asset{Name: "motty-1.0.0-test.zip", Signature: signature}},
-		"other file":    {Version: "1.0.0", Asset: update.Asset{Name: "motty-1.0.0-other.zip", Signature: signature}},
-		"broken base64": {Version: "1.0.0", Asset: update.Asset{Name: "motty-1.0.0-test.zip", Signature: "!!"}},
+		"no signature":  {Version: "1.0.0", Asset: update.Asset{Name: "pshell-1.0.0-test.zip"}},
+		"other version": {Version: "1.0.1", Asset: update.Asset{Name: "pshell-1.0.0-test.zip", Signature: signature}},
+		"other file":    {Version: "1.0.0", Asset: update.Asset{Name: "pshell-1.0.0-other.zip", Signature: signature}},
+		"broken base64": {Version: "1.0.0", Asset: update.Asset{Name: "pshell-1.0.0-test.zip", Signature: "!!"}},
 	} {
 		if err := verifyReleasePackage(path, release); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -96,7 +96,7 @@ func TestAPackageMustCarryTheReleaseSignature(t *testing.T) {
 }
 
 func TestADownloadMustBeExactlyWhatTheReleaseNames(t *testing.T) {
-	body := bytes.Repeat([]byte("motty"), 1000)
+	body := bytes.Repeat([]byte("pshell"), 1000)
 	server := serve(t, body)
 	good := assetFor(server, body)
 
@@ -175,10 +175,10 @@ func zipOf(t *testing.T, entries map[string]string, symlink string) string {
 
 func TestAnArchiveCannotWriteOutsideItsDirectory(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "out")
-	if err := ExtractZip(zipOf(t, map[string]string{"Motty.app/Contents/MacOS/motty": "x"}, ""), dest); err != nil {
+	if err := ExtractZip(zipOf(t, map[string]string{"pshell.app/Contents/MacOS/pshell": "x"}, ""), dest); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dest, "Motty.app", "Contents", "MacOS", "motty")); err != nil {
+	if _, err := os.Stat(filepath.Join(dest, "pshell.app", "Contents", "MacOS", "pshell")); err != nil {
 		t.Fatal(err)
 	}
 	for name, archive := range map[string]string{
@@ -204,7 +204,7 @@ func TestAnArchiveCannotWriteOutsideItsDirectory(t *testing.T) {
 		os.WriteFile(path, buffer.Bytes(), 0o600)
 		return path
 	}
-	if err := ExtractTarGz(tarball(tar.Header{Name: "motty/install.sh", Typeflag: tar.TypeReg, Mode: 0o755}, "#!/bin/sh"), filepath.Join(t.TempDir(), "out")); err != nil {
+	if err := ExtractTarGz(tarball(tar.Header{Name: "pshell/install.sh", Typeflag: tar.TypeReg, Mode: 0o755}, "#!/bin/sh"), filepath.Join(t.TempDir(), "out")); err != nil {
 		t.Fatal(err)
 	}
 	for name, header := range map[string]tar.Header{
@@ -236,18 +236,18 @@ func TestOnlyAStandardUserInstallationReplacesItself(t *testing.T) {
 		kind Kind
 		why  Reason
 	}{
-		{"mac app", "/Applications/Motty.app/Contents/MacOS/motty", Env{GOOS: "darwin", Writable: writable}, KindMacApp, ReasonNone},
-		{"mac bare binary", "/tmp/motty", Env{GOOS: "darwin", Writable: writable}, KindNone, ReasonNotUserInstall},
-		{"mac read only", "/Applications/Motty.app/Contents/MacOS/motty", Env{GOOS: "darwin", Writable: func(string) bool { return false }}, KindNone, ReasonNotWritable},
-		{"mac translocated", "/private/var/folders/x/AppTranslocation/ABC/d/Motty.app/Contents/MacOS/motty", Env{GOOS: "darwin", Writable: writable}, KindNone, ReasonTranslocated},
-		{"linux user prefix", "/home/me/.local/bin/motty", Env{GOOS: "linux", Writable: writable, Exists: existing("/home/me/.local/share/applications/motty.desktop")}, KindLinuxPrefix, ReasonNone},
-		{"linux deb", "/usr/bin/motty", Env{GOOS: "linux", Writable: func(string) bool { return false }, Exists: existing()}, KindNone, ReasonSystemInstall},
-		{"registered deb", "/usr/bin/motty", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return true }}, KindLinuxDeb, ReasonNone},
-		{"deb without polkit", "/usr/bin/motty", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return false }}, KindLinuxDeb, ReasonAuthorizationUnavailable},
-		{"other dpkg path", "/opt/motty/bin/motty", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return true }}, KindNone, ReasonSystemInstall},
-		{"linux prefix with a space", "/home/my user/.local/bin/motty", Env{GOOS: "linux", Writable: writable, Exists: existing("/home/my user/.local/share/applications/motty.desktop")}, KindNone, ReasonNotUserInstall},
-		{"linux system package", "/usr/bin/motty", Env{GOOS: "linux", Writable: writable}, KindNone, ReasonSystemInstall},
-		{"other system", "/x/motty", Env{GOOS: "plan9"}, KindNone, ReasonNotUserInstall},
+		{"mac app", "/Applications/pshell.app/Contents/MacOS/pshell", Env{GOOS: "darwin", Writable: writable}, KindMacApp, ReasonNone},
+		{"mac bare binary", "/tmp/pshell", Env{GOOS: "darwin", Writable: writable}, KindNone, ReasonNotUserInstall},
+		{"mac read only", "/Applications/pshell.app/Contents/MacOS/pshell", Env{GOOS: "darwin", Writable: func(string) bool { return false }}, KindNone, ReasonNotWritable},
+		{"mac translocated", "/private/var/folders/x/AppTranslocation/ABC/d/pshell.app/Contents/MacOS/pshell", Env{GOOS: "darwin", Writable: writable}, KindNone, ReasonTranslocated},
+		{"linux user prefix", "/home/me/.local/bin/pshell", Env{GOOS: "linux", Writable: writable, Exists: existing("/home/me/.local/share/applications/pshell.desktop")}, KindLinuxPrefix, ReasonNone},
+		{"linux deb", "/usr/bin/pshell", Env{GOOS: "linux", Writable: func(string) bool { return false }, Exists: existing()}, KindNone, ReasonSystemInstall},
+		{"registered deb", "/usr/bin/pshell", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return true }}, KindLinuxDeb, ReasonNone},
+		{"deb without polkit", "/usr/bin/pshell", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return false }}, KindLinuxDeb, ReasonAuthorizationUnavailable},
+		{"other dpkg path", "/opt/pshell/bin/pshell", Env{GOOS: "linux", DebInstalled: func(string) bool { return true }, PolkitAvailable: func() bool { return true }}, KindNone, ReasonSystemInstall},
+		{"linux prefix with a space", "/home/my user/.local/bin/pshell", Env{GOOS: "linux", Writable: writable, Exists: existing("/home/my user/.local/share/applications/pshell.desktop")}, KindNone, ReasonNotUserInstall},
+		{"linux system package", "/usr/bin/pshell", Env{GOOS: "linux", Writable: writable}, KindNone, ReasonSystemInstall},
+		{"other system", "/x/pshell", Env{GOOS: "plan9"}, KindNone, ReasonNotUserInstall},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if runtime.GOOS == "windows" && test.env.GOOS == "linux" {
@@ -264,10 +264,10 @@ func TestOnlyAStandardUserInstallationReplacesItself(t *testing.T) {
 func TestCustomWindowsInstallsUseRegistrationAndWriteAccess(t *testing.T) {
 	base := t.TempDir()
 	local := filepath.Join(base, "AppData", "Local")
-	standard := filepath.Join(local, "Programs", "Motty")
-	custom := filepath.Join(base, "Other drive", "Program Files", "motty")
+	standard := filepath.Join(local, "Programs", "pshell")
+	custom := filepath.Join(base, "Other drive", "Program Files", "pshell")
 	programFiles := filepath.Join(base, "System Program Files")
-	protected := filepath.Join(programFiles, "Motty")
+	protected := filepath.Join(programFiles, "pshell")
 	for _, test := range []struct {
 		name, dir, user, machine string
 		uninstaller, writable    bool
@@ -333,8 +333,8 @@ func TestOnlyAnUnmanagedWindowsPortableCopyReplacesItsExecutable(t *testing.T) {
 		{"registered", root, root, true, true, true, false, KindWindowsSetup, ReasonNone},
 		{"registered without uninstaller", root, root, true, true, false, false, KindNone, ReasonNotUserInstall},
 		{"copied installer", root, "", true, true, true, false, KindNone, ReasonNotUserInstall},
-		{"scoop default", filepath.Join(scoop, "apps", "motty", "current"), "", true, true, false, false, KindNone, ReasonNotUserInstall},
-		{"scoop version", filepath.Join(scoop, "apps", "motty", "1.2.3"), "", true, true, false, false, KindNone, ReasonNotUserInstall},
+		{"scoop default", filepath.Join(scoop, "apps", "pshell", "current"), "", true, true, false, false, KindNone, ReasonNotUserInstall},
+		{"scoop version", filepath.Join(scoop, "apps", "pshell", "1.2.3"), "", true, true, false, false, KindNone, ReasonNotUserInstall},
 		{"scoop metadata", root, "", true, true, false, true, KindNone, ReasonNotUserInstall},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -364,20 +364,20 @@ func TestWindowsInstallsAreRecognisedByTheirInstallerDirectory(t *testing.T) {
 	if filepath.Separator != '\\' {
 		t.Skip("Windows paths")
 	}
-	if install, why := Detect(`C:\Users\me\AppData\Local\Programs\Motty\pshell.exe`, env); install.Kind != KindWindowsSetup || why != ReasonNone {
+	if install, why := Detect(`C:\Users\me\AppData\Local\Programs\pshell\pshell.exe`, env); install.Kind != KindWindowsSetup || why != ReasonNone {
 		t.Errorf("installer directory: %v %v", install.Kind, why)
 	}
 	if _, why := Detect(`C:\Tools\pshell.exe`, env); why != ReasonNotUserInstall {
 		t.Errorf("portable: %v", why)
 	}
 	env.ProgramFiles = []string{`C:\Program Files`}
-	if _, why := Detect(`C:\Program Files\Motty\pshell.exe`, env); why != ReasonSystemInstall {
+	if _, why := Detect(`C:\Program Files\pshell\pshell.exe`, env); why != ReasonSystemInstall {
 		t.Errorf("Program Files: %v", why)
 	}
 }
 
 func TestSignaturesAreReadFromTheSystemsOwnReports(t *testing.T) {
-	signed := "Executable=/x\nIdentifier=dev.motty.app\nAuthority=Developer ID Application: Someone (ABCDE12345)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=ABCDE12345\n"
+	signed := "Executable=/x\nIdentifier=dev.pshell.app\nAuthority=Developer ID Application: Someone (ABCDE12345)\nAuthority=Developer ID Certification Authority\nTeamIdentifier=ABCDE12345\n"
 	if identity, err := parseCodesign(signed); err != nil || identity.Team != "ABCDE12345" {
 		t.Errorf("signed: %+v %v", identity, err)
 	}
@@ -390,7 +390,7 @@ func TestSignaturesAreReadFromTheSystemsOwnReports(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if status, identity := parseSignature("Valid\r\nCN=Someone, O=Motty\r\n"); status != "Valid" || identity.Subject != "CN=Someone, O=Motty" {
+	if status, identity := parseSignature("Valid\r\nCN=Someone, O=pshell\r\n"); status != "Valid" || identity.Subject != "CN=Someone, O=pshell" {
 		t.Errorf("powershell: %q %+v", status, identity)
 	}
 	if status, identity := parseSignature("NotSigned\r\n"); status != "NotSigned" || identity.Subject != "" {
@@ -399,7 +399,7 @@ func TestSignaturesAreReadFromTheSystemsOwnReports(t *testing.T) {
 }
 
 func TestAJobSurvivesItsCommandLine(t *testing.T) {
-	job := Job{Kind: KindMacApp, PID: 4242, Staged: "/a b/New.app", Root: "/Applications/Motty.app", Exe: "/Applications/Motty.app/Contents/MacOS/motty", Dir: "/d"}
+	job := Job{Kind: KindMacApp, PID: 4242, Staged: "/a b/New.app", Root: "/Applications/pshell.app", Exe: "/Applications/pshell.app/Contents/MacOS/pshell", Dir: "/d"}
 	args := job.Arguments()
 	if args[0] != Command {
 		t.Fatalf("first argument %q", args[0])
@@ -422,7 +422,7 @@ func fakeApp(t *testing.T, dir, name, marker string) string {
 	if err := os.MkdirAll(filepath.Join(app, "Contents", "MacOS"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(app, "Contents", "MacOS", "motty"), []byte(marker), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "Contents", "MacOS", "pshell"), []byte(marker), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return app
@@ -430,13 +430,13 @@ func fakeApp(t *testing.T, dir, name, marker string) string {
 
 func TestTheNewBundleReplacesTheOldOneAndAFailureLeavesTheOldOne(t *testing.T) {
 	apps, staging := t.TempDir(), t.TempDir()
-	root := fakeApp(t, apps, "Motty.app", "old")
-	next := fakeApp(t, staging, "Motty.app", "new")
+	root := fakeApp(t, apps, "pshell.app", "old")
+	next := fakeApp(t, staging, "pshell.app", "new")
 	job := Job{Kind: KindMacApp, Staged: next, Root: root, Dir: staging}
 	if err := job.applyMac(); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, "Contents", "MacOS", "motty")); string(data) != "new" {
+	if data, _ := os.ReadFile(filepath.Join(root, "Contents", "MacOS", "pshell")); string(data) != "new" {
 		t.Fatalf("installed %q", data)
 	}
 	if entries, _ := os.ReadDir(apps); len(entries) != 1 {
@@ -448,7 +448,7 @@ func TestTheNewBundleReplacesTheOldOneAndAFailureLeavesTheOldOne(t *testing.T) {
 	if err := failing.applyMac(); err == nil {
 		t.Fatal("a missing bundle was installed")
 	}
-	if data, _ := os.ReadFile(filepath.Join(root, "Contents", "MacOS", "motty")); string(data) != "new" {
+	if data, _ := os.ReadFile(filepath.Join(root, "Contents", "MacOS", "pshell")); string(data) != "new" {
 		t.Fatalf("the installed app was disturbed: %q", data)
 	}
 }
@@ -471,7 +471,7 @@ func TestAFailedUpdateIsRememberedOnceAndTheOldProgramIsStarted(t *testing.T) {
 
 func TestFailedDebInstallationKeepsTheDownloadAndRestartsAsTheUser(t *testing.T) {
 	dir := t.TempDir()
-	packageFile := filepath.Join(dir, "motty_1.2.3_amd64.deb")
+	packageFile := filepath.Join(dir, "pshell_1.2.3_amd64.deb")
 	if err := os.WriteFile(packageFile, []byte("download"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +491,7 @@ func TestAHelperThatDiesAtOnceIsReportedAndOneThatIsReadyIsNot(t *testing.T) {
 	}
 	launch := func(script string) error {
 		dir := t.TempDir()
-		exe := filepath.Join(dir, "bin", "motty")
+		exe := filepath.Join(dir, "bin", "pshell")
 		if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -513,16 +513,16 @@ func TestTheMacHelperIsACopyOfTheWholeBundle(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("bundles are copied with ditto")
 	}
-	root := fakeApp(t, t.TempDir(), "Motty.app", "program")
+	root := fakeApp(t, t.TempDir(), "pshell.app", "program")
 	if err := os.WriteFile(filepath.Join(root, "Contents", "Info.plist"), []byte("plist"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	install := Install{Kind: KindMacApp, Root: root, Exe: filepath.Join(root, "Contents", "MacOS", "motty")}
+	install := Install{Kind: KindMacApp, Root: root, Exe: filepath.Join(root, "Contents", "MacOS", "pshell")}
 	helper, err := stageHelper(install, filepath.Join(t.TempDir(), "helper"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(helper); string(data) != "program" || filepath.Base(helper) != "motty" {
+	if data, _ := os.ReadFile(helper); string(data) != "program" || filepath.Base(helper) != "pshell" {
 		t.Fatalf("helper %s holds %q", helper, data)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(helper), "..", "Info.plist")); err != nil {
