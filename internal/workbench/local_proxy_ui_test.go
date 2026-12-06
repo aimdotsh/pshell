@@ -63,12 +63,15 @@ func TestDockerProxyCommandInstallsBeforeItCleansAndRestarts(t *testing.T) {
 }
 
 // dockerProxyHarness runs the command the user copies with a sudo stand-in, so
-// the files it writes are the ones a test can look at.
+// the files it writes are the ones a test can look at. Each run carries its own
+// marker, so two runs can be told apart without sharing state.
 type dockerProxyHarness struct {
 	root       string
 	operations string
-	counter    string
-	release    string
+	temporary  string
+	ready      string
+	installed  string
+	snapshot   string
 }
 
 func newDockerProxyHarness(t *testing.T) *dockerProxyHarness {
@@ -89,13 +92,6 @@ command_name=$1
 shift
 printf '%s\n' "$command_name" >>"$PSHELL_STUB_OPERATIONS"
 mapped() { printf '%s/%s' "$PSHELL_STUB_ROOT" "${1##*/}"; }
-count_run() {
-	count=0
-	if [ -f "$PSHELL_STUB_COUNTER" ]; then count=$(cat "$PSHELL_STUB_COUNTER"); fi
-	count=$((count + 1))
-	printf '%s' "$count" >"$PSHELL_STUB_COUNTER"
-	printf '%s' "$count"
-}
 case "$command_name" in
 mkdir)
 	exit 0
@@ -107,25 +103,41 @@ mktemp)
 	suffix="$$-$(awk 'BEGIN{srand();printf "%06d", rand()*1000000}')"
 	path="$PSHELL_STUB_ROOT/$prefix$suffix"
 	: >"$path"
+	if [ -n "${PSHELL_STUB_TEMP_LOG:-}" ]; then printf '%s\n' "$path" >>"$PSHELL_STUB_TEMP_LOG"; fi
 	printf '%s\n' "$path"
 	;;
 tee)
 	destination=$(mapped "$1")
-	run=$(count_run)
+	content=$(cat)
 	if [ "${PSHELL_STUB_FAIL_TEE:-0}" = 1 ]; then
-		content=$(cat)
 		printf '%s\n' "$content" | head -n 1 >"$destination"
 		exit 1
 	fi
-	{ cat; printf '\n# execution %s\n' "$run"; } >"$destination"
-	if [ -n "${PSHELL_STUB_BLOCK_RELEASE:-}" ]; then
-		while [ ! -e "$PSHELL_STUB_BLOCK_RELEASE" ]; do sleep 0.05; done
+	if [ -n "${PSHELL_STUB_READY:-}" ]; then
+		# Part of the file, a ready signal, then wait for the other run to
+		# install its own file before writing the rest.
+		printf '%s\n' "$content" | head -n 1 >"$destination"
+		: >"$PSHELL_STUB_READY"
+		waited=0
+		while [ ! -e "${PSHELL_STUB_INSTALLED:-}" ]; do
+			waited=$((waited + 1))
+			if [ "$waited" -gt 400 ]; then exit 1; fi
+			sleep 0.05
+		done
+		printf '%s' "$content" >>"$destination"
+	else
+		printf '%s' "$content" >"$destination"
 	fi
+	printf '\n# marker %s\n' "${PSHELL_STUB_MARKER:-}" >>"$destination"
 	;;
 chmod)
 	;;
 mv)
 	mv "$(mapped "$1")" "$(mapped "$2")"
+	if [ -n "${PSHELL_STUB_SNAPSHOT:-}" ]; then
+		{ printf '=== marker: %s ===\n' "${PSHELL_STUB_MARKER:-}"; cat "$(mapped "$2")"; } >>"$PSHELL_STUB_SNAPSHOT"
+	fi
+	if [ -n "${PSHELL_STUB_INSTALLED:-}" ]; then : >"$PSHELL_STUB_INSTALLED"; fi
 	;;
 rm)
 	for argument in "$@"; do
@@ -148,8 +160,10 @@ esac
 	return &dockerProxyHarness{
 		root:       root,
 		operations: filepath.Join(root, "operations.log"),
-		counter:    filepath.Join(root, "counter"),
-		release:    filepath.Join(root, "release"),
+		temporary:  filepath.Join(root, "temporary.log"),
+		ready:      filepath.Join(root, "ready"),
+		installed:  filepath.Join(root, "installed"),
+		snapshot:   filepath.Join(root, "installs.log"),
 	}
 }
 
@@ -158,7 +172,9 @@ func (h *dockerProxyHarness) environment(extra map[string]string) []string {
 		"PATH":                   filepath.Join(h.root, "bin") + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"PSHELL_STUB_OPERATIONS": h.operations,
 		"PSHELL_STUB_ROOT":       h.root,
-		"PSHELL_STUB_COUNTER":    h.counter,
+		"PSHELL_STUB_TEMP_LOG":   h.temporary,
+		"PSHELL_STUB_SNAPSHOT":   h.snapshot,
+		"PSHELL_STUB_INSTALLED":  h.installed,
 	}
 	for key, value := range extra {
 		values[key] = value
@@ -214,7 +230,41 @@ func (h *dockerProxyHarness) temporaryFiles(t *testing.T) []string {
 	return names
 }
 
-func (h *dockerProxyHarness) installed(t *testing.T) string {
+// temporaryNames are the paths runs asked mktemp for, in order.
+func (h *dockerProxyHarness) temporaryNames(t *testing.T) []string {
+	t.Helper()
+	content, err := os.ReadFile(h.temporary)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	return strings.Fields(string(content))
+}
+
+// installs are the drop-in contents written in place, in the order they were
+// installed. The stand-in records each one as it happens, so a later install
+// that overwrites the file does not hide it.
+func (h *dockerProxyHarness) installs(t *testing.T) []string {
+	t.Helper()
+	content, err := os.ReadFile(h.snapshot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	var entries []string
+	for _, part := range strings.Split(string(content), "=== marker: ") {
+		if part != "" {
+			entries = append(entries, part)
+		}
+	}
+	return entries
+}
+
+func (h *dockerProxyHarness) installedContent(t *testing.T) string {
 	t.Helper()
 	content, err := os.ReadFile(filepath.Join(h.root, "pshell-proxy.conf"))
 	if err != nil {
@@ -259,10 +309,25 @@ func TestDockerProxyCommandLeavesTheInstalledDropInIntact(t *testing.T) {
 	}
 }
 
+// waitForPath waits until a marker file a run writes exists.
+func waitForPath(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s was not written", path)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // TestTwoDockerProxyCommandsDoNotShareTheirFile runs two configuration
-// commands at the same time. Each writes to a file of its own, so the run that
-// finishes first cannot pull the file out from under the one that is still
-// writing, and neither leaves the other's file behind.
+// commands with the first one stopped in the middle of its write. The second
+// installs its own file and only then does the first continue: each run owns
+// the file it writes, so neither can install or remove the other's.
 func TestTwoDockerProxyCommandsDoNotShareTheirFile(t *testing.T) {
 	harness := newDockerProxyHarness(t)
 	legacy := filepath.Join(harness.root, "motty-proxy.conf")
@@ -270,55 +335,73 @@ func TestTwoDockerProxyCommandsDoNotShareTheirFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The first run writes its file and waits there.
-	first := harness.command(map[string]string{"PSHELL_STUB_BLOCK_RELEASE": harness.release})
+	// The first run writes part of its own file, signals ready, and waits for
+	// the second run to install.
+	first := harness.command(map[string]string{
+		"PSHELL_STUB_MARKER":    "first",
+		"PSHELL_STUB_READY":     harness.ready,
+		"PSHELL_STUB_INSTALLED": harness.installed,
+	})
 	if err := first.Start(); err != nil {
 		t.Fatal(err)
 	}
 	finished := false
 	defer func() {
 		if !finished {
+			// Release a run that is still waiting before stopping it: killing
+			// only the outer shell would leave the wait loop behind.
+			_ = os.WriteFile(harness.installed, nil, 0o600)
 			_ = first.Process.Kill()
 			_ = first.Wait()
 		}
 	}()
-	deadline := time.Now().Add(10 * time.Second)
-	for len(harness.temporaryFiles(t)) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the first run made no file of its own")
-		}
-		time.Sleep(10 * time.Millisecond)
+	waitForPath(t, harness.ready)
+	firstFile := harness.temporaryNames(t)
+	if len(firstFile) != 1 {
+		t.Fatalf("the first run made %d files of its own, want one", len(firstFile))
 	}
-	firstFile := harness.temporaryFiles(t)[0]
+	partial, err := os.ReadFile(firstFile[0])
+	if err != nil {
+		t.Fatalf("the first run has not written its file: %v", err)
+	}
+	if strings.Contains(string(partial), "# marker first") {
+		t.Fatalf("the first run finished writing before the second one started:\n%s", partial)
+	}
 
 	// The second run finishes while the first is still writing.
-	recorded, err := harness.run(t, nil)
+	recorded, err := harness.run(t, map[string]string{"PSHELL_STUB_MARKER": "second"})
 	if err != nil {
 		t.Fatalf("the second run failed: %v\n%s", err, recorded)
 	}
-	names := harness.temporaryFiles(t)
-	if len(names) != 1 || names[0] != firstFile {
-		t.Fatalf("the second run touched the file of the first one: %v", names)
+	// Each run took a file of its own from mktemp.
+	names := harness.temporaryNames(t)
+	if len(names) != 2 || names[0] == names[1] {
+		t.Fatalf("the two runs did not take different files: %v", names)
 	}
-	installed := harness.installed(t)
-	if !strings.Contains(installed, "# execution 2") || !strings.Contains(installed, "HTTP_PROXY=http://127.0.0.1:7897") {
-		t.Fatalf("the second run did not install its own file:\n%s", installed)
+	// The second run installed a complete file of its own, before the first
+	// continued writing.
+	installs := harness.installs(t)
+	if len(installs) == 0 || !strings.HasPrefix(installs[0], "second ===") ||
+		!strings.Contains(installs[0], "HTTP_PROXY=http://127.0.0.1:7897") ||
+		!strings.Contains(installs[0], "# marker second") {
+		t.Fatalf("the second run did not install its own complete file: %q", installs)
 	}
 
-	// The first run finishes and installs its own file.
-	if err := os.WriteFile(harness.release, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if err := first.Wait(); err != nil {
 		t.Fatalf("the first run: %v", err)
 	}
 	finished = true
-	installed = harness.installed(t)
-	if !strings.Contains(installed, "# execution 1") || !strings.Contains(installed, "HTTP_PROXY=http://127.0.0.1:7897") {
-		t.Fatalf("the first run did not install its own file:\n%s", installed)
+	// The first installed its own complete file after the second, and no run
+	// left a file of its own behind.
+	installs = harness.installs(t)
+	if len(installs) != 2 || !strings.HasPrefix(installs[1], "first ===") ||
+		!strings.Contains(installs[1], "HTTP_PROXY=http://127.0.0.1:7897") ||
+		!strings.Contains(installs[1], "# marker first") {
+		t.Fatalf("the first run did not install its own complete file: %q", installs)
 	}
-	if strings.Count(installed, "# execution") != 1 {
-		t.Fatalf("the installed drop-in mixes two runs:\n%s", installed)
+	installed := harness.installedContent(t)
+	if !strings.Contains(installed, "# marker first") || strings.Count(installed, "# marker") != 1 {
+		t.Fatalf("the installed drop-in does not hold exactly the first run's file:\n%s", installed)
 	}
 	if names := harness.temporaryFiles(t); len(names) != 0 {
 		t.Fatalf("a run left its file behind: %v", names)
