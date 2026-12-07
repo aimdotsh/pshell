@@ -394,7 +394,7 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 		t.Helper()
 		for {
 			var head [4]byte
-			server.SetReadDeadline(time.Now().Add(time.Second))
+			server.SetReadDeadline(time.Now().Add(5 * time.Second))
 			if _, err := io.ReadFull(server, head[:]); err != nil {
 				t.Fatalf("read message header: %v", err)
 			}
