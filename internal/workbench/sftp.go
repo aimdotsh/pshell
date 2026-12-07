@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"pshell/internal/sftpclient"
@@ -930,6 +931,19 @@ func selectedSFTPRows(view *sftpView) []sftpRow {
 	return selected
 }
 
+// selectedSFTPEntries is selectedSFTPRows without the drawing state, for the
+// actions that only need what the entries are.
+func selectedSFTPEntries(view *sftpView) []sftpclient.Entry {
+	rows := view.active().rows
+	entries := make([]sftpclient.Entry, 0, selectedSFTPCount(view))
+	for index := range rows {
+		if rows[index].selected {
+			entries = append(entries, rows[index].entry)
+		}
+	}
+	return entries
+}
+
 func sftpSelectionCell(selected bool) string {
 	if selected {
 		return "✓"
@@ -1513,8 +1527,10 @@ func (state *State) downloadSFTP(view *sftpView) {
 	if len(selected) == 0 {
 		return
 	}
+	session, _ := state.sftpSession(view)
 	configuredDirectory := state.sftpDownloadDirectory
 	if directory, ok := state.ensureSFTPDownloadDirectory(view); ok {
+		directory = state.organizeDownloadDirectory(session, directory)
 		requests := make([]sftpDownloadRequest, 0, len(selected))
 		for index := range selected {
 			requests = append(requests, sftpDownloadRequest{
@@ -1547,6 +1563,7 @@ func (state *State) downloadSFTP(view *sftpView) {
 	if configuredDirectory != "" {
 		state.rememberSFTPDownloadDirectory(localDirectory)
 	}
+	localDirectory = state.organizeDownloadDirectory(session, localDirectory)
 	requests := make([]sftpDownloadRequest, 0, len(selected))
 	for index := range selected {
 		requests = append(requests, sftpDownloadRequest{
@@ -1581,6 +1598,36 @@ func (state *State) rememberSFTPDownloadDirectory(directory string) {
 	}
 	state.sftpDownloadDirectory = directory
 	state.save()
+}
+
+// sftpDownloadClock dates an organized download. Tests replace it so the day
+// folder is predictable.
+var sftpDownloadClock = time.Now
+
+// organizeDownloadDirectory puts a download under <base>/<server>/<date> when
+// the Files settings ask for it. The chosen or configured folder stays the
+// base; only the local path changes, so the setting travels with the download
+// queue and never touches the server.
+func (state *State) organizeDownloadDirectory(session *Session, base string) string {
+	if !state.sftpOrganizeDownloads || base == "" || session == nil {
+		return base
+	}
+	return filepath.Join(base, sftpServerFolder(session.host), sftpDownloadClock().Format("2006-01-02"))
+}
+
+// sftpServerFolder names a server in the local download tree: its label, else
+// its address, cleaned of path separators and of the characters the local file
+// system rejects.
+func sftpServerFolder(host Host) string {
+	name := strings.TrimSpace(host.Label)
+	if name == "" {
+		name = strings.TrimSpace(host.Address)
+	}
+	name = strings.NewReplacer("/", "_", "\\", "_").Replace(name)
+	if name == "" || name == "." || name == ".." {
+		name = "server"
+	}
+	return safeLocalName(name)
 }
 
 func (state *State) handleSFTPPickerError(view *sftpView, err error, canceled string) bool {

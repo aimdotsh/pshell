@@ -83,9 +83,9 @@ func (w *sftpWindow) selectionActions(local bool) []sftpWindowAction {
 		if !entry.IsDir() && archiveKindOf(entry.Name) != archiveNone && w.session.host.System != sshconn.SystemWindows {
 			add(hitSFTPExtract, iconArchive, m.Tools.Extract)
 		}
-		if entry.IsDir() && !entry.IsLink() && w.session.host.System != sshconn.SystemWindows {
-			add(hitSFTPCompress, iconArchive, m.Tools.Compress)
-		}
+	}
+	if compressibleSFTPRows(w.session.host.System, folder.rows) {
+		add(hitSFTPCompress, iconArchive, m.Tools.Compress)
 	}
 	if count > 0 {
 		add(hitSFTPChmod, iconLock, m.SFTPPermissions)

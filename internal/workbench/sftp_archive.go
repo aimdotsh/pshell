@@ -21,11 +21,11 @@ const (
 )
 
 type archiveResult struct {
-	sequence                  uint64
-	directory, source, target string
-	compress                  bool
-	output                    []byte
-	err                       error
+	sequence                         uint64
+	directory, source, label, target string
+	compress                         bool
+	output                           []byte
+	err                              error
 }
 
 func (state *State) pumpSFTPArchive(session *Session, view *sftpView) {
@@ -35,7 +35,7 @@ func (state *State) pumpSFTPArchive(session *Session, view *sftpView) {
 	select {
 	case result := <-view.archiveResults:
 		view.archiveResults = nil
-		state.finishSFTPArchive(session.ID, view, result.sequence, result.directory, result.source, result.target, result.compress, result.output, result.err)
+		state.finishSFTPArchive(session.ID, view, result.sequence, result.directory, result.source, result.label, result.target, result.compress, result.output, result.err)
 	default:
 	}
 }
@@ -60,19 +60,41 @@ func archiveUTF8Locale() string {
 		"UTF-8|UTF8) export LC_ALL=\"$archive_locale\"; break;; esac; done; fi; "
 }
 
-// compressCommand runs entirely on the server. Its private staging directory
-// lives beside the final archive; linking the finished file publishes it
-// without ever replacing an existing file, directory or dangling symlink.
+// compressCommand packs one source into destination. It keeps the single-item
+// form for callers that compress one file or folder.
 func compressCommand(source, destination string) string {
+	return compressCommandFor([]string{source}, destination)
+}
+
+// compressCommandFor packs every source into one archive on the server. The
+// sources must share a parent directory, which is how a file panel's selection
+// is laid out; their base names become the archive's top-level members. The
+// staging directory beside the final archive publishes the result atomically
+// without replacing an existing file, directory or dangling symlink.
+func compressCommandFor(sources []string, destination string) string {
+	names := make([]string, 0, len(sources))
+	seen := make(map[string]bool, len(sources))
+	for _, source := range sources {
+		name := path.Base(source)
+		if name == "" || name == "." || name == "/" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		names = append(names, shellQuote(name))
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	arguments := strings.Join(names, " ")
 	lower := strings.ToLower(destination)
 	var tools, pack, payload string
 	switch {
 	case strings.HasSuffix(lower, ".zip"):
 		tools, payload = archiveToolCheck("zip")+archiveUTF8Locale(), "archive.zip"
-		pack = "zip -qr \"$stage/" + payload + "\" -- " + shellQuote(path.Base(source))
+		pack = "zip -qr \"$stage/" + payload + "\" -- " + arguments
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		pack = "tar -czf \"$stage/" + payload + "\" -- " + shellQuote(path.Base(source))
+		pack = "tar -czf \"$stage/" + payload + "\" -- " + arguments
 	default:
 		return ""
 	}
@@ -81,14 +103,78 @@ func compressCommand(source, destination string) string {
 		archiveDestinationCheck(destination) + "stage=$(mktemp -d -- " +
 		shellQuote(path.Join(parent, ".pshell-compress.XXXXXXXX")) + ") || exit; " +
 		"trap 'rm -rf -- \"$stage\"' 0; " +
-		"cd -- " + shellQuote(path.Dir(source)) + " || exit; " + pack + " || exit; " +
+		"cd -- " + shellQuote(path.Dir(sources[0])) + " || exit; " + pack + " || exit; " +
 		"if ! ln -- \"$stage/" + payload + "\" " + shellQuote(destination) + "; then " +
 		archiveDestinationCheck(destination) + "exit 1; fi ) 2>&1"
 }
 
+// compressibleSFTPEntries reports whether the selected server entries can be
+// packed into a single archive: at least one item, none of them a symbolic
+// link, and a POSIX server that provides tar or zip.
+func compressibleSFTPEntries(system sshconn.RemoteSystem, entries []sftpclient.Entry) bool {
+	if system == sshconn.SystemWindows || len(entries) == 0 {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsLink() {
+			return false
+		}
+	}
+	return true
+}
+
+// compressibleSFTPRows is compressibleSFTPEntries over a folder's rows without
+// building a selection slice, so the action bar's paint stays allocation-free.
+func compressibleSFTPRows(system sshconn.RemoteSystem, rows []sftpRow) bool {
+	if system == sshconn.SystemWindows {
+		return false
+	}
+	found := false
+	for index := range rows {
+		if !rows[index].selected {
+			continue
+		}
+		if rows[index].entry.IsLink() {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 func (state *State) canCompressSFTP(session *Session, view *sftpView) bool {
-	entry, selected := state.selectedSFTPEntry(view)
-	return !view.local && selected && entry.IsDir() && !entry.IsLink() && session.host.System != sshconn.SystemWindows
+	if view.local {
+		return false
+	}
+	return compressibleSFTPEntries(session.host.System, selectedSFTPEntries(view))
+}
+
+// compressSelectionLabel names the items an archive dialog or status line is
+// about, without growing without bound on a large selection.
+func compressSelectionLabel(entries []sftpclient.Entry) string {
+	const shown = 3
+	names := make([]string, 0, min(len(entries), shown))
+	for index := 0; index < len(entries) && index < shown; index++ {
+		names = append(names, entries[index].Name)
+	}
+	label := strings.Join(names, ", ")
+	if len(entries) > shown {
+		label += " …"
+	}
+	return label
+}
+
+// compressArchiveName is the default archive name: the item's own name for a
+// single selection, or the folder's name when several items are packed together.
+func compressArchiveName(directory string, entries []sftpclient.Entry) string {
+	if len(entries) == 1 {
+		return entries[0].Name + ".tar.gz"
+	}
+	base := path.Base(directory)
+	if base == "" || base == "." || base == "/" {
+		base = "archive"
+	}
+	return base + ".tar.gz"
 }
 
 func (state *State) openSFTPCompressDialog(view *sftpView) {
@@ -96,11 +182,12 @@ func (state *State) openSFTPCompressDialog(view *sftpView) {
 	if !ok || !state.canCompressSFTP(session, view) {
 		return
 	}
-	entry, _ := state.selectedSFTPEntry(view)
+	entries := selectedSFTPEntries(view)
 	view.dialogEditor, view.dialogEditor2 = text.Editor{}, text.Editor{}
-	view.dialogEntry, view.archiveDirectory = entry, view.path
+	view.dialogEntries, view.dialogEntry = entries, entries[0]
+	view.archiveDirectory = view.path
 	view.dialogError = ""
-	view.dialogEditor.Insert(entry.Name + ".tar.gz")
+	view.dialogEditor.Insert(compressArchiveName(view.path, entries))
 	view.dialog = sftpDialogCompress
 }
 
@@ -114,23 +201,34 @@ func (state *State) submitSFTPCompress(view *sftpView) bool {
 	if directory == "" {
 		directory = view.path
 	}
-	command := compressCommand(path.Join(directory, view.dialogEntry.Name), path.Join(directory, name))
+	entries := view.dialogEntries
+	if len(entries) == 0 && view.dialogEntry.Name != "" {
+		entries = []sftpclient.Entry{view.dialogEntry}
+	}
+	if len(entries) == 0 {
+		return false
+	}
+	sources := make([]string, len(entries))
+	for index := range entries {
+		sources[index] = path.Join(directory, entries[index].Name)
+	}
+	command := compressCommandFor(sources, path.Join(directory, name))
 	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || command == "" {
 		view.dialogError = state.messages.Tools.CompressErrorName
 		return false
 	}
-	state.startSFTPArchive(session, view, directory, view.dialogEntry.Name, name, command, true)
+	state.startSFTPArchive(session, view, directory, entries[0].Name, name, compressSelectionLabel(entries), command, true)
 	return true
 }
 
-func (state *State) startSFTPArchive(session *Session, view *sftpView, directory, source, target, command string, compress bool) {
+func (state *State) startSFTPArchive(session *Session, view *sftpView, directory, source, target, label, command string, compress bool) {
 	state.closeSFTPDialog(view)
 	view.busy, view.extracting = true, true
 	view.operation = sftpclient.OperationList
 	view.errorText, view.refreshStatus = "", ""
-	view.status = fmt.Sprintf(state.messages.Tools.ExtractRunningFmt, source)
+	view.status = fmt.Sprintf(state.messages.Tools.ExtractRunningFmt, label)
 	if compress {
-		view.status = fmt.Sprintf(state.messages.Tools.CompressRunningFmt, source)
+		view.status = fmt.Sprintf(state.messages.Tools.CompressRunningFmt, label)
 	}
 	view.archiveSequence++
 	sequence, connection := view.archiveSequence, view.fileConnection(session)
@@ -141,12 +239,12 @@ func (state *State) startSFTPArchive(session *Session, view *sftpView, directory
 	go func() {
 		defer cancel()
 		output, err := connection.RunCommand(ctx, command, maxExtractOutput)
-		results <- archiveResult{sequence: sequence, directory: directory, source: source, target: target, compress: compress, output: output, err: err}
+		results <- archiveResult{sequence: sequence, directory: directory, source: source, label: label, target: target, compress: compress, output: output, err: err}
 		notify()
 	}()
 }
 
-func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence uint64, directory, source, target string, compress bool, output []byte, err error) {
+func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence uint64, directory, source, label, target string, compress bool, output []byte, err error) {
 	session, ok := state.sftpSession(view)
 	if !ok || session.ID != sessionID || session.files != view || !view.extracting || view.archiveSequence != sequence {
 		return
@@ -154,6 +252,12 @@ func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence
 	m := state.messages.Tools
 	view.extracting, view.busy, view.cancelExtract = false, false, nil
 	view.errorText = ""
+	// A multi-item compression has no single source path; name the selection
+	// instead of inventing a path from the first item.
+	location := path.Join(directory, source)
+	if label != "" && label != source {
+		location = label
+	}
 	if err != nil {
 		view.setItemCountStatus(state.messages.SFTPItemsFmt, len(view.active().rows))
 		title, format := m.ExtractFailedTitle, m.ExtractFailedFmt
@@ -161,7 +265,7 @@ func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence
 			title, format = m.CompressFailedTitle, m.CompressFailedFmt
 		}
 		if errors.Is(err, context.Canceled) {
-			state.fileOpenNotice(view.detached, state.messages.SFTPCanceled, fmt.Sprintf(m.ArchiveCanceledFmt, path.Join(directory, source)), components.ToastInfo)
+			state.fileOpenNotice(view.detached, state.messages.SFTPCanceled, fmt.Sprintf(m.ArchiveCanceledFmt, location), components.ToastInfo)
 			return
 		}
 		reason := strings.TrimSpace(string(output))
@@ -175,13 +279,13 @@ func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence
 		case reason == "":
 			reason = err.Error()
 		}
-		state.fileOpenPathReason(view.detached, title, format, path.Join(directory, source), firstLines(reason, 3), components.ToastError)
+		state.fileOpenPathReason(view.detached, title, format, location, firstLines(reason, 3), components.ToastError)
 		return
 	}
 	view.forgetListings()
-	view.refreshStatus = fmt.Sprintf(m.ExtractDoneFmt, source, target)
+	view.refreshStatus = fmt.Sprintf(m.ExtractDoneFmt, label, target)
 	if compress {
-		view.refreshStatus = fmt.Sprintf(m.CompressDoneFmt, source, target)
+		view.refreshStatus = fmt.Sprintf(m.CompressDoneFmt, label, target)
 	}
 	if view.path == directory {
 		state.listSFTP(view, directory)
