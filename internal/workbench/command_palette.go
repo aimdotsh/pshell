@@ -184,14 +184,6 @@ func (state *State) rebuildCommandPalette() {
 	}
 	palette.add(messages.LocalTerminal, hitLocalTerminal)
 	palette.add(messages.NewHost, hitAddHost)
-	// A saved host is reachable from the palette by the same search that finds
-	// it in the new-tab picker, and choosing it connects a tab. The rows stay
-	// out of the unfiltered command list: they are results of a search, not
-	// commands, so an empty palette still reads as commands.
-	for index := range state.hosts {
-		host := &state.hosts[index]
-		palette.addSearchOnly(host.Label, state.sessionAddress(*host), hitConnectPickList.At(int(host.ID)))
-	}
 	palette.add(messages.SSHConfigImport, hitImportSSHConfig)
 	palette.add(messages.Tools.ImportSessions, hitImportSessions)
 	if state.deck.ActiveWorkspace() != 0 {
@@ -237,6 +229,14 @@ func (state *State) rebuildCommandPalette() {
 		for index, entry := range state.snippets.list {
 			palette.addDetailed(fmt.Sprintf(messages.Tools.SnippetPaletteFmt, entry.Name), snippetDetail(&entry), hitSnippetSendList.At(index))
 		}
+	}
+	// A saved host is reachable from the palette by the same search that finds
+	// it in the new-tab picker, and choosing it connects a tab. The rows follow
+	// every command and stay out of the unfiltered list, so a host whose name
+	// shares words with a command never takes that command's Enter away.
+	for index := range state.hosts {
+		host := &state.hosts[index]
+		palette.addSearchOnly(host.Label, state.sessionAddress(*host), hitConnectPickList.At(int(host.ID)))
 	}
 	for index := range state.sessions {
 		session := &state.sessions[index]
@@ -341,34 +341,48 @@ func (state *State) refreshCommandPalette() {
 	}
 }
 
-// offerNewHostFromCommandPalette puts the New Host row a typed endpoint offers
-// at the top of the results, so Enter opens the form and the user saves it.
-// Only an address-shaped query qualifies, and only while the address is not
-// already saved: a plain command word must not sprout the row.
+// offerNewHostFromCommandPalette reads a typed endpoint into the results. An
+// endpoint a saved host already answers joins that host's row (a writing the
+// substring search cannot see, such as its URI); anything else nothing else
+// matched offers to become a host, and the user saves it from the form. The
+// row follows every row the search kept, so a command the query also fits
+// keeps its Enter.
 func (state *State) offerNewHostFromCommandPalette(palette *commandPalette, rawQuery string) {
 	endpoint, ok := commandPaletteNewHostEndpoint(rawQuery)
-	if !ok || state.hostAddressSaved(endpoint.address) {
+	if !ok {
 		return
 	}
-	entry := commandPaletteEntry{
+	if host, saved := state.savedEndpointHost(endpoint); saved {
+		target := hitConnectPickList.At(int(host.ID))
+		for index := range palette.entries {
+			if palette.entries[index].target != target {
+				continue
+			}
+			for _, visible := range palette.visible {
+				if visible == index {
+					return
+				}
+			}
+			palette.visible = append(palette.visible, index)
+			return
+		}
+		return
+	}
+	if len(palette.visible) != 0 {
+		return
+	}
+	palette.entries = append(palette.entries, commandPaletteEntry{
 		label:  fmt.Sprintf(state.messages.NewHostFromFmt, endpoint.displayText()),
 		target: hitCommandPaletteNewHost,
-	}
-	entry.search = strings.ToLower(entry.label)
-	palette.entries = append(palette.entries, entry)
-	index := len(palette.entries) - 1
-	palette.visible = append(palette.visible, 0)
-	copy(palette.visible[1:], palette.visible[:len(palette.visible)-1])
-	palette.visible[0] = index
+	})
+	palette.visible = append(palette.visible, len(palette.entries)-1)
 }
 
-// commandPaletteNewHostEndpoint reads the search as an endpoint. A command word
-// can also be a legal single-label hostname, so an address marker is required:
-// "settings" and "new host" must keep meaning themselves.
+// commandPaletteNewHostEndpoint reads the search as an endpoint a host could be
+// made from. A command word can also be a legal single-label hostname; that
+// ambiguity is settled by the results, not here: a query the palette already
+// answers never gains a New Host row.
 func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
-	if !strings.ContainsAny(rawQuery, ".@:") {
-		return hostPaste{}, false
-	}
 	endpoint, ok := parseHostPaste(rawQuery)
 	if !ok || !endpoint.isCompleteEndpoint() {
 		return hostPaste{}, false
@@ -376,13 +390,16 @@ func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
 	return endpoint, true
 }
 
-func (state *State) hostAddressSaved(address string) bool {
+// savedEndpointHost is the saved host the paste names, if there is one. The
+// match is the destination rule sameEndpoint applies, so the typed scheme,
+// account and port must be the host's own.
+func (state *State) savedEndpointHost(paste hostPaste) (Host, bool) {
 	for index := range state.hosts {
-		if strings.EqualFold(state.hosts[index].Address, address) {
-			return true
+		if samePasteEndpoint(paste, state.hosts[index]) {
+			return state.hosts[index], true
 		}
 	}
-	return false
+	return Host{}, false
 }
 
 // choiceAt returns the first choice from index and in direction, stepping over

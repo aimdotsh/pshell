@@ -251,17 +251,10 @@ func TestShortcutAndPaletteToggleThePanel(t *testing.T) {
 	}
 
 	state.openCommandPalette()
-	found := -1
-	palette := &state.commandPalette
-	for index := 0; index < len(palette.entries); index++ {
-		if palette.entries[index].label == state.messages.AIPanel.Toggle {
-			found = index
-		}
-	}
-	if found < 0 {
-		t.Fatal("the command palette has no assistant entry")
-	}
-	state.executeCommandPalette(found)
+	// The executor takes a row of the visible list, so the assistant's row is
+	// found the way a paint would show it, not by its place among all entries:
+	// rows a search hides still occupy the entry slice.
+	state.executeCommandPalette(commandPaletteRow(t, state, hitAIToggle))
 	if !state.ai.open || state.modal != modalNone {
 		t.Fatalf("palette entry: open=%v modal=%v", state.ai.open, state.modal)
 	}

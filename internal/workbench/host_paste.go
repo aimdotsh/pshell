@@ -89,6 +89,47 @@ func (paste hostPaste) isCompleteEndpoint() bool {
 	return !paste.hasPort || paste.port != 0
 }
 
+// endpointHost is the destination the paste names: its scheme fills in the
+// protocol, and a port left out is the default one of that protocol.
+func (paste hostPaste) endpointHost() Host {
+	protocol, terminal := protocolSSH, terminalSSH
+	switch paste.scheme {
+	case "telnet":
+		protocol = protocolTelnet
+	case "vnc":
+		protocol = protocolVNC
+	case "rdp":
+		protocol = protocolRDP
+	case "mosh":
+		terminal = terminalMosh
+	}
+	port := paste.port
+	if !paste.hasPort || port == 0 {
+		port = Host{Protocol: protocol}.defaultPort()
+	}
+	return Host{Protocol: protocol, Terminal: terminal, Address: paste.address, User: paste.user, Port: port}
+}
+
+// samePasteEndpoint reports whether the paste names the saved host, through the
+// same destination rule the rest of the workbench applies (sameEndpoint).
+func samePasteEndpoint(paste hostPaste, host Host) bool {
+	candidate := paste.endpointHost()
+	candidate.Address = canonicalEndpointAddress(candidate.Address)
+	saved := host
+	saved.Address = canonicalEndpointAddress(saved.Address)
+	return sameEndpoint(candidate, saved)
+}
+
+// canonicalEndpointAddress folds an address into the form comparisons see as
+// equal: an IPv6 address whatever of its writings it was typed in, a host name
+// case-insensitively.
+func canonicalEndpointAddress(address string) string {
+	if parsed, err := netip.ParseAddr(strings.Trim(address, "[]")); err == nil {
+		return parsed.String()
+	}
+	return strings.ToLower(address)
+}
+
 func hostPasteIPv6(value string) bool {
 	address, err := netip.ParseAddr(value)
 	return err == nil && address.Is6()

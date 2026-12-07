@@ -625,6 +625,148 @@ func TestCommandPalettePlainCommandSearchStaysCommands(t *testing.T) {
 	}
 }
 
+// TestCommandPaletteCommandBeatsAHostWithTheSameWords guards the default
+// action: a host whose label shares the words of a command joins after that
+// command, so Enter keeps opening the command and the host stays a choice
+// below it.
+func TestCommandPaletteCommandBeatsAHostWithTheSameWords(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Settings Server", Group: "Servers", Address: "settings.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "settings"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) < 2 {
+		t.Fatalf("the colliding query matched %d rows, want the command and the host", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitSettings {
+		t.Fatalf("the first match target = %d, want the settings command", first.target)
+	}
+	commandPaletteRow(t, state, hitConnectPickList.At(int(state.hosts[3].ID)))
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || state.modal != modalNone || state.activeSection != sectionSettings {
+		t.Fatalf("Enter result=%+v modal=%d section=%d", result, state.modal, state.activeSection)
+	}
+	if len(world.configs) != 0 {
+		t.Fatalf("Enter dialed %d connections, want none", len(world.configs))
+	}
+}
+
+// TestCommandPaletteFindsASavedHostByItsURI covers a writing of a saved
+// endpoint the substring search cannot see: the scheme makes the query parse
+// as an endpoint, and the destination rule says it is the saved host.
+func TestCommandPaletteFindsASavedHostByItsURI(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	host := state.hosts[0]
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://" + host.User + "@" + host.Address}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(host.ID)) {
+		t.Fatalf("the saved host's URI found %+v", palette.visible)
+	}
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || len(world.configs) != 1 {
+		t.Fatalf("Enter result=%+v dialed=%d", result, len(world.configs))
+	}
+}
+
+// TestCommandPaletteFindsAnIPv6HostByAnEquivalentWriting covers the address
+// part of the destination rule: an IPv6 address saved in one writing is found
+// through another, and is never offered as a new host.
+func TestCommandPaletteFindsAnIPv6HostByAnEquivalentWriting(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "v6", Address: "2001:db8::1", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	host := state.hosts[3]
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://deploy@[2001:0db8:0000::1]:22"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(host.ID)) {
+		t.Fatalf("the equivalent IPv6 writing found %+v", palette.visible)
+	}
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || len(world.configs) != 1 {
+		t.Fatalf("Enter result=%+v dialed=%d", result, len(world.configs))
+	}
+}
+
+// TestCommandPaletteOffersANewHostForASavedAddressOnAnotherPort covers the
+// port part of the destination rule: the same address on another port is a
+// different destination, so it is neither suppressed nor searched away.
+func TestCommandPaletteOffersANewHostForASavedAddressOnAnotherPort(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "prod.example.com:2222"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitCommandPaletteNewHost {
+		t.Fatalf("the unsaved port offered %+v", palette.visible)
+	}
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.modal != modalNewHost || state.editor.port.String() != "2222" || state.editor.address.String() != "prod.example.com" {
+		t.Fatalf("Enter modal=%d port=%q address=%q", state.modal, state.editor.port.String(), state.editor.address.String())
+	}
+}
+
+// TestCommandPaletteOffersNothingForAnInvalidExplicitPort guards the edge of
+// the form offer: an explicit port that names nothing is not a legal endpoint,
+// so no row appears for it.
+func TestCommandPaletteOffersNothingForAnInvalidExplicitPort(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "new.example.com:99999"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	if len(state.commandPalette.visible) != 0 {
+		t.Fatalf("an invalid port offered %+v", state.commandPalette.visible)
+	}
+}
+
+// TestCommandPalettePrefillsALegalShortHostnameAndKeepsCommandEnters covers
+// the single-label end of the endpoint rule: a legal short host name nothing
+// else matched opens the prefilled form, while a command the palette already
+// answers keeps its Enter.
+func TestCommandPalettePrefillsALegalShortHostnameAndKeepsCommandEnters(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "settings"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || state.modal != modalNone || state.activeSection != sectionSettings {
+		t.Fatalf("command Enter result=%+v modal=%d section=%d", result, state.modal, state.activeSection)
+	}
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "newserver"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitCommandPaletteNewHost {
+		t.Fatalf("the short host name offered %+v", palette.visible)
+	}
+	result = state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || state.modal != modalNewHost || state.hostDialogMode != hostDialogAdd {
+		t.Fatalf("host Enter result=%+v modal=%d mode=%d", result, state.modal, state.hostDialogMode)
+	}
+	if got := state.editor.address.String(); got != "newserver" {
+		t.Fatalf("form address = %q", got)
+	}
+	if got := state.editor.user.String(); got != "" {
+		t.Fatalf("form user = %q", got)
+	}
+	if got := state.editor.port.String(); got != "22" {
+		t.Fatalf("form port = %q", got)
+	}
+}
+
 func paletteLists(state *State, label string) bool {
 	for _, entry := range state.commandPalette.entries {
 		if entry.label == label {
