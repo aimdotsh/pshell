@@ -3200,7 +3200,7 @@ func (state *State) declareHostDialog(c ui.C) {
 	if form.lastError != state.dialogError {
 		form.lastError = state.dialogError
 		if state.dialogError != "" {
-			form.offset = state.hostFormHeight()
+			form.pendingEnd = true
 		}
 	}
 	// Not a menu: a press on the dimmed area beside the form does nothing, so a
@@ -3329,6 +3329,12 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 			ScrollbarLabels(state.chrome.hostDialogTitle, "")
 		form.pageScroll = scroller.ScrollState()
 		form.scroller = scroller
+		if form.pendingEnd {
+			// A new error waits at the form's end: bring it into view before
+			// the page lays the rows out.
+			form.pendingEnd = false
+			form.pageScroll.ScrollToEnd()
+		}
 		scroller.Draw(chrome.hostFormViewportDraw)
 		scroller.Children(func() {
 			content := ui.Column(c).FillWidth().MinHeight(state.hostFormHeight()).PadSides(2, 4, 0, 4)

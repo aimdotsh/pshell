@@ -25,8 +25,11 @@ type hostFormScroll struct {
 	dragging, clipped bool
 	lastFocus         gfx.ID
 	lastError         string
-	stops             [96]hostFormStop
-	count             int
+	// pendingEnd asks the body's next declaration to scroll to its end: a new
+	// error sits at the bottom of the form, and it must come into view.
+	pendingEnd bool
+	stops      [96]hostFormStop
+	count      int
 	// body is the slots the page laid out for the controls painted by hand.
 	body hostFormBody
 	// fieldLabel, fieldAddress, fieldUser, fieldPassphrase and fieldPort are the
