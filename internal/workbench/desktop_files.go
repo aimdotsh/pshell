@@ -242,7 +242,6 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 	}
 	if key == files.readyKey {
 		// The remote clipboard already holds these files.
-		view.pasteTakenOver = true
 		view.pasteChord()
 		return true
 	}
@@ -252,7 +251,6 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 		files.sentKey, files.dropped = key, false
 		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: seq}) {
 			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
-			view.pasteTakenOver = true
 		}
 		return true
 	}
@@ -261,7 +259,6 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 		// that supply, so an earlier or a different one presses nothing.
 		if seq := files.pasteTargetSeqFor(key); seq != 0 {
 			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
-			view.pasteTakenOver = true
 		}
 	}
 	// The offer for this list did not reach the remote; do not paste old content.
@@ -276,11 +273,9 @@ func (state *State) pressPasteWhenReady(view *desktopView) bool {
 		// The drop's own supply is still being made: the paste follows it.
 		if seq := view.files.pasteTargetSeqForDrop(); seq != 0 {
 			view.files.pendingPasteSeq, view.files.pendingPasteShare = seq, view.clipboardVersion
-			view.pasteTakenOver = true
 		}
 		return true
 	}
-	view.pasteTakenOver = true
 	view.pasteChord()
 	return true
 }
@@ -299,9 +294,15 @@ func (files *desktopFiles) pasteTargetSeqFor(key string) uint64 {
 	if files.running && files.runningKey == key {
 		return files.runningSeq
 	}
+	// A finished supply older than the one running has been or is being
+	// overwritten by it: not a valid target any more.
 	for index := len(files.results) - 1; index >= 0; index-- {
-		if files.results[index].request.key == key {
-			return files.results[index].request.seq
+		result := files.results[index]
+		if result.request.key == key {
+			if files.running && result.request.seq < files.runningSeq {
+				return 0
+			}
+			return result.request.seq
 		}
 	}
 	return 0
@@ -378,6 +379,12 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 		files.latestSeq, files.latestKey = request.seq, request.key
 	}
 	if files.running {
+		// A newer supply takes the slot while a paste waits for the older one:
+		// the older chord is revoked before it can go out, since the newer
+		// supply is about to replace what the remote clipboard holds.
+		if files.pendingPasteSeq != 0 && files.pendingPasteSeq < request.seq {
+			files.pendingPasteSeq = 0
+		}
 		files.queued = &request
 		files.queuedSeq, files.queuedKey, files.queuedDrop = request.seq, request.key, request.dropped
 		files.mu.Unlock()
@@ -385,6 +392,9 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 	}
 	files.running = true
 	files.runningSeq, files.runningKey, files.runningDrop = request.seq, request.key, request.dropped
+	if files.pendingPasteSeq != 0 && files.pendingPasteSeq < request.seq {
+		files.pendingPasteSeq = 0
+	}
 	files.mu.Unlock()
 	remote, invalidate := files.remote, state.options.Invalidate
 	go func() {
@@ -400,6 +410,12 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 			} else {
 				files.runningSeq, files.runningKey, files.runningDrop = next.seq, next.key, next.dropped
 				files.queuedSeq, files.queuedKey, files.queuedDrop = 0, "", false
+				// The worker started the newer supply before the UI pressed the
+				// chord for the older one: the newer supply overwrites the
+				// remote clipboard, so the older chord is revoked.
+				if files.pendingPasteSeq != 0 && files.pendingPasteSeq < next.seq {
+					files.pendingPasteSeq = 0
+				}
 			}
 			files.mu.Unlock()
 			if invalidate != nil {

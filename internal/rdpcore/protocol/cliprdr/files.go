@@ -405,24 +405,33 @@ func (h *Handler) SetLocalFilesSync(paths []string, timeout time.Duration) (Offe
 }
 
 func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Duration) (Offer, error) {
+	// The state change, slot registration and wire send are one critical
+	// section under sendMu, so the slot order follows the wire; the wait for
+	// the response happens outside it.
+	h.sendMu.Lock()
 	h.mu.Lock()
 	enabled, ready, caps := h.enabled, h.ready, h.serverCaps
 	h.mu.Unlock()
 	switch {
 	case !enabled:
+		h.sendMu.Unlock()
 		return Offer{}, ErrClipboardDisabled
 	case !ready:
+		h.sendMu.Unlock()
 		return Offer{}, ErrNotReady
 	case caps&CBStreamFileclipEnabled == 0:
+		h.sendMu.Unlock()
 		return Offer{}, ErrFileClipUnsupported
 	}
 	snapshot, offer, err := buildSnapshot(paths, caps&CBHugeFileSupportEnabled != 0)
 	if err != nil {
+		h.sendMu.Unlock()
 		return offer, err
 	}
 	h.mu.Lock()
 	if !h.enabled {
 		h.mu.Unlock()
+		h.sendMu.Unlock()
 		return Offer{}, ErrClipboardDisabled
 	}
 	h.dropFilesLocked()
@@ -430,7 +439,17 @@ func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Durat
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
 	record := h.registerFormatListAckLocked(await && timeout > 0)
 	h.mu.Unlock()
-	return offer, h.sendFormatListNow(pdu, record, timeout)
+	err = h.sendFn(pdu)
+	if err != nil {
+		h.forgetFormatListAck(record)
+		h.sendMu.Unlock()
+		return offer, err
+	}
+	h.sendMu.Unlock()
+	if !await || timeout <= 0 {
+		return offer, nil
+	}
+	return offer, h.waitFormatListAck(record, timeout)
 }
 
 // FileClipboardInForce reports whether the server negotiated file transfer, so a

@@ -106,10 +106,11 @@ type desktopView struct {
 	// clipboard yet; 0 says none is waiting.
 	textPullVersion  uint64
 	filesPullVersion uint64
-	// pasteTakenOver says this side consumed a paste chord to supply its content
-	// first, so the rest of the chord (a repeat, the key going up) is consumed
-	// too, until the key is released.
-	pasteTakenOver bool
+	// pasteTakenOverKey names the physical key of a paste chord this side
+	// consumed to supply its content first, so the rest of the chord (a repeat,
+	// the key going up) is consumed too, until that key is released. It is set
+	// only by the physical event path; menu and text pastes never touch it.
+	pasteTakenOverKey string
 	// files is the transfer of files from this computer to the remote clipboard.
 	files desktopFiles
 	// chromeless is the host's choice to show only the picture: no bar above it
@@ -1282,6 +1283,9 @@ func (state *State) desktopShortcut(view *desktopView, event gfx.KeyEvent) gfx.E
 	// own paste instead. Held until the files are offered, in an event of its own.
 	if !event.Release && event.Modifiers == primaryModifier && strings.EqualFold(event.Text, "v") {
 		if !event.Repeat && state.pasteFiles(view) {
+			// This is a physical chord: the rest of it (a repeat, the key going
+			// up) belongs to it and must not reach the remote.
+			view.pasteTakenOverKey = event.Text
 			return gfx.EventResult{Handled: true}
 		}
 	}
@@ -1314,11 +1318,11 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 		return gfx.EventResult{Handled: true}
 	}
 	if event.Release {
-		if view.pasteTakenOver && strings.EqualFold(event.Text, "v") {
+		if view.pasteTakenOverKey != "" && strings.EqualFold(event.Text, view.pasteTakenOverKey) {
 			// The chord this side took over ends here: its key going up is
-			// consumed with it. Any other V — a typed one, or the key-up of a
+			// consumed with it. Any other key — a typed one, or the key-up of a
 			// paste the remote performed itself — still goes through.
-			view.pasteTakenOver = false
+			view.pasteTakenOverKey = ""
 			return gfx.EventResult{Handled: true}
 		}
 		view.release(event.Key, event.Text)
@@ -1328,8 +1332,7 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 		if event.Modifiers == gfx.ModifierControl && key.Rune == 'v' {
 			// A paste chord is handled for repeats too: while this side is
 			// supplying the content, a repeat must not reach the remote.
-			if state.handleDesktopControlPaste(view) {
-				view.pasteTakenOver = true
+			if state.handleDesktopControlPaste(view, event.Text) {
 				return gfx.EventResult{Handled: true}
 			}
 		} else if event.Modifiers&(gfx.ModifierControl|gfx.ModifierMeta) != 0 && key.Rune == 'v' {
@@ -1337,8 +1340,7 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 			// the primary one) takes the same path as the paste shortcut: the
 			// files or the picture are offered first, and this side presses one
 			// remote Ctrl+V once that succeeded.
-			if state.physicalPaste(view, event.Modifiers == gfx.ModifierMeta) {
-				view.pasteTakenOver = true
+			if state.physicalPaste(view, event.Modifiers == gfx.ModifierMeta, event.Text) {
 				return gfx.EventResult{Handled: true}
 			}
 		}
@@ -1534,11 +1536,11 @@ func (state *State) typeDesktopPaste(view *desktopView, text string) bool {
 // returns true the paste is this side's business: the files or the picture are
 // offered first and the paste key is pressed once, after the offer succeeded.
 // A refused or failed offer presses nothing, so stale content is never pasted.
-func (state *State) physicalPaste(view *desktopView, meta bool) bool {
+func (state *State) physicalPaste(view *desktopView, meta bool, physicalKey string) bool {
 	if view.ended {
 		return true
 	}
-	if view.pasteTakenOver {
+	if view.pasteTakenOverKey != "" {
 		// This is a repeat of a chord this side took over: consumed until the
 		// key goes up, so it cannot reach the remote early.
 		return true
@@ -1553,7 +1555,7 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 			view.releaseRemoteModifier(desktop.KeyControl)
 			view.releaseRemoteModifier(desktop.KeyMeta)
 			state.typeDesktopPaste(view, text)
-			view.pasteTakenOver = true
+			view.pasteTakenOverKey = physicalKey
 			return true
 		}
 		return false
@@ -1562,10 +1564,20 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 	// key follows once the offer succeeded.
 	if view.files.remote != nil {
 		if paths, err := state.options.ClipboardFiles(); err == nil && len(paths) > 0 {
-			return state.requestFilePaste(view, paths)
+			if !state.requestFilePaste(view, paths) {
+				return false
+			}
+			// The chord belongs to this side now: its repeats and its key going
+			// up are consumed with it.
+			view.pasteTakenOverKey = physicalKey
+			return true
 		}
 		if view.files.dropped {
-			return state.pressPasteWhenReady(view)
+			if !state.pressPasteWhenReady(view) {
+				return false
+			}
+			view.pasteTakenOverKey = physicalKey
+			return true
 		}
 	}
 	if hasText && view.isRDP() {
@@ -1577,7 +1589,7 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 				if state.typeDesktopPaste(view, text) {
 					view.sentClip = text
 				}
-				view.pasteTakenOver = true
+				view.pasteTakenOverKey = physicalKey
 				return true
 			}
 		}
@@ -1586,7 +1598,7 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 		// Ctrl+V itself (Meta let go, masked with Control).
 		if meta {
 			view.pasteChord()
-			view.pasteTakenOver = true
+			view.pasteTakenOverKey = physicalKey
 			return true
 		}
 		return false
@@ -1598,7 +1610,7 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 			if state.syncClipboardImage(view, true) {
 				view.pasteChord()
 			}
-			view.pasteTakenOver = true
+			view.pasteTakenOverKey = physicalKey
 			return true
 		}
 	}
@@ -1609,8 +1621,8 @@ func (state *State) physicalPaste(view *desktopView, meta bool) bool {
 // handleDesktopControlPaste handles a physical Ctrl+V in a remote desktop.
 // physicalPaste owns the whole flow: the files or the picture are supplied
 // first and the paste key follows only when that succeeded.
-func (state *State) handleDesktopControlPaste(view *desktopView) bool {
-	return state.physicalPaste(view, false)
+func (state *State) handleDesktopControlPaste(view *desktopView, physicalKey string) bool {
+	return state.physicalPaste(view, false, physicalKey)
 }
 
 // pasteDesktop pastes into a live remote desktop. Files on the clipboard (or

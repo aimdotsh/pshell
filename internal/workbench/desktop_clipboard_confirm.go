@@ -299,7 +299,7 @@ func (state *State) desktopClipboardDescription(direction desktopClipboardDirect
 func (state *State) releaseRemoteFileState(view *desktopView) {
 	view.textPullVersion = 0
 	view.filesPullVersion = 0
-	view.pasteTakenOver = false
+	view.pasteTakenOverKey = ""
 	view.files.pendingPasteSeq = 0
 	if view.files.promised {
 		if lister, ok := view.session.(desktop.FileLister); ok {

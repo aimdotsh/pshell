@@ -1449,7 +1449,7 @@ func TestAPasteBoundToAFinishedSupplyPressesOnce(t *testing.T) {
 	})
 
 	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
-	if !state.physicalPaste(session.desk, false) {
+	if !state.physicalPaste(session.desk, false, "v") {
 		t.Fatal("the paste was not taken over")
 	}
 	if session.desk.files.pendingPasteSeq == 0 {
@@ -1493,7 +1493,7 @@ func TestAPasteIsRevokedWhenANewerSupplyOverridesIt(t *testing.T) {
 	})
 
 	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
-	if !state.physicalPaste(session.desk, false) {
+	if !state.physicalPaste(session.desk, false, "v") {
 		t.Fatal("the paste was not taken over")
 	}
 	// A newer supply succeeds before the bound result is picked up, so one
@@ -1604,5 +1604,101 @@ func TestAModifierReleasedEarlyStillTypesAndReleases(t *testing.T) {
 	}
 	if !slices.Equal(remote.keys, want) {
 		t.Fatalf("keys = %+v, want the plain key press and release", remote.keys)
+	}
+}
+
+// TestThePasteKeyWaitsForItsSupplyToSucceed: the paste key goes out only
+// after the supply it belongs to reached the remote clipboard, never before.
+func TestThePasteKeyWaitsForItsSupplyToSucceed(t *testing.T) {
+	remote := newFileDesktop()
+	remote.hold, remote.release = true, make(chan struct{})
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+
+	// The supply is in flight; the paste is pressed for it.
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	if !state.physicalPaste(session.desk, false, "v") {
+		t.Fatal("the paste was not handled")
+	}
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the paste key went out before the supply succeeded: %+v", remote.keys)
+	}
+	// The supply succeeds: the paste key follows it.
+	close(remote.release)
+	waitUntil(t, state, "the paste", func() bool { return pasteChords(remote.keys) == 1 })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the paste pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}
+
+// TestAPasteIsRevokedWhenANewerSupplyStartsAfterIt: a paste bound to a supply
+// is revoked when a newer supply starts before the key goes out.
+func TestAPasteIsRevokedWhenANewerSupplyStartsAfterIt(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
+	if !state.physicalPaste(session.desk, false, "v") {
+		t.Fatal("the paste was not handled")
+	}
+	if session.desk.files.pendingPasteSeq == 0 {
+		t.Fatal("the paste was not bound to the finished supply")
+	}
+
+	// A newer supply is queued: it takes over before the chord goes out.
+	remote.hold, remote.release = true, make(chan struct{})
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	if session.desk.files.pendingPasteSeq != 0 {
+		t.Fatalf("the paste survived the newer supply: seq %d", session.desk.files.pendingPasteSeq)
+	}
+	close(remote.release)
+	waitUntil(t, state, "both offers to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("a revoked paste went out: %+v", remote.keys)
+	}
+}
+
+// TestAMenuPasteDoesNotClaimTheNextPhysicalPaste: a paste that came from the
+// menu or the platform's own paste event is not a physical chord, so the next
+// physical Ctrl+V is a fresh request and is not swallowed as a repeat.
+func TestAMenuPasteDoesNotClaimTheNextPhysicalPaste(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+
+	// The menu's paste: the files are offered and the remote pastes them.
+	state.desktopText(session.ID, pasteEvent(app.TextPaste, ""))
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the menu paste", func() bool { return pasteChords(remote.keys) == 1 })
+	if session.desk.pasteTakenOverKey != "" {
+		t.Fatalf("the menu paste claimed the physical key %q", session.desk.pasteTakenOverKey)
+	}
+
+	// The next physical chord is a fresh request, not a repeat of the menu's.
+	hit := state.activeTerminalFocusHit()
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	if chords := pasteChords(remote.keys); chords != 2 {
+		t.Fatalf("the physical paste after the menu paste pressed %d chords, want two: %+v", chords, remote.keys)
 	}
 }
