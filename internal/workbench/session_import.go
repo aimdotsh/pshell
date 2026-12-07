@@ -19,9 +19,10 @@ import (
 )
 
 // Importing the saved sessions of PuTTY, Xshell, MobaXterm, WindTerm, Electerm,
-// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe and Tabby. The files are read by
-// internal/sessionimport; this file picks them, turns their sessions into hosts
-// and shows what came of it in the same result dialog as an OpenSSH config.
+// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby and Remote Desktop
+// Manager. The files are read by internal/sessionimport; this file picks them,
+// turns their sessions into hosts and shows what came of it in the same result
+// dialog as an OpenSSH config.
 // SecureCRT keeps its sessions as a tree of .ini files, and FinalShell,
 // Xterminal and XPipe keep their data in a folder, so they ask for a folder
 // instead of files.
@@ -50,6 +51,7 @@ var (
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
+	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
 	hitImportPreviewCancel   = tree.ID(sessionImportHits, "import-preview-cancel")
 	hitImportPreviewClose    = tree.ID(sessionImportHits, "import-preview-close")
@@ -104,6 +106,8 @@ func importClientName(client sessionimport.Client) string {
 		return "Tabby"
 	case sessionimport.WinSCP:
 		return "WinSCP"
+	case sessionimport.RDM:
+		return "Remote Desktop Manager"
 	}
 	return "MobaXterm"
 }
@@ -134,6 +138,8 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importTabby()
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
+	case hitImportRDM:
+		state.importSessions(sessionimport.RDM)
 	case hitImportGuide:
 		state.openExternal(state.messages.Tools.ImportGuideURL)
 	case hitImportSessionsCancel, hitImportSessionsClose, hitImportSessionsDismiss:
@@ -379,6 +385,7 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportXPipe, "XPipe"},
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
+		{hitImportRDM, "Remote Desktop Manager"},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -524,19 +531,19 @@ func (state *State) declareSessionImportPreview(c ui.C) {
 func (state *State) sessionImportPasswords(result sessionimport.Result, plan hostImportPlan) ([]sessionImportPassword, int) {
 	hosts := make(map[sessionImportHostKey]Host, len(state.hosts)+len(plan.hosts))
 	for _, host := range state.hosts {
-		if host.isSSH() {
+		if host.isSSH() || host.Protocol == protocolRDP {
 			hosts[sessionImportHostKeyFor(host)] = host
 		}
 	}
 	for _, host := range plan.hosts {
-		if host.isSSH() {
+		if host.isSSH() || host.Protocol == protocolRDP {
 			hosts[sessionImportHostKeyFor(host)] = host
 		}
 	}
 	byName := make(map[string]sessionImportPassword)
 	conflicted := make(map[string]bool)
 	for _, entry := range result.Entries {
-		if entry.Protocol != sessionimport.SSH || entry.Password == "" {
+		if entry.Protocol != sessionimport.SSH && entry.Protocol != sessionimport.RDP || entry.Password == "" {
 			continue
 		}
 		host, ok := hosts[sessionImportHostKeyFor(Host{

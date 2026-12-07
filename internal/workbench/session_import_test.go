@@ -1011,3 +1011,78 @@ func TestImportingXPipeConnectionsAddsSSHAndRDPHosts(t *testing.T) {
 		t.Fatalf("desktop = %+v", desk)
 	}
 }
+
+func TestImportingRDMSessionsAddsSSHAndRDPHostsWithGroups(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rdm-export.json")
+	content := `{"Connections": [
+		{"ConnectionType": 25, "Name": "Clients"},
+		{"ConnectionType": 77, "Name": "Web", "Group": "Clients\\Acme",
+		 "Terminal": {"Host": "web.example.test", "HostPort": 2222, "Username": "deploy", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Windows", "Group": "Clients\\Acme", "Url": "win.example.test",
+		 "RDP": {"UserName": "alice", "Domain": "CORP", "Port": 3390, "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}},
+		{"ConnectionType": 2, "Name": "FTP", "Url": "ftp.example.test"}
+	]}`
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	var request app.OpenFileOptions
+	options.OpenFiles = func(asked app.OpenFileOptions) ([]string, error) {
+		request = asked
+		return []string{file}, nil
+	}
+	state := newTestState(t, options)
+	state.Click(hitImportSessions)
+	if _, texts := paintedTexts(state); !contains(texts, "Remote Desktop Manager") {
+		t.Fatal("the import chooser has no Remote Desktop Manager button")
+	}
+	state.Click(hitImportRDM)
+	if !request.AllowMultiple || !strings.Contains(request.Title, "Remote Desktop Manager") {
+		t.Fatalf("OpenFiles request = %+v", request)
+	}
+	if state.modal != modalSessionImportPreview || len(state.hosts) != 0 {
+		t.Fatalf("import applied before password consent: modal=%d hosts=%d", state.modal, len(state.hosts))
+	}
+	if state.sessionImport.eligible != 2 || state.sessionImport.conflicts != 0 {
+		t.Fatalf("eligible=%d conflicts=%d", state.sessionImport.eligible, state.sessionImport.conflicts)
+	}
+	state.Click(hitImportSavePasswords)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
+		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+	byLabel := map[string]Host{}
+	for _, host := range state.hosts {
+		byLabel[host.Label] = host
+	}
+	web := byLabel["Web"]
+	if web.Protocol != protocolSSH || web.Group != "Clients/Acme" || web.Address != "web.example.test" || web.User != "deploy" || web.Port != 2222 {
+		t.Fatalf("SSH host = %+v", web)
+	}
+	desk := byLabel["Windows"]
+	if desk.Protocol != protocolRDP || desk.Group != "Clients/Acme" || desk.Address != "win.example.test" || desk.User != `CORP\alice` || desk.Port != 3390 {
+		t.Fatalf("RDP host = %+v", desk)
+	}
+	webName, ok := hostPasswordSecretName(web)
+	if !ok {
+		t.Fatal("the imported SSH host takes no password")
+	}
+	if value, found := vaultValue(t, state, webName); !found || value != "rdm-ssh-pass-471" {
+		t.Fatal("the RDM SSH password was not saved")
+	}
+	deskName, ok := hostPasswordSecretName(desk)
+	if !ok {
+		t.Fatal("the imported RDP host takes no password")
+	}
+	if value, found := vaultValue(t, state, deskName); !found || value != "rdm-rdp-pass-471" {
+		t.Fatal("the RDM RDP password was not saved")
+	}
+	result := state.hostImportResult
+	if !strings.Contains(result.summary, "Remote Desktop Manager") {
+		t.Fatalf("summary = %q", result.summary)
+	}
+	warnings := strings.Join(result.warnings[:result.visible], "\n")
+	if !strings.Contains(warnings, "readable passwords") {
+		t.Fatalf("warnings = %q", warnings)
+	}
+}
