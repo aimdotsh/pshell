@@ -64,6 +64,14 @@ type Session interface {
   `desktop.FileReceiver`. The workbench puts the received paths on the system
   clipboard and remembers them as what the clipboard holds, so the next sync
   does not offer the remote's own files back to it.
+* Clipboard data crossing between this computer and a remote desktop is
+  confirmed first, in both directions, unless the user asked for it by pasting
+  (or by dropping files on the picture). With the host's clipboard switch on, an
+  automatic local copy, a picture, a file offer, a remote text or a remote file
+  list raises a dialog that allows that one transfer or cancels it; cancelling
+  leaves both clipboards as they were. The host switch is a saved preference, and
+  the protocol's own acknowledgement is not the user's answer: neither replaces
+  the dialog (`internal/workbench/desktop_clipboard_confirm.go`).
 * Passwords are asked through `Options.AskPassword` during the handshake, on the
   same connection. RealVNC system accounts use `Options.AskCredentials` after
   server-key verification. The ordinary password dialog supports vault autofill
@@ -199,9 +207,10 @@ DesktopSize; pointer, key and cut-text messages.
 * The remote cursor is drawn by the server into the framebuffer (the cursor
   pseudo-encoding is not requested). The local pointer over the picture is a
   crosshair.
-* Clipboard: per host, default off, text only. Remote to local is applied at
-  once; local to remote is sent when the pointer is pressed or a paste chord is
-  typed, if it changed. Servers that speak the Extended Clipboard
+* Clipboard: per host, default off, text only. Remote to local is asked for
+  first and applied once the user allows it; local to remote is sent when the
+  pointer is pressed (confirmed first) or directly when a paste chord is typed,
+  if it changed. Servers that speak the Extended Clipboard
   pseudo-encoding (TigerVNC and compatible) get UTF-8; for any other, RFB
   carries only Latin-1 and other characters go as `?`. Pasting with the system
   paste shortcut types the clipboard on the remote instead.
@@ -470,7 +479,8 @@ system, or drop them on the picture and paste. The paste shortcut of this comput
 Ctrl+V; a file manager also leaves the files' names on the clipboard as text, and
 those are not typed instead. The files dropped stay the remote clipboard until
 something new is copied here. The host's clipboard
-sharing must be on and the server must negotiate file transfer; a drop on a
+sharing must be on, an automatic offer is confirmed first, and the server must
+negotiate file transfer; a drop on a
 connection that cannot take files says why in a notice.
 
 Nothing is sent when the files are copied. pshell announces `FileGroupDescriptorW`
@@ -505,7 +515,8 @@ text, so an application that takes pictures gets the image and one that takes on
 text finds nothing. The PNG is turned into a DIB when the server's application asks
 for it, and the same picture is not announced again by every click. Text or files
 copied afterwards replace the picture on the remote clipboard, and copying the
-same picture again offers it again. The host's clipboard sharing must be on.
+same picture again offers it again. The host's clipboard sharing must be on, and
+an automatic picture offer is confirmed first.
 
 The picture is read as a PNG of at most 32 MiB (`app.MaxClipboardImageBytes`); a
 larger one is not offered. A picture copied on the server does not come back to

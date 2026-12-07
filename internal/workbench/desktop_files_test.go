@@ -170,6 +170,11 @@ func fileDesktopState(t *testing.T, remote desktop.Session, clipboard bool, opti
 		return session.desk != nil && session.phase == sshconn.PhaseConnected
 	})
 	state.activeSection = sectionTerminal
+	// A connection with sharing on offers the clipboard it finds at once. Most
+	// tests below are about what happens after that offer; allow it here so the
+	// new confirmation does not sit open over the test's own actions. Tests about
+	// the confirmation itself make their own state.
+	allowDesktopClipboard(t, state)
 	return state, session
 }
 
@@ -227,6 +232,7 @@ func TestCopiedFilesAreOfferedInsteadOfTheirNames(t *testing.T) {
 	clipboardFiles, clipboardText = paths, "a.txt\nb.txt"
 	state.ClipboardChanged()
 	state.Wake()
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 	want := state.desktopFilesOffered(remote.offer)
 	waitUntil(t, state, "the offer to be reported", func() bool { return state.status == want })
@@ -247,6 +253,7 @@ func TestCopiedFilesAreOfferedInsteadOfTheirNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 	waitUntil(t, state, "the second offer to finish", func() bool { return !session.desk.files.busy() })
 	state.Wake()
@@ -254,11 +261,13 @@ func TestCopiedFilesAreOfferedInsteadOfTheirNames(t *testing.T) {
 	// Text copied afterwards is sent, and copying the files again offers them again.
 	clipboardFiles, clipboardText = nil, "typed"
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	if texts := remote.sentTexts(); len(texts) != 1 || texts[0] != "typed" {
 		t.Fatalf("text after the files = %v", texts)
 	}
 	clipboardFiles = paths
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 }
 
@@ -273,6 +282,7 @@ func TestACopyThatFailsIsSilentButADropTellsWhy(t *testing.T) {
 
 	// The user only copied: no notice, and not asked again by the next click.
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 	waitUntil(t, state, "the refusal to be taken", func() bool { return len(remote.offered()) == 1 && !session.desk.files.busy() })
 	state.Wake()
@@ -396,6 +406,7 @@ func TestAnOfferTheChannelWasNotReadyForIsMadeAgain(t *testing.T) {
 		ClipboardFiles: func() ([]string, error) { return paths, nil },
 	})
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 	waitUntil(t, state, "the result", func() bool { return !session.desk.files.busy() })
 	state.Wake()
@@ -403,6 +414,7 @@ func TestAnOfferTheChannelWasNotReadyForIsMadeAgain(t *testing.T) {
 	remote.err = nil
 	remote.mu.Unlock()
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	waitForOffer(t, remote)
 }
 
@@ -574,6 +586,7 @@ func TestDroppedFilesStayTheRemoteClipboardOverAnOlderPicture(t *testing.T) {
 	current = append([]byte(nil), picture...)
 	current[len(current)-1] ^= 0xFF
 	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
 	if images := remote.offeredImages(); len(images) != 1 || !bytes.Equal(images[0], current) {
 		t.Fatalf("the new picture was not offered: %d pictures", len(images))
 	}
@@ -638,6 +651,7 @@ func TestFilesCopiedOnTheRemoteArePutOnTheLocalClipboard(t *testing.T) {
 		ClipboardText: func() (string, error) { return "", nil },
 	})
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 	if len(put) != 1 || !slices.Equal(put[0], paths) {
 		t.Fatalf("put %q, want %q", put, paths)
 	}
@@ -769,6 +783,7 @@ func TestRemoteFilesArePromisedAndReadWhenPasted(t *testing.T) {
 		},
 	})
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 	if len(promises) != 2 || promises[0].Name != "big.bin" || !promises[1].Directory {
 		t.Fatalf("promised %+v", promises)
 	}
@@ -809,7 +824,6 @@ func TestAPromiseThePlatformRefusesIsDownloaded(t *testing.T) {
 	remote.list = desktop.ClipboardFileList{Version: 3, Files: []desktop.FileListing{{Name: "a.txt", Size: 3}}}
 	remote.hasList = true
 	paths := copiedFiles(t, "a.txt")
-	remote.received = append(remote.received, desktop.ReceivedFiles{Paths: paths, Files: 1, Bytes: 3})
 	var put [][]string
 	state, session := fileDesktopState(t, remote, true, Options{
 		ClipboardFilePromises: func() bool { return true },
@@ -822,10 +836,15 @@ func TestAPromiseThePlatformRefusesIsDownloaded(t *testing.T) {
 		},
 	})
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 	if got := remote.downloadedVersions(); len(got) != 1 || got[0] != 3 {
 		t.Fatalf("downloaded %v, want the list's version", got)
 	}
+	// The download delivers its files through the receiver, as it does once the
+	// server has read them.
+	remote.received = append(remote.received, desktop.ReceivedFiles{Paths: paths, Files: 1, Bytes: 3})
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 	if len(put) != 1 || !slices.Equal(put[0], paths) {
 		t.Fatalf("put %q, want the downloaded files", put)
 	}
@@ -851,6 +870,7 @@ func TestAReplacedPromiseIsNotReleasedForTheNewList(t *testing.T) {
 		},
 	})
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 
 	// A second list is promised; installing it releases the first promise.
 	remote.mu.Lock()
@@ -858,6 +878,7 @@ func TestAReplacedPromiseIsNotReleasedForTheNewList(t *testing.T) {
 	remote.hasList = true
 	remote.mu.Unlock()
 	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
 	state.pumpDesktop(session)
 	if got := remote.releasedVersions(); len(got) != 0 {
 		t.Fatalf("the new list was released by the old promise: %v", got)

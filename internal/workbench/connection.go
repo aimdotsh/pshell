@@ -568,6 +568,7 @@ const (
 	modalKeyPassphrase
 	modalPassword
 	modalRemoteClipboard
+	modalDesktopClipboard
 	modalCommandPalette
 	modalShortcutCapture
 	modalStateNotice
@@ -1483,6 +1484,10 @@ func (state *State) showNextPrompt() {
 		state.modalSession = state.clipboardRequest.sessionID
 		return
 	}
+	if state.desktopClipboard.pending {
+		state.modal = modalDesktopClipboard
+		return
+	}
 	for index := range state.sessions {
 		if state.sessions[index].transfer.phase != transferOffered || state.sessions[index].transfer.choosesDirectly() {
 			continue
@@ -1538,6 +1543,9 @@ func (state *State) closeModal() {
 	}
 	if state.modal == modalRemoteClipboard {
 		state.clipboardRequest = remoteClipboardRequest{}
+	}
+	if state.modal == modalDesktopClipboard {
+		state.desktopClipboard = desktopClipboardPrompt{}
 	}
 	if state.modal == modalAutofillConfirm {
 		state.autofillRules.ask = autofillAsk{}

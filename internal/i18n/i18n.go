@@ -857,6 +857,17 @@ type Messages struct {
 	ClipboardRequestDescriptionFmt string
 	ClipboardAllowOnce             string
 	ClipboardAlwaysAllow           string
+	// ClipboardTransfer* ask before clipboard data crosses between this computer
+	// and a remote desktop, in either direction.
+	ClipboardTransferTitle       string
+	ClipboardTransferOutTextFmt  string
+	ClipboardTransferOutImageFmt string
+	ClipboardTransferOutFilesFmt string
+	ClipboardTransferInTextFmt   string
+	ClipboardTransferInImageFmt  string
+	ClipboardTransferInFilesFmt  string
+	ClipboardTransferBlocked     string
+	ClipboardRemoteLabel         string
 
 	// Status bar.
 	StatusReadyIdle       string

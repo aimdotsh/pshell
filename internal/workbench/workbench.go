@@ -1169,6 +1169,7 @@ type State struct {
 	keyPassphraseDescription    string
 	keyPassphraseInput          dialogField
 	clipboardRequest            remoteClipboardRequest
+	desktopClipboard            desktopClipboardPrompt
 	autofillRules               autofillUI
 	credentialForm              credentialUI
 	proxyProfileForm            proxyProfileUI
@@ -2067,6 +2068,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		return
 	case modalRemoteClipboard:
 		state.clickRemoteClipboard(id)
+		return
+	case modalDesktopClipboard:
+		state.clickDesktopClipboard(id)
 		return
 	case modalFileTransfer:
 		state.clickTransfer(id)

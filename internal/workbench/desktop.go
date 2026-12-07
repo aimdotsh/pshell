@@ -88,6 +88,11 @@ type desktopView struct {
 	// format is offered replaces the other one on the remote side.
 	sentClip  string
 	sentImage imageDigest
+	// declinedClip and declinedImage remember a clipboard the user refused to
+	// send to this remote. An automatic offer of the same content stays quiet;
+	// an explicit paste asks again, because the user is asking anew.
+	declinedClip  string
+	declinedImage imageDigest
 	// files is the transfer of files from this computer to the remote clipboard.
 	files desktopFiles
 	// chromeless is the host's choice to show only the picture: no bar above it
@@ -635,16 +640,36 @@ func (state *State) pumpDesktop(session *Session) {
 	if receiver, ok := view.session.(desktop.FileReceiver); ok {
 		state.pumpReceivingFiles(view, receiver)
 		if files, ok := receiver.RemoteFiles(); ok {
-			state.receiveDesktopFiles(view, files)
+			if view.clipboard {
+				state.receiveDesktopFiles(view, files)
+			}
 			receivedFiles = len(files.Paths) > 0
 		}
 	}
 	if text, ok := view.session.RemoteClipboard(); ok && view.clipboard && !receivedFiles {
 		view.sentClip = text // what the remote has: not to be sent back
-		if err := state.options.SetClipboardText(text); err != nil {
-			state.status = fmt.Sprintf(state.messages.StatusClipboardFailedFmt, err)
-		}
+		state.offerRemoteClipboardText(view, text)
 	}
+}
+
+// offerRemoteClipboardText asks before the remote's clipboard replaces the local
+// one. The remote text is recorded as what the session holds either way, so it
+// is never offered back to the server.
+func (state *State) offerRemoteClipboardText(view *desktopView, text string) {
+	state.askDesktopClipboard(desktopClipboardPrompt{
+		direction:   desktopClipboardIn,
+		kind:        desktopClipboardText,
+		description: state.desktopClipboardDescription(desktopClipboardIn, desktopClipboardText, state.desktopViewAddress(view), 0),
+		preview:     clipboardPreview(text),
+		approve: func() {
+			if !view.clipboard || view.ended {
+				return
+			}
+			if err := state.options.SetClipboardText(text); err != nil {
+				state.status = fmt.Sprintf(state.messages.StatusClipboardFailedFmt, err)
+			}
+		},
+	})
 }
 
 // ClipboardChanged reports that the system clipboard's content changed. It
@@ -682,7 +707,9 @@ func (state *State) offerClipboard() {
 
 // syncClipboard gives the remote the local clipboard if it changed since the
 // last time, for a host that shares it: its files, or its text, or the picture a
-// clipboard with no words holds.
+// clipboard with no words holds. A transfer the user did not ask for by pasting
+// is confirmed first; a refused clipboard is remembered so the same automatic
+// offer is not made again.
 func (state *State) syncClipboard(view *desktopView) {
 	if !view.clipboard || view.ended {
 		return
@@ -691,25 +718,45 @@ func (state *State) syncClipboard(view *desktopView) {
 		return
 	}
 	if text, err := state.options.ClipboardText(); err == nil && text != "" {
-		if text == view.sentClip {
+		if text == view.sentClip || text == view.declinedClip {
 			return
 		}
-		view.sentClip = text
-		view.sentImage = imageDigest{}
-		view.files.dropped = false
-		_ = view.session.SetClipboard(text)
+		state.offerDesktopClipboardText(view, text)
 		return
 	}
 	// The clipboard holds no words, and some systems answer a text request on a
 	// picture with an error. A picture is not an empty clipboard on a host that
 	// takes one: offer it, as a paste in a terminal gives the shell a path to it.
-	state.syncClipboardImage(view)
+	state.syncClipboardImage(view, false)
+}
+
+// offerDesktopClipboardText asks before the local text crosses to the remote.
+// Nothing is marked as what the remote holds until the user allows it.
+func (state *State) offerDesktopClipboardText(view *desktopView, text string) {
+	state.askDesktopClipboard(desktopClipboardPrompt{
+		direction:   desktopClipboardOut,
+		kind:        desktopClipboardText,
+		description: state.desktopClipboardDescription(desktopClipboardOut, desktopClipboardText, state.desktopViewAddress(view), 0),
+		preview:     clipboardPreview(text),
+		approve: func() {
+			if !view.clipboard || view.ended {
+				return
+			}
+			view.sentClip, view.sentImage, view.files.dropped = text, imageDigest{}, false
+			view.declinedClip = ""
+			_ = view.session.SetClipboard(text)
+		},
+		decline: func() {
+			view.declinedClip = text
+		},
+	})
 }
 
 // syncClipboardImage offers the picture on the system clipboard when it is what
 // the clipboard holds. A host whose protocol carries only text (VNC) is never
-// asked for it.
-func (state *State) syncClipboardImage(view *desktopView) {
+// asked for it. explicit means the user asked for the transfer by pasting, so
+// the paste itself is the confirmation; otherwise the user is asked first.
+func (state *State) syncClipboardImage(view *desktopView, explicit bool) {
 	clipboard, ok := view.session.(desktop.ImageClipboard)
 	if !ok {
 		return
@@ -719,20 +766,39 @@ func (state *State) syncClipboardImage(view *desktopView) {
 		view.sentImage = imageDigest{}
 		return
 	}
-	if digest == view.sentImage {
+	if digest == view.sentImage || (!explicit && digest == view.declinedImage) {
 		return
 	}
-	if err := clipboard.SetClipboardImage(png); err != nil {
-		// The remote did not get the picture; leave sentImage empty so the
-		// caller does not paste what it held before.
-		view.sentImage = imageDigest{}
+	send := func() {
+		if !view.clipboard || view.ended {
+			return
+		}
+		if err := clipboard.SetClipboardImage(png); err != nil {
+			// The remote did not get the picture; leave sentImage empty so the
+			// caller does not paste what it held before.
+			view.sentImage = imageDigest{}
+			return
+		}
+		view.sentImage = digest
+		// The picture replaces what the remote clipboard held, not only the words
+		// here: text it still had is not what was copied any more.
+		view.sentClip = ""
+		view.files.dropped = false
+		view.declinedImage = imageDigest{}
+	}
+	if explicit {
+		send()
 		return
 	}
-	view.sentImage = digest
-	// The picture replaces what the remote clipboard held, not only the words
-	// here: text it still had is not what was copied any more.
-	view.sentClip = ""
-	view.files.dropped = false
+	state.askDesktopClipboard(desktopClipboardPrompt{
+		direction:   desktopClipboardOut,
+		kind:        desktopClipboardImage,
+		description: state.desktopClipboardDescription(desktopClipboardOut, desktopClipboardImage, state.desktopViewAddress(view), 0),
+		approve:     send,
+		decline: func() {
+			view.declinedImage = digest
+		},
+	})
 }
 
 // clipboardImage reads the picture on the system clipboard, if one is there.
@@ -1354,7 +1420,7 @@ func (state *State) pasteDesktop(view *desktopView, event app.TextEvent) {
 			return
 		}
 		if event.Kind == app.TextPasteNoText {
-			state.syncClipboardImage(view)
+			state.syncClipboardImage(view, true)
 			if view.sentImage != (imageDigest{}) {
 				view.pasteChord()
 			}
