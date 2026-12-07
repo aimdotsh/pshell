@@ -2656,7 +2656,7 @@ func TestRemovingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *te
 		t.Fatalf("secret in the vault: found=%t err=%v", found, err)
 	}
 	// The store refuses the write, so the rule and its credential must both stay.
-	state.config = nil
+	state.saveBlocked = true
 	state.Click(hitForwardRowRemoveList.At(int(forward.ID)))
 	if len(state.forwards) != 1 {
 		t.Fatalf("forwards after a failed removal = %+v", state.forwards)
@@ -2672,7 +2672,7 @@ func TestEditingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *tes
 	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
 	forward := &state.forwards[0]
 	secretName := forwardProxySecretName(forward.AuthSecret)
-	state.config = nil
+	state.saveBlocked = true
 	state.openEditForwardID(forward.ID)
 	replaceForwardField(state, hitForwardDialogAuthPassword, "another-secret")
 	state.Click(hitForwardDialogSubmit)
