@@ -12,6 +12,7 @@ import (
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 	"pshell/internal/desktop"
 )
@@ -1865,4 +1866,114 @@ func TestReadyKeyFastPathRefusesASupersededSupply(t *testing.T) {
 	if chords := pasteChords(remote.keys); chords != 1 {
 		t.Fatalf("the re-offered A pressed %d chords, want one: %+v", chords, remote.keys)
 	}
+}
+
+// TestAnOlderSuccessConsumedLateDoesNotReArmReadiness: A succeeds while B is
+// queued and started; consuming A's success after B started must not re-arm
+// readiness for content B has replaced — and when B's offer fails, a paste
+// pressed for A sends nothing until A has been offered again.
+func TestAnOlderSuccessConsumedLateDoesNotReArmReadiness(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	hit := state.activeTerminalFocusHit()
+	pressPhysicalPaste := func() {
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	}
+
+	// A is offered and succeeds while its result is still unconsumed.
+	clipboard = copiedFiles(t, "a.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+
+	// B is queued (invalidating A's readiness) and started before A's result is
+	// consumed, and its offer fails.
+	remote.err = desktop.ErrClipboardNotReady
+	remote.hold, remote.release = true, make(chan struct{})
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	if session.desk.files.readyKey != "" {
+		t.Fatalf("readyKey = %q, want it invalidated by B", session.desk.files.readyKey)
+	}
+	state.Wake() // consume A's success while B has already started
+	if session.desk.files.readyKey != "" {
+		t.Fatalf("the older success re-armed readiness: %q", session.desk.files.readyKey)
+	}
+
+	// B's offer fails and is consumed: nothing may resurrect A's readiness.
+	close(remote.release)
+	waitUntil(t, state, "both offers to finish", func() bool { return !session.desk.files.busy() })
+	if session.desk.files.readyKey != "" {
+		t.Fatalf("readiness survived the newer supply's failure: %q", session.desk.files.readyKey)
+	}
+
+	// A paste pressed now sends nothing for B (whose snapshot the server holds)
+	// until A has been offered again.
+	remote.err = nil
+	clipboard = copiedFiles(t, "a.txt")
+	pressPhysicalPaste()
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the key went out for the superseded content: %+v", remote.keys)
+	}
+	if session.desk.files.readyKey != "" {
+		t.Fatalf("readiness was reused after the failure: %q", session.desk.files.readyKey)
+	}
+	// A is offered again and succeeds: the chord follows its own success.
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the re-offer to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the re-offer pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}
+
+// TestADropReuseIsInvalidatedByANewerSupply: a paste that would reuse a dropped
+// selection is refused once a newer supply has started — it never pastes the
+// newer supply's content under the drop's identity.
+func TestADropReuseIsInvalidatedByANewerSupply(t *testing.T) {
+	remote := newFileDesktop()
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return nil, app.ErrNoFiles },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	remote.offer = desktop.FileOffer{Files: 1}
+	dropped := copiedFiles(t, "dropped.txt")
+	x, y := dropPoint(t, state, session)
+	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: dropped})
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the drop to be reported", func() bool { return session.desk.files.dropped })
+
+	// A newer supply starts and stays in flight: the drop no longer describes
+	// the remote clipboard.
+	remote.hold, remote.release = true, make(chan struct{})
+	newer := copiedFiles(t, "b.txt")
+	state.offerDesktopFiles(session.desk, fileOfferRequest{
+		paths: newer, key: filesKey(newer),
+	})
+	waitForOffer(t, remote)
+	if session.desk.files.dropped {
+		t.Fatal("the drop survived a newer supply starting")
+	}
+
+	// The paste can no longer reuse the drop for the newer content: the
+	// shortcut pastes nothing and no key goes out for the newer supply.
+	paste := gfx.KeyEvent{Target: state.activeTerminalFocusHit(), Modifiers: keymap.Primary, Text: "v"}
+	_ = state.Shortcut(paste)
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the drop reuse pasted the newer supply: %+v", remote.keys)
+	}
+	if session.desk.files.dropped {
+		t.Fatal("the drop was reused after a newer supply started")
+	}
+	close(remote.release)
 }

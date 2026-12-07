@@ -245,13 +245,7 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 		// clipboard's own files are not offered over them.
 		return state.pressPasteWhenReady(view)
 	}
-	if key == files.readyKey && files.pasteFastPathAllowed() {
-		// The remote clipboard already holds exactly these files, and no newer
-		// supply is in flight: the chord is pressed under the lock, so a worker
-		// start cannot slip between the check and the key.
-		files.mu.Lock()
-		view.pasteChord()
-		files.mu.Unlock()
+	if view.pasteFastPathChordForKey(key) {
 		return true
 	}
 	files.pasteSeq++
@@ -277,13 +271,21 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 // that is still being made: the chord is bound to that supply, so an earlier
 // one finishing does not press it.
 func (state *State) pressPasteWhenReady(view *desktopView) bool {
-	if view.files.busy() {
+	files := &view.files
+	if files.busy() {
 		// The drop's own supply is still being made: the paste follows it,
 		// selected and bound in one locked step.
-		view.files.bindPasteForDrop(view.clipboardVersion)
+		files.bindPasteForDrop(view.clipboardVersion)
 		return true
 	}
-	view.pasteChord()
+	// The chord goes out only when the dropped files are still what the remote
+	// clipboard holds — checked and pressed under the same lock the worker
+	// advances under.
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	if files.dropped && !files.supersededLocked() {
+		view.pasteChord()
+	}
 	return true
 }
 
@@ -338,20 +340,43 @@ func (files *desktopFiles) revokePaste() {
 	files.pendingPasteShare = 0
 }
 
-// pasteFastPathAllowed reports, under the lock, that the remote clipboard still
-// holds exactly what readyKey names: nothing newer has been queued, started or
-// published-but-unconsumed since that supply succeeded. The paste chord may
-// only be pressed for it while this holds, and the press happens under the same
-// lock so a worker start cannot slip between the check and the key.
-func (files *desktopFiles) pasteFastPathAllowed() bool {
+// pasteFastPathChordForKey presses the paste chord for the files named by key
+// when, in one locked critical section, the remote clipboard provably holds
+// exactly those files — readyKey matches and nothing newer is queued, running
+// or published-but-unconsumed — and no worker start can slip between the check
+// and the key. It reports whether the chord went out.
+func (view *desktopView) pasteFastPathChordForKey(key string) bool {
+	files := &view.files
 	files.mu.Lock()
 	defer files.mu.Unlock()
+	if files.readyKey != key || files.supersededLocked() {
+		return false
+	}
 	if files.running || files.queued != nil || len(files.results) > 0 {
 		// A supply is in flight or its result is waiting to be consumed: the
 		// remote clipboard may hold something newer than readyKey.
 		return false
 	}
+	view.pasteChord()
 	return true
+}
+
+// supersededLocked reports, under the held lock, that a supply newer than the
+// one whose success readyKey names has been queued, started or has published
+// without its result being consumed yet.
+func (files *desktopFiles) supersededLocked() bool {
+	if files.running && files.runningSeq > files.publishedSeq {
+		return true
+	}
+	if files.queued != nil && files.queuedSeq > files.publishedSeq {
+		return true
+	}
+	for index := len(files.results) - 1; index >= 0; index-- {
+		if files.results[index].request.seq > files.publishedSeq {
+			return true
+		}
+	}
+	return false
 }
 
 // bindPasteForKey selects the supply of the files called key and binds the
@@ -449,9 +474,11 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 		files.latestSeq, files.latestKey = request.seq, request.key
 	}
 	// A supply newer than the one whose success readyKey names: whatever the
-	// remote clipboard holds after it is no longer described by readyKey.
+	// remote clipboard holds after it is no longer described by readyKey, and
+	// a dropped selection is replaced as well.
 	if request.seq > files.publishedSeq {
 		files.readyKey = ""
+		files.dropped = false
 	}
 	if files.running {
 		// A newer supply takes the slot while a paste waits for the older one:
@@ -539,10 +566,13 @@ func (state *State) finishFileOffers(view *desktopView) {
 		}
 		if result.err == nil {
 			files.dropped = result.request.dropped
-			// The remote clipboard holds these files now, so a paste key may be
-			// pressed for them.
-			files.readyKey = result.request.key
-			files.publishedSeq = result.request.seq
+			// Only the newest started supply speaks for the remote clipboard: an
+			// older success consumed after a newer supply was queued or started
+			// must not re-arm readiness for content that supply has replaced.
+			if result.request.seq >= files.latestSeq {
+				files.readyKey = result.request.key
+				files.publishedSeq = result.request.seq
+			}
 		} else if result.request.dropped {
 			files.dropped = false
 		}
@@ -550,9 +580,10 @@ func (state *State) finishFileOffers(view *desktopView) {
 			share := files.pendingPasteShare
 			files.pendingPasteSeq = 0
 			// Committed under the lock, with the invariant checked explicitly: a
-			// supply newer than the bound one that has started overwrites the
-			// remote clipboard, so the chord is refused rather than pressed.
-			if !overridden && files.runningSeq <= result.request.seq && result.err == nil && view.clipboard && view.clipboardVersion == share {
+			// supply newer than the bound one that was queued or started
+			// overwrites the remote clipboard, so the chord is refused rather
+			// than pressed.
+			if !overridden && result.request.seq >= files.latestSeq && result.err == nil && view.clipboard && view.clipboardVersion == share {
 				view.pasteChord()
 			}
 		}
