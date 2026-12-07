@@ -250,16 +250,15 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 	if key != files.sentKey {
 		files.sentKey, files.dropped = key, false
 		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: seq}) {
-			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
+			files.bindPaste(seq, view.clipboardVersion)
 		}
 		return true
 	}
 	if files.busy() {
 		// An offer for these very files is running or waiting: the paste follows
-		// that supply, so an earlier or a different one presses nothing.
-		if seq := files.pasteTargetSeqFor(key); seq != 0 {
-			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
-		}
+		// that supply, so an earlier or a different one presses nothing. The
+		// target is selected and bound in one locked step.
+		files.bindPasteForKey(key, view.clipboardVersion)
 	}
 	// The offer for this list did not reach the remote; do not paste old content.
 	return true
@@ -270,10 +269,9 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 // one finishing does not press it.
 func (state *State) pressPasteWhenReady(view *desktopView) bool {
 	if view.files.busy() {
-		// The drop's own supply is still being made: the paste follows it.
-		if seq := view.files.pasteTargetSeqForDrop(); seq != 0 {
-			view.files.pendingPasteSeq, view.files.pendingPasteShare = seq, view.clipboardVersion
-		}
+		// The drop's own supply is still being made: the paste follows it,
+		// selected and bound in one locked step.
+		view.files.bindPasteForDrop(view.clipboardVersion)
 		return true
 	}
 	view.pasteChord()
@@ -288,6 +286,11 @@ func (state *State) pressPasteWhenReady(view *desktopView) bool {
 func (files *desktopFiles) pasteTargetSeqFor(key string) uint64 {
 	files.mu.Lock()
 	defer files.mu.Unlock()
+	return files.targetSeqLocked(key)
+}
+
+// targetSeqLocked is pasteTargetSeqFor under the held lock.
+func (files *desktopFiles) targetSeqLocked(key string) uint64 {
 	if files.queued != nil && files.queuedKey == key {
 		return files.queuedSeq
 	}
@@ -308,23 +311,71 @@ func (files *desktopFiles) pasteTargetSeqFor(key string) uint64 {
 	return 0
 }
 
-// pasteTargetSeqForDrop names the supply of a dropped selection that a paste
-// pressed now would follow. Zero says there is none.
-func (files *desktopFiles) pasteTargetSeqForDrop() uint64 {
+// bindPaste binds the pressed paste to the supply called seq under the lock, so
+// the worker's supply switch cannot interleave with the binding.
+func (files *desktopFiles) bindPaste(seq, share uint64) {
 	files.mu.Lock()
 	defer files.mu.Unlock()
+	files.pendingPasteSeq, files.pendingPasteShare = seq, share
+}
+
+// bindPasteForKey selects the supply of the files called key and binds the
+// pressed paste to it in one locked step: a worker that advances to a newer
+// supply between the two cannot be missed, and the binding is refused when the
+// target has already been superseded. It returns the bound supply's sequence.
+func (files *desktopFiles) bindPasteForKey(key string, share uint64) uint64 {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	seq := files.targetSeqLocked(key)
+	if seq == 0 {
+		return 0
+	}
+	files.pendingPasteSeq, files.pendingPasteShare = seq, share
+	return seq
+}
+
+// takePasteCommit consumes the paste bound to the supply called seq and reports
+// whether its chord may be pressed: a newer supply started since the binding
+// overwrites the remote clipboard, so the chord is refused instead. The chord
+// press itself happens under the same lock, keeping it ordered against the
+// worker's supply switch.
+func (files *desktopFiles) takePasteCommit(seq uint64) (share uint64, ok bool) {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	if files.pendingPasteSeq != seq {
+		return 0, false
+	}
+	if files.runningSeq > seq {
+		files.pendingPasteSeq = 0
+		return 0, false
+	}
+	files.pendingPasteSeq = 0
+	return files.pendingPasteShare, true
+}
+
+// bindPasteForDrop selects the supply of a dropped selection that a paste
+// pressed now would follow and binds the paste to it in one locked step. A
+// supply already superseded by a newer started one is refused.
+func (files *desktopFiles) bindPasteForDrop(share uint64) {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	var seq uint64
 	if files.queued != nil && files.queuedDrop {
-		return files.queuedSeq
-	}
-	if files.running && files.runningDrop {
-		return files.runningSeq
-	}
-	for index := len(files.results) - 1; index >= 0; index-- {
-		if files.results[index].request.dropped {
-			return files.results[index].request.seq
+		seq = files.queuedSeq
+	} else if files.running && files.runningDrop {
+		seq = files.runningSeq
+	} else {
+		for index := len(files.results) - 1; index >= 0; index-- {
+			if files.results[index].request.dropped {
+				seq = files.results[index].request.seq
+				break
+			}
 		}
 	}
-	return 0
+	if seq == 0 || files.runningSeq > seq {
+		return
+	}
+	files.pendingPasteSeq, files.pendingPasteShare = seq, share
 }
 
 // runningForTest reports whether the offer goroutine is working through a
@@ -346,7 +397,10 @@ func (files *desktopFiles) pendingResultsForTest() int {
 // pastePending reports whether a paste chord is waiting for a file supply, so a
 // repeat of the chord is consumed instead of forwarded.
 func (view *desktopView) pastePending() bool {
-	return view.files.pendingPasteSeq != 0
+	files := &view.files
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	return files.pendingPasteSeq != 0
 }
 
 // pasteChord presses Ctrl+V on the remote side and lets go of it.
@@ -435,10 +489,13 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 // say it on the status line, and fail silently, since the user only copied.
 func (state *State) finishFileOffers(view *desktopView) {
 	files := &view.files
+	// The whole batch — binding consumption, chord commit and the switch to a
+	// newer supply — runs under the same lock the worker advances under, so the
+	// key press is ordered against the supply switch.
 	files.mu.Lock()
+	defer files.mu.Unlock()
 	results := files.results
 	files.results = nil
-	files.mu.Unlock()
 	// A paste chord waiting for a supply is pressed only when that supply is
 	// still the effective one: a newer successful supply in this batch has
 	// replaced what the remote clipboard holds, and the chord for the older one
@@ -470,6 +527,8 @@ func (state *State) finishFileOffers(view *desktopView) {
 		if files.pendingPasteSeq != 0 && result.request.seq == files.pendingPasteSeq {
 			share := files.pendingPasteShare
 			files.pendingPasteSeq = 0
+			// Committed under the lock: the worker cannot switch supplies until
+			// the chord has gone out.
 			if !overridden && result.err == nil && view.clipboard && view.clipboardVersion == share {
 				view.pasteChord()
 			}

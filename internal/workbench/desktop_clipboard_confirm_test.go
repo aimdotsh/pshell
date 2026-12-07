@@ -1702,3 +1702,48 @@ func TestAMenuPasteDoesNotClaimTheNextPhysicalPaste(t *testing.T) {
 		t.Fatalf("the physical paste after the menu paste pressed %d chords, want two: %+v", chords, remote.keys)
 	}
 }
+
+// TestThePasteKeyIsBoundBeforeTheWorkerCanAdvance: the binding of a pressed
+// paste to its supply happens in one locked step with the target selection, so
+// a worker that advances to a newer supply cannot slip between the two — the
+// chord for the older supply is revoked instead of going out.
+func TestThePasteKeyIsBoundBeforeTheWorkerCanAdvance(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+
+	// A supply finishes without its result being picked up; the paste binds to
+	// it. The binding and the commit are one locked boundary, so the chord goes
+	// out before the worker can take a newer supply.
+	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
+	if !state.physicalPaste(session.desk, false, "v") {
+		t.Fatal("the paste was not handled")
+	}
+	bound := session.desk.files.pendingPasteSeq
+	if bound == 0 {
+		t.Fatal("the paste was not bound to the finished supply")
+	}
+	state.Wake()
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the paste pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+	if session.desk.files.pendingPasteSeq != 0 {
+		t.Fatalf("the binding survived the chord: seq %d", session.desk.files.pendingPasteSeq)
+	}
+	_ = bound
+
+	// Copying something new supplies it and takes the remote clipboard without
+	// pressing another chord.
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the newer supply to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the newer supply pressed another chord: %+v", remote.keys)
+	}
+}

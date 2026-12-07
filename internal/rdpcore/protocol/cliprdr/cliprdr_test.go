@@ -1318,3 +1318,44 @@ func TestALateResponseAfterExpiryKeepsItsOwnIdentity(t *testing.T) {
 		t.Fatalf("text = %q, want the answer of the second request", text)
 	}
 }
+
+// TestASyncSendConsumesARefusalDeliveredBeforeTheWait: a refusal that arrives
+// while the send is still on the wire — delivered before the wait even starts —
+// is consumed by its own slot, so the refused picture send fails instead of
+// letting the paste key go out.
+func TestASyncSendConsumesARefusalDeliveredBeforeTheWait(t *testing.T) {
+	var h *Handler
+	h = NewHandler(func(data []byte) error {
+		// The server's refusal arrives while the announcement is on the wire.
+		if h != nil {
+			h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseFail, nil))
+		}
+		return nil
+	}, testLog)
+	h.ProcessPDU(encodeCapsPDU(CBCapsVersion2, 0))
+	h.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
+	if err := h.SetLocalImageSync(createTestPNG(t, 2, 2), 2*time.Second); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("the refused picture send = %v, want ErrNotReady", err)
+	}
+}
+
+// TestASharingToggleFailsASyncSendStillWaiting: switching sharing off fails a
+// synchronous send that is still waiting for its acknowledgement, and the wait
+// consumes the delivered refusal rather than reading success.
+func TestASharingToggleFailsASyncSendStillWaiting(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	done := make(chan error, 1)
+	go func() { done <- h.SetLocalImageSync(createTestPNG(t, 2, 2), 5*time.Second) }()
+	waitForPendingAcks(t, h, 1)
+	h.SetEnabled(false)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotReady) {
+			t.Fatalf("the send after the toggle = %v, want ErrNotReady", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the synchronous send was never answered by the toggle")
+	}
+}

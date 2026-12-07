@@ -749,15 +749,16 @@ func (h *Handler) handleFormatListResponse(flags uint16) {
 		record = h.pendingAcks[0]
 		h.pendingAcks = h.pendingAcks[1:]
 	}
-	waiting := record != nil && record.waiting.Load()
-	h.mu.Unlock()
-	if record != nil && waiting && record.ack != nil {
+	if record.needsResult() && record.waiting.CompareAndSwap(true, false) {
+		// The slot still wants its result: deliver it (the channel is buffered),
+		// so the wait consumes its own result even when it arrives before the
+		// wait starts.
 		select {
 		case record.ack <- ok:
 		default:
 		}
-		record.waiting.Store(false)
 	}
+	h.mu.Unlock()
 	if !ok {
 		h.log.LogAttrs(context.Background(), slog.LevelWarn, "server rejected our format list")
 	}
@@ -950,7 +951,9 @@ func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) erro
 		record = h.registerFormatListAckLocked(timeout > 0)
 		return pdu, record, nil
 	}, timeout)
-	if err == nil && record != nil && !record.waiting.Load() && wasRejected {
+	// A rejection recorded before this send only matters when the send does not
+	// wait for its own acknowledgement; a waiting send consumes its own result.
+	if err == nil && timeout <= 0 && wasRejected {
 		return ErrNotReady
 	}
 	return err
@@ -980,12 +983,19 @@ func (h *Handler) SetLocalImageSync(pngData []byte, timeout time.Duration) error
 	return err
 }
 
-// formatListAck 是一条已发送的 CB_FORMAT_LIST 的占位。ack 只属于同步发送；
-// 超时后放弃等待，但占位保留到它自己的响应到达，迟到的响应不会落到别的等待上。
-// waiting 的读写都在 mu 下，或以原子方式访问。
+// formatListAck 是一条已发送的 CB_FORMAT_LIST 的占位。ack 非 nil 即同步发送，
+// 其等待者必须消费它自己的结果——无论结果是在等待开始前还是之后投递的；
+// waiting 原子地表示该槽位仍需要投递结果，超时放弃后置 false，迟到的响应
+// 不会再投递。占位本身保留到它自己的响应到达，不会落到别的等待上。
 type formatListAck struct {
 	ack     chan bool
 	waiting atomic.Bool
+}
+
+// needsResult reports whether a synchronous caller will still read this slot's
+// result.
+func (record *formatListAck) needsResult() bool {
+	return record != nil && record.ack != nil
 }
 
 // registerFormatListAckLocked 在持有 mu 锁时为本条格式列表发送登记占位；await
@@ -994,6 +1004,8 @@ func (h *Handler) registerFormatListAckLocked(await bool) *formatListAck {
 	record := &formatListAck{}
 	if await {
 		record.ack = make(chan bool, 1)
+		// The slot expects a delivery until its response arrives or the wait
+		// gives up; the wait itself always consumes the channel.
 		record.waiting.Store(true)
 	}
 	h.pendingAcks = append(h.pendingAcks, record)
@@ -1037,7 +1049,7 @@ func (h *Handler) sendFormatListOrdered(build func() (pdu []byte, record *format
 // waitFormatListAck 等待自己那条 CB_FORMAT_LIST 的响应：拒绝或超时返回
 // ErrNotReady。
 func (h *Handler) waitFormatListAck(record *formatListAck, timeout time.Duration) error {
-	if record == nil || !record.waiting.Load() {
+	if record == nil || record.ack == nil {
 		return nil
 	}
 	timer := time.NewTimer(timeout)
@@ -1059,6 +1071,10 @@ func (h *Handler) abandonFormatListAck(record *formatListAck) {
 	record.waiting.Store(false)
 }
 
+// waitFormatListAck 等待自己那条 CB_FORMAT_LIST 的结果并始终消费它：即使结果
+// 在等待开始之前已经投递（拒绝也在内），等待者读到的都是自己的结果。超时后
+// 放弃投递，迟到的响应不会写进通道。
+
 // sendFormatListOrdered 在同一临界区里登记占位并把 PDU 写上传输：sendMu 保证
 // 占位顺序与到达传输的顺序一致，响应才能按发送顺序归属。build 在持有 mu 时
 // 构造 PDU 并登记占位；pdu 为 nil 表示这条公告不该发送（共享已关闭等）。等待
@@ -1067,13 +1083,12 @@ func (h *Handler) abandonFormatListAck(record *formatListAck) {
 // 结束；占位本身保留，迟到响应仍按原归属丢弃。
 func (h *Handler) failWaitingFormatListAcksLocked() {
 	for _, record := range h.pendingAcks {
-		if record.waiting.Load() && record.ack != nil {
+		if record.ack != nil && record.waiting.CompareAndSwap(true, false) {
 			select {
 			case record.ack <- false:
 			default:
 			}
 		}
-		record.waiting.Store(false)
 	}
 }
 

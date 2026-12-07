@@ -410,8 +410,6 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 				body = 4
 			case 5: // PointerEvent: the y coordinate after the header
 				body = 2
-			case 6: // ClientCutText: the text, counted in the header
-				body = int(binary.BigEndian.Uint16(head[2:4]))
 			default:
 				t.Fatalf("message type = %d, want %d", head[0], want)
 			}
