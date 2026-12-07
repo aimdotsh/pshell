@@ -1747,3 +1747,122 @@ func TestThePasteKeyIsBoundBeforeTheWorkerCanAdvance(t *testing.T) {
 		t.Fatalf("the newer supply pressed another chord: %+v", remote.keys)
 	}
 }
+
+// TestRevokedPasteWithSuppliesInFlight: turning sharing off, switching sessions
+// and ending the connection revoke a paste that waits for a supply even while
+// that supply runs and a newer one is queued behind it — under the same lock
+// the worker advances under.
+func TestRevokedPasteWithSuppliesInFlight(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		revoke func(state *State, session *Session)
+		setup  bool // whether sharing must be restored after the revocation
+	}{
+		{"sharing off", func(state *State, session *Session) {
+			state.setDesktopQuality(session, func(host *Host) { host.Clipboard = false })
+		}, false},
+		{"session switch", func(state *State, session *Session) {
+			state.setActiveSession(999)
+		}, true},
+		{"disconnect", func(state *State, session *Session) {
+			state.endDesktop(session)
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			remote := newFileDesktop()
+			remote.hold, remote.release = true, make(chan struct{})
+			var clipboard []string
+			state, session := fileDesktopState(t, remote, true, Options{
+				ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+				ClipboardText:  func() (string, error) { return "", nil },
+			})
+			clipboard = copiedFiles(t, "a.txt")
+
+			// The paste is pressed for a supply that is in flight, and a newer
+			// supply is queued behind it.
+			hit := state.activeTerminalFocusHit()
+			state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+			state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+			state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+			state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+			waitForOffer(t, remote)
+			if session.desk.files.pendingPasteSeq == 0 {
+				t.Fatal("the paste was not bound to the running supply")
+			}
+			clipboard = copiedFiles(t, "b.txt")
+			state.ClipboardChanged()
+			state.syncClipboard(session.desk)
+			allowDesktopClipboard(t, state)
+			if len(remote.offered()) != 1 {
+				t.Fatalf("the newer supply was not queued behind the first")
+			}
+
+			tc.revoke(state, session)
+			if session.desk.files.pendingPasteSeq != 0 || session.desk.files.pendingPasteShare != 0 {
+				t.Fatalf("the paste survived the %s: seq %d", tc.name, session.desk.files.pendingPasteSeq)
+			}
+			close(remote.release)
+			waitUntil(t, state, "both offers to finish", func() bool { return !session.desk.files.busy() })
+			if chords := pasteChords(remote.keys); chords != 0 {
+				t.Fatalf("a revoked paste went out after the %s: %+v", tc.name, remote.keys)
+			}
+		})
+	}
+}
+
+// TestReadyKeyFastPathRefusesASupersededSupply: a paste pressed for files the
+// remote clipboard held before a newer supply started does not press the key
+// for the newer supply's content, and the older files are offered again once
+// the newer supply's result has been consumed.
+func TestReadyKeyFastPathRefusesASupersededSupply(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	hit := state.activeTerminalFocusHit()
+	pressPhysicalPaste := func() {
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	}
+
+	// A is offered and succeeds: the remote clipboard holds A.
+	clipboard = copiedFiles(t, "a.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the supply to finish", func() bool { return !session.desk.files.busy() })
+	if session.desk.files.readyKey != filesKey(clipboard) {
+		t.Fatalf("readyKey = %q, want A", session.desk.files.readyKey)
+	}
+
+	// B starts and publishes on the wire while its result is not yet consumed.
+	remote.hold, remote.release = true, make(chan struct{})
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	if session.desk.files.readyKey == filesKey(clipboard) {
+		t.Fatal("readyKey spoke for a supply that has not been consumed")
+	}
+
+	// Pasting A while B is published-but-unconsumed must not press the key for
+	// B, and nothing goes out until A has been offered again.
+	clipboard = copiedFiles(t, "a.txt")
+	pressPhysicalPaste()
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the key went out for the superseded content: %+v", remote.keys)
+	}
+	// A is offered again behind B, and the chord follows A's own success.
+	close(remote.release)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the re-offer to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the re-offered A pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}

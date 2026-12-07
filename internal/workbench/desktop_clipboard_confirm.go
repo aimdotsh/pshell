@@ -300,7 +300,7 @@ func (state *State) releaseRemoteFileState(view *desktopView) {
 	view.textPullVersion = 0
 	view.filesPullVersion = 0
 	view.pasteTakenOverKey = ""
-	view.files.pendingPasteSeq = 0
+	view.files.revokePaste()
 	if view.files.promised {
 		if lister, ok := view.session.(desktop.FileLister); ok {
 			lister.ReleaseRemoteFileList(view.files.promiseVersion)
