@@ -18,6 +18,13 @@ import (
 // an IPv4 address, a bracketed IPv6 address, or a CIDR prefix. An entry without
 // a port permits every port; an entry with a port permits only that port.
 //
+// A domain entry may end in a dot. That dot means the absolute name: the
+// resolver must not try the search domains of the machine that resolves it. A
+// target that asked for the absolute name only matches an absolute entry, and
+// the name handed to the dialer keeps the dot, so a request for
+// "service.example." is never answered by "service.example" plus a search
+// domain.
+//
 // DNS semantics: a domain entry matches the host name the client asked for,
 // after case folding and trailing-dot removal. Resolution stays with the
 // transport — the SSH server resolves a channel destination, and the local
@@ -31,19 +38,30 @@ type Policy struct {
 	Username string
 	Password string
 	// AllowTargets is the destination allowlist. It must name at least one
-	// target unless AllowAll is set.
+	// target.
 	AllowTargets []string
-	// AllowAll disables the destination allowlist. It exists only for the
-	// in-process, single-use browser proxy: a random loopback port with random
-	// credentials whose purpose is to reach whatever the SSH host reaches. It is
-	// never set from user configuration.
-	AllowAll bool
+	// allowAll disables the destination allowlist and allowAnonymous drops the
+	// client authentication. Neither is set from user configuration: they
+	// belong to the browser's private listener, which BrowserPolicy builds.
+	allowAll       bool
+	allowAnonymous bool
+}
+
+// BrowserPolicy is the policy of the in-process browser proxy: a random
+// loopback listener that reaches whatever the SSH host can reach, and asks for
+// no credential, because Chromium speaks SOCKS5 without one and refuses a
+// proxy that asks for it. It is the only policy that skips authentication or
+// the destination allowlist, and it exists only for the browser this program
+// launches.
+func BrowserPolicy() *Policy {
+	return &Policy{allowAll: true, allowAnonymous: true}
 }
 
 // proxyPolicy is a validated Policy with its allowlist parsed once.
 type proxyPolicy struct {
 	username   string
 	credential string
+	anonymous  bool
 	allowAll   bool
 	rules      []allowRule
 }
@@ -51,25 +69,48 @@ type proxyPolicy struct {
 // allowRule is one parsed allowlist entry. Exactly one of name, addr or prefix
 // is set.
 type allowRule struct {
-	name   string
-	addr   netip.Addr
-	prefix netip.Prefix
-	port   uint16 // zero permits every port
+	name     string
+	absolute bool
+	addr     netip.Addr
+	prefix   netip.Prefix
+	port     uint16 // zero permits every port
 }
 
 const maxAllowTargets = 256
 
-// ValidatePolicy reports whether a dynamic proxy may start with this policy.
-// It is exported so the settings UI can reject an incomplete rule before saving
-// it, using the same rules Start enforces.
-func ValidatePolicy(policy *Policy) error {
-	_, err := compilePolicy(policy)
+// socks5CredentialLimit is the longest user name or secret a SOCKS5 client can
+// carry: RFC 1929 counts them in one byte.
+const socks5CredentialLimit = 255
+
+// Socks5CredentialLimit is the longest user name or secret a SOCKS5 client can
+// carry, in bytes.
+func Socks5CredentialLimit() int { return socks5CredentialLimit }
+
+// ValidatePolicy reports whether a dynamic proxy of this mode may start with
+// this policy. It is exported so the settings UI can reject an incomplete rule
+// before saving it, using the same rules Start enforces.
+func ValidatePolicy(mode Mode, policy *Policy) error {
+	_, err := compilePolicy(mode, policy)
 	return err
 }
 
-func compilePolicy(policy *Policy) (*proxyPolicy, error) {
+func compilePolicy(mode Mode, policy *Policy) (*proxyPolicy, error) {
 	if policy == nil {
 		return nil, errors.New("proxy policy is required")
+	}
+	if policy.allowAnonymous {
+		if mode != ModeSOCKS5 {
+			return nil, errors.New("an anonymous proxy is only allowed for SOCKS5")
+		}
+		if policy.Username != "" || policy.Password != "" {
+			return nil, errors.New("an anonymous proxy carries no credentials")
+		}
+		compiled, err := compileAllowlist(policy)
+		if err != nil {
+			return nil, err
+		}
+		compiled.anonymous = true
+		return compiled, nil
 	}
 	username := strings.TrimSpace(policy.Username)
 	if username == "" {
@@ -78,10 +119,46 @@ func compilePolicy(policy *Policy) (*proxyPolicy, error) {
 	if policy.Password == "" {
 		return nil, errors.New("proxy authentication requires a credential")
 	}
+	if err := validateCredentials(mode, username, policy.Password); err != nil {
+		return nil, err
+	}
+	compiled, err := compileAllowlist(policy)
+	if err != nil {
+		return nil, err
+	}
+	compiled.username, compiled.credential = username, policy.Password
+	return compiled, nil
+}
+
+// validateCredentials rejects the credentials the protocol cannot carry: a
+// SOCKS5 client counts them in one byte, and an HTTP Basic client sends the
+// user name before the first colon, so a name with a colon in it can never
+// match.
+func validateCredentials(mode Mode, username, credential string) error {
+	switch mode {
+	case ModeSOCKS5:
+		if len(username) > socks5CredentialLimit {
+			return fmt.Errorf("the proxy user name must be at most %d bytes", socks5CredentialLimit)
+		}
+		if len(credential) > socks5CredentialLimit {
+			return fmt.Errorf("the proxy secret must be at most %d bytes", socks5CredentialLimit)
+		}
+	case ModeHTTPConnect:
+		if strings.Contains(username, ":") {
+			return errors.New("the proxy user name must not contain a colon")
+		}
+		if strings.ContainsAny(username, "\r\n") || strings.ContainsAny(credential, "\r\n") {
+			return errors.New("the proxy credentials must not contain a line break")
+		}
+	}
+	return nil
+}
+
+func compileAllowlist(policy *Policy) (*proxyPolicy, error) {
 	if len(policy.AllowTargets) > maxAllowTargets {
 		return nil, fmt.Errorf("proxy allowlist has more than %d entries", maxAllowTargets)
 	}
-	compiled := &proxyPolicy{username: username, credential: policy.Password, allowAll: policy.AllowAll}
+	compiled := &proxyPolicy{allowAll: policy.allowAll}
 	if compiled.allowAll {
 		return compiled, nil
 	}
@@ -111,13 +188,15 @@ func (policy *proxyPolicy) authorize(destination string) (string, error) {
 	if err != nil || port < 1 || port > 65535 {
 		return "", errors.New("proxy destination port must be 1-65535")
 	}
-	name, addr, isAddr, err := normalizeTargetHost(host)
+	name, addr, isAddr, absolute, err := normalizeTargetHost(host)
 	if err != nil {
 		return "", err
 	}
 	canonicalHost := name
 	if isAddr {
 		canonicalHost = addr.String()
+	} else if absolute {
+		canonicalHost = name + "."
 	}
 	canonical := net.JoinHostPort(canonicalHost, strconv.Itoa(port))
 	if policy.allowAll {
@@ -132,7 +211,7 @@ func (policy *proxyPolicy) authorize(destination string) (string, error) {
 			return canonical, nil
 		case isAddr && rule.prefix.IsValid() && rule.prefix.Contains(addr):
 			return canonical, nil
-		case !isAddr && rule.name != "" && rule.name == name:
+		case !isAddr && rule.name != "" && rule.name == name && (!rule.absolute || absolute):
 			return canonical, nil
 		}
 	}
@@ -165,14 +244,14 @@ func parseAllowTarget(entry string) (allowRule, error) {
 		rule.prefix = prefix.Masked()
 		return rule, nil
 	}
-	name, addr, isAddr, err := normalizeTargetHost(host)
+	name, addr, isAddr, absolute, err := normalizeTargetHost(host)
 	if err != nil {
 		return allowRule{}, fmt.Errorf("proxy allowlist target %q: %w", entry, err)
 	}
 	if isAddr {
 		rule.addr = addr
 	} else {
-		rule.name = name
+		rule.name, rule.absolute = name, absolute
 	}
 	return rule, nil
 }
@@ -223,22 +302,24 @@ func splitAllowHostPort(entry string) (host, port string, hasPort bool, err erro
 
 // normalizeTargetHost canonicalizes a host name or IP literal. It returns
 // isAddr true with the parsed address for an IP literal, and otherwise the
-// lower-cased, trailing-dot-free domain name.
-func normalizeTargetHost(host string) (name string, addr netip.Addr, isAddr bool, err error) {
+// lower-cased, trailing-dot-free domain name and whether the client asked for
+// the absolute name.
+func normalizeTargetHost(host string) (name string, addr netip.Addr, isAddr bool, absolute bool, err error) {
 	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
 	}
 	if host == "" {
-		return "", netip.Addr{}, false, errors.New("proxy destination host is empty")
+		return "", netip.Addr{}, false, false, errors.New("proxy destination host is empty")
 	}
 	if parsed, parseErr := netip.ParseAddr(host); parseErr == nil {
-		return "", parsed.Unmap(), true, nil
+		return "", parsed.Unmap(), true, false, nil
 	}
+	absolute = strings.HasSuffix(host, ".")
 	name, err = normalizeDomainName(host)
 	if err != nil {
-		return "", netip.Addr{}, false, err
+		return "", netip.Addr{}, false, false, err
 	}
-	return name, netip.Addr{}, false, nil
+	return name, netip.Addr{}, false, absolute, nil
 }
 
 // normalizeDomainName keeps only the unambiguous ASCII form of a domain name.

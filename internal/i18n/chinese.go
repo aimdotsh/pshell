@@ -1104,6 +1104,9 @@ var ChineseMessages = Messages{
 	ErrForwardProxyPasswordRequired: "必须填写代理password",
 	ErrForwardProxyAllowRequired:    "请至少添加一个允许的目标",
 	ErrForwardProxyAllowFmt:         "允许的目标无效：%s",
+	ErrForwardProxyUserTooLongFmt:   "代理用户名最多 %d 字节",
+	ErrForwardProxySecretTooLongFmt: "代理password最多 %d 字节",
+	ErrForwardProxyUserColon:        "代理用户名不能包含冒号",
 	ErrForwardProxyVaultFmt:         "无法保存或读取代理password：%s",
 
 	ProxyTitle:                       "跳板路由",

@@ -1104,6 +1104,9 @@ var EnglishMessages = Messages{
 	ErrForwardProxyPasswordRequired: "A proxy password is required",
 	ErrForwardProxyAllowRequired:    "Add at least one allowed destination",
 	ErrForwardProxyAllowFmt:         "Allowed destinations are invalid: %s",
+	ErrForwardProxyUserTooLongFmt:   "The proxy user name must be at most %d bytes",
+	ErrForwardProxySecretTooLongFmt: "The proxy password must be at most %d bytes",
+	ErrForwardProxyUserColon:        "The proxy user name must not contain a colon",
 	ErrForwardProxyVaultFmt:         "The proxy password could not be saved or read: %s",
 
 	ProxyTitle:                       "Jump Routes",

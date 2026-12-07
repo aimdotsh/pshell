@@ -168,7 +168,7 @@ func TestHTTPConnectRejectsTargetsOutsideTheAllowlistBeforeDialing(t *testing.T)
 }
 
 func TestReadHTTPConnectRequestRejectsInvalidFrames(t *testing.T) {
-	policy := testCompiledPolicy(t, "host:22")
+	policy := testCompiledPolicy(t, ModeHTTPConnect, "host:22")
 	tests := []struct {
 		name       string
 		frame      []byte
@@ -222,7 +222,7 @@ func TestHTTPConnectRejectsOversizedHeader(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, "host:22"))
+			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, ModeHTTPConnect, "host:22"))
 			if !errors.Is(err, errHTTPConnectHeaderTooLarge) {
 				t.Fatalf("error = %v", err)
 			}
@@ -372,7 +372,7 @@ func FuzzReadHTTPConnectRequest(f *testing.F) {
 	f.Add([]byte("GET / HTTP/1.1\r\n\r\n"))
 	f.Fuzz(func(t *testing.T, frame []byte) {
 		var reply bytes.Buffer
-		_, _ = readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, "ssh.internal:22", "[2001:db8::1]:443"))
+		_, _ = readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, ModeHTTPConnect, "ssh.internal:22", "[2001:db8::1]:443"))
 		if reply.Len() > 256 {
 			t.Fatalf("reply length = %d", reply.Len())
 		}
@@ -383,7 +383,7 @@ func BenchmarkHTTPConnectHandshakeDomain(b *testing.B) {
 	frame := []byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\nProxy-Authorization: Basic " + httpBasic("proxy", "s3cret") + "\r\n\r\n")
 	b.ReportAllocs()
 	for b.Loop() {
-		if destination, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard, testCompiledPolicy(b, "ssh.internal:22")); err != nil || destination != "ssh.internal:22" {
+		if destination, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard, testCompiledPolicy(b, ModeHTTPConnect, "ssh.internal:22")); err != nil || destination != "ssh.internal:22" {
 			b.Fatalf("destination=%q error=%v", destination, err)
 		}
 	}
@@ -431,5 +431,30 @@ func readHTTPConnectResponse(t testing.TB, reader *bufio.Reader, wantStatus stri
 		if line == "\r\n" {
 			return
 		}
+	}
+}
+
+func TestHTTPConnectDialsTheAbsoluteNameTheClientAskedFor(t *testing.T) {
+	target := echoServer(t)
+	dialed := make(chan string, 1)
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("service.example"),
+		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+			dialed <- address
+			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	client := connectHTTPProxy(t, forward.Status().ListenAddress, "service.example.:443")
+	defer client.Close()
+	readHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 200 Connection Established")
+	if got := <-dialed; got != "service.example.:443" {
+		t.Fatalf("destination = %q, want the absolute name", got)
 	}
 }

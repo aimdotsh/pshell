@@ -44,17 +44,34 @@ func readSOCKS5Request(reader io.Reader, writer io.Writer, policy *proxyPolicy) 
 	if _, err := io.ReadFull(reader, methods); err != nil {
 		return "", fmt.Errorf("SOCKS5 methods: %w", err)
 	}
-	// A dynamic proxy always authenticates its clients, so negotiating "no
-	// authentication" is never an option, even when a client offers it first.
-	if policy == nil || !hasSOCKS5Method(methods, socks5MethodUserPass) {
+	if policy == nil {
 		_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
 		return "", errors.New("SOCKS5 authentication: no supported method")
 	}
-	if err := writeSOCKS5Method(writer, socks5MethodUserPass); err != nil {
-		return "", fmt.Errorf("SOCKS5 method reply: %w", err)
-	}
-	if err := readSOCKS5Auth(reader, writer, policy); err != nil {
-		return "", err
+	if policy.anonymous {
+		// The browser's private listener has no credential to offer: Chromium
+		// speaks SOCKS5 without one and refuses a proxy that asks for it.
+		if !hasSOCKS5Method(methods, socks5MethodNone) {
+			_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
+			return "", errors.New("SOCKS5 authentication: no supported method")
+		}
+		if err := writeSOCKS5Method(writer, socks5MethodNone); err != nil {
+			return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+		}
+	} else {
+		// A dynamic proxy authenticates its clients, so negotiating "no
+		// authentication" is never an option, even when a client offers it
+		// first.
+		if !hasSOCKS5Method(methods, socks5MethodUserPass) {
+			_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
+			return "", errors.New("SOCKS5 authentication: no supported method")
+		}
+		if err := writeSOCKS5Method(writer, socks5MethodUserPass); err != nil {
+			return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+		}
+		if err := readSOCKS5Auth(reader, writer, policy); err != nil {
+			return "", err
+		}
 	}
 
 	var request [4]byte

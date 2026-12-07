@@ -173,7 +173,7 @@ func TestSOCKS5RejectsTargetsOutsideTheAllowlistBeforeDialing(t *testing.T) {
 }
 
 func TestReadSOCKS5RequestRejectsInvalidFrames(t *testing.T) {
-	policy := testCompiledPolicy(t, "host:22")
+	policy := testCompiledPolicy(t, ModeSOCKS5, "host:22")
 	prefix := socks5AuthorizedPrefix()
 	prefixReply := []byte{socks5Version, socks5MethodUserPass, 1, 0}
 	authorized := func(reply byte) []byte {
@@ -360,7 +360,7 @@ func FuzzReadSOCKS5Request(f *testing.F) {
 	f.Add([]byte{socks5Version, 1, 2})
 	f.Fuzz(func(t *testing.T, frame []byte) {
 		var reply bytes.Buffer
-		_, _ = readSOCKS5Request(bytes.NewReader(frame), &reply, testCompiledPolicy(t, "ssh.internal:22"))
+		_, _ = readSOCKS5Request(bytes.NewReader(frame), &reply, testCompiledPolicy(t, ModeSOCKS5, "ssh.internal:22"))
 		if reply.Len() > 24 {
 			t.Fatalf("reply length = %d", reply.Len())
 		}
@@ -373,7 +373,7 @@ func BenchmarkSOCKS5HandshakeDomain(b *testing.B) {
 	frame = append(frame, 0, 22)
 	b.ReportAllocs()
 	for b.Loop() {
-		if destination, err := readSOCKS5Request(bytes.NewReader(frame), io.Discard, testCompiledPolicy(b, "ssh.internal:22")); err != nil || destination != "ssh.internal:22" {
+		if destination, err := readSOCKS5Request(bytes.NewReader(frame), io.Discard, testCompiledPolicy(b, ModeSOCKS5, "ssh.internal:22")); err != nil || destination != "ssh.internal:22" {
 			b.Fatalf("destination=%q error=%v", destination, err)
 		}
 	}
@@ -442,5 +442,65 @@ func readSOCKS5Response(t testing.TB, reader io.Reader, want []byte) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("response = %v, want %v", got, want)
+	}
+}
+
+func TestSOCKS5AnonymousPolicyNegotiatesNoAuthentication(t *testing.T) {
+	target := echoServer(t)
+	dialed := make(chan string, 1)
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeSOCKS5,
+		Policy:        BrowserPolicy(),
+		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+			dialed <- address
+			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	client, err := net.Dial("tcp", forward.Status().ListenAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	writeOneByteAtATime(t, client, []byte{socks5Version, 1, socks5MethodNone})
+	readSOCKS5Response(t, client, []byte{socks5Version, socks5MethodNone})
+	domain := []byte("browser.internal")
+	request := []byte{socks5Version, socks5CommandConnect, 0, socks5AddressDomain, byte(len(domain))}
+	request = append(request, domain...)
+	request = binary.BigEndian.AppendUint16(request, 443)
+	writeOneByteAtATime(t, client, request)
+	readSOCKS5Response(t, client, socks5Reply(socks5ReplySucceeded))
+	if got := <-dialed; got != "browser.internal:443" {
+		t.Fatalf("destination = %q", got)
+	}
+}
+
+func TestSOCKS5DialsTheAbsoluteNameTheClientAskedFor(t *testing.T) {
+	target := echoServer(t)
+	dialed := make(chan string, 1)
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeSOCKS5,
+		Policy:        testProxyPolicy("service.example"),
+		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+			dialed <- address
+			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	client := connectSOCKS5(t, forward.Status().ListenAddress, socks5ConnectRequest(socks5AddressDomain, []byte("service.example."), 443))
+	defer client.Close()
+	readSOCKS5Response(t, client, socks5Reply(socks5ReplySucceeded))
+	if got := <-dialed; got != "service.example.:443" {
+		t.Fatalf("destination = %q, want the absolute name", got)
 	}
 }

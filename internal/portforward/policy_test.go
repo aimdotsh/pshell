@@ -6,25 +6,36 @@ import (
 )
 
 func TestValidatePolicy(t *testing.T) {
+	long := strings.Repeat("a", 255)
+	tooLong := strings.Repeat("a", 256)
 	tests := []struct {
 		name    string
+		mode    Mode
 		policy  *Policy
 		wantErr string
 	}{
-		{name: "missing policy", policy: nil, wantErr: "required"},
-		{name: "missing user", policy: &Policy{Password: "secret", AllowTargets: []string{"example.com"}}, wantErr: "user name"},
-		{name: "missing secret", policy: &Policy{Username: "proxy", AllowTargets: []string{"example.com"}}, wantErr: "credential"},
-		{name: "missing allowlist", policy: &Policy{Username: "proxy", Password: "secret"}, wantErr: "at least one"},
-		{name: "empty allowlist entry", policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{" "}}, wantErr: "empty target"},
-		{name: "invalid host", policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"bad host"}}, wantErr: "invalid"},
-		{name: "invalid port", policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"example.com:0"}}, wantErr: "1-65535"},
-		{name: "invalid network", policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"10.0.0.0/33"}}, wantErr: "invalid network"},
-		{name: "valid mixed", policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"example.com", "example.com:443", "10.0.0.0/8", "10.0.0.0/8:8443", "[2001:db8::1]:22", "2001:db8::/32"}}},
-		{name: "allow all", policy: &Policy{Username: "proxy", Password: "secret", AllowAll: true}},
+		{name: "missing policy", mode: ModeSOCKS5, policy: nil, wantErr: "required"},
+		{name: "missing user", mode: ModeSOCKS5, policy: &Policy{Password: "secret", AllowTargets: []string{"example.com"}}, wantErr: "user name"},
+		{name: "missing secret", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", AllowTargets: []string{"example.com"}}, wantErr: "credential"},
+		{name: "missing allowlist", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret"}, wantErr: "at least one"},
+		{name: "empty allowlist entry", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{" "}}, wantErr: "empty target"},
+		{name: "invalid host", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"bad host"}}, wantErr: "invalid"},
+		{name: "invalid port", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"example.com:0"}}, wantErr: "1-65535"},
+		{name: "invalid network", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"10.0.0.0/33"}}, wantErr: "invalid network"},
+		{name: "valid mixed", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"example.com", "example.com:443", "10.0.0.0/8", "10.0.0.0/8:8443", "[2001:db8::1]:22", "2001:db8::/32"}}},
+		{name: "allow all", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", allowAll: true}},
+		{name: "SOCKS5 user at the limit", mode: ModeSOCKS5, policy: &Policy{Username: long, Password: long, AllowTargets: []string{"example.com"}}},
+		{name: "SOCKS5 user over the limit", mode: ModeSOCKS5, policy: &Policy{Username: tooLong, Password: "secret", AllowTargets: []string{"example.com"}}, wantErr: "at most 255 bytes"},
+		{name: "SOCKS5 secret over the limit", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: tooLong, AllowTargets: []string{"example.com"}}, wantErr: "at most 255 bytes"},
+		{name: "HTTP user with a colon", mode: ModeHTTPConnect, policy: &Policy{Username: "pro:xy", Password: "secret", AllowTargets: []string{"example.com"}}, wantErr: "colon"},
+		{name: "HTTP user at the limit", mode: ModeHTTPConnect, policy: &Policy{Username: long, Password: long, AllowTargets: []string{"example.com"}}},
+		{name: "anonymous SOCKS5", mode: ModeSOCKS5, policy: BrowserPolicy()},
+		{name: "anonymous with credentials", mode: ModeSOCKS5, policy: &Policy{Username: "proxy", Password: "secret", allowAll: true, allowAnonymous: true}, wantErr: "no credentials"},
+		{name: "anonymous HTTP CONNECT", mode: ModeHTTPConnect, policy: BrowserPolicy(), wantErr: "only allowed for SOCKS5"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := ValidatePolicy(test.policy)
+			err := ValidatePolicy(test.mode, test.policy)
 			if test.wantErr == "" {
 				if err != nil {
 					t.Fatalf("ValidatePolicy() = %v", err)
@@ -39,8 +50,8 @@ func TestValidatePolicy(t *testing.T) {
 }
 
 func TestPolicyAuthorizeNormalizesTargets(t *testing.T) {
-	policy := testCompiledPolicy(t,
-		"Example.COM.",
+	policy := testCompiledPolicy(t, ModeSOCKS5,
+		"Example.COM",
 		"example.com:443",
 		"10.0.0.0/8",
 		"10.0.0.0/8:8443",
@@ -54,7 +65,7 @@ func TestPolicyAuthorizeNormalizesTargets(t *testing.T) {
 		want        string
 		allowed     bool
 	}{
-		{name: "domain case and trailing dot", destination: "EXAMPLE.com.:80", want: "example.com:80", allowed: true},
+		{name: "domain case", destination: "EXAMPLE.com:80", want: "example.com:80", allowed: true},
 		{name: "domain port rule", destination: "example.com:443", want: "example.com:443", allowed: true},
 		{name: "IPv4 in network", destination: "10.20.30.40:22", want: "10.20.30.40:22", allowed: true},
 		{name: "IPv4 network port rule", destination: "10.20.30.40:8443", want: "10.20.30.40:8443", allowed: true},
@@ -83,17 +94,41 @@ func TestPolicyAuthorizeNormalizesTargets(t *testing.T) {
 	}
 }
 
-func TestPolicyDomainRulesDoNotMatchLiteralAddresses(t *testing.T) {
-	policy := testCompiledPolicy(t, "example.com")
-	if _, err := policy.authorize("192.0.2.10:80"); err == nil {
-		t.Fatal("a domain rule authorized an unrelated literal address")
+func TestPolicyKeepsTheAbsoluteNameOfADomain(t *testing.T) {
+	policy := testCompiledPolicy(t, ModeSOCKS5, "service.example")
+	got, err := policy.authorize("service.example.:443")
+	if err != nil {
+		t.Fatalf("authorize() = %v", err)
 	}
-	ipPolicy := testCompiledPolicy(t, "192.0.2.0/24")
-	if _, err := policyAuthorizeName(ipPolicy, "example.com:80"); err == nil {
-		t.Fatal("an IP rule authorized a domain name it never resolved")
+	if got != "service.example.:443" {
+		t.Fatalf("authorize() = %q, want the absolute name", got)
+	}
+	relative, err := policy.authorize("service.example:443")
+	if err != nil {
+		t.Fatalf("authorize() = %v", err)
+	}
+	if relative != "service.example:443" {
+		t.Fatalf("authorize() = %q, want the relative name", relative)
 	}
 }
 
-func policyAuthorizeName(policy *proxyPolicy, destination string) (string, error) {
-	return policy.authorize(destination)
+func TestPolicyAbsoluteRuleNeedsAnAbsoluteTarget(t *testing.T) {
+	policy := testCompiledPolicy(t, ModeSOCKS5, "service.example.")
+	if _, err := policy.authorize("service.example:443"); err == nil {
+		t.Fatal("an absolute rule authorized a relative name")
+	}
+	if _, err := policy.authorize("service.example.:443"); err != nil {
+		t.Fatalf("an absolute rule refused an absolute name: %v", err)
+	}
+}
+
+func TestPolicyDomainRulesDoNotMatchLiteralAddresses(t *testing.T) {
+	policy := testCompiledPolicy(t, ModeSOCKS5, "example.com")
+	if _, err := policy.authorize("192.0.2.10:80"); err == nil {
+		t.Fatal("a domain rule authorized an unrelated literal address")
+	}
+	ipPolicy := testCompiledPolicy(t, ModeSOCKS5, "192.0.2.0/24")
+	if _, err := ipPolicy.authorize("example.com:80"); err == nil {
+		t.Fatal("an IP rule authorized a domain name it never resolved")
+	}
 }

@@ -1104,6 +1104,9 @@ var TraditionalMessages = Messages{
 	ErrForwardProxyPasswordRequired: "必須填寫代理password",
 	ErrForwardProxyAllowRequired:    "請至少新增一個允許的目標",
 	ErrForwardProxyAllowFmt:         "允許的目標無效：%s",
+	ErrForwardProxyUserTooLongFmt:   "代理使用者名稱最多 %d 位元組",
+	ErrForwardProxySecretTooLongFmt: "代理password最多 %d 位元組",
+	ErrForwardProxyUserColon:        "代理使用者名稱不能包含冒號",
 	ErrForwardProxyVaultFmt:         "無法儲存或讀取代理password：%s",
 
 	ProxyTitle:                       "跳板路由",

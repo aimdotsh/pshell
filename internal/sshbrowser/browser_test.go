@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -99,7 +98,7 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	forward, err := portforward.Start(portforward.Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          portforward.ModeSOCKS5,
-		Policy:        &portforward.Policy{Username: "proxy", Password: "secret", AllowAll: true},
+		Policy:        portforward.BrowserPolicy(),
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			switch address {
 			case "authorize.invalid:80", callbackAddress:
@@ -115,8 +114,7 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	}
 	proxy := forward.Status().ListenAddress
 	defer forward.Close()
-	proxyURL := (&url.URL{Scheme: "socks5", User: url.UserPassword("proxy", "secret"), Host: proxy}).String()
-	args := browserArgs(t.TempDir(), proxyURL)
+	args := browserArgs(t.TempDir(), proxy)
 	args = append(args[:len(args)-1], "--headless", "--disable-gpu", "--dump-dom", "http://authorize.invalid/authorize")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -138,4 +136,25 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 		t.Fatal("proxy still listening after close")
 	}
 	t.Logf("browser %s sent %v through the proxy", path, seen)
+}
+
+func TestBrowserArgumentsCarryNoCredential(t *testing.T) {
+	args := browserArgs(t.TempDir(), "127.0.0.1:1080")
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "@") {
+		t.Fatalf("the browser arguments carry a credential: %v", args)
+	}
+	if !strings.Contains(joined, "--proxy-server=socks5://127.0.0.1:1080") {
+		t.Fatalf("the browser arguments do not name the loopback proxy: %v", args)
+	}
+}
+
+func TestTheBrowserProxyCarriesNoCredential(t *testing.T) {
+	policy := browserPolicy()
+	if policy.Username != "" || policy.Password != "" {
+		t.Fatal("the browser's proxy carries a credential Chromium cannot send")
+	}
+	if err := portforward.ValidatePolicy(portforward.ModeSOCKS5, policy); err != nil {
+		t.Fatalf("the browser's proxy policy is refused: %v", err)
+	}
 }

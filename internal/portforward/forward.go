@@ -123,7 +123,7 @@ func Start(config Config) (*Forward, error) {
 			return nil, errors.New("portforward: proxy destination must be selected by the client")
 		}
 		var err error
-		proxyPolicy, err = compilePolicy(config.Policy)
+		proxyPolicy, err = compilePolicy(config.Mode, config.Policy)
 		if err != nil {
 			return nil, fmt.Errorf("portforward: proxy policy: %w", err)
 		}

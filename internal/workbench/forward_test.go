@@ -2596,3 +2596,96 @@ func modeName(mode portforward.Mode) string {
 	}
 	return "local"
 }
+
+func TestDynamicProxyRejectsCredentialsTheProtocolCannotCarry(t *testing.T) {
+	t.Run("SOCKS5 user name over the limit", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, strings.Repeat("a", 256))
+		replaceForwardField(state, hitForwardDialogAuthPassword, "s3cret")
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.internal:4321")
+		want := fmt.Sprintf(state.messages.ErrForwardProxyUserTooLongFmt, portforward.Socks5CredentialLimit())
+		if got := state.forwardEditor.validate(state); got != want {
+			t.Fatalf("validation = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("SOCKS5 secret over the limit", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+		replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 256))
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.internal:4321")
+		want := fmt.Sprintf(state.messages.ErrForwardProxySecretTooLongFmt, portforward.Socks5CredentialLimit())
+		if got := state.forwardEditor.validate(state); got != want {
+			t.Fatalf("validation = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("HTTP CONNECT user name with a colon", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, "pro:xy")
+		replaceForwardField(state, hitForwardDialogAuthPassword, "s3cret")
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+		if got := state.forwardEditor.validate(state); got != state.messages.ErrForwardProxyUserColon {
+			t.Fatalf("validation = %q, want %q", got, state.messages.ErrForwardProxyUserColon)
+		}
+	})
+}
+
+func TestRemovingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *testing.T) {
+	_, options := newWorld(t)
+	state := newTestState(t, options)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	forward := &state.forwards[0]
+	if forward.AuthSecret == "" {
+		t.Fatal("the proxy has no secret to keep")
+	}
+	secretName := forwardProxySecretName(forward.AuthSecret)
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret in the vault: found=%t err=%v", found, err)
+	}
+	// The store refuses the write, so the rule and its credential must both stay.
+	state.config = nil
+	state.Click(hitForwardRowRemoveList.At(int(forward.ID)))
+	if len(state.forwards) != 1 {
+		t.Fatalf("forwards after a failed removal = %+v", state.forwards)
+	}
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret after a failed removal: found=%t err=%v", found, err)
+	}
+}
+
+func TestEditingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *testing.T) {
+	_, options := newWorld(t)
+	state := newTestState(t, options)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	forward := &state.forwards[0]
+	secretName := forwardProxySecretName(forward.AuthSecret)
+	state.config = nil
+	state.openEditForwardID(forward.ID)
+	replaceForwardField(state, hitForwardDialogAuthPassword, "another-secret")
+	state.Click(hitForwardDialogSubmit)
+	if state.modal == modalNone {
+		t.Fatal("the dialog closed although the configuration could not be saved")
+	}
+	if state.forwardDialogError == "" {
+		t.Fatal("no error was reported for the failed save")
+	}
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret after a failed save: found=%t err=%v", found, err)
+	}
+	if value, found, err := state.secrets.vault.Get(secretName); err == nil && found && value != "s3cret" {
+		t.Fatalf("the credential was overwritten by a save that failed: %q", value)
+	}
+}

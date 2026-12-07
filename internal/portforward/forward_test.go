@@ -619,9 +619,9 @@ func socks5AuthorizedPrefix() []byte {
 	return appendFrame(greeting, socks5AuthFrame("proxy", "s3cret")...)
 }
 
-func testCompiledPolicy(t testing.TB, targets ...string) *proxyPolicy {
+func testCompiledPolicy(t testing.TB, mode Mode, targets ...string) *proxyPolicy {
 	t.Helper()
-	compiled, err := compilePolicy(testProxyPolicy(targets...))
+	compiled, err := compilePolicy(mode, testProxyPolicy(targets...))
 	if err != nil {
 		t.Fatal(err)
 	}
