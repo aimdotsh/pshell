@@ -359,6 +359,12 @@ type savedForward struct {
 	// absent unless chosen.
 	ViaShell bool   `json:"via_shell,omitempty"`
 	Relay    string `json:"relay_command,omitempty"`
+	// AuthUser and AllowTargets configure a dynamic proxy's client login and
+	// destination allowlist. AuthSecret names the vault entry that holds the
+	// secret; the secret itself never appears here.
+	AuthUser     string   `json:"auth_user,omitempty"`
+	AuthSecret   string   `json:"auth_secret,omitempty"`
+	AllowTargets []string `json:"allow_targets,omitempty"`
 }
 
 type savedProxy struct {
@@ -806,6 +812,7 @@ func (state *State) snapshot() savedState {
 			HostUser: forward.HostUser, HostPort: forward.HostPort, LocalPort: forward.LocalPort,
 			DestinationHost: forward.DestinationHost, DestinationPort: forward.DestinationPort,
 			Resume: forward.Resume, AutoStart: forward.AutoStart, ViaShell: forward.ViaShell, Relay: forward.Relay,
+			AuthUser: forward.AuthUser, AuthSecret: forward.AuthSecret, AllowTargets: slices.Clone(forward.AllowTargets),
 		})
 		if address := bindAddressForSave(strings.TrimSpace(forward.BindAddress)); address != "" {
 			if saved.ForwardBindAddresses == nil {

@@ -5,8 +5,11 @@
 package sshbrowser
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,17 +73,31 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create browser profile: %w", err)
 	}
+	user, credential, err := randomProxyCredential()
+	if err != nil {
+		_ = os.RemoveAll(profile)
+		return nil, err
+	}
 	forward, err := portforward.Start(portforward.Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          portforward.ModeSOCKS5,
 		Dial:          dial,
 		MaxStreams:    256,
+		// This proxy exists only for the browser this call launches: a random
+		// loopback port and single-use credentials the browser is given. It must
+		// reach whatever the SSH host can, so it has no target allowlist.
+		Policy: &portforward.Policy{Username: user, Password: credential, AllowAll: true},
 	})
 	if err != nil {
 		_ = os.RemoveAll(profile)
 		return nil, err
 	}
-	cmd := exec.Command(path, browserArgs(profile, forward.Status().ListenAddress)...)
+	proxyURL := (&url.URL{
+		Scheme: "socks5",
+		User:   url.UserPassword(user, credential),
+		Host:   forward.Status().ListenAddress,
+	}).String()
+	cmd := exec.Command(path, browserArgs(profile, proxyURL)...)
 	if err := cmd.Start(); err != nil {
 		forward.CloseAsync()
 		_ = os.RemoveAll(profile)
@@ -95,10 +112,25 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 	return browser, nil
 }
 
-func browserArgs(profile, proxy string) []string {
+// randomProxyCredential makes the single-use login the browser hands the
+// loopback proxy this call opens, so another local process cannot borrow it.
+func randomProxyCredential() (string, string, error) {
+	var userBytes, credentialBytes [16]byte
+	if _, err := rand.Read(userBytes[:]); err != nil {
+		return "", "", fmt.Errorf("create browser proxy credentials: %w", err)
+	}
+	if _, err := rand.Read(credentialBytes[:]); err != nil {
+		return "", "", fmt.Errorf("create browser proxy credentials: %w", err)
+	}
+	return "browser-" + hex.EncodeToString(userBytes[:]), hex.EncodeToString(credentialBytes[:]), nil
+}
+
+// browserArgs returns the Chromium arguments for the isolated profile and the
+// fully formed SOCKS5 proxy URL, which carries its own credentials.
+func browserArgs(profile, proxyURL string) []string {
 	return []string{
 		"--user-data-dir=" + profile,
-		"--proxy-server=socks5://" + proxy,
+		"--proxy-server=" + proxyURL,
 		// OAuth redirect listeners on localhost are on the SSH host.
 		"--proxy-bypass-list=<-loopback>",
 		// SOCKS resolves destinations on the SSH host. Prevent browser-side

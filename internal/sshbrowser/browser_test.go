@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -98,6 +99,7 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	forward, err := portforward.Start(portforward.Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          portforward.ModeSOCKS5,
+		Policy:        &portforward.Policy{Username: "proxy", Password: "secret", AllowAll: true},
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			switch address {
 			case "authorize.invalid:80", callbackAddress:
@@ -113,7 +115,8 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	}
 	proxy := forward.Status().ListenAddress
 	defer forward.Close()
-	args := browserArgs(t.TempDir(), proxy)
+	proxyURL := (&url.URL{Scheme: "socks5", User: url.UserPassword("proxy", "secret"), Host: proxy}).String()
+	args := browserArgs(t.TempDir(), proxyURL)
 	args = append(args[:len(args)-1], "--headless", "--disable-gpu", "--dump-dom", "http://authorize.invalid/authorize")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

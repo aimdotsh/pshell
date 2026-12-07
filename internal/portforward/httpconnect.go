@@ -3,6 +3,8 @@ package portforward
 import (
 	"bufio"
 	"bytes"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -26,11 +28,13 @@ const (
 	httpConnectReplyHeaderTooLarge
 	httpConnectReplyBadGateway
 	httpConnectReplyGatewayTimeout
+	httpConnectReplyProxyAuthRequired
+	httpConnectReplyForbidden
 )
 
 var errHTTPConnectHeaderTooLarge = errors.New("HTTP CONNECT header limits exceeded")
 
-func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, error) {
+func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer, policy *proxyPolicy) (string, error) {
 	total := 0
 	requestLine, err := readHTTPConnectLine(reader, &total)
 	if err != nil {
@@ -44,6 +48,8 @@ func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, err
 	if err != nil {
 		return "", rejectHTTPConnect(writer, reply, err)
 	}
+	authorization := ""
+	authorized := false
 	for {
 		line, err := readHTTPConnectLine(reader, &total)
 		if err != nil {
@@ -56,11 +62,58 @@ func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, err
 		if len(line) == 2 {
 			break
 		}
-		if !validHTTPConnectField(line[:len(line)-2]) {
+		field := line[:len(line)-2]
+		if !validHTTPConnectField(field) {
 			return "", rejectHTTPConnect(writer, httpConnectReplyBadRequest, errors.New("HTTP CONNECT header field is malformed"))
 		}
+		colon := bytes.IndexByte(field, ':')
+		if !strings.EqualFold(string(field[:colon]), "Proxy-Authorization") {
+			continue
+		}
+		if authorized {
+			return "", rejectHTTPConnect(writer, httpConnectReplyBadRequest, errors.New("HTTP CONNECT has more than one Proxy-Authorization header"))
+		}
+		authorized = true
+		authorization = strings.TrimSpace(string(field[colon+1:]))
+	}
+	if err := authenticateHTTPConnect(writer, policy, authorization, authorized); err != nil {
+		return "", err
+	}
+	destination, err = policy.authorize(destination)
+	if err != nil {
+		return "", rejectHTTPConnect(writer, httpConnectReplyForbidden, err)
 	}
 	return destination, nil
+}
+
+// authenticateHTTPConnect checks the Basic proxy credentials a client sent. A
+// dynamic proxy requires them, so a missing or wrong header is rejected with
+// 407 before any destination is dialed.
+func authenticateHTTPConnect(writer io.Writer, policy *proxyPolicy, authorization string, present bool) error {
+	if policy == nil {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: no proxy policy"))
+	}
+	if !present {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: credentials required"))
+	}
+	const scheme = "Basic "
+	if len(authorization) <= len(scheme) || !strings.EqualFold(authorization[:len(scheme)], scheme) {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: Basic credentials required"))
+	}
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(authorization[len(scheme):]))
+	if err != nil {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: malformed credentials"))
+	}
+	username, credential, ok := strings.Cut(string(decoded), ":")
+	if !ok {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: malformed credentials"))
+	}
+	userOK := subtle.ConstantTimeCompare([]byte(username), []byte(policy.username)) == 1
+	credentialOK := subtle.ConstantTimeCompare([]byte(credential), []byte(policy.credential)) == 1
+	if !userOK || !credentialOK {
+		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: invalid credentials"))
+	}
+	return nil
 }
 
 func readHTTPConnectLine(reader *bufio.Reader, total *int) ([]byte, error) {
@@ -177,6 +230,10 @@ func writeHTTPConnectReply(writer io.Writer, reply httpConnectReply) error {
 		response = "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 	case httpConnectReplyGatewayTimeout:
 		response = "HTTP/1.1 504 Gateway Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+	case httpConnectReplyProxyAuthRequired:
+		response = "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"pshell proxy\", charset=\"UTF-8\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+	case httpConnectReplyForbidden:
+		response = "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 	default:
 		response = "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 	}

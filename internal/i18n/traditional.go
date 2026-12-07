@@ -1095,6 +1095,17 @@ var TraditionalMessages = Messages{
 	ErrForwardEditMissing:         "要編輯的轉發已不存在，請取消後重試。",
 	ErrForwardHostMissing:         "這條轉發所用的 SSH 主機已不存在，請重新選擇一台主機來承載它。",
 
+	ForwardFieldProxyUser:           "代理使用者名稱",
+	ForwardFieldProxyPassword:       "代理password",
+	ForwardFieldProxyAllow:          "允許的目標",
+	ForwardProxyAllowPlaceholder:    "example.com, 10.0.0.0/8:443, [::1]:8080",
+	ForwardProxyPolicyMissing:       "此代理缺少用戶端驗證或目標允許清單。請編輯它，設定使用者名稱、password和至少一個允許的目標。",
+	ErrForwardProxyUserRequired:     "必須填寫代理使用者名稱",
+	ErrForwardProxyPasswordRequired: "必須填寫代理password",
+	ErrForwardProxyAllowRequired:    "請至少新增一個允許的目標",
+	ErrForwardProxyAllowFmt:         "允許的目標無效：%s",
+	ErrForwardProxyVaultFmt:         "無法儲存或讀取代理password：%s",
+
 	ProxyTitle:                       "跳板路由",
 	ProxyDescription:                 "串聯已儲存的主機；每一跳都會獨立驗證主機金鑰並認證。",
 	HostPickerSearch:                 "搜尋主機",

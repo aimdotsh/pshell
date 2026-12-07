@@ -1095,6 +1095,17 @@ var EnglishMessages = Messages{
 	ErrForwardEditMissing:         "This forward no longer exists. Cancel and try again.",
 	ErrForwardHostMissing:         "The SSH host this forward used is gone. Choose a host to carry it.",
 
+	ForwardFieldProxyUser:           "Proxy user name",
+	ForwardFieldProxyPassword:       "Proxy password",
+	ForwardFieldProxyAllow:          "Allowed destinations",
+	ForwardProxyAllowPlaceholder:    "example.com, 10.0.0.0/8:443, [::1]:8080",
+	ForwardProxyPolicyMissing:       "This proxy has no client authentication or allowed destinations. Edit it to set a user name, a password, and at least one target.",
+	ErrForwardProxyUserRequired:     "A proxy user name is required",
+	ErrForwardProxyPasswordRequired: "A proxy password is required",
+	ErrForwardProxyAllowRequired:    "Add at least one allowed destination",
+	ErrForwardProxyAllowFmt:         "Allowed destinations are invalid: %s",
+	ErrForwardProxyVaultFmt:         "The proxy password could not be saved or read: %s",
+
 	ProxyTitle:                       "Jump Routes",
 	ProxyDescription:                 "Chain saved hosts; every jump is independently verified and authenticated.",
 	HostPickerSearch:                 "Search hosts",

@@ -16,7 +16,7 @@ func TestDynamicForwardsRequireLoopback(t *testing.T) {
 		return nil, errors.New("unexpected dial")
 	}
 	for _, mode := range []Mode{ModeSOCKS5, ModeHTTPConnect} {
-		config := Config{Mode: mode, ListenAddress: "192.0.2.1:0", AllowNonLoopback: true, Dial: dial}
+		config := Config{Mode: mode, ListenAddress: "192.0.2.1:0", AllowNonLoopback: true, Dial: dial, Policy: testProxyPolicy("example.com")}
 		forward, err := Start(config)
 		if forward != nil {
 			forward.Close()
@@ -201,8 +201,14 @@ func TestForwardRejectsUnsafeOrInvalidConfiguration(t *testing.T) {
 		{name: "hostname listener with non-loopback allowed", config: Config{ListenAddress: "localhost:8080", Destination: "example.com:80", AllowNonLoopback: true, Dial: (&net.Dialer{}).DialContext}},
 		{name: "missing destination port", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com", Dial: (&net.Dialer{}).DialContext}},
 		{name: "zero destination port", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com:0", Dial: (&net.Dialer{}).DialContext}},
-		{name: "SOCKS5 fixed destination", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com:80", Mode: ModeSOCKS5, Dial: (&net.Dialer{}).DialContext}},
-		{name: "HTTP CONNECT fixed destination", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com:80", Mode: ModeHTTPConnect, Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 fixed destination", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com:80", Mode: ModeSOCKS5, Policy: testProxyPolicy("example.com"), Dial: (&net.Dialer{}).DialContext}},
+		{name: "HTTP CONNECT fixed destination", config: Config{ListenAddress: "127.0.0.1:0", Destination: "example.com:80", Mode: ModeHTTPConnect, Policy: testProxyPolicy("example.com"), Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 without policy", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Dial: (&net.Dialer{}).DialContext}},
+		{name: "HTTP CONNECT without policy", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeHTTPConnect, Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 policy without user", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Policy: &Policy{Password: "secret", AllowTargets: []string{"example.com"}}, Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 policy without secret", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Policy: &Policy{Username: "proxy", AllowTargets: []string{"example.com"}}, Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 policy without allowlist", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Policy: &Policy{Username: "proxy", Password: "secret"}, Dial: (&net.Dialer{}).DialContext}},
+		{name: "SOCKS5 policy with invalid allowlist", config: Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Policy: &Policy{Username: "proxy", Password: "secret", AllowTargets: []string{"bad host"}}, Dial: (&net.Dialer{}).DialContext}},
 		{name: "remote missing listener", config: Config{ListenAddress: "127.0.0.1:8080", Destination: "127.0.0.1:80", Mode: ModeRemote, Dial: (&net.Dialer{}).DialContext}},
 		{name: "remote wildcard listener", config: Config{ListenAddress: "0.0.0.0:8080", Destination: "127.0.0.1:80", Mode: ModeRemote, Listen: net.Listen, Dial: (&net.Dialer{}).DialContext}},
 		{name: "remote missing destination", config: Config{ListenAddress: "127.0.0.1:8080", Mode: ModeRemote, Listen: net.Listen, Dial: (&net.Dialer{}).DialContext}},
@@ -263,7 +269,7 @@ func TestListenAddressValidation(t *testing.T) {
 }
 
 func TestSOCKS5ConfigurationDoesNotNeedDestination(t *testing.T) {
-	forward, err := Start(Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Dial: (&net.Dialer{}).DialContext})
+	forward, err := Start(Config{ListenAddress: "127.0.0.1:0", Mode: ModeSOCKS5, Policy: testProxyPolicy("example.com"), Dial: (&net.Dialer{}).DialContext})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +277,7 @@ func TestSOCKS5ConfigurationDoesNotNeedDestination(t *testing.T) {
 }
 
 func TestHTTPConnectConfigurationDoesNotNeedDestination(t *testing.T) {
-	forward, err := Start(Config{ListenAddress: "127.0.0.1:0", Mode: ModeHTTPConnect, Dial: (&net.Dialer{}).DialContext})
+	forward, err := Start(Config{ListenAddress: "127.0.0.1:0", Mode: ModeHTTPConnect, Policy: testProxyPolicy("example.com"), Dial: (&net.Dialer{}).DialContext})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -590,4 +596,34 @@ func TestRemoteCloseAsyncDoesNotWaitForTheServer(t *testing.T) {
 	}
 	close(release)
 	forward.Close()
+}
+
+// testProxyPolicy is the client login and allowlist the dynamic proxy tests
+// use. Targets are the only destinations those tests may reach.
+func testProxyPolicy(targets ...string) *Policy {
+	if len(targets) == 0 {
+		targets = []string{"example.com", "127.0.0.1", "::1"}
+	}
+	return &Policy{Username: "proxy", Password: "s3cret", AllowTargets: targets}
+}
+
+func socks5AuthFrame(user, credential string) []byte {
+	frame := []byte{1, byte(len(user))}
+	frame = append(frame, user...)
+	frame = append(frame, byte(len(credential)))
+	return append(frame, credential...)
+}
+
+func socks5AuthorizedPrefix() []byte {
+	greeting := []byte{socks5Version, 1, socks5MethodUserPass}
+	return appendFrame(greeting, socks5AuthFrame("proxy", "s3cret")...)
+}
+
+func testCompiledPolicy(t testing.TB, targets ...string) *proxyPolicy {
+	t.Helper()
+	compiled, err := compilePolicy(testProxyPolicy(targets...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return compiled
 }

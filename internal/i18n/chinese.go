@@ -1095,6 +1095,17 @@ var ChineseMessages = Messages{
 	ErrForwardEditMissing:         "要编辑的转发已不存在，请取消后重试。",
 	ErrForwardHostMissing:         "这条转发所用的 SSH 主机已不存在，请重新选择一台主机来承载它。",
 
+	ForwardFieldProxyUser:           "代理用户名",
+	ForwardFieldProxyPassword:       "代理password",
+	ForwardFieldProxyAllow:          "允许的目标",
+	ForwardProxyAllowPlaceholder:    "example.com, 10.0.0.0/8:443, [::1]:8080",
+	ForwardProxyPolicyMissing:       "此代理缺少客户端鉴权或目标白名单。请编辑它，设置用户名、password和至少一个允许的目标。",
+	ErrForwardProxyUserRequired:     "必须填写代理用户名",
+	ErrForwardProxyPasswordRequired: "必须填写代理password",
+	ErrForwardProxyAllowRequired:    "请至少添加一个允许的目标",
+	ErrForwardProxyAllowFmt:         "允许的目标无效：%s",
+	ErrForwardProxyVaultFmt:         "无法保存或读取代理password：%s",
+
 	ProxyTitle:                       "跳板路由",
 	ProxyDescription:                 "串联已保存的主机；每一跳都会独立校验主机密钥并认证。",
 	HostPickerSearch:                 "搜索主机",
