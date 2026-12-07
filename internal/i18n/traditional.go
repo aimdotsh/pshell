@@ -2946,6 +2946,7 @@ var traditionalTools = ToolsMessages{
 	OTPRemove:                         "刪除",
 	OTPScan:                           "掃描 QR Code 圖片",
 	OTPPaste:                          "貼上圖片",
+	OTPAppend:                         "將動態碼附加到密碼後面",
 	ErrOTPPasteNoImage:                "剪貼簿裡沒有圖片，請先複製 QR Code 圖片",
 	OTPScanTitle:                      "選擇 QR Code 圖片",
 	OTPScanFilter:                     "圖片 (PNG, JPEG, GIF)",

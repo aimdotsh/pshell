@@ -182,6 +182,10 @@ type savedTransport struct {
 	// Credential is the id of the saved password an SSH, VNC or RDP host takes
 	// its password from (see credentials.go).
 	Credential string `json:"credential,omitempty"`
+	// OTPAppend is set for an SSH or RDP host that wants the one-time code
+	// appended to its password in one answer. Absent means the code is
+	// asked for separately, as before.
+	OTPAppend bool `json:"otp_append,omitempty"`
 	// ForwardX11 is set for an SSH host that forwards X11.
 	ForwardX11 bool `json:"forward_x11,omitempty"`
 	// AgentForward is set for an SSH host whose shells may use the local
@@ -277,6 +281,7 @@ func (host Host) transport() savedTransport {
 		transport.StandardSecurity = host.StandardSecurity
 		transport.LegacyTLS = host.LegacyTLS
 		transport.AllowTLSOnly = host.AllowTLSOnly
+		transport.OTPAppend = host.OTPAppend
 		transport.ColorDepth = host.ColorDepth
 		transport.Effects = host.Effects
 		transport.DisplayLevels = host.DisplayLevels
@@ -310,6 +315,7 @@ func (host Host) transport() savedTransport {
 	}
 	transport.Algorithms, transport.AlgorithmList = mode, list
 	transport.Authentication, transport.Identity = host.Auth.saved(), host.Identity
+	transport.OTPAppend = host.OTPAppend
 	transport.SSHOptions = host.SSHOptions.Clone()
 	transport.IdentitiesOnly = host.IdentitiesOnly
 	transport.ForwardX11, transport.AgentForward, transport.NoHistory, transport.Transfer = host.ForwardX11, host.AgentForward, host.NoHistory, host.savedTransfer()
@@ -344,6 +350,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 	}
 	host.Encoding = encoding
 	host.Terminal = terminalSSH
+	host.OTPAppend = false
 	host.applyIdleKeepAlive(transport)
 	switch transport.Protocol {
 	case "", "ssh":
@@ -360,6 +367,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		if host.Auth != authPrivateKey {
 			host.Identity = ""
 		}
+		host.OTPAppend = transport.OTPAppend
 		host.IdentitiesOnly = transport.IdentitiesOnly
 		host.ForwardX11 = transport.ForwardX11
 		host.AgentForward = transport.AgentForward
@@ -411,6 +419,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.StandardSecurity = transport.StandardSecurity
 		host.LegacyTLS = transport.LegacyTLS
 		host.AllowTLSOnly = transport.AllowTLSOnly
+		host.OTPAppend = transport.OTPAppend
 		host.ColorDepth = rdpColorDepth(transport.ColorDepth)
 		host.Effects = transport.Effects
 		host.DisplayLevels = transport.DisplayLevels

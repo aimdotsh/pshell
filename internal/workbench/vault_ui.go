@@ -232,14 +232,22 @@ func (state *State) autofill(session *Session) autofillResult {
 	case err != nil || !found:
 		return autofillNone
 	}
+	appended := false
 	switch session.phase {
 	case sshconn.PhasePasswordPrompt:
+		if combined, ok := state.appendOTPToPassword(session, value); ok {
+			value, appended = combined, true
+		}
 		session.conn.SubmitPassword(value)
 	case sshconn.PhaseKeyPassphrasePrompt:
 		session.conn.SubmitKeyPassphrase(value)
 	}
 	session.answered = promptKey(session.phase, session.attempt, session.identity, session.endpoint, session.role)
-	session.filledSecret = name
+	if !appended {
+		// An appended answer is not a saved password the server refused: a
+		// stale or skewed code must not forget a password that is still right.
+		session.filledSecret = name
+	}
 	return autofillSent
 }
 

@@ -206,7 +206,16 @@ func (state *State) submitPassword() {
 		// before publishing the answers to the connection goroutine.
 		session.endpoint.User = vncAccountPrefix + answers[0]
 	}
-	session.conn.SubmitAnswers(answers)
+	submitted := answers
+	if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && index < len(answers) {
+		if combined, ok := state.appendOTPToPassword(session, answers[index]); ok {
+			// The saved secret is the password alone: the code is added to
+			// what is sent, never to what is kept.
+			submitted = append([]string(nil), answers...)
+			submitted[index] = combined
+		}
+	}
+	session.conn.SubmitAnswers(submitted)
 	if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && index < len(answers) {
 		state.stageSecret(session, state.passwordName(session), answers[index])
 	}

@@ -63,6 +63,12 @@ type Host struct {
 	// takes its password from; empty keeps the host's own. An id that no saved
 	// password has is treated as empty.
 	Credential string
+	// OTPAppend appends the current one-time code to the account password in the
+	// same answer, for an SSH or RDP server that expects "password+code" in one
+	// field instead of asking for the code separately. It is off unless the user
+	// turns it on, so the independent verification-code behavior stays the
+	// default. The secret itself is in the vault, never in Host.
+	OTPAppend bool
 	// ForwardX11 asks the server to forward the X11 connections of this host's
 	// shells to the local display. Off unless the user turned it on.
 	ForwardX11 bool
