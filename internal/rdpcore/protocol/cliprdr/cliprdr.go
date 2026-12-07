@@ -227,20 +227,24 @@ type Handler struct {
 	log    *slog.Logger
 
 	mu                 sync.Mutex
-	serverCaps         uint32                   // generalFlags from server
-	useLongFormatNames bool                     // both sides negotiated CB_USE_LONG_FORMAT_NAMES
-	ready              bool                     // true after monitor-ready handshake
-	rejected           bool                     // 服务端最近一次 CB_FORMAT_LIST_RESPONSE 是否拒绝了客户端格式列表
-	ackWaiters         []chan bool              // 等待下一次 CB_FORMAT_LIST_RESPONSE 的同步确认队列
-	enabled            bool                     // runtime toggle; when false, suppress callbacks and outbound data
-	localText          string                   // current local clipboard content (UTF-8)
-	localImage         []byte                   // current local clipboard image (PNG-encoded)
-	files              *fileSnapshot            // the files copied on this computer, when the clipboard holds them
-	locked             map[uint32]*fileSnapshot // lists the server holds locked, by clipDataId
-	remoteFormats      []FormatListEntry        // last format list from server
-	remoteFileListID   uint32                   // the server's FileGroupDescriptorW format, 0 when it offered none
-	remoteContentsID   uint32                   // the server's FileContents format
-	remoteHasFiles     bool
+	serverCaps         uint32 // generalFlags from server
+	useLongFormatNames bool   // both sides negotiated CB_USE_LONG_FORMAT_NAMES
+	ready              bool   // true after monitor-ready handshake
+	rejected           bool   // 服务端最近一次 CB_FORMAT_LIST_RESPONSE 是否拒绝了客户端格式列表
+	// pendingAcks 是本侧已发送、尚未得到 CB_FORMAT_LIST_RESPONSE 的每一条
+	// CB_FORMAT_LIST，按发送顺序排列。响应按顺序到达，所以最旧的一条就是下一条
+	// 响应所属的发送；同步发送在 ack 上等待自己的那条响应，异步发送只占位，避免
+	// 它们的 ACK 提前完成别的等待。
+	pendingAcks      []*formatListAck
+	enabled          bool                     // runtime toggle; when false, suppress callbacks and outbound data
+	localText        string                   // current local clipboard content (UTF-8)
+	localImage       []byte                   // current local clipboard image (PNG-encoded)
+	files            *fileSnapshot            // the files copied on this computer, when the clipboard holds them
+	locked           map[uint32]*fileSnapshot // lists the server holds locked, by clipDataId
+	remoteFormats    []FormatListEntry        // last format list from server
+	remoteFileListID uint32                   // the server's FileGroupDescriptorW format, 0 when it offered none
+	remoteContentsID uint32                   // the server's FileContents format
+	remoteHasFiles   bool
 	// The server's clipboard data may be locked while its files are read, so a
 	// copy made meanwhile cannot change the list under a paste. remoteLockID is
 	// the id sent in CB_LOCK_CLIPDATA, 0 when nothing is locked.
@@ -250,16 +254,18 @@ type Handler struct {
 	// none. The server answers in order, so the oldest outstanding request is
 	// the one a response belongs to. pendingData holds them in that order; the
 	// four pending* fields mirror its head for the rest of this file.
-	pendingData        []formatDataRequest
-	pendingNextID      uint64
-	pendingReq         bool
-	pendingFormat      uint32
-	pendingFiles       bool
-	pendingGeneration  uint64
-	onRemoteCopy       func(hasText, hasImage, hasFiles bool)
-	onTextData         func(text string)
-	onImageData        func(pngData []byte)
-	onFilesData        func(RemoteFiles, error)
+	pendingData       []formatDataRequest
+	pendingNextID     uint64
+	pendingReq        bool
+	pendingFormat     uint32
+	pendingFiles      bool
+	pendingGeneration uint64
+	// 远端数据回调都携带载荷所属的远端剪贴板代次：响应到达时从登记的请求里取，
+	// 调用方据此核对载荷是否属于它批准的那次传输。
+	onRemoteCopy       func(hasText, hasImage, hasFiles bool, generation uint64)
+	onTextData         func(text string, generation uint64)
+	onImageData        func(pngData []byte, generation uint64)
+	onFilesData        func(RemoteFiles, error, uint64)
 	onFilesProgress    func(RemoteFilesProgress)
 	fileResponses      chan fileContentsResponse
 	fileStream         uint32 // last streamId used for a file contents request; guarded by downloadMu
@@ -276,11 +282,14 @@ type Handler struct {
 	lazyFiles   []RemoteFile
 	lazyClipID  uint32
 	lazyVersion uint64
-	lazyActive  bool
-	lazyCancel  context.CancelFunc
-	lazyContext context.Context
-	lazySerial  uint64
-	onFileList  func(files []RemoteFile, version uint64, err error)
+	// lazyGeneration 是这份按需列表所属的远端剪贴板代次：转为暂存下载时据此核对
+	// 归属。
+	lazyGeneration uint64
+	lazyActive     bool
+	lazyCancel     context.CancelFunc
+	lazyContext    context.Context
+	lazySerial     uint64
+	onFileList     func(files []RemoteFile, version uint64, generation uint64, err error)
 }
 
 // formatDataRequest is one CB_FORMAT_DATA_REQUEST whose response has not
@@ -409,10 +418,10 @@ func (h *Handler) SetEnabled(enabled bool) {
 	h.enabled = enabled
 	var cancel context.CancelFunc
 	var unlock uint32
-	var ackWaiters []chan bool
+	var acks []*formatListAck
 	if !enabled {
 		h.rejected = false
-		ackWaiters = h.drainAckWaitersLocked()
+		acks = h.drainFormatListAcksLocked()
 		h.dropFilesLocked()
 		h.downloadGeneration++
 		cancel = h.downloadCancel
@@ -432,7 +441,7 @@ func (h *Handler) SetEnabled(enabled bool) {
 	}
 	ready := h.ready
 	h.mu.Unlock()
-	notifyAckWaiters(ackWaiters, false)
+	resolveFormatListAcks(acks, false)
 	if cancel != nil {
 		cancel()
 	}
@@ -454,7 +463,7 @@ func (h *Handler) Enabled() bool {
 // OnRemoteCopy sets the callback invoked when the server's clipboard changes.
 // hasText is true if CF_UNICODETEXT is among the advertised formats.
 // hasImage is true if CF_DIB is among the advertised formats.
-func (h *Handler) OnRemoteCopy(fn func(hasText, hasImage, hasFiles bool)) {
+func (h *Handler) OnRemoteCopy(fn func(hasText, hasImage, hasFiles bool, generation uint64)) {
 	h.mu.Lock()
 	h.onRemoteCopy = fn
 	h.mu.Unlock()
@@ -463,14 +472,14 @@ func (h *Handler) OnRemoteCopy(fn func(hasText, hasImage, hasFiles bool)) {
 // OnRemoteFiles sets the callback invoked when the files the server put on its
 // clipboard have arrived on this computer. It runs on a goroutine of its own;
 // an error says why they could not all be read.
-func (h *Handler) OnRemoteFiles(fn func(RemoteFiles, error)) {
+func (h *Handler) OnRemoteFiles(fn func(RemoteFiles, error, uint64)) {
 	h.mu.Lock()
 	h.onFilesData = fn
 	h.mu.Unlock()
 }
 
 // OnTextData sets the callback invoked when the server responds with clipboard text data.
-func (h *Handler) OnTextData(fn func(text string)) {
+func (h *Handler) OnTextData(fn func(text string, generation uint64)) {
 	h.mu.Lock()
 	h.onTextData = fn
 	h.mu.Unlock()
@@ -478,7 +487,7 @@ func (h *Handler) OnTextData(fn func(text string)) {
 
 // OnImageData sets the callback invoked when the server responds with
 // clipboard image data. The pngData is PNG-encoded.
-func (h *Handler) OnImageData(fn func(pngData []byte)) {
+func (h *Handler) OnImageData(fn func(pngData []byte, generation uint64)) {
 	h.mu.Lock()
 	h.onImageData = fn
 	h.mu.Unlock()
@@ -488,7 +497,7 @@ func (h *Handler) OnImageData(fn func(pngData []byte)) {
 // not used afterwards.
 func (h *Handler) Close() {
 	h.mu.Lock()
-	ackWaiters := h.drainAckWaitersLocked()
+	acks := h.drainFormatListAcksLocked()
 	h.dropFilesLocked()
 	clear(h.locked)
 	h.downloadGeneration++
@@ -497,7 +506,7 @@ func (h *Handler) Close() {
 	lazyCancel, lazyClipID := h.releaseLazyLocked()
 	unlock := h.takeRemoteLockLocked()
 	h.mu.Unlock()
-	notifyAckWaiters(ackWaiters, false)
+	resolveFormatListAcks(acks, false)
 	if lazyCancel != nil {
 		lazyCancel()
 	}
@@ -661,6 +670,7 @@ func (h *Handler) handleFormatList(payload []byte) {
 	// The server's clipboard changed: a file list being read is now stale.
 	cancel := h.downloadCancel
 	h.downloadGeneration++
+	generation := h.downloadGeneration
 	lazyCancel, lazyClipID := h.releaseLazyLocked()
 	unlock := h.takeRemoteLockLocked()
 	h.mu.Unlock()
@@ -712,7 +722,7 @@ func (h *Handler) handleFormatList(payload []byte) {
 	h.remoteFileListID, h.remoteContentsID, h.remoteHasFiles = fileListID, contentsID, hasFiles
 	h.mu.Unlock()
 	if callback != nil {
-		callback(hasText, hasImage, hasFiles)
+		callback(hasText, hasImage, hasFiles, generation)
 	}
 }
 
@@ -720,9 +730,21 @@ func (h *Handler) handleFormatListResponse(flags uint16) {
 	ok := flags&CBResponseOK != 0
 	h.mu.Lock()
 	h.rejected = !ok
-	waiters := h.drainAckWaitersLocked()
+	// The server answers in order, so the oldest sent format list is the one
+	// this response completes. Its slot is dropped with it.
+	var record *formatListAck
+	if len(h.pendingAcks) > 0 {
+		record = h.pendingAcks[0]
+		h.pendingAcks = h.pendingAcks[1:]
+	}
 	h.mu.Unlock()
-	notifyAckWaiters(waiters, ok)
+	if record != nil && record.waiting && record.ack != nil {
+		select {
+		case record.ack <- ok:
+		default:
+		}
+		record.waiting = false
+	}
 	if !ok {
 		h.log.LogAttrs(context.Background(), slog.LevelWarn, "server rejected our format list")
 	}
@@ -781,7 +803,9 @@ func (h *Handler) handleFormatDataResponse(flags uint16, payload []byte) {
 	h.dropExpiredDataRequestsLocked(time.Now())
 	request, pending := h.popDataRequestLocked()
 	enabled, onImage, onText := h.enabled, h.onImageData, h.onTextData
-	stale := request.files && request.generation != h.downloadGeneration
+	// A response naming a generation the clipboard has left belongs to a
+	// selection that is no longer there: dropped, whatever it carries.
+	stale := request.generation != h.downloadGeneration
 	h.mu.Unlock()
 
 	if !pending {
@@ -839,13 +863,13 @@ func (h *Handler) handleFormatDataResponse(flags uint16, payload []byte) {
 		}
 		h.log.LogAttrs(context.Background(), slog.LevelDebug, "received image", slog.Int("pngBytes", len(pngData)))
 		if onImage != nil {
-			onImage(pngData)
+			onImage(pngData, request.generation)
 		}
 	default:
 		text := textFromWire(payload)
 		h.log.LogAttrs(context.Background(), slog.LevelDebug, "received text", slog.Int("chars", len(text)))
 		if onText != nil {
-			onText(text)
+			onText(text, request.generation)
 		}
 	}
 }
@@ -863,8 +887,9 @@ func (h *Handler) SetLocalClipboard(text string) error {
 	h.localImage = nil
 	h.dropFilesLocked()
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
+	record := h.registerFormatListAckLocked(false)
 	h.mu.Unlock()
-	return h.sendFn(pdu)
+	return h.sendFormatListNow(pdu, record, 0)
 }
 
 // CanPasteLocal 返回当前剪贴板重定向通道是否已完成握手且未被远端策略拒绝。
@@ -892,11 +917,11 @@ func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) erro
 	}
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
 	wasRejected := h.rejected
-	waiter := h.queueAckWaiterLocked(timeout)
+	record := h.registerFormatListAckLocked(timeout > 0)
 	h.mu.Unlock()
 
-	err := h.sendFormatListAndWait(pdu, waiter, timeout)
-	if err == nil && waiter == nil && wasRejected {
+	err := h.sendFormatListNow(pdu, record, timeout)
+	if err == nil && record != nil && !record.waiting && wasRejected {
 		return ErrNotReady
 	}
 	return err
@@ -919,78 +944,92 @@ func (h *Handler) SetLocalImageSync(pngData []byte, timeout time.Duration) error
 		return ErrNotReady
 	}
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
-	waiter := h.queueAckWaiterLocked(timeout)
+	record := h.registerFormatListAckLocked(timeout > 0)
 	h.mu.Unlock()
-	return h.sendFormatListAndWait(pdu, waiter, timeout)
+	return h.sendFormatListNow(pdu, record, timeout)
 }
 
-// queueAckWaiterLocked 在持有 mu 锁时为一次格式列表响应登记等待通道；不带超时
-// 时不等待。
-func (h *Handler) queueAckWaiterLocked(timeout time.Duration) chan bool {
-	if timeout <= 0 {
-		return nil
+// formatListAck 是一条已发送的 CB_FORMAT_LIST 的占位。ack 只属于同步发送；
+// 超时后放弃等待，但占位保留到它自己的响应到达，迟到的响应不会落到别的等待上。
+type formatListAck struct {
+	ack     chan bool
+	waiting bool
+}
+
+// registerFormatListAckLocked 在持有 mu 锁时为本条格式列表发送登记占位；await
+// 说明调用方会等待这一条的响应。
+func (h *Handler) registerFormatListAckLocked(await bool) *formatListAck {
+	record := &formatListAck{}
+	if await {
+		record.ack = make(chan bool, 1)
+		record.waiting = true
 	}
-	waiter := make(chan bool, 1)
-	h.ackWaiters = append(h.ackWaiters, waiter)
-	return waiter
+	h.pendingAcks = append(h.pendingAcks, record)
+	return record
 }
 
-// sendFormatListAndWait 发送已编码的 CB_FORMAT_LIST，并在登记了等待通道时阻塞
-// 到服务端响应：拒绝或超时返回 ErrNotReady。
-func (h *Handler) sendFormatListAndWait(pdu []byte, waiter chan bool, timeout time.Duration) error {
-	if err := h.sendFn(pdu); err != nil {
-		if waiter != nil {
-			h.removeAckWaiter(waiter)
+// forgetFormatListAck 忘记一条未能发送的格式列表占位。
+func (h *Handler) forgetFormatListAck(record *formatListAck) {
+	h.mu.Lock()
+	for index, pending := range h.pendingAcks {
+		if pending == record {
+			h.pendingAcks = append(h.pendingAcks[:index], h.pendingAcks[index+1:]...)
+			break
 		}
+	}
+	h.mu.Unlock()
+}
+
+// abandonFormatListAck 放弃一条等待：占位保留，等它自己的响应到达时被丢弃。
+func (h *Handler) abandonFormatListAck(record *formatListAck) {
+	h.mu.Lock()
+	record.waiting = false
+	h.mu.Unlock()
+}
+
+// sendFormatListNow 发送已编码的 CB_FORMAT_LIST；await 的发送阻塞到它自己的
+// 响应：拒绝或超时返回 ErrNotReady。
+func (h *Handler) sendFormatListNow(pdu []byte, record *formatListAck, timeout time.Duration) error {
+	if err := h.sendFn(pdu); err != nil {
+		h.forgetFormatListAck(record)
 		return err
 	}
-	if waiter == nil {
+	if record == nil || !record.waiting {
 		return nil
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
-	case ok := <-waiter:
+	case ok := <-record.ack:
 		if !ok {
 			return ErrNotReady
 		}
 		return nil
 	case <-timer.C:
-		h.removeAckWaiter(waiter)
+		h.abandonFormatListAck(record)
 		return ErrNotReady
 	}
 }
 
-// drainAckWaitersLocked 在持有 mu 锁时取出所有等待格式列表响应的通道。
-func (h *Handler) drainAckWaitersLocked() []chan bool {
-	if len(h.ackWaiters) == 0 {
-		return nil
-	}
-	waiters := h.ackWaiters
-	h.ackWaiters = nil
-	return waiters
+// drainFormatListAcksLocked 在持有 mu 锁时取出全部未完成的占位，供共享关闭或
+// 结束时按拒绝处理。
+func (h *Handler) drainFormatListAcksLocked() []*formatListAck {
+	records := h.pendingAcks
+	h.pendingAcks = nil
+	return records
 }
 
-// notifyAckWaiters 向等待队列非阻塞写入服务端响应结果。
-func notifyAckWaiters(waiters []chan bool, ok bool) {
-	for _, ch := range waiters {
-		select {
-		case ch <- ok:
-		default:
+// resolveFormatListAcks 把未完成的占位按拒绝处理。
+func resolveFormatListAcks(records []*formatListAck, ok bool) {
+	for _, record := range records {
+		if record.waiting && record.ack != nil {
+			select {
+			case record.ack <- ok:
+			default:
+			}
 		}
+		record.waiting = false
 	}
-}
-
-// removeAckWaiter 从等待队列移除已超时或发送失败的通道。
-func (h *Handler) removeAckWaiter(target chan bool) {
-	h.mu.Lock()
-	for i, ch := range h.ackWaiters {
-		if ch == target {
-			h.ackWaiters = append(h.ackWaiters[:i], h.ackWaiters[i+1:]...)
-			break
-		}
-	}
-	h.mu.Unlock()
 }
 
 // SetLocalImage replaces what this side's clipboard holds with a picture
@@ -1007,17 +1046,34 @@ func (h *Handler) SetLocalImage(pngData []byte) error {
 	h.localText = ""
 	h.dropFilesLocked()
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
+	record := h.registerFormatListAckLocked(false)
 	h.mu.Unlock()
-	return h.sendFn(pdu)
+	return h.sendFormatListNow(pdu, record, 0)
 }
 
 // RequestRemoteText sends a CB_FORMAT_DATA_REQUEST for CF_UNICODETEXT.
 // The result is delivered asynchronously via the OnTextData callback.
 func (h *Handler) RequestRemoteText() error {
+	return h.requestRemoteTextFor(0)
+}
+
+// RequestRemoteTextFor asks for the text of the remote clipboard generation
+// called version. version 0 names whatever the clipboard holds now. It fails
+// when a named generation is no longer the current one at this layer, so an
+// approval given for an older announcement cannot read a newer one's content.
+func (h *Handler) RequestRemoteTextFor(version uint64) error {
+	return h.requestRemoteTextFor(version)
+}
+
+func (h *Handler) requestRemoteTextFor(version uint64) error {
 	h.mu.Lock()
 	if !h.enabled {
 		h.mu.Unlock()
 		return nil
+	}
+	if version != 0 && version != h.downloadGeneration {
+		h.mu.Unlock()
+		return ErrClipboardAnnouncementChanged
 	}
 	request, queued := h.enqueueDataRequestLocked(CFUnicodeText, false, false, 0)
 	h.mu.Unlock()
@@ -1054,4 +1110,12 @@ func (h *Handler) RequestRemoteImage() error {
 		return err
 	}
 	return nil
+}
+
+// Generation reports the current remote clipboard generation, for a caller that
+// binds a later pull to the announcement it approved.
+func (h *Handler) Generation() uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.downloadGeneration
 }

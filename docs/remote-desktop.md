@@ -567,8 +567,8 @@ clipboard data stays locked while it is on the clipboard. When something else
 replaces the local clipboard, the promise's release callback unlocks the
 server's data and the list is dropped. macOS and Linux file managers copy the
 paths the clipboard names and cannot ask for a file's content at paste time, so
-there the files are still read into the staging directory as soon as the server
-copies them.
+there the files are read into the staging directory once the user has allowed
+the transfer, and not before.
 
 The server's clipboard data is locked (`CB_LOCK_CLIPDATA`) while it is read, as
 `mstsc` does, and unlocked when the read ends; a copy made on the server

@@ -87,6 +87,9 @@ var (
 	ErrFileClipUnsupported = errors.New("the server does not take files through the clipboard")
 	// ErrNotReady: the clipboard channel has not finished its handshake.
 	ErrNotReady = errors.New("the clipboard channel is not ready")
+	// ErrClipboardAnnouncementChanged is why a pull is refused: the remote
+	// clipboard generation it was asked for has been replaced.
+	ErrClipboardAnnouncementChanged = errors.New("the remote clipboard changed before it was read")
 	// ErrClipboardDisabled: clipboard sharing is switched off.
 	ErrClipboardDisabled = errors.New("clipboard sharing is off")
 	// ErrNothingToOffer: no readable file or folder is left to offer.
@@ -425,12 +428,9 @@ func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Durat
 	h.dropFilesLocked()
 	h.files = snapshot
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
-	var waiter chan bool
-	if await {
-		waiter = h.queueAckWaiterLocked(timeout)
-	}
+	record := h.registerFormatListAckLocked(await && timeout > 0)
 	h.mu.Unlock()
-	return offer, h.sendFormatListAndWait(pdu, waiter, timeout)
+	return offer, h.sendFormatListNow(pdu, record, timeout)
 }
 
 // FileClipboardInForce reports whether the server negotiated file transfer, so a

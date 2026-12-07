@@ -283,7 +283,10 @@ type ClipboardFileList struct {
 	// Version names this list: a read, release or download of it passes it back,
 	// so one that has since been replaced is left alone.
 	Version uint64
-	Err     error
+	// Generation is the remote clipboard generation the list was read for, so a
+	// download of it can be bound to the transfer that was approved.
+	Generation uint64
+	Err        error
 }
 
 // FileLister is a Session that can take the file list the remote system put on
@@ -303,10 +306,11 @@ type FileLister interface {
 	// clipboard data go, once the local clipboard no longer holds the promise.
 	// A newer list is left alone.
 	ReleaseRemoteFileList(version uint64)
-	// DownloadRemoteFileList reads the list called version into a staging
+	// DownloadRemoteFileList reads the list called version, which belongs to the
+	// remote clipboard generation called generation, into a staging
 	// directory instead, for a caller that decided not to promise it; the files
 	// then arrive through FileReceiver. It fails when the list is gone.
-	DownloadRemoteFileList(version uint64) error
+	DownloadRemoteFileList(version, generation uint64) error
 }
 
 // FileProgress is how far files being received have come.

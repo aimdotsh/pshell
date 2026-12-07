@@ -710,13 +710,14 @@ func TestAFailedRemoteFileCopyIsShown(t *testing.T) {
 // ranges as they are asked for, and records what happened to the list.
 type promisingDesktop struct {
 	*fileDesktop
-	mu        sync.Mutex
-	list      desktop.ClipboardFileList
-	hasList   bool
-	data      map[int][]byte
-	reads     []promiseRead
-	released  []uint64
-	downloads []uint64
+	mu                  sync.Mutex
+	list                desktop.ClipboardFileList
+	hasList             bool
+	data                map[int][]byte
+	reads               []promiseRead
+	released            []uint64
+	downloads           []uint64
+	downloadGenerations []uint64
 }
 
 type promiseRead struct {
@@ -762,9 +763,10 @@ func (s *promisingDesktop) ReleaseRemoteFileList(version uint64) {
 	s.mu.Unlock()
 }
 
-func (s *promisingDesktop) DownloadRemoteFileList(version uint64) error {
+func (s *promisingDesktop) DownloadRemoteFileList(version, generation uint64) error {
 	s.mu.Lock()
 	s.downloads = append(s.downloads, version)
+	s.downloadGenerations = append(s.downloadGenerations, generation)
 	s.mu.Unlock()
 	return nil
 }
@@ -779,6 +781,12 @@ func (s *promisingDesktop) releasedVersions() []uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]uint64(nil), s.released...)
+}
+
+func (s *promisingDesktop) downloadedGenerations() []uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]uint64(nil), s.downloadGenerations...)
 }
 
 func (s *promisingDesktop) downloadedVersions() []uint64 {

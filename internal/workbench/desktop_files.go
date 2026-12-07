@@ -52,10 +52,20 @@ type desktopFiles struct {
 	pasteSeq          uint64
 	pendingPasteSeq   uint64
 	pendingPasteShare uint64
-	// runningSeq and queuedSeq are the supplies the offer goroutine is working
-	// through, so a paste pressed while they run can name the one it wants.
-	runningSeq uint64
-	queuedSeq  uint64
+	// runningSeq/runningKey and queuedSeq/queuedKey (runningDrop/queuedDrop for
+	// a drop) are the supplies the offer goroutine is working through, so a
+	// paste pressed while they run can name the one of its own files.
+	runningSeq  uint64
+	runningKey  string
+	runningDrop bool
+	queuedSeq   uint64
+	queuedKey   string
+	queuedDrop  bool
+	// latestSeq and latestKey are the newest keyed supply handed to the offer
+	// goroutine, so an older result cannot report its key as the last offered
+	// one after a newer request took over.
+	latestSeq uint64
+	latestKey string
 
 	// receiving is how far the files the remote copied have been saved, while
 	// isReceiving; receiveText is its card's byte line.
@@ -247,10 +257,12 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 		return true
 	}
 	if files.busy() {
-		// An offer for these files is running or waiting: the paste follows that
-		// supply, so an earlier one finishing presses nothing.
-		files.pendingPasteSeq, files.pendingPasteShare = files.pasteTargetSeq(), view.clipboardVersion
-		view.pasteTakenOver = true
+		// An offer for these very files is running or waiting: the paste follows
+		// that supply, so an earlier or a different one presses nothing.
+		if seq := files.pasteTargetSeqFor(key); seq != 0 {
+			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
+			view.pasteTakenOver = true
+		}
 	}
 	// The offer for this list did not reach the remote; do not paste old content.
 	return true
@@ -261,8 +273,11 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 // one finishing does not press it.
 func (state *State) pressPasteWhenReady(view *desktopView) bool {
 	if view.files.busy() {
-		view.files.pendingPasteSeq, view.files.pendingPasteShare = view.files.pasteTargetSeq(), view.clipboardVersion
-		view.pasteTakenOver = true
+		// The drop's own supply is still being made: the paste follows it.
+		if seq := view.files.pasteTargetSeqForDrop(); seq != 0 {
+			view.files.pendingPasteSeq, view.files.pendingPasteShare = seq, view.clipboardVersion
+			view.pasteTakenOver = true
+		}
 		return true
 	}
 	view.pasteTakenOver = true
@@ -270,23 +285,61 @@ func (state *State) pressPasteWhenReady(view *desktopView) bool {
 	return true
 }
 
-// pasteTargetSeq names the supply a paste pressed now would follow: the request
-// waiting to be made, the one running, or the one whose finished result has not
-// been picked up yet. Zero says there is none, and a paste bound to it presses
-// nothing.
-func (files *desktopFiles) pasteTargetSeq() uint64 {
+// pasteTargetSeqFor names the supply of the files called key that a paste
+// pressed now would follow: the request waiting to be made, the one running, or
+// the one whose finished result has not been picked up yet — whichever is the
+// newest of that same key. Zero says there is none, and a paste bound to it
+// presses nothing.
+func (files *desktopFiles) pasteTargetSeqFor(key string) uint64 {
 	files.mu.Lock()
 	defer files.mu.Unlock()
-	if files.queued != nil {
+	if files.queued != nil && files.queuedKey == key {
 		return files.queuedSeq
 	}
-	if files.running {
+	if files.running && files.runningKey == key {
 		return files.runningSeq
 	}
-	if len(files.results) > 0 {
-		return files.results[len(files.results)-1].request.seq
+	for index := len(files.results) - 1; index >= 0; index-- {
+		if files.results[index].request.key == key {
+			return files.results[index].request.seq
+		}
 	}
 	return 0
+}
+
+// pasteTargetSeqForDrop names the supply of a dropped selection that a paste
+// pressed now would follow. Zero says there is none.
+func (files *desktopFiles) pasteTargetSeqForDrop() uint64 {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	if files.queued != nil && files.queuedDrop {
+		return files.queuedSeq
+	}
+	if files.running && files.runningDrop {
+		return files.runningSeq
+	}
+	for index := len(files.results) - 1; index >= 0; index-- {
+		if files.results[index].request.dropped {
+			return files.results[index].request.seq
+		}
+	}
+	return 0
+}
+
+// runningForTest reports whether the offer goroutine is working through a
+// supply, for the supply-binding tests.
+func (files *desktopFiles) runningForTest() bool {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	return files.running
+}
+
+// pendingResultsForTest reports how many finished offers are waiting to be
+// picked up, for the supply-binding tests.
+func (files *desktopFiles) pendingResultsForTest() int {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	return len(files.results)
 }
 
 // pastePending reports whether a paste chord is waiting for a file supply, so a
@@ -321,14 +374,17 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 		return false
 	}
 	files.mu.Lock()
+	if request.key != "" {
+		files.latestSeq, files.latestKey = request.seq, request.key
+	}
 	if files.running {
 		files.queued = &request
-		files.queuedSeq = request.seq
+		files.queuedSeq, files.queuedKey, files.queuedDrop = request.seq, request.key, request.dropped
 		files.mu.Unlock()
 		return true
 	}
 	files.running = true
-	files.runningSeq = request.seq
+	files.runningSeq, files.runningKey, files.runningDrop = request.seq, request.key, request.dropped
 	files.mu.Unlock()
 	remote, invalidate := files.remote, state.options.Invalidate
 	go func() {
@@ -340,10 +396,10 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 			files.queued = nil
 			if next == nil {
 				files.running = false
-				files.runningSeq = 0
+				files.runningSeq, files.runningKey, files.runningDrop = 0, "", false
 			} else {
-				files.runningSeq = next.seq
-				files.queuedSeq = 0
+				files.runningSeq, files.runningKey, files.runningDrop = next.seq, next.key, next.dropped
+				files.queuedSeq, files.queuedKey, files.queuedDrop = 0, "", false
 			}
 			files.mu.Unlock()
 			if invalidate != nil {
@@ -367,8 +423,24 @@ func (state *State) finishFileOffers(view *desktopView) {
 	results := files.results
 	files.results = nil
 	files.mu.Unlock()
+	// A paste chord waiting for a supply is pressed only when that supply is
+	// still the effective one: a newer successful supply in this batch has
+	// replaced what the remote clipboard holds, and the chord for the older one
+	// is revoked rather than pressed.
+	overridden := false
+	if files.pendingPasteSeq != 0 {
+		for _, result := range results {
+			if result.err == nil && result.request.seq > files.pendingPasteSeq {
+				overridden = true
+				break
+			}
+		}
+	}
 	for _, result := range results {
-		if result.request.key != "" && !errors.Is(result.err, desktop.ErrClipboardNotReady) {
+		// Only the newest keyed supply speaks for what was offered last: an
+		// older result must not report its key over a request that already took
+		// over the slot.
+		if result.request.key != "" && result.request.seq == files.latestSeq && !errors.Is(result.err, desktop.ErrClipboardNotReady) {
 			files.sentKey = result.request.key
 		}
 		if result.err == nil {
@@ -379,14 +451,10 @@ func (state *State) finishFileOffers(view *desktopView) {
 		} else if result.request.dropped {
 			files.dropped = false
 		}
-		// A paste chord pressed for this supply is pressed only by its own
-		// successful result, under the sharing state it was pressed in. An
-		// earlier supply finishing, a failure, or sharing turned off since
-		// presses nothing.
 		if files.pendingPasteSeq != 0 && result.request.seq == files.pendingPasteSeq {
 			share := files.pendingPasteShare
 			files.pendingPasteSeq = 0
-			if result.err == nil && view.clipboard && view.clipboardVersion == share {
+			if !overridden && result.err == nil && view.clipboard && view.clipboardVersion == share {
 				view.pasteChord()
 			}
 		}
@@ -550,10 +618,12 @@ func (state *State) pumpDesktopFileList(view *desktopView, lister desktop.FileLi
 			return
 		}
 		if generation == 0 || generation != view.filesPullVersion {
+			// The list does not answer the pull that was allowed.
 			lister.ReleaseRemoteFileList(list.Version)
 			return
 		}
-		view.filesPullVersion = 0
+		// The pull's generation stays bound until the promise or the download
+		// fallback delivers, so its result stays attributable.
 	} else {
 		var ok bool
 		list, ok = lister.RemoteFileList()
@@ -622,7 +692,7 @@ func (state *State) promiseDesktopFiles(view *desktopView, lister desktop.FileLi
 			err = setErr
 		}
 	}
-	if downloadErr := lister.DownloadRemoteFileList(list.Version); downloadErr != nil {
+	if downloadErr := lister.DownloadRemoteFileList(list.Version, list.Generation); downloadErr != nil {
 		state.status = fmt.Sprintf(state.messages.Tools.DesktopFilesReceiveFailedFmt, downloadErr)
 	}
 }

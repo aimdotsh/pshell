@@ -3,10 +3,12 @@
 package workbench
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
@@ -76,6 +78,7 @@ type pullingDesktop struct {
 	filesGen       uint64
 	hasFilesGen    bool
 	listGen        uint64
+	listGeneration uint64
 	textPulls      []uint64
 	filesPulls     []uint64
 	listPulls      []uint64
@@ -83,6 +86,8 @@ type pullingDesktop struct {
 	pulledFiles    bool
 	pullRefused    bool
 	pulledDeferred bool
+	// pullErr 模拟协议层发送失败：一次拉取失败后，下一次仍能成功。
+	pullErr bool
 }
 
 func newPullingDesktop() *pullingDesktop {
@@ -116,6 +121,10 @@ func (s *pullingDesktop) PullRemoteClipboardText(version uint64) error {
 		s.pmu.Unlock()
 		return desktop.ErrClipboardAnnouncementChanged
 	}
+	if s.pullErr {
+		s.pmu.Unlock()
+		return errors.New("the request could not be sent")
+	}
 	s.textPulls = append(s.textPulls, version)
 	s.pulledText = true
 	s.pmu.Unlock()
@@ -135,6 +144,21 @@ func (s *pullingDesktop) PullRemoteClipboardFiles(deferred bool, version uint64)
 		s.filesPulls = append(s.filesPulls, version)
 	}
 	s.pulledFiles, s.pulledDeferred = true, deferred
+	s.pmu.Unlock()
+	return nil
+}
+
+// DownloadRemoteFileList 是承诺不可用时的暂存下载：它的文件属于列表被读取时的
+// 公告代次。
+func (s *pullingDesktop) DownloadRemoteFileList(version, generation uint64) error {
+	s.pmu.Lock()
+	if generation != 0 && generation != s.listGeneration {
+		s.pmu.Unlock()
+		return desktop.ErrClipboardAnnouncementChanged
+	}
+	s.downloads = append(s.downloads, version)
+	s.downloadGenerations = append(s.downloadGenerations, generation)
+	s.filesPulls = append(s.filesPulls, generation)
 	s.pmu.Unlock()
 	return nil
 }
@@ -195,7 +219,9 @@ func (s *pullingDesktop) RemoteFilesWithGeneration() (desktop.ReceivedFiles, uin
 // deliverList is the remote's deferred file list arriving for its pull.
 func (s *pullingDesktop) deliverList(list desktop.ClipboardFileList) {
 	s.pmu.Lock()
-	s.list, s.listGen, s.hasList = list, s.pop(&s.listPulls), true
+	generation := s.pop(&s.listPulls)
+	list.Generation = generation
+	s.list, s.listGen, s.listGeneration, s.hasList = list, generation, generation, true
 	s.pmu.Unlock()
 }
 
@@ -1300,5 +1326,283 @@ func TestLegacyFilePromptsFollowTheLifecycleRules(t *testing.T) {
 		if index > 0 && prompt.sessionID == state.desktopClipboard[index-1].sessionID {
 			t.Fatal("the same question is queued twice")
 		}
+	}
+}
+
+// TestARefusedPullLeavesTheNextOneWorking: a pull whose request could not be
+// sent is a failure, not a verdict; the next announcement's pull still works
+// and its content is applied.
+func TestARefusedPullLeavesTheNextOneWorking(t *testing.T) {
+	var writes []string
+	options := testOptions(t)
+	options.SetClipboardText = func(value string) error {
+		writes = append(writes, value)
+		return nil
+	}
+	remote := newPullingDesktop()
+	remote.pullErr = true
+	state, session := newConfirmDesktopState(t, options, remote, true)
+
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
+	if len(writes) != 0 {
+		t.Fatalf("a failed pull delivered content anyway: %q", writes)
+	}
+	// The next announcement pulls afresh, and succeeds.
+	remote.pullErr = false
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
+	remote.deliverText("after the failure")
+	state.pumpDesktop(session)
+	if !slices.Equal(writes, []string{"after the failure"}) {
+		t.Fatalf("writes = %q, want the content of the next pull", writes)
+	}
+}
+
+// TestAVersionedListFallsBackToADownloadAndUpdatesTheClipboard: where the
+// promise cannot be installed, the allowed list is downloaded under the
+// generation it was read for, and the downloaded files reach the local
+// clipboard.
+func TestAVersionedListFallsBackToADownloadAndUpdatesTheClipboard(t *testing.T) {
+	var put [][]string
+	options := testOptions(t)
+	options.ClipboardFilePromises = func() bool { return true }
+	options.SetClipboardFilePromises = func([]app.FilePromise, func()) error {
+		return errors.New("the shell cannot take this tree")
+	}
+	options.SetClipboardFiles = func(paths []string) error {
+		put = append(put, append([]string(nil), paths...))
+		return nil
+	}
+	remote := newPullingDesktop()
+	state, session := newConfirmDesktopState(t, options, remote, true)
+
+	remote.announce(false, true)
+	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
+	// The list arrives; the promise is refused, so the list is downloaded.
+	remote.deliverList(desktop.ClipboardFileList{Version: 6, Files: []desktop.FileListing{{Name: "a.bin", Size: 2}}})
+	state.pumpDesktop(session)
+	if got := remote.downloadedVersions(); len(got) != 1 || got[0] != 6 {
+		t.Fatalf("downloaded %v releases %v, want the list's version", got, remote.releasedVersions())
+	}
+	// The download belongs to the announcement the pull was allowed for.
+	generations := remote.downloadedGenerations()
+	if len(generations) != 1 || generations[0] == 0 || generations[0] != state.sessions[0].desk.announcementVersion {
+		t.Fatalf("the download carries generations %v, want the pull's", generations)
+	}
+	remote.deliverFiles(desktop.ReceivedFiles{Paths: []string{"/staged/a.bin"}, Files: 1})
+	state.pumpDesktop(session)
+	if len(put) != 1 || put[0][0] != "/staged/a.bin" {
+		t.Fatalf("put = %v, want the downloaded file", put)
+	}
+}
+
+// waitSupplyFinished waits for the offer goroutine to finish without waking
+// the window, so its result stays unpicked up: the window a paste press binds
+// to.
+func waitSupplyFinished(t *testing.T, session *Session) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for session.desk.files.runningForTest() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if session.desk.files.runningForTest() {
+		t.Fatal("the supply never finished")
+	}
+}
+
+// supplyFinishedButUnshown offers the files named key without a paste and
+// returns with its result not yet picked up.
+func supplyFinishedButUnshown(t *testing.T, state *State, session *Session, clipboard *[]string, name string) {
+	t.Helper()
+	*clipboard = copiedFiles(t, name)
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remoteOf(t, session))
+	waitSupplyFinished(t, session)
+}
+
+// remoteOf finds the fake the session was built with.
+func remoteOf(t *testing.T, session *Session) *fileDesktop {
+	t.Helper()
+	if remote, ok := session.desk.session.(*fileDesktop); ok {
+		return remote
+	}
+	t.Fatal("the session does not hold the expected desktop")
+	return nil
+}
+
+// TestAPasteBoundToAFinishedSupplyPressesOnce: a paste pressed while a supply's
+// result has not been picked up yet follows that supply, and presses once its
+// result lands. A later supply takes the remote clipboard without pressing
+// again.
+func TestAPasteBoundToAFinishedSupplyPressesOnce(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+
+	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
+	if !state.physicalPaste(session.desk, false) {
+		t.Fatal("the paste was not taken over")
+	}
+	if session.desk.files.pendingPasteSeq == 0 {
+		t.Fatal("the paste was not bound to the finished supply")
+	}
+	state.Wake()
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the paste pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+	if got := session.desk.files.readyKey; got != filesKey(clipboard) {
+		t.Fatalf("readyKey = %q, want the supply's", got)
+	}
+
+	// Copying something else supplies it in its own turn, without a chord.
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the newer supply to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the newer supply pressed another chord: %+v", remote.keys)
+	}
+	if got := session.desk.files.readyKey; got != filesKey(clipboard) {
+		t.Fatalf("readyKey = %q, want the newer supply's", got)
+	}
+	if session.desk.files.sentKey != filesKey(clipboard) {
+		t.Fatalf("sentKey = %q, want the newer supply's key", session.desk.files.sentKey)
+	}
+}
+
+// TestAPasteIsRevokedWhenANewerSupplyOverridesIt: a paste bound to a supply
+// whose result is superseded, in the same batch, by a newer successful supply
+// is revoked instead of pasting what the remote clipboard no longer holds.
+func TestAPasteIsRevokedWhenANewerSupplyOverridesIt(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+
+	supplyFinishedButUnshown(t, state, session, &clipboard, "a.txt")
+	if !state.physicalPaste(session.desk, false) {
+		t.Fatal("the paste was not taken over")
+	}
+	// A newer supply succeeds before the bound result is picked up, so one
+	// batch carries both.
+	remote.hold, remote.release = true, make(chan struct{})
+	clipboard = copiedFiles(t, "b.txt")
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+	close(remote.release)
+	// Both results land in one batch: the paste is consumed with the bound
+	// supply's result only after the newer one is known to have succeeded.
+	deadline := time.Now().Add(5 * time.Second)
+	for (session.desk.files.pendingResultsForTest() < 2 || session.desk.files.runningForTest()) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	waitUntil(t, state, "both offers to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("an overridden paste pressed %d chords: %+v", chords, remote.keys)
+	}
+	if got := session.desk.files.readyKey; got != filesKey(clipboard) {
+		t.Fatalf("readyKey = %q, want the newer supply's", got)
+	}
+	if session.desk.files.sentKey != filesKey(clipboard) {
+		t.Fatalf("sentKey = %q, want the newer supply's key", session.desk.files.sentKey)
+	}
+}
+
+// TestAPlainVIsTypedAndReleased: an ordinary v is not a paste chord; its press
+// and its release both reach the remote, which is left with no key held.
+func TestAPlainVIsTypedAndReleased(t *testing.T) {
+	remote := newFileDesktop()
+	state, _ := fileDesktopState(t, remote, true, Options{})
+	hit := state.activeTerminalFocusHit()
+	state.Key(gfx.KeyEvent{Text: "v", Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	want := []desktop.KeyEvent{{Rune: 'v', Down: true}, {Rune: 'v', Down: false}}
+	if !slices.Equal(remote.keys, want) {
+		t.Fatalf("keys = %+v, want a plain v press and release", remote.keys)
+	}
+}
+
+// TestAForwardedPasteReleaseReachesTheRemote: the key-up of a paste the remote
+// performs itself is not swallowed with a taken-over chord's.
+func TestAForwardedPasteReleaseReachesTheRemote(t *testing.T) {
+	remote := newFileDesktop()
+	clipboard := "shared text"
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardText: func() (string, error) { return clipboard, nil },
+	})
+	hit := state.activeTerminalFocusHit()
+	state.ClipboardChanged()
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	want := []desktop.KeyEvent{
+		{Key: desktop.KeyControl, Down: true},
+		{Rune: 'v', Down: true},
+		{Rune: 'v', Down: false},
+		{Key: desktop.KeyControl, Down: false},
+	}
+	if !slices.Equal(remote.keys, want) {
+		t.Fatalf("keys = %+v, want the forwarded paste chord with its release", remote.keys)
+	}
+}
+
+// TestTheDirectMetaPasteOfTextPressesRemoteControlV: a Cmd+V whose text this
+// side supplied is consumed, and one remote Ctrl+V is pressed, so the remote
+// never sees a pasted Meta+V.
+func TestTheDirectMetaPasteOfTextPressesRemoteControlV(t *testing.T) {
+	remote := newFileDesktop()
+	clipboard := "meta paste"
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardText: func() (string, error) { return clipboard, nil },
+	})
+	hit := state.activeTerminalFocusHit()
+	state.ClipboardChanged()
+	state.Key(gfx.KeyEvent{Key: gfx.KeyMetaLeft, Modifiers: gfx.ModifierMeta, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierMeta, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyMetaLeft, Release: true, Target: hit})
+	if offered := remote.sentTexts(); len(offered) != 1 || offered[0] != clipboard {
+		t.Fatalf("the text was not supplied: %v", offered)
+	}
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the paste sent %d chords, want one remote Ctrl+V: %+v", chords, remote.keys)
+	}
+}
+
+// TestAModifierReleasedEarlyStillTypesAndReleases: a chord whose modifier went
+// up before the key arrives is a plain key on the remote, press and release
+// both, and nothing is swallowed.
+func TestAModifierReleasedEarlyStillTypesAndReleases(t *testing.T) {
+	remote := newFileDesktop()
+	state, _ := fileDesktopState(t, remote, true, Options{})
+	hit := state.activeTerminalFocusHit()
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	want := []desktop.KeyEvent{
+		{Key: desktop.KeyControl, Down: true},
+		{Key: desktop.KeyControl, Down: false},
+		{Rune: 'v', Down: true},
+		{Rune: 'v', Down: false},
+	}
+	if !slices.Equal(remote.keys, want) {
+		t.Fatalf("keys = %+v, want the plain key press and release", remote.keys)
 	}
 }
