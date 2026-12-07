@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -66,6 +67,26 @@ func parseHostPaste(value string) (hostPaste, bool) {
 		result.port = uint16(number)
 	}
 	return result, true
+}
+
+// displayText is the endpoint as a person reads it: user@host:port, with the
+// port only when the endpoint named one.
+func (paste hostPaste) displayText() string {
+	address := paste.address
+	if paste.hasPort && paste.port != 0 {
+		address = net.JoinHostPort(address, strconv.Itoa(int(paste.port)))
+	}
+	if paste.user != "" {
+		address = paste.user + "@" + address
+	}
+	return address
+}
+
+// isCompleteEndpoint reports whether the paste is something a host can be made
+// from: an explicit port must be a legal one, not the placeholder a malformed
+// number leaves behind.
+func (paste hostPaste) isCompleteEndpoint() bool {
+	return !paste.hasPort || paste.port != 0
 }
 
 func hostPasteIPv6(value string) bool {

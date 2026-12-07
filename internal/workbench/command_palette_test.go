@@ -533,6 +533,98 @@ func TestCommandPaletteOffersPaneMaximizeOnlyInASplit(t *testing.T) {
 	}
 }
 
+// TestCommandPaletteConnectsASavedHostFoundBySearch covers the new-tab picker's
+// promise reaching the command palette too: an address already saved connects
+// with one Enter, and is never offered again as a new host.
+func TestCommandPaletteConnectsASavedHostFoundBySearch(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	host := state.hosts[0]
+	app.TextEvent{Kind: app.TextInsert, Text: host.Address}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	found := false
+	for _, index := range palette.visible {
+		switch palette.entries[index].target {
+		case hitCommandPaletteNewHost:
+			t.Fatalf("the saved address %q was offered as a new host", host.Address)
+		case hitConnectPickList.At(int(host.ID)):
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("searching %q did not find the saved host", host.Address)
+	}
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || state.modal != modalNone {
+		t.Fatalf("connecting result=%+v modal=%d", result, state.modal)
+	}
+	if len(world.configs) != 1 {
+		t.Fatalf("the palette dialed %d connections, want one", len(world.configs))
+	}
+	session, ok := state.sessionByIDPointer(state.activeSessionID)
+	if !ok || session.HostID != host.ID || state.activeSection != sectionTerminal {
+		t.Fatalf("active session %+v ok=%v section=%d", session, ok, state.activeSection)
+	}
+}
+
+// TestCommandPaletteOpensAPrefilledHostFormForANewAddress covers the other half:
+// an unsaved endpoint is not dialed directly. It opens the host form filled in,
+// and the user saves it as a new host.
+func TestCommandPaletteOpensAPrefilledHostFormForANewAddress(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "deploy@new.example.com:2222"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) == 0 {
+		t.Fatal("typing a new address offered nothing")
+	}
+	if entry := palette.entries[palette.visible[0]]; entry.target != hitCommandPaletteNewHost {
+		t.Fatalf("first row target = %d, want the new-host entry", entry.target)
+	}
+	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if !result.Handled || state.modal != modalNewHost || state.hostDialogMode != hostDialogAdd {
+		t.Fatalf("Enter modal=%d mode=%d result=%+v", state.modal, state.hostDialogMode, result)
+	}
+	if got := state.editor.address.String(); got != "new.example.com" {
+		t.Fatalf("form address = %q", got)
+	}
+	if got := state.editor.user.String(); got != "deploy" {
+		t.Fatalf("form user = %q", got)
+	}
+	if got := state.editor.port.String(); got != "2222" {
+		t.Fatalf("form port = %q", got)
+	}
+	state.Click(hitDialogSubmit)
+	if state.modal != modalNone {
+		t.Fatalf("saving the prefilled host left modal=%d error=%q", state.modal, state.dialogError)
+	}
+	found := false
+	for _, host := range state.hosts {
+		if host.Address == "new.example.com" && host.User == "deploy" && host.Port == 2222 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the prefilled host was not saved: %+v", state.hosts)
+	}
+}
+
+// TestCommandPalettePlainCommandSearchStaysCommands guards the boundary: text
+// that is a command word, not an endpoint, must not sprout a new-host row.
+func TestCommandPalettePlainCommandSearchStaysCommands(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "settings"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitSettings {
+		t.Fatalf("settings matches = %+v", palette.visible)
+	}
+}
+
 func paletteLists(state *State, label string) bool {
 	for _, entry := range state.commandPalette.entries {
 		if entry.label == label {
@@ -542,10 +634,14 @@ func paletteLists(state *State, label string) bool {
 	return false
 }
 
+// commandPaletteRow is the row of the visible list that stands for target: the
+// value palette.selected and the row hits use. It is not the entry's index,
+// because entries a search hides (saved hosts on an empty query) still occupy
+// the entry slice.
 func commandPaletteRow(t testing.TB, state *State, target gfx.ID) int {
 	t.Helper()
-	for row, entry := range state.commandPalette.entries {
-		if entry.target == target {
+	for row, index := range state.commandPalette.visible {
+		if state.commandPalette.entries[index].target == target {
 			return row
 		}
 	}

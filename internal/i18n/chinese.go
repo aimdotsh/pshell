@@ -548,6 +548,7 @@ var ChineseMessages = Messages{
 	RecordingTruncated:                     "已达大小上限，后面的内容未记录",
 
 	NewHost:         "新建主机",
+	NewHostFromFmt:  "新建主机：%s",
 	NewGroup:        "新建分组",
 	EditHost:        "编辑",
 	CopyHost:        "复制",
