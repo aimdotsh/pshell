@@ -14,6 +14,7 @@ type hostColumnKey uint8
 const (
 	hostColumnAddress hostColumnKey = iota
 	hostColumnNotes
+	hostColumnProtocol
 	hostColumnTags
 	hostColumnStatus
 	hostColumnCount
@@ -35,6 +36,7 @@ func defaultHostColumnPreferences() hostColumnPreferences {
 	return hostColumnPreferences{entries: [...]hostColumnEntry{
 		{Key: hostColumnAddress, Enabled: true},
 		{Key: hostColumnNotes, Enabled: true},
+		{Key: hostColumnProtocol, Enabled: true},
 		{Key: hostColumnTags, Enabled: true},
 		{Key: hostColumnStatus, Enabled: true},
 	}}
@@ -87,6 +89,8 @@ func hostColumnKeyName(key hostColumnKey) string {
 		return "address"
 	case hostColumnNotes:
 		return "notes"
+	case hostColumnProtocol:
+		return "protocol"
 	case hostColumnTags:
 		return "tags"
 	case hostColumnStatus:
@@ -101,6 +105,8 @@ func hostColumnKeyFromName(value string) (hostColumnKey, bool) {
 		return hostColumnAddress, true
 	case "notes":
 		return hostColumnNotes, true
+	case "protocol":
+		return hostColumnProtocol, true
 	case "tags":
 		return hostColumnTags, true
 	case "status":

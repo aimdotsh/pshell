@@ -2458,11 +2458,9 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	)
 	leadWidth := float32(92) // the leading control, the system and the gaps before the name
 	indent := left
-	// hostTagsLeastRoom is the room the tag column keeps beside the protocol
-	// badge: the badge and one tag of a word fit in it.
-	const hostTagsLeastRoom = float32(110)
 	showAddress := state.hostColumns.enabled(hostColumnAddress)
 	showNotes := state.hostColumns.enabled(hostColumnNotes)
+	showProtocol := state.hostColumns.enabled(hostColumnProtocol)
 	showTags := state.hostColumns.enabled(hostColumnTags)
 	showStatus := state.hostColumns.enabled(hostColumnStatus)
 	// A row too narrow to hold the name beside the status in words shows the
@@ -2490,19 +2488,39 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	if showAddress {
 		addressWidth = max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
 	}
-	// The notes column sits between the address and the tags, when it is on and
-	// the row still leaves the tags room. It takes its share out of the tags'
-	// start, so the name and the address keep the room they had.
+	protocolLabel := state.hostProtocolTagLabel(host)
+	protocolWidth := canvas.TextWidthWeight(protocolLabel, metrics.FontSizeS, gfx.WeightMedium) + 14
+	// The badge columns reserve only the room they actually render: the
+	// protocol badge when it fits the badge area, and the first tag the tags
+	// column would show beside it. A switched-off badge, or one a too narrow
+	// badge area cannot paint, reserves nothing, so the notes keep the room.
+	badgeArea := statusStart - tagsStart - 8
+	badgeRender := state.hostBadgeRenderWidth(canvas, host, badgeArea, showProtocol, showTags, protocolWidth)
+	// The notes column sits between the address and the badges, when it is on.
+	// It takes what the badges leave over while the address keeps its share;
+	// a row too narrow for all three shrinks the address first, down to the
+	// least a readable address keeps, before the notes give way.
 	notesWidth := float32(0)
 	if showNotes {
-		start := addressStart + addressWidth + 8
-		width := min(max(rowWidth*0.12, 100), 160)
-		// The notes take the room the tags had, but only while the tags keep
-		// room for the protocol badge and one tag beside it: a row too narrow
-		// for that keeps the columns it had.
-		if statusStart-start-width-8 >= hostTagsLeastRoom {
-			notesWidth = width
-			tagsStart = start + width + 8
+		// The badge area loses the notes' width and the gap before it, so the
+		// badges' rendered width stays clear only if the notes stop short of
+		// both.
+		room := statusStart - addressStart - 8
+		if badgeRender > 0 {
+			room -= badgeRender + 16
+		}
+		if room-addressWidth >= 60 {
+			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room-addressWidth)
+		} else if showAddress && room-60 >= 60 {
+			// A row too narrow for all three: the address yields down to a
+			// readable share before the notes give way.
+			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room-60)
+			addressWidth = room - notesWidth
+		} else if !showAddress && room >= 60 {
+			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room)
+		}
+		if notesWidth > 0 {
+			tagsStart = addressStart + addressWidth + 8 + notesWidth + 8
 		}
 	}
 	// leadRoom is the width the leading block keeps: with the address shown it
@@ -2520,7 +2538,7 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 		}
 	} else if !showNotes {
 		leadRoom = tagsStart
-		if !showTags {
+		if !showTags && !showProtocol {
 			leadRoom = statusStart
 		}
 		nameWidth = leadRoom - leadWidth - 8
@@ -2528,14 +2546,12 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	tagsWidth := min(rowWidth*0.18, statusStart-tagsStart-8)
 	status, _ := state.hostStatus(host)
 	checkMargin := 46 - 10 - components.CheckboxExtent(state.Theme())
-	protocolLabel := state.hostProtocolTagLabel(host)
-	protocolWidth := canvas.TextWidthWeight(protocolLabel, metrics.FontSizeS, gfx.WeightMedium) + 14
-	showProtocol := tagsWidth >= protocolWidth
+	showProtocolBadge := showProtocol && tagsWidth >= protocolWidth
 	tagCount, tagsRoom := 0, tagsWidth
 	var tagList [maxHostTags]string
-	if showProtocol {
+	if showProtocolBadge && showTags {
 		tagCount = state.fitHostTags(canvas, host, max(tagsWidth-protocolWidth-5, 0), &tagList)
-	} else if tagsWidth >= 60 {
+	} else if showTags && tagsWidth >= 60 {
 		tagCount = state.fitHostTags(canvas, host, tagsWidth, &tagList)
 	}
 	ui.Stack(c).Width(rowWidth).Height(hostRowHeight).Children(func() {
@@ -2582,9 +2598,9 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 						Width(notesWidth).Shrink(0).MaxLines(1).Ellipsis().EllipsisTooltip(true)
 				})
 			}
-			if showTags && (showProtocol || tagCount > 0) {
+			if showProtocolBadge || tagCount > 0 {
 				ui.Row(c).Width(tagsRoom).Shrink(0).Gap(5).Items(ui.Center).Children(func() {
-					if showProtocol {
+					if showProtocolBadge {
 						color := hostProtocolTagColor(pal, host.Protocol)
 						ui.Badge(c, protocolLabel).Height(24).PadX(7).PadY(0).Items(ui.Center).Radius(12).
 							Background(withAlpha(color, 0.14)).Children(func() {
@@ -4137,4 +4153,33 @@ func (state *State) declareKeyPassphraseDialog(c ui.C) {
 			components.ButtonAction{ID: hitKeyPassphraseSubmit, Label: m.KeyUnlock},
 		)
 	})
+}
+
+// hostBadgeRenderWidth is the width the row's badge columns paint into the
+// badge area: the protocol badge when the area fits it, and every tag that
+// fits beside it. A badge column the switches turned off, or one a too narrow
+// area cannot paint, adds nothing.
+func (state *State) hostBadgeRenderWidth(canvas *gfx.Canvas, host Host, area float32, showProtocol, showTags bool, protocolWidth float32) float32 {
+	metrics := state.Theme().Metrics
+	render := float32(0)
+	if showProtocol && area >= protocolWidth {
+		render += protocolWidth + 5
+	}
+	if !showTags {
+		return render
+	}
+	remaining := host.Tags
+	for remaining != "" {
+		tag, tail, found := strings.Cut(remaining, ", ")
+		pill := canvas.TextWidthWeight(tag, metrics.FontSizeS, gfx.WeightMedium) + 14
+		if render+pill > area {
+			break
+		}
+		render += pill + 5
+		if !found {
+			break
+		}
+		remaining = tail
+	}
+	return render
 }

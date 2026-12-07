@@ -190,3 +190,38 @@ func TestHostListEllipsizesALongNotesLine(t *testing.T) {
 		t.Fatalf("the notes line runs under the status: notes %+v status %+v", line.Bounds, status.Bounds)
 	}
 }
+
+// The notes column survives the narrowest window the app supports, with the
+// badge columns shown and with each of them switched off, and its hover tip
+// still offers the whole remark.
+func TestHostListKeepsTheNotesColumnAtTheNarrowestWindow(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.hosts[0].Notes = testNotesFull
+	narrow := gfx.Size{Width: MinimumWindowWidth, Height: 900}
+	for _, hidden := range []hostColumnKey{0, hostColumnTags, hostColumnProtocol} {
+		switch hidden {
+		case hostColumnTags:
+			state.Click(hitSettingsHostColumnTags)
+		case hostColumnProtocol:
+			state.Click(hitSettingsHostColumnProtocol)
+		}
+		canvas, texts := paintAt(state, narrow)
+		if !contains(texts, testNotesFirstLine) {
+			t.Fatalf("the narrow list lost the notes column (hidden switch %v)", hidden)
+		}
+		var line gfx.Text
+		found := false
+		for _, text := range canvas.Texts() {
+			if strings.Contains(text.Value, testNotesFirstLine) {
+				line, found = text, true
+			}
+		}
+		if !found {
+			t.Fatalf("the notes line is not painted (hidden switch %v)", hidden)
+		}
+		hint := canvas.HoverHintAt(Tree().Feature(shellPageRoot), line.Bounds.X+line.Bounds.Width/2, line.Bounds.Y+line.Bounds.Height/2)
+		if hint.Text != testNotesFull {
+			t.Fatalf("hovering the narrow notes line gives %q, want the whole remark (hidden switch %v)", hint.Text, hidden)
+		}
+	}
+}

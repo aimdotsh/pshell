@@ -11,10 +11,11 @@ import (
 // always has on a fresh install.
 
 var (
-	hitSettingsHostColumnAddress = tree.ID(settingsHits, "host-column-address")
-	hitSettingsHostColumnNotes   = tree.ID(settingsHits, "host-column-notes")
-	hitSettingsHostColumnTags    = tree.ID(settingsHits, "host-column-tags")
-	hitSettingsHostColumnStatus  = tree.ID(settingsHits, "host-column-status")
+	hitSettingsHostColumnAddress  = tree.ID(settingsHits, "host-column-address")
+	hitSettingsHostColumnNotes    = tree.ID(settingsHits, "host-column-notes")
+	hitSettingsHostColumnProtocol = tree.ID(settingsHits, "host-column-protocol")
+	hitSettingsHostColumnTags     = tree.ID(settingsHits, "host-column-tags")
+	hitSettingsHostColumnStatus   = tree.ID(settingsHits, "host-column-status")
 )
 
 // hostColumnSwitches pairs each column's switch with its key.
@@ -24,6 +25,7 @@ var hostColumnSwitches = [...]struct {
 }{
 	{hitSettingsHostColumnAddress, hostColumnAddress},
 	{hitSettingsHostColumnNotes, hostColumnNotes},
+	{hitSettingsHostColumnProtocol, hostColumnProtocol},
 	{hitSettingsHostColumnTags, hostColumnTags},
 	{hitSettingsHostColumnStatus, hostColumnStatus},
 }
@@ -62,6 +64,8 @@ func (state *State) hostColumnLabel(key hostColumnKey) string {
 		return m.ColumnAddress
 	case hostColumnNotes:
 		return m.ColumnNotes
+	case hostColumnProtocol:
+		return m.ColumnProtocol
 	case hostColumnTags:
 		return m.ColumnTags
 	case hostColumnStatus:
