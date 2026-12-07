@@ -1977,3 +1977,58 @@ func TestADropReuseIsInvalidatedByANewerSupply(t *testing.T) {
 	}
 	close(remote.release)
 }
+
+// TestAKeyedSuccessConsumedAfterADropStartsDoesNotReArm: a keyed success whose
+// result is consumed after a drop supply started must not re-arm readiness or
+// the drop reuse; when the drop fails, a paste pressed for the keyed files
+// sends nothing until they have been offered again.
+func TestAKeyedSuccessConsumedAfterADropStartsDoesNotReArm(t *testing.T) {
+	remote := newFileDesktop()
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return nil, app.ErrNoFiles },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+
+	// The keyed supply A is offered and succeeds while its result is
+	// unconsumed.
+	keyed := copiedFiles(t, "a.txt")
+	state.options.ClipboardFiles = func() ([]string, error) { return keyed, nil }
+	state.ClipboardChanged()
+	state.syncClipboard(session.desk)
+	allowDesktopClipboard(t, state)
+	waitForOffer(t, remote)
+
+	// The drop supply B starts before A's result is consumed, and fails.
+	remote.err = desktop.ErrClipboardNotReady
+	dropped := copiedFiles(t, "dropped.txt")
+	x, y := dropPoint(t, state, session)
+	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: dropped})
+	waitForOffer(t, remote)
+	if session.desk.files.readyKey != "" {
+		t.Fatalf("readyKey survived the drop starting: %q", session.desk.files.readyKey)
+	}
+
+	// A's success is consumed: the drop has superseded it, so readiness and the
+	// drop reuse stay invalid.
+	state.Wake()
+	if session.desk.files.readyKey != "" || session.desk.files.dropped {
+		t.Fatalf("the older keyed success re-armed state: ready %q dropped %v",
+			session.desk.files.readyKey, session.desk.files.dropped)
+	}
+	waitUntil(t, state, "the drop offer to finish", func() bool { return !session.desk.files.busy() })
+
+	// A paste pressed for the keyed files sends nothing for the drop's content:
+	// the drop superseded the keyed supply and then failed, so no key goes out.
+	hit := state.activeTerminalFocusHit()
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the key went out for the drop's content: %+v", remote.keys)
+	}
+	if session.desk.files.readyKey != "" || session.desk.files.dropped {
+		t.Fatalf("readiness or drop reuse was reused after the failure: ready %q dropped %v",
+			session.desk.files.readyKey, session.desk.files.dropped)
+	}
+}

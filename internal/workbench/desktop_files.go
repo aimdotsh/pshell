@@ -469,9 +469,13 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 		}
 		return false
 	}
+	// Every supply — keyed offers and drops alike — advances the sequence, so
+	// all ordering judgments compare against the newest supply started. The
+	// keyed dedupe state is maintained separately.
 	files.mu.Lock()
+	files.latestSeq = request.seq
 	if request.key != "" {
-		files.latestSeq, files.latestKey = request.seq, request.key
+		files.latestKey = request.key
 	}
 	// A supply newer than the one whose success readyKey names: whatever the
 	// remote clipboard holds after it is no longer described by readyKey, and
@@ -565,11 +569,12 @@ func (state *State) finishFileOffers(view *desktopView) {
 			files.sentKey = result.request.key
 		}
 		if result.err == nil {
-			files.dropped = result.request.dropped
-			// Only the newest started supply speaks for the remote clipboard: an
-			// older success consumed after a newer supply was queued or started
-			// must not re-arm readiness for content that supply has replaced.
+			// Only the newest supply speaks for the remote clipboard: an older
+			// success consumed after a newer supply was queued or started must
+			// not re-arm readiness or drop reuse for content that supply has
+			// replaced.
 			if result.request.seq >= files.latestSeq {
+				files.dropped = result.request.dropped
 				files.readyKey = result.request.key
 				files.publishedSeq = result.request.seq
 			}
