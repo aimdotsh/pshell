@@ -270,15 +270,23 @@ func (state *State) pressPasteWhenReady(view *desktopView) bool {
 	return true
 }
 
-// pasteTargetSeq names the supply a paste pressed now would follow: the queued
-// one if there is a request waiting, else the one running.
+// pasteTargetSeq names the supply a paste pressed now would follow: the request
+// waiting to be made, the one running, or the one whose finished result has not
+// been picked up yet. Zero says there is none, and a paste bound to it presses
+// nothing.
 func (files *desktopFiles) pasteTargetSeq() uint64 {
 	files.mu.Lock()
 	defer files.mu.Unlock()
 	if files.queued != nil {
 		return files.queuedSeq
 	}
-	return files.runningSeq
+	if files.running {
+		return files.runningSeq
+	}
+	if len(files.results) > 0 {
+		return files.results[len(files.results)-1].request.seq
+	}
+	return 0
 }
 
 // pastePending reports whether a paste chord is waiting for a file supply, so a
