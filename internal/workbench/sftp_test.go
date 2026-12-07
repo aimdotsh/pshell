@@ -420,6 +420,14 @@ func (remote *workbenchSFTPRemote) Close() error {
 	return nil
 }
 
+// isClosed reads closed under the same mutex Close writes it with, for tests
+// that wait for the close from another goroutine.
+func (remote *workbenchSFTPRemote) isClosed() bool {
+	remote.mu.Lock()
+	defer remote.mu.Unlock()
+	return remote.closed
+}
+
 type workbenchFileInfo struct {
 	name string
 	size int64
@@ -1424,9 +1432,7 @@ func TestLeavingSFTPStopsItsWorker(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("SFTP worker did not stop")
 	}
-	remote.mu.Lock()
-	closed := remote.closed
-	remote.mu.Unlock()
+	closed := remote.isClosed()
 	if !closed {
 		t.Fatal("SFTP subsystem stayed open")
 	}
