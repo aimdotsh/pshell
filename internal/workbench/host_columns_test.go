@@ -85,6 +85,74 @@ func TestHostColumnSwitchesAreIndependent(t *testing.T) {
 	}
 }
 
+// Turning the address column off takes the destination out of the rows, keeps
+// the name, and the choice survives a restart.
+func TestHostColumnSwitchHidesTheAddressColumn(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	if _, texts := paintedTexts(state); !contains(texts, "prod.example.com") {
+		t.Fatal("the address column is off by default")
+	}
+
+	state.Click(hitSettingsHostColumnAddress)
+	if state.hostColumns.enabled(hostColumnAddress) {
+		t.Fatal("the switch did not turn the address column off")
+	}
+	_, texts := paintedTexts(state)
+	if contains(texts, "prod.example.com") {
+		t.Fatal("the list still shows the address after the switch turned it off")
+	}
+	if !contains(texts, "Production") {
+		t.Fatal("hiding the address lost the host's name")
+	}
+
+	again := New(state.options)
+	defer again.Close()
+	if again.hostColumns.enabled(hostColumnAddress) {
+		t.Fatal("the switch did not survive a restart")
+	}
+	if _, texts := paintedTexts(again); contains(texts, "prod.example.com") {
+		t.Fatal("the restarted list still shows the address")
+	}
+}
+
+// Turning the tags column off takes the tags and the protocol badge out of the
+// rows.
+func TestHostColumnSwitchHidesTheTagsColumn(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	host := state.hosts[0]
+	host.Tags = "db"
+	state.hosts[0] = host
+	if _, texts := paintedTexts(state); !contains(texts, "db") {
+		t.Fatalf("the tags column is off by default: %v", texts)
+	}
+
+	state.Click(hitSettingsHostColumnTags)
+	_, texts := paintedTexts(state)
+	if contains(texts, "db") {
+		t.Fatal("the list still shows the tags after the switch turned them off")
+	}
+	if !contains(texts, "Production") {
+		t.Fatal("hiding the tags lost the host's name")
+	}
+}
+
+// Turning the status column off takes the session state out of the rows.
+func TestHostColumnSwitchHidesTheStatusColumn(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	if _, texts := paintedTexts(state); !contains(texts, "Not connected") {
+		t.Fatal("the status column is off by default")
+	}
+
+	state.Click(hitSettingsHostColumnStatus)
+	_, texts := paintedTexts(state)
+	if contains(texts, "Not connected") {
+		t.Fatal("the list still shows the status after the switch turned it off")
+	}
+	if !contains(texts, "Production") {
+		t.Fatal("hiding the status lost the host's name")
+	}
+}
+
 // The settings page offers the switches in a group of its own, named as the
 // columns they switch.
 func TestHostColumnSettingsGroupIsOnTheConnectionPage(t *testing.T) {

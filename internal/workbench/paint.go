@@ -2461,10 +2461,18 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	// hostTagsLeastRoom is the room the tag column keeps beside the protocol
 	// badge: the badge and one tag of a word fit in it.
 	const hostTagsLeastRoom = float32(110)
+	showAddress := state.hostColumns.enabled(hostColumnAddress)
+	showNotes := state.hostColumns.enabled(hostColumnNotes)
+	showTags := state.hostColumns.enabled(hostColumnTags)
+	showStatus := state.hostColumns.enabled(hostColumnStatus)
 	// A row too narrow to hold the name beside the status in words shows the
-	// light alone: the name is what the row is for.
+	// light alone: the name is what the row is for. A switched-off status
+	// leaves the other columns room to the row's right edge.
 	statusWidth := statusLeast
-	if rowWidth-statusLeast-indent-leadWidth < nameLeast {
+	switch {
+	case !showStatus:
+		statusWidth = 0
+	case rowWidth-statusLeast-indent-leadWidth < nameLeast:
 		statusWidth = lightWidth
 	}
 	statusWords := statusWidth > lightWidth
@@ -2478,12 +2486,15 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	addressTarget := min(rowWidth*0.25, max(min(tagsStart, statusStart)-leadWidth-nameLeast-16, 0))
 	addressStart := max(leadWidth+nameLeast+8, min(addressShare, min(tagsStart, statusStart)-8-addressTarget))
 	nameWidth := min(max(rowWidth*0.34, nameLeast), max(addressStart-leadWidth-8, nameLeast))
-	addressWidth := max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
+	addressWidth := float32(0)
+	if showAddress {
+		addressWidth = max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
+	}
 	// The notes column sits between the address and the tags, when it is on and
 	// the row still leaves the tags room. It takes its share out of the tags'
 	// start, so the name and the address keep the room they had.
 	notesWidth := float32(0)
-	if state.hostColumns.enabled(hostColumnNotes) {
+	if showNotes {
 		start := addressStart + addressWidth + 8
 		width := min(max(rowWidth*0.12, 100), 160)
 		// The notes take the room the tags had, but only while the tags keep
@@ -2494,11 +2505,25 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 			tagsStart = start + width + 8
 		}
 	}
-	addressRoom := tagsStart - addressStart
-	if notesWidth > 0 {
-		// The notes take the room the address row used to keep beside the
-		// tags, so the address ends where it always did.
-		addressRoom = addressWidth
+	// leadRoom is the width the leading block keeps: with the address shown it
+	// ends where the address begins; with the address off the name takes the
+	// room up to the next shown column, and the address row itself is not
+	// declared at all.
+	addressRoom := float32(0)
+	leadRoom := addressStart
+	if showAddress {
+		addressRoom = tagsStart - addressStart
+		if notesWidth > 0 {
+			// The notes take the room the address row used to keep beside the
+			// tags, so the address ends where it always did.
+			addressRoom = addressWidth
+		}
+	} else if !showNotes {
+		leadRoom = tagsStart
+		if !showTags {
+			leadRoom = statusStart
+		}
+		nameWidth = leadRoom - leadWidth - 8
 	}
 	tagsWidth := min(rowWidth*0.18, statusStart-tagsStart-8)
 	status, _ := state.hostStatus(host)
@@ -2515,7 +2540,7 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	}
 	ui.Stack(c).Width(rowWidth).Height(hostRowHeight).Children(func() {
 		ui.Row(c).Fill().Items(ui.Center).Children(func() {
-			ui.Row(c).Width(addressStart).Shrink(0).Items(ui.Center).Children(func() {
+			ui.Row(c).Width(leadRoom).Shrink(0).Items(ui.Center).Children(func() {
 				checkWidth, checkHeight := components.CheckboxHitExtent(state.Theme())
 				if state.hostSort.enabled {
 					// Flex measures a checkbox by its full desktop interaction
@@ -2537,16 +2562,18 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 					}
 				})
 			})
-			ui.Row(c).Width(addressRoom).Shrink(0).Children(func() {
-				if addressWidth < 60 { // a sliver of an address says less than nothing
-					return
-				}
-				if state.hostPrivacy.enabled {
-					d.address = ui.Slot(c).Height(22).Width(addressWidth).Shrink(0)
-				} else {
-					ui.Text(c, host.target).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(22).Width(addressWidth).Shrink(0).Ellipsis()
-				}
-			})
+			if showAddress {
+				ui.Row(c).Width(addressRoom).Shrink(0).Children(func() {
+					if addressWidth < 60 { // a sliver of an address says less than nothing
+						return
+					}
+					if state.hostPrivacy.enabled {
+						d.address = ui.Slot(c).Height(22).Width(addressWidth).Shrink(0)
+					} else {
+						ui.Text(c, host.target).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(22).Width(addressWidth).Shrink(0).Ellipsis()
+					}
+				})
+			}
 			if notesWidth >= 60 {
 				// The whole remark, shown one line deep; the hover tip offers
 				// every line the column hides.
@@ -2555,7 +2582,7 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 						Width(notesWidth).Shrink(0).MaxLines(1).Ellipsis().EllipsisTooltip(true)
 				})
 			}
-			if showProtocol || tagCount > 0 {
+			if showTags && (showProtocol || tagCount > 0) {
 				ui.Row(c).Width(tagsRoom).Shrink(0).Gap(5).Items(ui.Center).Children(func() {
 					if showProtocol {
 						color := hostProtocolTagColor(pal, host.Protocol)
@@ -2574,6 +2601,9 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 			}
 		})
 		ui.Row(c).Fill().Justify(ui.End).Items(ui.Center).Children(func() {
+			if !showStatus {
+				return
+			}
 			if !statusWords {
 				// The light alone, still inset from the row's right edge.
 				d.light = ui.Slot(c).Size(lightWidth, lightWidth).MarginSides(0, indent, 3, 0)
@@ -2764,8 +2794,12 @@ func (state *State) paintHostTreeRowControls(canvas *gfx.Canvas, row gfx.Rect, h
 	state.paintHostCatalogIcon(canvas, host, d.avatar.Rect(), background)
 	_, dot := state.hostStatus(host)
 	kind, _ := state.hostLight(host)
-	lightRect := d.light.Rect()
-	paintLight(canvas, lightRect.X+lightRect.Width/2, lightRect.Y+lightRect.Height/2, kind, dot, background)
+	// A switched-off status column declares no light: nothing glows at the
+	// row's corner where the slot would have been.
+	if d.light.Valid() {
+		lightRect := d.light.Rect()
+		paintLight(canvas, lightRect.X+lightRect.Width/2, lightRect.Y+lightRect.Height/2, kind, dot, background)
+	}
 }
 
 // fitHostTags picks the tags of a host whose pills fit whole in width, in order,
