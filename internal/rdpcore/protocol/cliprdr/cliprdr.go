@@ -892,13 +892,52 @@ func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) erro
 	}
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
 	wasRejected := h.rejected
-	var waiter chan bool
-	if timeout > 0 {
-		waiter = make(chan bool, 1)
-		h.ackWaiters = append(h.ackWaiters, waiter)
-	}
+	waiter := h.queueAckWaiterLocked(timeout)
 	h.mu.Unlock()
 
+	err := h.sendFormatListAndWait(pdu, waiter, timeout)
+	if err == nil && waiter == nil && wasRejected {
+		return ErrNotReady
+	}
+	return err
+}
+
+// SetLocalImageSync 与 SetLocalImage 相同地宣告图片，并同步等待服务端返回
+// CB_FORMAT_LIST_RESPONSE：未就绪、被拒绝或超时未确认时返回错误，供上层在确认
+// 接受之前不发送粘贴按键。
+func (h *Handler) SetLocalImageSync(pngData []byte, timeout time.Duration) error {
+	h.mu.Lock()
+	if !h.enabled {
+		h.mu.Unlock()
+		return ErrClipboardDisabled
+	}
+	h.localImage = pngData
+	h.localText = ""
+	h.dropFilesLocked()
+	if !h.ready {
+		h.mu.Unlock()
+		return ErrNotReady
+	}
+	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
+	waiter := h.queueAckWaiterLocked(timeout)
+	h.mu.Unlock()
+	return h.sendFormatListAndWait(pdu, waiter, timeout)
+}
+
+// queueAckWaiterLocked 在持有 mu 锁时为一次格式列表响应登记等待通道；不带超时
+// 时不等待。
+func (h *Handler) queueAckWaiterLocked(timeout time.Duration) chan bool {
+	if timeout <= 0 {
+		return nil
+	}
+	waiter := make(chan bool, 1)
+	h.ackWaiters = append(h.ackWaiters, waiter)
+	return waiter
+}
+
+// sendFormatListAndWait 发送已编码的 CB_FORMAT_LIST，并在登记了等待通道时阻塞
+// 到服务端响应：拒绝或超时返回 ErrNotReady。
+func (h *Handler) sendFormatListAndWait(pdu []byte, waiter chan bool, timeout time.Duration) error {
 	if err := h.sendFn(pdu); err != nil {
 		if waiter != nil {
 			h.removeAckWaiter(waiter)
@@ -906,9 +945,6 @@ func (h *Handler) SetLocalClipboardSync(text string, timeout time.Duration) erro
 		return err
 	}
 	if waiter == nil {
-		if wasRejected {
-			return ErrNotReady
-		}
 		return nil
 	}
 	timer := time.NewTimer(timeout)

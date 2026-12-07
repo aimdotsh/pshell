@@ -43,9 +43,19 @@ type desktopFiles struct {
 	readyKey string
 	// dropped says the remote clipboard holds files the user dropped on the
 	// picture, which the local clipboard has not been changed since: a paste
-	// shortcut pastes those. pasteAfter says a paste was asked for while the files
-	// were still being offered, and goes to the remote once they are.
-	dropped, pasteAfter bool
+	// shortcut pastes those.
+	dropped bool
+	// pasteSeq counts the file supplies a paste could wait for. pendingPasteSeq
+	// is the supply a pressed paste chord is waiting for, and pendingPasteShare
+	// the sharing version it was pressed under: only a successful result of that
+	// supply, under the sharing state it was asked in, presses the paste key.
+	pasteSeq          uint64
+	pendingPasteSeq   uint64
+	pendingPasteShare uint64
+	// runningSeq and queuedSeq are the supplies the offer goroutine is working
+	// through, so a paste pressed while they run can name the one it wants.
+	runningSeq uint64
+	queuedSeq  uint64
 
 	// receiving is how far the files the remote copied have been saved, while
 	// isReceiving; receiveText is its card's byte line.
@@ -77,6 +87,9 @@ type fileOfferRequest struct {
 	key      string
 	explicit bool
 	dropped  bool
+	// seq names this supply, so a paste chord pressed for it is pressed only for
+	// its own successful result.
+	seq uint64
 }
 
 type fileOfferResult struct {
@@ -219,38 +232,59 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 	}
 	if key == files.readyKey {
 		// The remote clipboard already holds these files.
+		view.pasteTakenOver = true
 		view.pasteChord()
 		return true
 	}
+	files.pasteSeq++
+	seq := files.pasteSeq
 	if key != files.sentKey {
 		files.sentKey, files.dropped = key, false
-		files.pasteAfter = true
-		if !state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key}) {
-			// The offer could not be made: nothing is on the remote clipboard to
-			// paste, so no paste key is sent.
-			files.pasteAfter = false
+		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: seq}) {
+			files.pendingPasteSeq, files.pendingPasteShare = seq, view.clipboardVersion
+			view.pasteTakenOver = true
 		}
 		return true
 	}
 	if files.busy() {
-		// An offer for these files is running or waiting; paste when it is done.
-		files.pasteAfter = true
-		return true
+		// An offer for these files is running or waiting: the paste follows that
+		// supply, so an earlier one finishing presses nothing.
+		files.pendingPasteSeq, files.pendingPasteShare = files.pasteTargetSeq(), view.clipboardVersion
+		view.pasteTakenOver = true
 	}
 	// The offer for this list did not reach the remote; do not paste old content.
-	files.pasteAfter = false
 	return true
 }
 
-// pressPasteWhenReady presses the remote's paste chord now, or after the offer
-// that is still being made.
+// pressPasteWhenReady presses the remote's paste chord now, or after the supply
+// that is still being made: the chord is bound to that supply, so an earlier
+// one finishing does not press it.
 func (state *State) pressPasteWhenReady(view *desktopView) bool {
 	if view.files.busy() {
-		view.files.pasteAfter = true
+		view.files.pendingPasteSeq, view.files.pendingPasteShare = view.files.pasteTargetSeq(), view.clipboardVersion
+		view.pasteTakenOver = true
 		return true
 	}
+	view.pasteTakenOver = true
 	view.pasteChord()
 	return true
+}
+
+// pasteTargetSeq names the supply a paste pressed now would follow: the queued
+// one if there is a request waiting, else the one running.
+func (files *desktopFiles) pasteTargetSeq() uint64 {
+	files.mu.Lock()
+	defer files.mu.Unlock()
+	if files.queued != nil {
+		return files.queuedSeq
+	}
+	return files.runningSeq
+}
+
+// pastePending reports whether a paste chord is waiting for a file supply, so a
+// repeat of the chord is consumed instead of forwarded.
+func (view *desktopView) pastePending() bool {
+	return view.files.pendingPasteSeq != 0
 }
 
 // pasteChord presses Ctrl+V on the remote side and lets go of it.
@@ -264,6 +298,10 @@ func (view *desktopView) pasteChord() {
 // there will be a result to wait for.
 func (state *State) offerDesktopFiles(view *desktopView, request fileOfferRequest) bool {
 	files := &view.files
+	if request.seq == 0 {
+		files.pasteSeq++
+		request.seq = files.pasteSeq
+	}
 	if files.remote == nil || view.ended || !view.clipboard {
 		if request.explicit {
 			message := state.messages.Tools.DesktopFilesUnsupported
@@ -277,10 +315,12 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 	files.mu.Lock()
 	if files.running {
 		files.queued = &request
+		files.queuedSeq = request.seq
 		files.mu.Unlock()
 		return true
 	}
 	files.running = true
+	files.runningSeq = request.seq
 	files.mu.Unlock()
 	remote, invalidate := files.remote, state.options.Invalidate
 	go func() {
@@ -292,6 +332,10 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 			files.queued = nil
 			if next == nil {
 				files.running = false
+				files.runningSeq = 0
+			} else {
+				files.runningSeq = next.seq
+				files.queuedSeq = 0
 			}
 			files.mu.Unlock()
 			if invalidate != nil {
@@ -315,7 +359,6 @@ func (state *State) finishFileOffers(view *desktopView) {
 	results := files.results
 	files.results = nil
 	files.mu.Unlock()
-	pasted := false
 	for _, result := range results {
 		if result.request.key != "" && !errors.Is(result.err, desktop.ErrClipboardNotReady) {
 			files.sentKey = result.request.key
@@ -325,9 +368,19 @@ func (state *State) finishFileOffers(view *desktopView) {
 			// The remote clipboard holds these files now, so a paste key may be
 			// pressed for them.
 			files.readyKey = result.request.key
-			pasted = true
 		} else if result.request.dropped {
 			files.dropped = false
+		}
+		// A paste chord pressed for this supply is pressed only by its own
+		// successful result, under the sharing state it was pressed in. An
+		// earlier supply finishing, a failure, or sharing turned off since
+		// presses nothing.
+		if files.pendingPasteSeq != 0 && result.request.seq == files.pendingPasteSeq {
+			share := files.pendingPasteShare
+			files.pendingPasteSeq = 0
+			if result.err == nil && view.clipboard && view.clipboardVersion == share {
+				view.pasteChord()
+			}
 		}
 		if errors.Is(result.err, desktop.ErrClipboardNotReady) && !result.request.explicit {
 			files.sentKey = "" // the channel is still starting: offer again at the next sync
@@ -343,12 +396,6 @@ func (state *State) finishFileOffers(view *desktopView) {
 			state.fileOpenNotice(nil, state.messages.Tools.DesktopFilesTitle, text, components.ToastSuccess)
 		} else {
 			state.status = text
-		}
-	}
-	if files.pasteAfter && len(results) > 0 {
-		files.pasteAfter = false
-		if pasted {
-			view.pasteChord()
 		}
 	}
 }
@@ -417,12 +464,15 @@ func (state *State) receiveDesktopFiles(view *desktopView, files desktop.Receive
 	if state.options.SetClipboardFiles == nil {
 		return
 	}
+	version := view.clipboardVersion
 	state.askDesktopClipboard(desktopClipboardPrompt{
-		direction:   desktopClipboardIn,
-		kind:        desktopClipboardFiles,
-		description: state.desktopClipboardDescription(desktopClipboardIn, desktopClipboardFiles, state.desktopViewAddress(view), files.Files+files.Folders),
+		sessionID:    state.desktopViewSessionID(view),
+		shareVersion: version,
+		direction:    desktopClipboardIn,
+		kind:         desktopClipboardFiles,
+		description:  state.desktopClipboardDescription(desktopClipboardIn, desktopClipboardFiles, state.desktopViewAddress(view), files.Files+files.Folders),
 		approve: func() {
-			if !view.clipboard || view.ended {
+			if !view.clipboard || view.ended || view.clipboardVersion != version {
 				return
 			}
 			state.putReceivedDesktopFiles(view, files)
@@ -480,22 +530,35 @@ func (state *State) pumpDesktopFileList(view *desktopView, lister desktop.FileLi
 		files.promised = false
 		lister.ReleaseRemoteFileList(files.promiseVersion)
 	}
-	list, ok := lister.RemoteFileList()
-	if !ok {
-		return
+	var list desktop.ClipboardFileList
+	puller, pulls := view.session.(desktop.ClipboardPuller)
+	if pulls {
+		// The deferred list answers a pull by generation: a list that does not
+		// belong to the allowed transfer is let go rather than read.
+		var generation uint64
+		var ok bool
+		list, generation, ok = puller.RemoteFileListWithGeneration()
+		if !ok {
+			return
+		}
+		if generation == 0 || generation != view.filesPullVersion {
+			lister.ReleaseRemoteFileList(list.Version)
+			return
+		}
+		view.filesPullVersion = 0
+	} else {
+		var ok bool
+		list, ok = lister.RemoteFileList()
+		if !ok {
+			return
+		}
 	}
 	if list.Err != nil {
 		state.status = fmt.Sprintf(state.messages.Tools.DesktopFilesReceiveFailedFmt, list.Err)
 		lister.ReleaseRemoteFileList(list.Version)
 		return
 	}
-	if _, pulls := view.session.(desktop.ClipboardPuller); pulls {
-		if !view.filesPullApproved {
-			// The list was asked for under an approval that has been replaced:
-			// let the server's data go rather than read it.
-			lister.ReleaseRemoteFileList(list.Version)
-			return
-		}
+	if pulls {
 		state.promiseDesktopFiles(view, lister, list)
 		return
 	}
@@ -506,12 +569,15 @@ func (state *State) pumpDesktopFileList(view *desktopView, lister desktop.FileLi
 // clipboard, whether as a promise or by downloading it there. A refusal lets the
 // server's data go, since this side will not read it.
 func (state *State) offerRemoteFileList(view *desktopView, lister desktop.FileLister, list desktop.ClipboardFileList) {
+	version := view.clipboardVersion
 	state.askDesktopClipboard(desktopClipboardPrompt{
-		direction:   desktopClipboardIn,
-		kind:        desktopClipboardFiles,
-		description: state.desktopClipboardDescription(desktopClipboardIn, desktopClipboardFiles, state.desktopViewAddress(view), len(list.Files)),
+		sessionID:    state.desktopViewSessionID(view),
+		shareVersion: version,
+		direction:    desktopClipboardIn,
+		kind:         desktopClipboardFiles,
+		description:  state.desktopClipboardDescription(desktopClipboardIn, desktopClipboardFiles, state.desktopViewAddress(view), len(list.Files)),
 		approve: func() {
-			if !view.clipboard || view.ended {
+			if !view.clipboard || view.ended || view.clipboardVersion != version {
 				lister.ReleaseRemoteFileList(list.Version)
 				return
 			}
@@ -542,7 +608,7 @@ func (state *State) promiseDesktopFiles(view *desktopView, lister desktop.FileLi
 			files.promised, files.promiseVersion = true, list.Version
 			// The promise is the local clipboard now; the pull it came from is
 			// done, unless it falls back to a download below.
-			view.filesPullApproved = false
+			view.filesPullVersion = 0
 			return
 		} else {
 			err = setErr

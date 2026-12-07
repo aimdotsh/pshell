@@ -848,6 +848,7 @@ var ChineseMessages = Messages{
 	ClipboardTransferInTextFmt:     "%s 想把远端剪贴板中的文本写入你的本机剪贴板。确认后才写入。",
 	ClipboardTransferInFilesFmt:    "%s 想把远端剪贴板中的文件放到你的本机剪贴板。确认后才写入。",
 	ClipboardTransferBlocked:       "已阻止剪贴板传输",
+	ClipboardTransferStaleFmt:      "远端剪贴板已更新，未读取内容。",
 	ClipboardRemoteLabel:           "远端桌面",
 
 	HostKeyTitle:                 "信任此主机?",

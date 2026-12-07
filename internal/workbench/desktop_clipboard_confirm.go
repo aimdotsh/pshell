@@ -55,6 +55,9 @@ const maxDesktopClipboardPrompts = 4
 // it (cancel, close, dismiss). cleanup runs whenever the question goes away for
 // any reason, so a replaced or expired transfer can release data.
 type desktopClipboardPrompt struct {
+	// id names this question, so the dialog's controls act on the question they
+	// were painted for and not on whichever one replaced it.
+	id           uint64
 	sessionID    uint32
 	shareVersion uint64
 	direction    desktopClipboardDirection
@@ -86,6 +89,8 @@ func (state *State) currentDesktopClipboard() *desktopClipboardPrompt {
 // same session replaces the earlier one (latest wins), and the queue is bounded;
 // both removals run the replaced question's cleanup.
 func (state *State) askDesktopClipboard(prompt desktopClipboardPrompt) {
+	state.desktopClipboardSeq++
+	prompt.id = state.desktopClipboardSeq
 	if prompt.sessionID != 0 {
 		state.removeDesktopClipboardSession(prompt.sessionID, desktopClipboardDiscard)
 	}
@@ -170,27 +175,62 @@ func (state *State) desktopClipboardPromptValid(prompt *desktopClipboardPrompt) 
 	return !session.desk.ended && session.desk.clipboard && session.desk.clipboardVersion == prompt.shareVersion
 }
 
-// clickDesktopClipboard answers the question on screen. Allow applies it; cancel,
-// close and dismiss refuse it. Silence never means allow.
+// clickDesktopClipboard answers the question its dialog was painted for. Allow
+// applies it; cancel, close and dismiss refuse it. Silence never means allow.
 func (state *State) clickDesktopClipboard(id gfx.ID) {
-	if len(state.desktopClipboard) == 0 {
+	prompt := state.currentDesktopClipboard()
+	if prompt == nil {
 		return
 	}
-	reason := desktopClipboardRefuse
-	switch id {
-	case hitClipboardAllow:
-		reason = desktopClipboardApprove
-	case hitClipboardCancel, hitClipboardClose, hitClipboardDismiss:
-		state.status = state.messages.ClipboardTransferBlocked
+	var (
+		reason = desktopClipboardRefuse
+		seq    = uint64(0)
+		refuse bool
+	)
+	switch {
+	case matchesDesktopClipboard(id, hitDesktopClipboardAllowFor):
+		reason, seq = desktopClipboardApprove, desktopClipboardPromptID(id, hitDesktopClipboardAllowFor)
+	case matchesDesktopClipboard(id, hitDesktopClipboardCancelFor):
+		refuse = true
+		seq = desktopClipboardPromptID(id, hitDesktopClipboardCancelFor)
+	case matchesDesktopClipboard(id, hitDesktopClipboardCloseFor):
+		refuse = true
+		seq = desktopClipboardPromptID(id, hitDesktopClipboardCloseFor)
+	case matchesDesktopClipboard(id, hitDesktopClipboardDismissFor):
+		refuse = true
+		seq = desktopClipboardPromptID(id, hitDesktopClipboardDismissFor)
 	default:
 		return
 	}
-	approve := state.desktopClipboard[0].approve
+	if refuse {
+		state.status = state.messages.ClipboardTransferBlocked
+	}
+	if seq != prompt.id {
+		// The dialog of an older question is still on screen; it does not answer
+		// the question that replaced it.
+		return
+	}
+	approve := prompt.approve
 	state.removeDesktopClipboardAt(0, reason)
 	if reason == desktopClipboardApprove && approve != nil {
 		approve()
 	}
 	state.showNextPrompt()
+}
+
+// desktopClipboardPromptID reads the question's ID out of one of its controls.
+func desktopClipboardPromptID(id gfx.ID, family gfx.Scope) uint64 {
+	if index, ok := id.In(family); ok {
+		return uint64(index)
+	}
+	return 0
+}
+
+// matchesDesktopClipboard reports whether the hit is one of the dialog's
+// controls.
+func matchesDesktopClipboard(id gfx.ID, family gfx.Scope) bool {
+	_, ok := id.In(family)
+	return ok
 }
 
 // desktopViewAddress names the session a view belongs to, for the dialog. A
@@ -257,8 +297,10 @@ func (state *State) desktopClipboardDescription(direction desktopClipboardDirect
 // It is called when the sharing switch goes off, when a session ends, and when a
 // newer remote clipboard replaces the one a pull was approved for.
 func (state *State) releaseRemoteFileState(view *desktopView) {
-	view.textPullApproved = false
-	view.filesPullApproved = false
+	view.textPullVersion = 0
+	view.filesPullVersion = 0
+	view.pasteTakenOver = false
+	view.files.pendingPasteSeq = 0
 	if view.files.promised {
 		if lister, ok := view.session.(desktop.FileLister); ok {
 			lister.ReleaseRemoteFileList(view.files.promiseVersion)
@@ -279,13 +321,17 @@ func (state *State) declareDesktopClipboardDialog(c ui.C) {
 	if prompt == nil {
 		return
 	}
+	allow, cancel := hitDesktopClipboardAllowFor.At(int(prompt.id)), hitDesktopClipboardCancelFor.At(int(prompt.id))
 	messages, palette := state.messages, state.pal
 	viewport := dialogViewport(c)
 	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 560, prompt.description, 66) // the preview box
 	dialog := ui.Dialog(c, ui.DialogSpec{
 		Title: messages.ClipboardTransferTitle, Description: prompt.description,
 		Width: 560, Height: height, Layer: dialogLayer,
-		Scope: dialogScope, DismissID: hitClipboardDismiss, CloseID: hitClipboardClose, InitialFocusID: hitClipboardCancel,
+		Scope:          dialogScope,
+		DismissID:      hitDesktopClipboardDismissFor.At(int(prompt.id)),
+		CloseID:        hitDesktopClipboardCloseFor.At(int(prompt.id)),
+		InitialFocusID: cancel,
 	})
 	if prompt.preview != "" {
 		dialog.Body(func() {
@@ -299,8 +345,8 @@ func (state *State) declareDesktopClipboardDialog(c ui.C) {
 	}
 	dialog.Footer(func() {
 		state.dialogActionFooter(c,
-			components.ButtonAction{ID: hitClipboardCancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
-			components.ButtonAction{ID: hitClipboardAllow, Label: messages.ClipboardAllowOnce},
+			components.ButtonAction{ID: cancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
+			components.ButtonAction{ID: allow, Label: messages.ClipboardAllowOnce},
 		)
 	})
 }

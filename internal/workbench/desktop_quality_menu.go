@@ -43,6 +43,10 @@ func (state *State) setDesktopQuality(session *Session, change func(*Host)) {
 			session.desk.clipboardVersion++
 			state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)
 			session.desk.clipboard = session.host.Clipboard
+			// A paste chord pressed for a supply of the old sharing state is
+			// revoked with it.
+			session.desk.pasteTakenOver = false
+			session.desk.files.pendingPasteSeq = 0
 			if !session.host.Clipboard {
 				session.desk.sentClip = ""
 				session.desk.sentImage = imageDigest{}

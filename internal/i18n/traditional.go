@@ -848,6 +848,7 @@ var TraditionalMessages = Messages{
 	ClipboardTransferInTextFmt:     "%s 想把遠端剪貼簿中的文字寫入你的本機剪貼簿。確認後才寫入。",
 	ClipboardTransferInFilesFmt:    "%s 想把遠端剪貼簿中的檔案放到你的本機剪貼簿。確認後才寫入。",
 	ClipboardTransferBlocked:       "已阻止剪貼簿傳輸",
+	ClipboardTransferStaleFmt:      "遠端剪貼簿已更新，未讀取內容。",
 	ClipboardRemoteLabel:           "遠端桌面",
 
 	HostKeyTitle:                 "信任此主機？",

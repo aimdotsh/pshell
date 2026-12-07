@@ -537,14 +537,20 @@ an automatic picture offer is confirmed first.
 
 The picture is read as a PNG of at most 32 MiB (`app.MaxClipboardImageBytes`); a
 larger one is not offered. A picture copied on the server does not come back to
-this computer.
+this computer. Where the backend can wait for it, the picture's format list is
+announced and the server's confirmation (`CB_FORMAT_LIST_RESPONSE`) is awaited
+before a paste key is pressed, so a server that refuses the picture pastes
+nothing; the same holds for a file offer.
 
 ### Copying files from the server
 
 Files copied on the server come back through the same protocol: the server
-announces `FileGroupDescriptorW` and `FileContents`, and pshell reads the list and
-each file's bytes into a private directory under the system temporary
-directory. The client checks the combined size first and rejects selections
+announces `FileGroupDescriptorW` and `FileContents`. pshell asks the user before
+it reads anything: until the transfer is allowed, the list is neither requested
+nor read (a pull that names an announcement the server has since replaced is
+refused). Once allowed, the list and each file's bytes are read into a private
+directory under the system temporary directory — except where the list can be
+promised, below. The client checks the combined size first and rejects selections
 larger than 1 GiB, including when it offers file promises. The top-level entries
 are then put on this computer's clipboard as a
 file list (`CF_HDROP` on Windows, file URLs on macOS, `text/uri-list` and

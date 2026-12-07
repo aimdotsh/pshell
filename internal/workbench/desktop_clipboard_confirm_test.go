@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -13,13 +14,23 @@ import (
 	"pshell/internal/desktop"
 )
 
+// clipboardAllowID is the Allow control of the question on screen.
+func clipboardAllowID(state *State) gfx.ID {
+	return hitDesktopClipboardAllowFor.At(int(state.desktopClipboard[0].id))
+}
+
+// clipboardCancelID is the Cancel control of the question on screen.
+func clipboardCancelID(state *State) gfx.ID {
+	return hitDesktopClipboardCancelFor.At(int(state.desktopClipboard[0].id))
+}
+
 // allowDesktopClipboard answers the pending transfer question with Allow,
 // when one is on screen. Tests that exercise the transfer itself use it to get
 // past the question the new confirmation asks first.
 func allowDesktopClipboard(t testing.TB, state *State) {
 	t.Helper()
 	if state.modal == modalDesktopClipboard && state.currentDesktopClipboard() != nil {
-		state.Click(hitClipboardAllow)
+		state.Click(clipboardAllowID(state))
 	}
 }
 
@@ -27,7 +38,7 @@ func allowDesktopClipboard(t testing.TB, state *State) {
 func refuseDesktopClipboard(t testing.TB, state *State) {
 	t.Helper()
 	if state.modal == modalDesktopClipboard && state.currentDesktopClipboard() != nil {
-		state.Click(hitClipboardCancel)
+		state.Click(clipboardCancelID(state))
 	}
 }
 
@@ -48,8 +59,9 @@ func newConfirmDesktopState(t *testing.T, options Options, remote desktop.Sessio
 }
 
 // pullingDesktop is a desktop that announces the remote clipboard and waits to
-// be asked for its content, as an RDP session does: nothing is read before the
-// workbench asks.
+// be asked for its content, as an RDP session does: a pull is bound to the
+// announcement's generation at the protocol layer, and a delivered payload
+// carries the generation its pull was made for.
 type pullingDesktop struct {
 	*promisingDesktop
 	pmu            sync.Mutex
@@ -58,9 +70,18 @@ type pullingDesktop struct {
 	version        uint64
 	announced      bool
 	text           string
-	hasRemoteText  bool
+	textGen        uint64
+	hasTextGen     bool
+	files          desktop.ReceivedFiles
+	filesGen       uint64
+	hasFilesGen    bool
+	listGen        uint64
+	textPulls      []uint64
+	filesPulls     []uint64
+	listPulls      []uint64
 	pulledText     bool
 	pulledFiles    bool
+	pullRefused    bool
 	pulledDeferred bool
 }
 
@@ -88,33 +109,105 @@ func (s *pullingDesktop) ClipboardAnnouncement() (bool, bool, uint64, bool) {
 	return s.hasText, s.hasFiles, s.version, true
 }
 
-func (s *pullingDesktop) PullRemoteClipboardText() {
+func (s *pullingDesktop) PullRemoteClipboardText(version uint64) error {
 	s.pmu.Lock()
+	if version != s.version {
+		s.pullRefused = true
+		s.pmu.Unlock()
+		return desktop.ErrClipboardAnnouncementChanged
+	}
+	s.textPulls = append(s.textPulls, version)
 	s.pulledText = true
 	s.pmu.Unlock()
+	return nil
 }
 
-func (s *pullingDesktop) PullRemoteClipboardFiles(deferred bool) {
+func (s *pullingDesktop) PullRemoteClipboardFiles(deferred bool, version uint64) error {
 	s.pmu.Lock()
+	if version != s.version {
+		s.pullRefused = true
+		s.pmu.Unlock()
+		return desktop.ErrClipboardAnnouncementChanged
+	}
+	if deferred {
+		s.listPulls = append(s.listPulls, version)
+	} else {
+		s.filesPulls = append(s.filesPulls, version)
+	}
 	s.pulledFiles, s.pulledDeferred = true, deferred
 	s.pmu.Unlock()
+	return nil
 }
 
-// deliverText is the remote's text arriving after the workbench asked for it.
+func (s *pullingDesktop) pop(queue *[]uint64) uint64 {
+	if len(*queue) == 0 {
+		return 0
+	}
+	generation := (*queue)[0]
+	*queue = (*queue)[1:]
+	return generation
+}
+
+// deliverText is the remote's text arriving for the pull at the front of the
+// queue.
 func (s *pullingDesktop) deliverText(text string) {
 	s.pmu.Lock()
-	s.text, s.hasRemoteText = text, true
+	s.text, s.textGen, s.hasTextGen = text, s.pop(&s.textPulls), true
 	s.pmu.Unlock()
 }
 
-func (s *pullingDesktop) RemoteClipboard() (string, bool) {
+// deliverTextAs delivers text tagged with a generation of the caller's choosing,
+// as a callback that belongs to an older transfer would.
+func (s *pullingDesktop) deliverTextAs(text string, generation uint64) {
+	s.pmu.Lock()
+	s.text, s.textGen, s.hasTextGen = text, generation, true
+	s.pmu.Unlock()
+}
+
+func (s *pullingDesktop) RemoteClipboardWithGeneration() (string, uint64, bool) {
 	s.pmu.Lock()
 	defer s.pmu.Unlock()
-	if !s.hasRemoteText {
-		return "", false
+	if !s.hasTextGen {
+		return "", 0, false
 	}
-	s.hasRemoteText = false
-	return s.text, true
+	s.hasTextGen = false
+	return s.text, s.textGen, true
+}
+
+// deliverFiles is the remote's files arriving for the pull at the front of the
+// queue.
+func (s *pullingDesktop) deliverFiles(files desktop.ReceivedFiles) {
+	s.pmu.Lock()
+	s.files, s.filesGen, s.hasFilesGen = files, s.pop(&s.filesPulls), true
+	s.pmu.Unlock()
+}
+
+func (s *pullingDesktop) RemoteFilesWithGeneration() (desktop.ReceivedFiles, uint64, bool) {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	if !s.hasFilesGen {
+		return desktop.ReceivedFiles{}, 0, false
+	}
+	s.hasFilesGen = false
+	return s.files, s.filesGen, true
+}
+
+// deliverList is the remote's deferred file list arriving for its pull.
+func (s *pullingDesktop) deliverList(list desktop.ClipboardFileList) {
+	s.pmu.Lock()
+	s.list, s.listGen, s.hasList = list, s.pop(&s.listPulls), true
+	s.pmu.Unlock()
+}
+
+func (s *pullingDesktop) RemoteFileListWithGeneration() (desktop.ClipboardFileList, uint64, bool) {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	if !s.hasList {
+		return desktop.ClipboardFileList{}, 0, false
+	}
+	s.hasList = false
+	list, generation := s.list, s.listGen
+	return list, generation, true
 }
 
 func (s *pullingDesktop) readText() bool {
@@ -152,7 +245,7 @@ func TestAutomaticTextTransferWaitsForConfirmation(t *testing.T) {
 		t.Fatalf("the clipboard crossed before confirmation: %v", offered)
 	}
 
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if offered := remote.offered(); len(offered) != 1 || offered[0] != "secret" {
 		t.Fatalf("offered %v after allow, want [secret]", offered)
 	}
@@ -169,7 +262,7 @@ func TestRefusedTextTransferIsNotSentAndIsNotAskedAgain(t *testing.T) {
 
 	state.ClipboardChanged()
 	state.Wake()
-	state.Click(hitClipboardCancel)
+	state.Click(clipboardCancelID(state))
 
 	if state.currentDesktopClipboard() != nil || state.modal != modalNone {
 		t.Fatalf("cancel left the request pending: %+v", state.desktopClipboard)
@@ -207,7 +300,7 @@ func TestAutomaticPictureTransferWaitsForConfirmation(t *testing.T) {
 	if images := remote.offeredImages(); len(images) != 0 {
 		t.Fatalf("the picture crossed before confirmation: %d", len(images))
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if images := remote.offeredImages(); len(images) != 1 {
 		t.Fatalf("offered %d pictures after allow, want 1", len(images))
 	}
@@ -231,7 +324,7 @@ func TestAutomaticFileOfferWaitsForConfirmation(t *testing.T) {
 	if offered := remote.offered(); len(offered) != 0 {
 		t.Fatalf("files were offered before confirmation: %v", offered)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	waitForOffer(t, remote)
 	if offered := remote.offered(); len(offered) != 1 || !slices.Equal(offered[0], paths) {
 		t.Fatalf("offered %v after allow, want %v", offered, paths)
@@ -284,7 +377,7 @@ func TestRemoteTextWaitsForConfirmation(t *testing.T) {
 	if len(writes) != 0 {
 		t.Fatalf("the local clipboard was replaced before confirmation: %q", writes)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if !slices.Equal(writes, []string{"remote text"}) {
 		t.Fatalf("writes = %q, want [remote text]", writes)
 	}
@@ -301,7 +394,7 @@ func TestRefusedRemoteTextDoesNotTouchTheLocalClipboard(t *testing.T) {
 
 	remote.deliver("remote text")
 	state.pumpDesktop(session)
-	state.Click(hitClipboardCancel)
+	state.Click(clipboardCancelID(state))
 	if writes != 0 {
 		t.Fatalf("a refused remote text wrote the clipboard %d times", writes)
 	}
@@ -333,7 +426,7 @@ func TestRemoteFilesWaitForConfirmation(t *testing.T) {
 	if len(put) != 0 {
 		t.Fatalf("remote files reached the clipboard before confirmation: %v", put)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if len(put) != 1 || len(put[0]) != 2 {
 		t.Fatalf("put = %v after allow, want the two remote paths", put)
 	}
@@ -365,7 +458,7 @@ func TestRemoteFileListWaitsForConfirmation(t *testing.T) {
 	if len(promises) != 0 {
 		t.Fatalf("the remote list was promised before confirmation: %+v", promises)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if len(promises) != 2 || promises[0].Name != "big.bin" {
 		t.Fatalf("promised %+v after allow", promises)
 	}
@@ -376,7 +469,7 @@ func TestRemoteFileListWaitsForConfirmation(t *testing.T) {
 	remote.hasList = true
 	remote.mu.Unlock()
 	state.pumpDesktop(session)
-	state.Click(hitClipboardCancel)
+	state.Click(clipboardCancelID(state))
 	if got := remote.releasedVersions(); len(got) != 1 || got[0] != 10 {
 		t.Fatalf("released %v, want the refused list's version", got)
 	}
@@ -421,7 +514,7 @@ func TestEnablingSharingIsNotTheConfirmation(t *testing.T) {
 	if offered := remote.sentTexts(); len(offered) != 0 {
 		t.Fatalf("turning the switch on sent %v before confirmation", offered)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if offered := remote.sentTexts(); len(offered) != 1 || offered[0] != "after toggle" {
 		t.Fatalf("offered %v after allow, want [after toggle]", offered)
 	}
@@ -446,10 +539,10 @@ func TestDesktopClipboardConfirmationDrawsAllowAndCancel(t *testing.T) {
 	canvas.SetTree(&tree)
 	page := ui.NewPage(ui.PageConfig{Tree: &tree, Root: "desktop-clipboard-test", Theme: &state.theme})
 	page.Draw(&canvas, gfx.Rect{Width: 900, Height: 600}, state.declareDesktopClipboardDialog)
-	if _, ok := hitByID(&canvas, hitClipboardAllow); !ok {
+	if _, ok := hitByID(&canvas, clipboardAllowID(state)); !ok {
 		t.Fatal("confirmation dialog did not paint Allow once")
 	}
-	if _, ok := hitByID(&canvas, hitClipboardCancel); !ok {
+	if _, ok := hitByID(&canvas, clipboardCancelID(state)); !ok {
 		t.Fatal("confirmation dialog did not paint Cancel")
 	}
 	if _, scheduled := canvas.NextFrame(); scheduled {
@@ -471,7 +564,7 @@ func TestRemoteTextIsNotReadBeforeConfirmation(t *testing.T) {
 	if remote.readText() {
 		t.Fatal("the remote text was read before the confirmation")
 	}
-	state.Click(hitClipboardCancel)
+	state.Click(clipboardCancelID(state))
 	if remote.readText() {
 		t.Fatal("a refused transfer read the remote text")
 	}
@@ -491,7 +584,7 @@ func TestAllowedRemoteTextIsReadAndApplied(t *testing.T) {
 
 	remote.announce(true, false)
 	state.pumpDesktop(session)
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if !remote.readText() {
 		t.Fatal("the allowed transfer did not read the remote text")
 	}
@@ -522,7 +615,7 @@ func TestRemoteFilesAreNotDownloadedBeforeConfirmation(t *testing.T) {
 	if read, _ := remote.readFiles(); read {
 		t.Fatal("the remote files were downloaded before the confirmation")
 	}
-	state.Click(hitClipboardCancel)
+	state.Click(clipboardCancelID(state))
 	if read, _ := remote.readFiles(); read {
 		t.Fatal("a refused transfer started the file download")
 	}
@@ -544,12 +637,12 @@ func TestAllowedRemoteFilesAreDownloadedWhenPromisesAreUnavailable(t *testing.T)
 
 	remote.announce(false, true)
 	state.pumpDesktop(session)
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	read, deferred := remote.readFiles()
 	if !read || deferred {
 		t.Fatalf("the allowed transfer asked for files: read=%v deferred=%v", read, deferred)
 	}
-	remote.received = append(remote.received, desktop.ReceivedFiles{Paths: []string{"/staged/a.txt"}, Files: 1})
+	remote.deliverFiles(desktop.ReceivedFiles{Paths: []string{"/staged/a.txt"}, Files: 1})
 	state.pumpDesktop(session)
 	if len(put) != 1 || put[0][0] != "/staged/a.txt" {
 		t.Fatalf("put = %v, want the downloaded file", put)
@@ -574,16 +667,13 @@ func TestAllowedRemoteFileListIsPromised(t *testing.T) {
 
 	remote.announce(false, true)
 	state.pumpDesktop(session)
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	read, deferred := remote.readFiles()
 	if !read || !deferred {
 		t.Fatalf("the allowed transfer asked for the list: read=%v deferred=%v", read, deferred)
 	}
 	// The server answers the request with the list.
-	remote.mu.Lock()
-	remote.list = desktop.ClipboardFileList{Version: 4, Files: []desktop.FileListing{{Name: "a.bin", Size: 3}}}
-	remote.hasList = true
-	remote.mu.Unlock()
+	remote.deliverList(desktop.ClipboardFileList{Version: 4, Files: []desktop.FileListing{{Name: "a.bin", Size: 3}}})
 	state.pumpDesktop(session)
 	if len(promises) != 1 || promises[0].Name != "a.bin" {
 		t.Fatalf("promised %+v", promises)
@@ -723,7 +813,7 @@ func TestANewerRemoteUpdateReplacesTheOlderQuestion(t *testing.T) {
 	if len(state.desktopClipboard) != 1 {
 		t.Fatalf("the older question was not replaced: %+v", state.desktopClipboard)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if !remote.readText() {
 		t.Fatal("the newest question did not read the remote text")
 	}
@@ -749,7 +839,7 @@ func TestTwoSessionsAskInTurn(t *testing.T) {
 	if len(state.desktopClipboard) != 2 {
 		t.Fatalf("the second question was lost: %+v", state.desktopClipboard)
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if !first.readText() {
 		t.Fatal("the first session's transfer did not run")
 	}
@@ -759,7 +849,7 @@ func TestTwoSessionsAskInTurn(t *testing.T) {
 	if state.currentDesktopClipboard() == nil {
 		t.Fatal("the second question did not come up")
 	}
-	state.Click(hitClipboardAllow)
+	state.Click(clipboardAllowID(state))
 	if !second.readText() {
 		t.Fatal("the second session's transfer did not run")
 	}
@@ -776,11 +866,8 @@ func TestAnExpiredRemoteFileListIsReleased(t *testing.T) {
 
 	remote.announce(false, true)
 	state.pumpDesktop(session)
-	state.Click(hitClipboardAllow)
-	remote.mu.Lock()
-	remote.list = desktop.ClipboardFileList{Version: 3, Files: []desktop.FileListing{{Name: "a.bin", Size: 1}}}
-	remote.hasList = true
-	remote.mu.Unlock()
+	state.Click(clipboardAllowID(state))
+	remote.deliverList(desktop.ClipboardFileList{Version: 3, Files: []desktop.FileListing{{Name: "a.bin", Size: 1}}})
 	state.pumpDesktop(session)
 	if len(remote.releasedVersions()) != 0 {
 		t.Fatalf("the promised list was released too early: %v", remote.releasedVersions())
@@ -794,14 +881,16 @@ func TestAnExpiredRemoteFileListIsReleased(t *testing.T) {
 	}
 }
 
-// pasteChords counts the remote's paste chords in the keys it received.
+// pasteChords counts the remote's paste chords in the keys it received: a v
+// pressed while Control is held.
 func pasteChords(keys []desktop.KeyEvent) int {
-	count := 0
-	for index, key := range keys {
-		if key.Rune != 'v' || !key.Down {
+	count, control := 0, false
+	for _, key := range keys {
+		if key.Key == desktop.KeyControl {
+			control = key.Down
 			continue
 		}
-		if index > 0 && keys[index-1].Key == desktop.KeyControl && keys[index-1].Down {
+		if key.Rune == 'v' && key.Down && control {
 			count++
 		}
 	}
@@ -913,5 +1002,303 @@ func TestThePhysicalPasteWithSharingOffTypesTheText(t *testing.T) {
 	}
 	if chords := pasteChords(remote.keys); chords != 0 {
 		t.Fatalf("the remote clipboard was pasted with sharing off: %+v", remote.keys)
+	}
+}
+
+// TestAPullRefusedForAReplacedAnnouncement: the announcement a question was
+// asked about can be replaced before the user answers; the protocol layer
+// refuses the pull then, so the newer clipboard is not read under the older
+// approval.
+func TestAPullRefusedForAReplacedAnnouncement(t *testing.T) {
+	remote := newPullingDesktop()
+	state, session := newConfirmDesktopState(t, testOptions(t), remote, true)
+
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	// The remote's clipboard changes again before the question is answered.
+	remote.announce(true, false)
+	allowDesktopClipboard(t, state)
+	if !remote.pullRefused {
+		t.Fatal("the pull of a replaced announcement was not refused")
+	}
+	if state.status != state.messages.ClipboardTransferStaleFmt {
+		t.Fatalf("status = %q, want the stale message", state.status)
+	}
+	if remote.readText() {
+		t.Fatal("the replaced announcement's text was read")
+	}
+	// The newer announcement is asked about on its own.
+	state.pumpDesktop(session)
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("the newer announcement was not asked about")
+	}
+}
+
+// TestAResultOfAnotherGenerationIsNotApplied: a payload is applied only when it
+// answers the pull that was allowed.
+func TestAResultOfAnotherGenerationIsNotApplied(t *testing.T) {
+	var writes []string
+	options := testOptions(t)
+	options.SetClipboardText = func(value string) error {
+		writes = append(writes, value)
+		return nil
+	}
+	remote := newPullingDesktop()
+	state, session := newConfirmDesktopState(t, options, remote, true)
+
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	allowDesktopClipboard(t, state)
+	// A callback that belongs to an older transfer arrives.
+	remote.deliverTextAs("stale text", 999)
+	state.pumpDesktop(session)
+	if len(writes) != 0 {
+		t.Fatalf("a result of another generation was applied: %q", writes)
+	}
+	// The payload of the allowed pull is.
+	remote.deliverText("allowed text")
+	state.pumpDesktop(session)
+	if !slices.Equal(writes, []string{"allowed text"}) {
+		t.Fatalf("writes = %q, want [allowed text]", writes)
+	}
+}
+
+// TestAClickOnAReplacedDialogDoesNotAnswer: the controls act on the question
+// they were painted for, so a click on a dialog that has since been replaced
+// does not answer the one that took its place.
+func TestAClickOnAReplacedDialogDoesNotAnswer(t *testing.T) {
+	remote := newPullingDesktop()
+	state, session := newConfirmDesktopState(t, testOptions(t), remote, true)
+
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	oldAllow := clipboardAllowID(state)
+	remote.announce(true, false)
+	state.pumpDesktop(session)
+	if len(state.desktopClipboard) != 1 {
+		t.Fatalf("the question was not replaced: %+v", state.desktopClipboard)
+	}
+	// The old dialog's Allow is clicked after the replacement.
+	state.Click(oldAllow)
+	if remote.readText() {
+		t.Fatal("the replaced dialog answered the newer question")
+	}
+	// The dialog on screen answers.
+	state.Click(clipboardAllowID(state))
+	if !remote.readText() {
+		t.Fatal("the dialog on screen did not answer")
+	}
+}
+
+// TestAFilePasteWaitsForItsOwnSupply: a paste chord pressed while another
+// supply is running waits for its own supply, and an earlier supply finishing
+// does not press its key.
+func TestAFilePasteWaitsForItsOwnSupply(t *testing.T) {
+	remote := newFileDesktop()
+	remote.hold, remote.release = true, make(chan struct{})
+	var clipboard []string
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	hit := state.activeTerminalFocusHit()
+
+	pressPaste := func() {
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	}
+
+	clipboard = copiedFiles(t, "a.txt")
+	pressPaste()
+	waitForOffer(t, remote)
+	// A second paste while the first supply runs: it waits for its own.
+	clipboard = copiedFiles(t, "b.txt")
+	pressPaste()
+
+	// The first supply finishes successfully; it presses nothing.
+	close(remote.release)
+	waitForOffer(t, remote)
+	waitUntil(t, state, "both offers to finish", func() bool { return !state.sessions[0].desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the two supplies pressed %d paste chords, want the second one only: %+v", chords, remote.keys)
+	}
+}
+
+// TestAFilePasteSendsNoKeyWhenItsOwnSupplyFails: a refused supply presses
+// nothing, so the remote never pastes what it held before.
+func TestAFilePasteSendsNoKeyWhenItsOwnSupplyFails(t *testing.T) {
+	remote := newFileDesktop()
+	var clipboard []string
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+	remote.err = desktop.ErrClipboardNotReady
+	hit := state.activeTerminalFocusHit()
+
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the offer to finish", func() bool { return !state.sessions[0].desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("a failed supply pasted anyway: %+v", remote.keys)
+	}
+}
+
+// TestAFilePasteStartedBeforeSharingWasTurnedOffSendsNoKey: turning the sharing
+// switch off revokes a paste that was waiting for its supply.
+func TestAFilePasteStartedBeforeSharingWasTurnedOffSendsNoKey(t *testing.T) {
+	remote := newFileDesktop()
+	remote.hold, remote.release = true, make(chan struct{})
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+	hit := state.activeTerminalFocusHit()
+
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	waitForOffer(t, remote)
+
+	// Sharing goes off while the supply runs.
+	state.setDesktopQuality(session, func(host *Host) { host.Clipboard = false })
+	close(remote.release)
+	waitUntil(t, state, "the offer to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("a paste revoked by the switch pasted anyway: %+v", remote.keys)
+	}
+}
+
+// TestARepeatOfThePasteChordIsConsumedWhileSupplying: holding the chord down
+// must not forward its repeats to the remote while the supply is running.
+func TestARepeatOfThePasteChordIsConsumedWhileSupplying(t *testing.T) {
+	remote := newFileDesktop()
+	remote.hold, remote.release = true, make(chan struct{})
+	var clipboard []string
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+	hit := state.activeTerminalFocusHit()
+
+	state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+	// The key is held down: the repeats it generates must not reach the remote.
+	for range 3 {
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Repeat: true, Target: hit})
+	}
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("a repeat pasted while the supply was running: %+v", remote.keys)
+	}
+	close(remote.release)
+	waitUntil(t, state, "the paste", func() bool { return pasteChords(remote.keys) == 1 })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the supply pressed %d paste chords, want one", chords)
+	}
+}
+
+// TestTheDirectMetaPasteOfAPicturePressesRemoteControlV: a Cmd+V whose picture
+// this side supplies is consumed, and one remote Ctrl+V is pressed, so the
+// remote never sees a pasted Meta+V.
+func TestTheDirectMetaPasteOfAPicturePressesRemoteControlV(t *testing.T) {
+	remote := newFileDesktop()
+	var picture []byte
+	state, _ := fileDesktopState(t, remote, true, Options{
+		ClipboardText:     func() (string, error) { return "", nil },
+		ClipboardImagePNG: func() ([]byte, error) { return picture, nil },
+	})
+	picture = redSquarePNG(t)
+	hit := state.activeTerminalFocusHit()
+
+	state.Key(gfx.KeyEvent{Key: gfx.KeyMetaLeft, Modifiers: gfx.ModifierMeta, Target: hit})
+	state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierMeta, Target: hit})
+	state.Key(gfx.KeyEvent{Key: gfx.KeyMetaLeft, Release: true, Target: hit})
+
+	if images := remote.offeredImages(); len(images) != 1 {
+		t.Fatalf("the picture was not sent: %d", len(images))
+	}
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the paste sent %d chords, want one remote Ctrl+V: %+v", chords, remote.keys)
+	}
+	// No v went to the remote while Meta was held: the last Meta event before
+	// each v down is a release, and Control comes after it.
+	for index, key := range remote.keys {
+		if key.Rune != 'v' || !key.Down {
+			continue
+		}
+		controlSeen := false
+		for _, earlier := range remote.keys[:index] {
+			if earlier.Key == desktop.KeyMeta && earlier.Down {
+				controlSeen = false
+				continue
+			}
+			if earlier.Key == desktop.KeyControl && earlier.Down {
+				controlSeen = true
+			}
+		}
+		if !controlSeen {
+			t.Fatalf("a v was sent without Control held after Meta went up: %+v", remote.keys)
+		}
+	}
+}
+
+// TestLegacyFilePromptsFollowTheLifecycleRules: the file questions of a backend
+// that delivers by itself are bound to the session and the sharing state like
+// every other one.
+func TestLegacyFilePromptsFollowTheLifecycleRules(t *testing.T) {
+	remote := newFileDesktop()
+	options := testOptions(t)
+	options.SetClipboardFiles = func([]string) error { return nil }
+	state, session := newConfirmDesktopState(t, options, remote, true)
+	// The host shares, so the switch can revoke what it allowed.
+	session.host = Host{Protocol: protocolRDP, Clipboard: true}
+
+	deliver := func() {
+		state.receiveDesktopFiles(session.desk, desktop.ReceivedFiles{
+			Paths: []string{"/staged/file.bin"}, Files: 1,
+		})
+	}
+
+	// A newer delivery replaces the older question of the same session.
+	deliver()
+	deliver()
+	if len(state.desktopClipboard) != 1 {
+		t.Fatalf("the older file question was not replaced: %+v", state.desktopClipboard)
+	}
+	// Turning sharing off revokes it.
+	state.setDesktopQuality(session, func(host *Host) { host.Clipboard = false })
+	if len(state.desktopClipboard) != 0 {
+		t.Fatalf("the file question survived the switch: %+v", state.desktopClipboard)
+	}
+
+	// The queue is bounded: with more sessions asking than it holds, the oldest
+	// question is dropped.
+	var sessions []*Session
+	for index := range maxDesktopClipboardPrompts + 1 {
+		view := newDesktopView(remote, true)
+		state.sessions = append(state.sessions, Session{ID: uint32(200 + index), Address: fmt.Sprintf("queue-%d.test:3389", index), desk: view})
+		sessions = append(sessions, &state.sessions[len(state.sessions)-1])
+	}
+	for _, bound := range sessions {
+		state.receiveDesktopFiles(bound.desk, desktop.ReceivedFiles{Paths: []string{"/staged/file.bin"}, Files: 1})
+	}
+	if len(state.desktopClipboard) != maxDesktopClipboardPrompts {
+		t.Fatalf("the queue kept %d questions, want %d", len(state.desktopClipboard), maxDesktopClipboardPrompts)
+	}
+	for index, prompt := range state.desktopClipboard {
+		if prompt.sessionID == sessions[0].ID {
+			t.Fatal("the oldest question was not dropped")
+		}
+		if index > 0 && prompt.sessionID == state.desktopClipboard[index-1].sessionID {
+			t.Fatal("the same question is queued twice")
+		}
 	}
 }

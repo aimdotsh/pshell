@@ -276,8 +276,10 @@ func TestLiveFilesCopiedOnTheServerArriveHere(t *testing.T) {
 		// The session announces the remote's formats; the content is read only
 		// when the caller asks for it, as the workbench does after the user
 		// allowed the transfer.
-		if _, hasFiles, _, ok := session.ClipboardAnnouncement(); ok && hasFiles {
-			session.PullRemoteClipboardFiles(false)
+		if _, hasFiles, generation, ok := session.ClipboardAnnouncement(); ok && hasFiles {
+			if err := session.PullRemoteClipboardFiles(false, generation); err != nil {
+				t.Logf("pull refused: %v", err)
+			}
 		}
 		if files, ok := session.RemoteFiles(); ok {
 			received = files
@@ -368,8 +370,10 @@ func TestLiveTextCopiedOnTheServerArrivesHere(t *testing.T) {
 		// The session announces the remote's formats; the text is read only
 		// when the caller asks for it, as the workbench does after the user
 		// allowed the transfer.
-		if hasText, _, _, ok := session.ClipboardAnnouncement(); ok && hasText {
-			session.PullRemoteClipboardText()
+		if hasText, _, generation, ok := session.ClipboardAnnouncement(); ok && hasText {
+			if err := session.PullRemoteClipboardText(generation); err != nil {
+				t.Logf("pull refused: %v", err)
+			}
 		}
 		if text, ok := session.RemoteClipboard(); ok && text == want {
 			got = text

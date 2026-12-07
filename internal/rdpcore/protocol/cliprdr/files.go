@@ -391,6 +391,17 @@ func (s *fileSnapshot) contents(request fileContentsRequest) ([]byte, bool) {
 // server did not negotiate it, sharing is off. What was left out of the list
 // is counted in the Offer.
 func (h *Handler) SetLocalFiles(paths []string) (Offer, error) {
+	return h.offerLocalFiles(paths, false, 0)
+}
+
+// SetLocalFilesSync 与 SetLocalFiles 相同地宣告文件，并同步等待服务端返回
+// CB_FORMAT_LIST_RESPONSE：未就绪、被拒绝或超时未确认时返回错误，供上层在确认
+// 接受之前不发送粘贴按键。
+func (h *Handler) SetLocalFilesSync(paths []string, timeout time.Duration) (Offer, error) {
+	return h.offerLocalFiles(paths, true, timeout)
+}
+
+func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Duration) (Offer, error) {
 	h.mu.Lock()
 	enabled, ready, caps := h.enabled, h.ready, h.serverCaps
 	h.mu.Unlock()
@@ -414,8 +425,12 @@ func (h *Handler) SetLocalFiles(paths []string) (Offer, error) {
 	h.dropFilesLocked()
 	h.files = snapshot
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
+	var waiter chan bool
+	if await {
+		waiter = h.queueAckWaiterLocked(timeout)
+	}
 	h.mu.Unlock()
-	return offer, h.sendFn(pdu)
+	return offer, h.sendFormatListAndWait(pdu, waiter, timeout)
 }
 
 // FileClipboardInForce reports whether the server negotiated file transfer, so a

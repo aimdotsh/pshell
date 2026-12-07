@@ -101,10 +101,15 @@ type desktopView struct {
 	// announcementVersion is the last remote format list seen from a backend that
 	// waits to be asked (desktop.ClipboardPuller).
 	announcementVersion uint64
-	// textPullApproved and filesPullApproved say a remote pull was allowed and
-	// its content has not reached the local clipboard yet.
-	textPullApproved  bool
-	filesPullApproved bool
+	// textPullVersion and filesPullVersion name the announcement generation of
+	// the pull that was allowed and whose content has not reached the local
+	// clipboard yet; 0 says none is waiting.
+	textPullVersion  uint64
+	filesPullVersion uint64
+	// pasteTakenOver says this side consumed a paste chord to supply its content
+	// first, so the rest of the chord (a repeat, the key going up) is consumed
+	// too, until the key is released.
+	pasteTakenOver bool
 	// files is the transfer of files from this computer to the remote clipboard.
 	files desktopFiles
 	// chromeless is the host's choice to show only the picture: no bar above it
@@ -664,31 +669,39 @@ func (state *State) pumpDesktop(session *Session) {
 	receivedFiles := false
 	if receiver, ok := view.session.(desktop.FileReceiver); ok {
 		state.pumpReceivingFiles(view, receiver)
-		if files, ok := receiver.RemoteFiles(); ok {
-			if view.clipboard {
-				if !pulls {
-					// A backend that delivers the files by itself can only be
-					// asked before they reach the local clipboard.
-					state.receiveDesktopFiles(view, files)
-				} else if view.filesPullApproved {
-					view.filesPullApproved = false
+		if pulls {
+			// A puller delivers the files it was asked for; the generation tells
+			// which transfer they answer.
+			if files, version, ok := puller.RemoteFilesWithGeneration(); ok && view.clipboard {
+				if version != 0 && version == view.filesPullVersion {
+					view.filesPullVersion = 0
 					state.putReceivedDesktopFiles(view, files)
 				}
+				receivedFiles = len(files.Paths) > 0
+			}
+		} else if files, ok := receiver.RemoteFiles(); ok {
+			if view.clipboard {
+				// A backend that delivers the files by itself can only be
+				// asked before they reach the local clipboard.
+				state.receiveDesktopFiles(view, files)
 			}
 			receivedFiles = len(files.Paths) > 0
 		}
 	}
-	if text, ok := view.session.RemoteClipboard(); ok && view.clipboard && !receivedFiles {
-		view.sentClip = text // what the remote has: not to be sent back
-		if pulls {
-			if view.textPullApproved {
-				view.textPullApproved = false
+	if pulls {
+		if text, version, ok := puller.RemoteClipboardWithGeneration(); ok && view.clipboard && !receivedFiles {
+			view.sentClip = text // what the remote has: not to be sent back
+			// A payload is applied only when it answers the pull that was
+			// allowed; anything else belongs to a transfer that was replaced.
+			if version != 0 && version == view.textPullVersion {
+				view.textPullVersion = 0
 				state.applyRemoteClipboardText(text)
 			}
-			// A text read under an approval that has been replaced is dropped: it
-			// was not the transfer the user allowed.
-			return
 		}
+		return
+	}
+	if text, ok := view.session.RemoteClipboard(); ok && view.clipboard && !receivedFiles {
+		view.sentClip = text // what the remote has: not to be sent back
 		state.offerRemoteClipboardText(view, text)
 	}
 }
@@ -726,8 +739,13 @@ func (state *State) pumpClipboardAnnouncement(view *desktopView, puller desktop.
 				if !view.clipboard || view.ended || view.clipboardVersion != shareVersion || view.announcementVersion != version {
 					return
 				}
-				view.filesPullApproved = true
-				puller.PullRemoteClipboardFiles(deferred)
+				// The pull is bound to the announcement's generation at the
+				// protocol layer: a replaced announcement refuses to be read.
+				if err := puller.PullRemoteClipboardFiles(deferred, version); err != nil {
+					state.status = state.messages.ClipboardTransferStaleFmt
+					return
+				}
+				view.filesPullVersion = version
 			},
 		})
 	case hasText:
@@ -741,8 +759,11 @@ func (state *State) pumpClipboardAnnouncement(view *desktopView, puller desktop.
 				if !view.clipboard || view.ended || view.clipboardVersion != shareVersion || view.announcementVersion != version {
 					return
 				}
-				view.textPullApproved = true
-				puller.PullRemoteClipboardText()
+				if err := puller.PullRemoteClipboardText(version); err != nil {
+					state.status = state.messages.ClipboardTransferStaleFmt
+					return
+				}
+				view.textPullVersion = version
 			},
 		})
 	}
@@ -865,29 +886,43 @@ func (state *State) offerDesktopClipboardText(view *desktopView, text string) {
 // the clipboard holds. A host whose protocol carries only text (VNC) is never
 // asked for it. explicit means the user asked for the transfer by pasting, so
 // the paste itself is the confirmation; otherwise the user is asked first.
-func (state *State) syncClipboardImage(view *desktopView, explicit bool) {
+// syncClipboardImage offers the picture and reports whether the remote
+// clipboard holds it now: true means a paste key may be pressed for it.
+func (state *State) syncClipboardImage(view *desktopView, explicit bool) bool {
 	clipboard, ok := view.session.(desktop.ImageClipboard)
 	if !ok {
-		return
+		return false
 	}
 	png, digest, ok := state.clipboardImage()
 	if !ok {
 		view.sentImage = imageDigest{}
-		return
+		return false
 	}
-	if digest == view.sentImage || (!explicit && digest == view.declinedImage) {
-		return
+	if digest == view.sentImage {
+		// Already what the remote holds.
+		return true
+	}
+	if !explicit && digest == view.declinedImage {
+		return false
 	}
 	version := view.clipboardVersion
-	send := func() {
+	send := func() bool {
 		if !view.clipboard || view.ended || view.clipboardVersion != version {
-			return
+			return false
 		}
-		if err := clipboard.SetClipboardImage(png); err != nil {
+		// Where the backend can wait for it, the offer is confirmed by the
+		// server's format-list response before a paste key is pressed.
+		var err error
+		if synced, ok := view.session.(desktop.ImageClipboardSync); ok {
+			err = synced.SetClipboardImageSync(png, desktopClipboardSyncTimeout)
+		} else {
+			err = clipboard.SetClipboardImage(png)
+		}
+		if err != nil {
 			// The remote did not get the picture; leave sentImage empty so the
 			// caller does not paste what it held before.
 			view.sentImage = imageDigest{}
-			return
+			return false
 		}
 		view.sentImage = digest
 		// The picture replaces what the remote clipboard held, not only the words
@@ -896,10 +931,10 @@ func (state *State) syncClipboardImage(view *desktopView, explicit bool) {
 		view.files.dropped = false
 		view.files.readyKey = ""
 		view.declinedImage = imageDigest{}
+		return true
 	}
 	if explicit {
-		send()
-		return
+		return send()
 	}
 	state.askDesktopClipboard(desktopClipboardPrompt{
 		sessionID:    state.desktopViewSessionID(view),
@@ -907,11 +942,14 @@ func (state *State) syncClipboardImage(view *desktopView, explicit bool) {
 		direction:    desktopClipboardOut,
 		kind:         desktopClipboardImage,
 		description:  state.desktopClipboardDescription(desktopClipboardOut, desktopClipboardImage, state.desktopViewAddress(view), 0),
-		approve:      send,
+		approve: func() {
+			send()
+		},
 		decline: func() {
 			view.declinedImage = digest
 		},
 	})
+	return false
 }
 
 // clipboardImage reads the picture on the system clipboard, if one is there.
@@ -1276,20 +1314,30 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 		return gfx.EventResult{Handled: true}
 	}
 	if event.Release {
+		if strings.EqualFold(event.Text, "v") {
+			// The chord this side took over ends here: its key going up is
+			// consumed with it.
+			view.pasteTakenOver = false
+			return gfx.EventResult{Handled: true}
+		}
 		view.release(event.Key, event.Text)
 		return gfx.EventResult{Handled: true}
 	}
 	if key, ok := desktopKeyEvent(event); ok {
-		if event.Modifiers == gfx.ModifierControl && key.Rune == 'v' && !event.Repeat {
+		if event.Modifiers == gfx.ModifierControl && key.Rune == 'v' {
+			// A paste chord is handled for repeats too: while this side is
+			// supplying the content, a repeat must not reach the remote.
 			if state.handleDesktopControlPaste(view) {
+				view.pasteTakenOver = true
 				return gfx.EventResult{Handled: true}
 			}
 		} else if event.Modifiers&(gfx.ModifierControl|gfx.ModifierMeta) != 0 && key.Rune == 'v' {
 			// The direct chord (Cmd+V on macOS, Ctrl+V where the shortcut is not
 			// the primary one) takes the same path as the paste shortcut: the
-			// files or the picture are offered first, and the paste key follows
-			// only when that succeeded.
-			if !event.Repeat && state.physicalPaste(view) {
+			// files or the picture are offered first, and this side presses one
+			// remote Ctrl+V once that succeeded.
+			if state.physicalPaste(view) {
+				view.pasteTakenOver = true
 				return gfx.EventResult{Handled: true}
 			}
 		}
@@ -1489,6 +1537,11 @@ func (state *State) physicalPaste(view *desktopView) bool {
 	if view.ended {
 		return true
 	}
+	if view.pasteTakenOver {
+		// This is a repeat of a chord this side took over: consumed until the
+		// key goes up, so it cannot reach the remote early.
+		return true
+	}
 	localCopied := state.clipboardDirty.CompareAndSwap(true, false)
 	text, err := state.options.ClipboardText()
 	hasText := err == nil && text != ""
@@ -1499,10 +1552,13 @@ func (state *State) physicalPaste(view *desktopView) bool {
 			view.releaseRemoteModifier(desktop.KeyControl)
 			view.releaseRemoteModifier(desktop.KeyMeta)
 			state.typeDesktopPaste(view, text)
+			view.pasteTakenOver = true
 			return true
 		}
 		return false
 	}
+	// Files first, as the paste shortcut does: they are offered, and the paste
+	// key follows once the offer succeeded.
 	if view.files.remote != nil {
 		if paths, err := state.options.ClipboardFiles(); err == nil && len(paths) > 0 {
 			return state.requestFilePaste(view, paths)
@@ -1513,27 +1569,27 @@ func (state *State) physicalPaste(view *desktopView) bool {
 	}
 	if hasText && view.isRDP() {
 		if text != view.sentClip || localCopied || view.files.dropped {
-			if state.syncTextBeforePaste(view, text) {
-				return false // the remote pastes the text that was just sent
+			if !state.syncTextBeforePaste(view, text) {
+				// The channel is refused: type the text instead of pasting.
+				view.releaseRemoteModifier(desktop.KeyControl)
+				view.releaseRemoteModifier(desktop.KeyMeta)
+				if state.typeDesktopPaste(view, text) {
+					view.sentClip = text
+				}
+				view.pasteTakenOver = true
+				return true
 			}
-			// The channel is refused: type the text instead of pasting.
-			view.releaseRemoteModifier(desktop.KeyControl)
-			view.releaseRemoteModifier(desktop.KeyMeta)
-			if state.typeDesktopPaste(view, text) {
-				view.sentClip = text
-			}
-			return true
 		}
-		return false // the remote clipboard already holds it
+		return false // the remote pastes its clipboard, which holds the text
 	}
 	if !hasText {
-		if _, digest, ok := state.clipboardImage(); ok {
-			state.syncClipboardImage(view, true)
-			if view.sentImage == digest {
-				return false // the remote pastes the picture that was just sent
+		if _, _, ok := state.clipboardImage(); ok {
+			// The picture is supplied first; the paste key follows only when the
+			// remote accepted it, pressed once as this side's own Ctrl+V.
+			if state.syncClipboardImage(view, true) {
+				view.pasteChord()
 			}
-			// The picture did not reach the remote: consume the chord so the
-			// remote does not paste what it held before.
+			view.pasteTakenOver = true
 			return true
 		}
 	}
@@ -1574,8 +1630,7 @@ func (state *State) pasteDesktop(view *desktopView, event app.TextEvent) {
 			return
 		}
 		if event.Kind == app.TextPasteNoText {
-			state.syncClipboardImage(view, true)
-			if view.sentImage != (imageDigest{}) {
+			if state.syncClipboardImage(view, true) {
 				view.pasteChord()
 			}
 			return

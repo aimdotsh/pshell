@@ -35,6 +35,7 @@ type fileDesktop struct {
 	offer    desktop.FileOffer
 	received []desktop.ReceivedFiles
 	err      error
+	syncErr  error // what the synchronous supply says when the server refuses
 	hold     bool
 	release  chan struct{}
 	started  chan struct{}
@@ -46,9 +47,26 @@ func newFileDesktop() *fileDesktop {
 
 func (s *fileDesktop) SetClipboardFiles(paths []string) (desktop.FileOffer, error) {
 	s.mu.Lock()
+	err := s.err
+	s.mu.Unlock()
+	return s.setFiles(paths, err)
+}
+
+func (s *fileDesktop) SetClipboardFilesSync(paths []string, _ time.Duration) (desktop.FileOffer, error) {
+	s.mu.Lock()
+	err := s.syncErr
+	s.mu.Unlock()
+	return s.setFiles(paths, err)
+}
+
+func (s *fileDesktop) setFiles(paths []string, err error) (desktop.FileOffer, error) {
+	s.mu.Lock()
 	s.offers = append(s.offers, append([]string(nil), paths...))
 	hold, release := s.hold, s.release
-	offer, err := s.offer, s.err
+	offer := s.offer
+	if err == nil {
+		err = s.err
+	}
 	s.mu.Unlock()
 	s.started <- struct{}{}
 	if hold {
@@ -65,10 +83,23 @@ func (s *fileDesktop) SetClipboard(text string) error {
 }
 
 func (s *fileDesktop) SetClipboardImage(png []byte) error {
+	return s.setImage(png, nil)
+}
+
+func (s *fileDesktop) SetClipboardImageSync(png []byte, _ time.Duration) error {
 	s.mu.Lock()
-	s.images = append(s.images, append([]byte(nil), png...))
+	err := s.syncErr
 	s.mu.Unlock()
-	return nil
+	return s.setImage(png, err)
+}
+
+func (s *fileDesktop) setImage(png []byte, err error) error {
+	s.mu.Lock()
+	if err == nil {
+		s.images = append(s.images, append([]byte(nil), png...))
+	}
+	s.mu.Unlock()
+	return err
 }
 
 func (s *fileDesktop) RemoteFiles() (desktop.ReceivedFiles, bool) {

@@ -866,6 +866,7 @@ type Messages struct {
 	ClipboardTransferInTextFmt   string
 	ClipboardTransferInFilesFmt  string
 	ClipboardTransferBlocked     string
+	ClipboardTransferStaleFmt    string
 	ClipboardRemoteLabel         string
 
 	// Status bar.

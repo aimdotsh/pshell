@@ -848,6 +848,7 @@ var EnglishMessages = Messages{
 	ClipboardTransferInTextFmt:     "%s wants to write its clipboard text to your local clipboard. Nothing is written unless you allow it.",
 	ClipboardTransferInFilesFmt:    "%s wants to put the files on its clipboard on your local clipboard. Nothing is written unless you allow it.",
 	ClipboardTransferBlocked:       "Clipboard transfer blocked",
+	ClipboardTransferStaleFmt:      "The remote clipboard changed before it could be read. Nothing was read.",
 	ClipboardRemoteLabel:           "the remote desktop",
 
 	HostKeyTitle:                 "Trust this host?",

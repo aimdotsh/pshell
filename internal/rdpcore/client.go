@@ -5791,6 +5791,15 @@ func (c *Client) SetClipboardImage(pngData []byte) error {
 	return c.clipHandler.SetLocalImage(pngData)
 }
 
+// SetClipboardImageSync 与 SetClipboardImage 相同，并同步等待服务端返回格式列表
+// 确认；未就绪、被拒绝或超时未确认时返回错误。
+func (c *Client) SetClipboardImageSync(pngData []byte, timeout time.Duration) error {
+	if c.clipHandler == nil {
+		return ErrNotConnected
+	}
+	return c.clipHandler.SetLocalImageSync(pngData, timeout)
+}
+
 // ClipboardFileOffer says what SetClipboardFiles put on the clipboard.
 type ClipboardFileOffer = cliprdr.Offer
 
@@ -5819,6 +5828,16 @@ func (c *Client) SetClipboardFiles(paths []string) (ClipboardFileOffer, error) {
 		return ClipboardFileOffer{}, ErrNotConnected
 	}
 	return handler.SetLocalFiles(paths)
+}
+
+// SetClipboardFilesSync 与 SetClipboardFiles 相同，并同步等待服务端返回格式列表
+// 确认；未就绪、被拒绝或超时未确认时返回错误。
+func (c *Client) SetClipboardFilesSync(paths []string, timeout time.Duration) (ClipboardFileOffer, error) {
+	handler := c.clipHandler
+	if handler == nil {
+		return ClipboardFileOffer{}, ErrNotConnected
+	}
+	return handler.SetLocalFilesSync(paths, timeout)
 }
 
 // ClipboardFilesInForce reports whether the server negotiated file transfer.

@@ -235,6 +235,22 @@ type ImageClipboard interface {
 	SetClipboardImage(png []byte) error
 }
 
+// ImageClipboardSync 是支持在宣告图片格式后同步等待远端确认的远程桌面会话：
+// 未就绪、被远端策略拒绝或超时未确认时返回错误，调用方在确认接受之前不应发送
+// 粘贴按键。
+type ImageClipboardSync interface {
+	ImageClipboard
+	SetClipboardImageSync(png []byte, timeout time.Duration) error
+}
+
+// FileClipboardSync 是支持在宣告文件格式后同步等待远端确认的远程桌面会话：
+// 未就绪、被远端策略拒绝或超时未确认时返回错误，调用方在确认接受之前不应发送
+// 粘贴按键。
+type FileClipboardSync interface {
+	FileClipboard
+	SetClipboardFilesSync(paths []string, timeout time.Duration) (FileOffer, error)
+}
+
 // FileReceiver is a Session that can take files the remote system put on its
 // clipboard. The files are saved beside this computer's own clipboard, so the
 // user can paste them where they are working.
@@ -335,6 +351,9 @@ var (
 	ErrClipboardOff = errors.New("clipboard sharing is off for this host")
 	// ErrClipboardNotReady: the clipboard channel is still starting.
 	ErrClipboardNotReady = errors.New("the clipboard channel is not ready")
+	// ErrClipboardAnnouncementChanged is why a pull refused: the announcement it
+	// was made for was replaced before the content could be read.
+	ErrClipboardAnnouncementChanged = errors.New("the remote clipboard changed before it was read")
 	// ErrNothingToOffer: none of the paths can be offered.
 	ErrNothingToOffer = errors.New("there is nothing to offer")
 	// ErrTooManyFiles: the selection is larger than one offer holds (MaxOfferFiles).
@@ -396,14 +415,28 @@ type SyncedClipboard interface {
 type ClipboardPuller interface {
 	Session
 	// ClipboardAnnouncement reports the formats announced since the last call and
-	// a version that changes with each announcement. ok is false when none is
-	// waiting.
+	// the generation that announcement belongs to. ok is false when none is
+	// waiting. The generation is what a pull and its result are bound to.
 	ClipboardAnnouncement() (hasText, hasFiles bool, version uint64, ok bool)
-	// PullRemoteClipboardText requests the current clipboard text.
-	PullRemoteClipboardText()
-	// PullRemoteClipboardFiles requests the current clipboard's files; deferred
-	// asks for the file list alone (see FileLister) instead of downloading them.
-	PullRemoteClipboardFiles(deferred bool)
+	// PullRemoteClipboardText requests the text of the announcement called
+	// version. It fails when that generation is no longer the current one at the
+	// protocol layer, so an approval given for an older announcement cannot read
+	// a newer one's content.
+	PullRemoteClipboardText(version uint64) error
+	// PullRemoteClipboardFiles requests the files of the announcement called
+	// version; deferred asks for the file list alone (see FileLister) instead of
+	// downloading them. It fails the same way for a replaced announcement.
+	PullRemoteClipboardFiles(deferred bool, version uint64) error
+	// RemoteClipboardWithGeneration consumes the text the remote delivered and
+	// the generation its pull was made for, so a caller can check the result
+	// belongs to the transfer it allowed.
+	RemoteClipboardWithGeneration() (text string, version uint64, ok bool)
+	// RemoteFilesWithGeneration consumes the files the remote delivered and the
+	// generation their pull was made for.
+	RemoteFilesWithGeneration() (files ReceivedFiles, version uint64, ok bool)
+	// RemoteFileListWithGeneration consumes the deferred file list the remote
+	// delivered and the generation its pull was made for.
+	RemoteFileListWithGeneration() (list ClipboardFileList, version uint64, ok bool)
 }
 
 // LatencySource reports the remote server's last network RTT measurement.
