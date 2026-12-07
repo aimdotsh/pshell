@@ -846,8 +846,7 @@ var ChineseMessages = Messages{
 	ClipboardTransferOutImageFmt:   "这会把本机剪贴板中的图片发送到 %s。确认后才传输。",
 	ClipboardTransferOutFilesFmt:   "这会把本机剪贴板中的 %d 个文件/文件夹提供给 %s。确认后才传输。",
 	ClipboardTransferInTextFmt:     "%s 想把远端剪贴板中的文本写入你的本机剪贴板。确认后才写入。",
-	ClipboardTransferInImageFmt:    "%s 想把远端剪贴板中的图片写入你的本机剪贴板。确认后才写入。",
-	ClipboardTransferInFilesFmt:    "%s 想把远端剪贴板中的 %d 个文件/文件夹放到你的本机剪贴板。确认后才写入。",
+	ClipboardTransferInFilesFmt:    "%s 想把远端剪贴板中的文件放到你的本机剪贴板。确认后才写入。",
 	ClipboardTransferBlocked:       "已阻止剪贴板传输",
 	ClipboardRemoteLabel:           "远端桌面",
 

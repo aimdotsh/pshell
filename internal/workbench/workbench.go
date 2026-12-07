@@ -1169,7 +1169,7 @@ type State struct {
 	keyPassphraseDescription    string
 	keyPassphraseInput          dialogField
 	clipboardRequest            remoteClipboardRequest
-	desktopClipboard            desktopClipboardPrompt
+	desktopClipboard            []desktopClipboardPrompt
 	autofillRules               autofillUI
 	credentialForm              credentialUI
 	proxyProfileForm            proxyProfileUI
@@ -2400,10 +2400,23 @@ func (state *State) openNewWindow() {
 
 // closeSession ends a tab: its connection and shell are released and the
 // neighbouring tab, or the host list when it was the last, takes over.
+// setActiveSession records the session the user is working in. A transfer asked
+// for another session is revoked with it: the user is no longer there to
+// answer it.
+func (state *State) setActiveSession(id uint32) {
+	if state.activeSessionID == id {
+		return
+	}
+	state.activeSessionID = id
+	state.removeDesktopClipboardOtherSessions(id)
+}
+
 func (state *State) closeSession(id uint32) {
 	// The tab may be the last live one: after it is gone the watcher has
 	// nothing left to report on.
 	defer state.syncLinkWatch()
+	// A transfer asked for this session is revoked with it.
+	state.removeDesktopClipboardSession(id, desktopClipboardDiscard)
 	if workspace, _, ok := state.deck.PaneForSession(layoutcore.SessionID(id)); ok &&
 		state.deck.Locked(workspace) && len(state.deck.Panes(workspace, nil)) == 1 {
 		state.askCloseLockedTab(workspace)
@@ -2474,11 +2487,11 @@ func (state *State) closeSession(id uint32) {
 		return
 	}
 	if len(state.sessions) == 0 {
-		state.activeSessionID = 0
+		state.setActiveSession(0)
 		state.setActiveSection(sectionHosts)
 		return
 	}
-	state.activeSessionID = state.sessions[min(index, len(state.sessions)-1)].ID
+	state.setActiveSession(state.sessions[min(index, len(state.sessions)-1)].ID)
 }
 
 func (state *State) closeActivePane() {
@@ -3708,7 +3721,7 @@ func (state *State) createHostSessionWithConnection(host Host, address string, c
 		return nil
 	}
 	session.setStartDirectory(directory)
-	state.activeSessionID = session.ID
+	state.setActiveSession(session.ID)
 	state.setActiveSection(sectionTerminal)
 	state.status = state.messages.StatusOpened + session.Title
 	if conn == nil {
@@ -3739,7 +3752,7 @@ func (state *State) bindWorkspaceSession(workspaceID layoutcore.WorkspaceID, pan
 	if session == nil {
 		return nil
 	}
-	state.activeSessionID = session.ID
+	state.setActiveSession(session.ID)
 	state.setActiveSection(sectionTerminal)
 	state.status = state.messages.StatusOpened + session.Title
 	return session

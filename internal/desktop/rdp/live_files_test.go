@@ -273,6 +273,12 @@ func TestLiveFilesCopiedOnTheServerArriveHere(t *testing.T) {
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		pump(t, session, view, 2*time.Second, func() bool { return false })
+		// The session announces the remote's formats; the content is read only
+		// when the caller asks for it, as the workbench does after the user
+		// allowed the transfer.
+		if _, hasFiles, _, ok := session.ClipboardAnnouncement(); ok && hasFiles {
+			session.PullRemoteClipboardFiles(false)
+		}
 		if files, ok := session.RemoteFiles(); ok {
 			received = files
 			break
@@ -359,6 +365,12 @@ func TestLiveTextCopiedOnTheServerArrivesHere(t *testing.T) {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		pump(t, session, view, time.Second, func() bool { return false })
+		// The session announces the remote's formats; the text is read only
+		// when the caller asks for it, as the workbench does after the user
+		// allowed the transfer.
+		if hasText, _, _, ok := session.ClipboardAnnouncement(); ok && hasText {
+			session.PullRemoteClipboardText()
+		}
 		if text, ok := session.RemoteClipboard(); ok && text == want {
 			got = text
 			break

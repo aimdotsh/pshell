@@ -8,6 +8,7 @@ import (
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"pshell/internal/desktop"
 )
 
 // A remote desktop's clipboard may carry data in both directions, and the host
@@ -22,8 +23,8 @@ import (
 //
 // A paste or a file drop is the user asking for that transfer, so it needs no
 // separate question. Only the transfers a session starts by itself (a changed
-// local clipboard offered on a click, a remote clipboard arriving) are deferred
-// here until the user allows them.
+// local clipboard offered on a click, a remote clipboard announced by a backend
+// that waits to be asked) are deferred here until the user allows them.
 
 type desktopClipboardDirection uint8
 
@@ -40,56 +41,154 @@ const (
 	desktopClipboardFiles
 )
 
+// maxDesktopClipboardPrompts bounds the questions one window keeps. A newer
+// transfer for a session replaces that session's waiting question; on overflow
+// the oldest question is dropped. Each removed question runs its cleanup, so a
+// refused or replaced transfer releases whatever it held.
+const maxDesktopClipboardPrompts = 4
+
 // desktopClipboardPrompt is one cross-boundary transfer waiting for the user's
-// answer. approve runs only when the user allows it; decline runs when the user
-// cancels, closes or dismisses the dialog, so a refusal can record what it
-// refused and keep an automatic offer from asking again and again.
+// answer. It is bound to the session and to that session's sharing version, so
+// switching away, disconnecting or toggling sharing can revoke it.
+//
+// approve runs only when the user allows it. decline runs when the user refuses
+// it (cancel, close, dismiss). cleanup runs whenever the question goes away for
+// any reason, so a replaced or expired transfer can release data.
 type desktopClipboardPrompt struct {
-	pending     bool
-	direction   desktopClipboardDirection
-	kind        desktopClipboardKind
-	description string
-	preview     string
-	approve     func()
-	decline     func()
+	sessionID    uint32
+	shareVersion uint64
+	direction    desktopClipboardDirection
+	kind         desktopClipboardKind
+	description  string
+	preview      string
+	approve      func()
+	decline      func()
+	cleanup      func()
 }
 
-// askDesktopClipboard shows a transfer for the user to allow or cancel. Only one
-// question is asked at a time: while it is open, another transfer is held back
-// (the pending flag also keeps a click from queuing the same transfer over and
-// over).
-func (state *State) askDesktopClipboard(prompt desktopClipboardPrompt) {
-	if state.desktopClipboard.pending {
-		return
+type desktopClipboardRemove uint8
+
+const (
+	desktopClipboardApprove desktopClipboardRemove = iota // answered yes: no refusal cleanup
+	desktopClipboardRefuse                                // answered no
+	desktopClipboardDiscard                               // invalidated or replaced
+)
+
+// currentDesktopClipboard is the question being shown, or nil.
+func (state *State) currentDesktopClipboard() *desktopClipboardPrompt {
+	if len(state.desktopClipboard) == 0 {
+		return nil
 	}
-	prompt.pending = true
-	state.desktopClipboard = prompt
+	return &state.desktopClipboard[0]
+}
+
+// askDesktopClipboard queues a transfer for the user. A newer transfer for the
+// same session replaces the earlier one (latest wins), and the queue is bounded;
+// both removals run the replaced question's cleanup.
+func (state *State) askDesktopClipboard(prompt desktopClipboardPrompt) {
+	if prompt.sessionID != 0 {
+		state.removeDesktopClipboardSession(prompt.sessionID, desktopClipboardDiscard)
+	}
+	for len(state.desktopClipboard) >= maxDesktopClipboardPrompts {
+		state.removeDesktopClipboardAt(0, desktopClipboardDiscard)
+	}
+	state.desktopClipboard = append(state.desktopClipboard, prompt)
 	state.showNextPrompt()
 }
 
-// clickDesktopClipboard answers the pending transfer. Allow applies it; cancel,
-// close and dismiss refuse it. Silence never means allow.
-func (state *State) clickDesktopClipboard(id gfx.ID) {
-	prompt := state.desktopClipboard
-	if !prompt.pending {
+// removeDesktopClipboardAt removes one question and runs the cleanup its removal
+// calls for. When it was the question on screen, the modal is closed so the next
+// one can be shown.
+func (state *State) removeDesktopClipboardAt(index int, reason desktopClipboardRemove) {
+	if index < 0 || index >= len(state.desktopClipboard) {
 		return
 	}
-	var run func()
+	prompt := state.desktopClipboard[index]
+	state.desktopClipboard = append(state.desktopClipboard[:index], state.desktopClipboard[index+1:]...)
+	if reason != desktopClipboardApprove && prompt.decline != nil {
+		prompt.decline()
+	}
+	if prompt.cleanup != nil {
+		prompt.cleanup()
+	}
+	if index == 0 && state.modal == modalDesktopClipboard {
+		state.modal = modalNone
+		state.modalSession = 0
+	}
+}
+
+// removeDesktopClipboardSession removes every question waiting for one session.
+func (state *State) removeDesktopClipboardSession(sessionID uint32, reason desktopClipboardRemove) {
+	if sessionID == 0 {
+		return
+	}
+	for index := len(state.desktopClipboard) - 1; index >= 0; index-- {
+		if state.desktopClipboard[index].sessionID == sessionID {
+			state.removeDesktopClipboardAt(index, reason)
+		}
+	}
+}
+
+// removeDesktopClipboardOtherSessions removes the questions waiting for other
+// sessions: the user moved to another session, so those transfers are not asked
+// about here any more.
+func (state *State) removeDesktopClipboardOtherSessions(sessionID uint32) {
+	for index := len(state.desktopClipboard) - 1; index >= 0; index-- {
+		if state.desktopClipboard[index].sessionID != sessionID {
+			state.removeDesktopClipboardAt(index, desktopClipboardDiscard)
+		}
+	}
+}
+
+// cancelDesktopClipboardPrompt discards the question on screen, as a generic
+// dialog close does. Its cleanup still runs.
+func (state *State) cancelDesktopClipboardPrompt() {
+	if len(state.desktopClipboard) > 0 {
+		state.removeDesktopClipboardAt(0, desktopClipboardDiscard)
+	}
+}
+
+// pruneDesktopClipboard removes questions whose session ended, lost sharing, or
+// changed its sharing version since the question was asked.
+func (state *State) pruneDesktopClipboard() {
+	for index := len(state.desktopClipboard) - 1; index >= 0; index-- {
+		if !state.desktopClipboardPromptValid(&state.desktopClipboard[index]) {
+			state.removeDesktopClipboardAt(index, desktopClipboardDiscard)
+		}
+	}
+}
+
+func (state *State) desktopClipboardPromptValid(prompt *desktopClipboardPrompt) bool {
+	if prompt.sessionID == 0 {
+		// A view a test made without a session is not tied to one.
+		return true
+	}
+	session, ok := state.sessionByIDPointer(prompt.sessionID)
+	if !ok || session.desk == nil {
+		return false
+	}
+	return !session.desk.ended && session.desk.clipboard && session.desk.clipboardVersion == prompt.shareVersion
+}
+
+// clickDesktopClipboard answers the question on screen. Allow applies it; cancel,
+// close and dismiss refuse it. Silence never means allow.
+func (state *State) clickDesktopClipboard(id gfx.ID) {
+	if len(state.desktopClipboard) == 0 {
+		return
+	}
+	reason := desktopClipboardRefuse
 	switch id {
 	case hitClipboardAllow:
-		run = prompt.approve
+		reason = desktopClipboardApprove
 	case hitClipboardCancel, hitClipboardClose, hitClipboardDismiss:
-		run = prompt.decline
 		state.status = state.messages.ClipboardTransferBlocked
 	default:
 		return
 	}
-	// Clear the question before closing it, so the request cannot be shown or
-	// answered twice.
-	state.desktopClipboard = desktopClipboardPrompt{}
-	state.closeModal()
-	if run != nil {
-		run()
+	approve := state.desktopClipboard[0].approve
+	state.removeDesktopClipboardAt(0, reason)
+	if reason == desktopClipboardApprove && approve != nil {
+		approve()
 	}
 	state.showNextPrompt()
 }
@@ -97,17 +196,31 @@ func (state *State) clickDesktopClipboard(id gfx.ID) {
 // desktopViewAddress names the session a view belongs to, for the dialog. A
 // view a test made on its own has no session, and the generic label is used.
 func (state *State) desktopViewAddress(view *desktopView) string {
+	if session, ok := state.desktopViewSession(view); ok {
+		return session.Address
+	}
+	return ""
+}
+
+func (state *State) desktopViewSession(view *desktopView) (*Session, bool) {
 	for index := range state.sessions {
 		if state.sessions[index].desk == view {
-			return state.sessions[index].Address
+			return &state.sessions[index], true
 		}
 	}
 	for _, source := range state.dashboard.sources {
 		if source.session.desk == view {
-			return source.session.Address
+			return &source.session, true
 		}
 	}
-	return ""
+	return nil, false
+}
+
+func (state *State) desktopViewSessionID(view *desktopView) uint32 {
+	if session, ok := state.desktopViewSession(view); ok {
+		return session.ID
+	}
+	return view.sessionID
 }
 
 // desktopClipboardDescription describes a transfer for its dialog.
@@ -128,10 +241,10 @@ func (state *State) desktopClipboardDescription(direction desktopClipboardDirect
 		}
 	case desktopClipboardIn:
 		switch kind {
-		case desktopClipboardImage:
-			return fmt.Sprintf(m.ClipboardTransferInImageFmt, address)
 		case desktopClipboardFiles:
-			return fmt.Sprintf(m.ClipboardTransferInFilesFmt, address, count)
+			// The count is not known before the remote's list is read, and the
+			// list is read only after the user allowed it.
+			return fmt.Sprintf(m.ClipboardTransferInFilesFmt, address)
 		default:
 			return fmt.Sprintf(m.ClipboardTransferInTextFmt, address)
 		}
@@ -139,24 +252,47 @@ func (state *State) desktopClipboardDescription(direction desktopClipboardDirect
 	return ""
 }
 
-// declareDesktopClipboardDialog draws the confirmation. It offers only one
+// releaseRemoteFileState lets go of the remote files this side was holding: a
+// promised list, a download in progress, and any pull approval not yet applied.
+// It is called when the sharing switch goes off, when a session ends, and when a
+// newer remote clipboard replaces the one a pull was approved for.
+func (state *State) releaseRemoteFileState(view *desktopView) {
+	view.textPullApproved = false
+	view.filesPullApproved = false
+	if view.files.promised {
+		if lister, ok := view.session.(desktop.FileLister); ok {
+			lister.ReleaseRemoteFileList(view.files.promiseVersion)
+		}
+		view.files.promised = false
+	}
+	if receiver, ok := view.session.(desktop.FileReceiver); ok && view.files.isReceiving {
+		receiver.CancelReceivingFiles()
+		view.files.isReceiving = false
+	}
+}
+
+// declareDesktopClipboardDialog draws the question on screen. It offers only one
 // answer besides cancel: a standing grant would let later transfers cross
 // without being seen, which is what this dialog exists to prevent.
 func (state *State) declareDesktopClipboardDialog(c ui.C) {
+	prompt := state.currentDesktopClipboard()
+	if prompt == nil {
+		return
+	}
 	messages, palette := state.messages, state.pal
 	viewport := dialogViewport(c)
-	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 560, state.desktopClipboard.description, 66) // the preview box
+	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 560, prompt.description, 66) // the preview box
 	dialog := ui.Dialog(c, ui.DialogSpec{
-		Title: messages.ClipboardTransferTitle, Description: state.desktopClipboard.description,
+		Title: messages.ClipboardTransferTitle, Description: prompt.description,
 		Width: 560, Height: height, Layer: dialogLayer,
 		Scope: dialogScope, DismissID: hitClipboardDismiss, CloseID: hitClipboardClose, InitialFocusID: hitClipboardCancel,
 	})
-	if state.desktopClipboard.preview != "" {
+	if prompt.preview != "" {
 		dialog.Body(func() {
 			ui.Column(c).Fill().Children(func() {
 				ui.Row(c).Height(58).Shrink(0).Items(ui.Center).PadX(11).MarginSides(8, 0, 0, 0).
 					Border(1, palette.line).Background(palette.surface).Radius(radius.control).Children(func() {
-					ui.Text(c, state.desktopClipboard.preview).FontSize(metrics.FontSizeS).Color(palette.text)
+					ui.Text(c, prompt.preview).FontSize(metrics.FontSizeS).Color(palette.text)
 				})
 			})
 		})

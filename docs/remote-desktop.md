@@ -72,6 +72,23 @@ type Session interface {
   leaves both clipboards as they were. The host switch is a saved preference, and
   the protocol's own acknowledgement is not the user's answer: neither replaces
   the dialog (`internal/workbench/desktop_clipboard_confirm.go`).
+* A remote desktop that can wait to be asked (RDP) announces its clipboard's
+  formats and reads nothing until the user allowed the transfer: the text is not
+  fetched, and the files are neither listed nor downloaded, before the answer. A
+  refusal therefore leaves the remote's data on the server, and the list is let
+  go when the transfer is refused or replaced.
+* A question is bound to its session and to that session's sharing state:
+  switching to another session, ending the connection, turning the sharing
+  switch off, or closing the dialog takes it away instead of leaving it waiting.
+  A newer update of the same session replaces the older question, and the window
+  keeps only a few of them.
+* A paste is the user asking for that transfer: the paste shortcut, the menu
+  entry, the platform's own paste event and a drop of files on the picture send
+  the content without a second question. A physical Ctrl+V or Cmd+V sends the
+  paste key once, and only after the files or the picture are on the remote
+  clipboard; a refused or failed offer sends no key at all, so the remote never
+  pastes what it held before. With sharing off the clipboard does not cross and
+  a fresh local copy is typed on the remote instead, as before.
 * Passwords are asked through `Options.AskPassword` during the handshake, on the
   same connection. RealVNC system accounts use `Options.AskCredentials` after
   server-key verification. The ordinary password dialog supports vault autofill

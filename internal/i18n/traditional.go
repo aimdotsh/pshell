@@ -846,8 +846,7 @@ var TraditionalMessages = Messages{
 	ClipboardTransferOutImageFmt:   "這會把本機剪貼簿中的圖片傳送到 %s。確認後才傳輸。",
 	ClipboardTransferOutFilesFmt:   "這會把本機剪貼簿中的 %d 個檔案/資料夾提供給 %s。確認後才傳輸。",
 	ClipboardTransferInTextFmt:     "%s 想把遠端剪貼簿中的文字寫入你的本機剪貼簿。確認後才寫入。",
-	ClipboardTransferInImageFmt:    "%s 想把遠端剪貼簿中的圖片寫入你的本機剪貼簿。確認後才寫入。",
-	ClipboardTransferInFilesFmt:    "%s 想把遠端剪貼簿中的 %d 個檔案/資料夾放到你的本機剪貼簿。確認後才寫入。",
+	ClipboardTransferInFilesFmt:    "%s 想把遠端剪貼簿中的檔案放到你的本機剪貼簿。確認後才寫入。",
 	ClipboardTransferBlocked:       "已阻止剪貼簿傳輸",
 	ClipboardRemoteLabel:           "遠端桌面",
 

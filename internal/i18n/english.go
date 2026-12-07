@@ -846,8 +846,7 @@ var EnglishMessages = Messages{
 	ClipboardTransferOutImageFmt:   "This will send the picture on your local clipboard to %s. Nothing is sent unless you allow it.",
 	ClipboardTransferOutFilesFmt:   "This will offer %d file(s) or folder(s) from your local clipboard to %s. Nothing is sent unless you allow it.",
 	ClipboardTransferInTextFmt:     "%s wants to write its clipboard text to your local clipboard. Nothing is written unless you allow it.",
-	ClipboardTransferInImageFmt:    "%s wants to write its clipboard picture to your local clipboard. Nothing is written unless you allow it.",
-	ClipboardTransferInFilesFmt:    "%s wants to put %d file(s) or folder(s) from its clipboard on your local clipboard. Nothing is written unless you allow it.",
+	ClipboardTransferInFilesFmt:    "%s wants to put the files on its clipboard on your local clipboard. Nothing is written unless you allow it.",
 	ClipboardTransferBlocked:       "Clipboard transfer blocked",
 	ClipboardRemoteLabel:           "the remote desktop",
 

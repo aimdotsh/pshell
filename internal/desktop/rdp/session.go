@@ -76,6 +76,11 @@ type Session struct {
 	hasText     bool
 	remoteFiles desktop.ReceivedFiles
 	hasFiles    bool
+	// announcement is the remote clipboard's latest format list, waiting for the
+	// workbench to confirm the transfer before any content is read.
+	announcement    clipboardAnnouncement
+	hasAnnouncement bool
+	announcementSeq uint64
 	// remoteFileList is the server's file list when the caller reads it on
 	// demand instead of downloading it, and hasFileList says one arrived.
 	remoteFileList desktop.ClipboardFileList
@@ -118,9 +123,17 @@ var _ desktop.Session = (*Session)(nil)
 var _ desktop.LevelsAdjuster = (*Session)(nil)
 var _ desktop.ClipboardAdjuster = (*Session)(nil)
 var _ desktop.SyncedClipboard = (*Session)(nil)
+var _ desktop.ClipboardPuller = (*Session)(nil)
 var _ desktop.ScreenCapturer = (*Session)(nil)
 var _ desktop.FileReceiver = (*Session)(nil)
 var _ desktop.FileLister = (*Session)(nil)
+
+// clipboardAnnouncement is one remote clipboard format list waiting for the
+// workbench to confirm what to read.
+type clipboardAnnouncement struct {
+	hasText, hasFiles bool
+	version           uint64
+}
 
 // CaptureScreen 从 RDP 客户端帧缓冲读取当前完整画面副本，并在启用显示色阶模式时同步应用映射。
 func (session *Session) CaptureScreen() (width, height int, bgra []byte, err error) {
@@ -339,18 +352,19 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	client.OnNetworkRTTChanged(session.wake)
 	client.OnDisconnect(func(err error) { session.finish(err) })
 	client.SetClipboardEnabled(opts.Clipboard)
+	// A format list is only an announcement: its content is read when the
+	// workbench has confirmed the transfer and asks for it (ClipboardPuller), so
+	// a refusal never reads text or starts a file download.
 	client.OnClipboardUpdate(func(hasText, _, hasFiles bool) {
 		if !session.clipboardEnabled() {
 			return
 		}
-		switch {
-		case hasFiles && opts.DeferClipboardFiles:
-			_ = client.RequestClipboardFileList()
-		case hasFiles:
-			_ = client.RequestClipboardFiles()
-		case hasText:
-			_ = client.RequestClipboard()
-		}
+		session.mu.Lock()
+		session.announcementSeq++
+		session.announcement = clipboardAnnouncement{hasText: hasText, hasFiles: hasFiles, version: session.announcementSeq}
+		session.hasAnnouncement = true
+		session.mu.Unlock()
+		session.wake()
 	})
 	client.OnClipboardText(func(text string) {
 		if !session.clipboardEnabled() {
@@ -711,6 +725,42 @@ func (session *Session) RemoteClipboard() (string, bool) {
 	return text, ok
 }
 
+// ClipboardAnnouncement returns the format list announced since the previous
+// call. Reading it does not read the clipboard: the caller confirms first, then
+// asks for the text or the files.
+func (session *Session) ClipboardAnnouncement() (hasText, hasFiles bool, version uint64, ok bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	if !session.hasAnnouncement {
+		return false, false, 0, false
+	}
+	announcement := session.announcement
+	session.hasAnnouncement = false
+	return announcement.hasText, announcement.hasFiles, announcement.version, true
+}
+
+// PullRemoteClipboardText requests the text of the current remote clipboard. It
+// is called only after the user allowed the transfer.
+func (session *Session) PullRemoteClipboardText() {
+	if !session.clipboardEnabled() {
+		return
+	}
+	_ = session.client.RequestClipboard()
+}
+
+// PullRemoteClipboardFiles requests the files of the current remote clipboard.
+// deferred asks only for the file list, to be read on demand or downloaded.
+func (session *Session) PullRemoteClipboardFiles(deferred bool) {
+	if !session.clipboardEnabled() {
+		return
+	}
+	if deferred {
+		_ = session.client.RequestClipboardFileList()
+		return
+	}
+	_ = session.client.RequestClipboardFiles()
+}
+
 // RemoteFiles returns the files the server's clipboard delivered since the
 // previous call (see desktop.FileReceiver).
 func (session *Session) RemoteFiles() (desktop.ReceivedFiles, bool) {
@@ -818,6 +868,8 @@ func (session *Session) SetClipboardSharing(enabled bool) {
 	session.opts.Clipboard = enabled
 	if !enabled {
 		session.remote, session.hasText = "", false
+		session.announcement, session.hasAnnouncement = clipboardAnnouncement{}, false
+		session.remoteFiles, session.hasFiles = desktop.ReceivedFiles{}, false
 	}
 	session.mu.Unlock()
 	session.client.SetClipboardEnabled(enabled)

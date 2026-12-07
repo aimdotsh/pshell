@@ -386,6 +386,26 @@ type SyncedClipboard interface {
 	ClipboardReady() bool
 }
 
+// ClipboardPuller is a backend that announces the remote clipboard's formats and
+// waits to be asked for their content, so a transfer can be confirmed before any
+// payload is read. ClipboardAnnouncement consumes the latest announcement;
+// PullRemoteClipboardText and PullRemoteClipboardFiles then start the read the
+// workbench asked for. A backend that does not implement it delivers the content
+// in its own callbacks, and the workbench can only confirm before writing it
+// locally.
+type ClipboardPuller interface {
+	Session
+	// ClipboardAnnouncement reports the formats announced since the last call and
+	// a version that changes with each announcement. ok is false when none is
+	// waiting.
+	ClipboardAnnouncement() (hasText, hasFiles bool, version uint64, ok bool)
+	// PullRemoteClipboardText requests the current clipboard text.
+	PullRemoteClipboardText()
+	// PullRemoteClipboardFiles requests the current clipboard's files; deferred
+	// asks for the file list alone (see FileLister) instead of downloading them.
+	PullRemoteClipboardFiles(deferred bool)
+}
+
 // LatencySource reports the remote server's last network RTT measurement.
 // A zero timestamp means the server has not supplied a measurement.
 type LatencySource interface {
@@ -461,12 +481,6 @@ type Options struct {
 	// Clipboard allows the clipboard to cross in both directions. Off, the
 	// backend neither sends the local clipboard nor keeps the remote's.
 	Clipboard bool
-	// DeferClipboardFiles asks a backend whose protocol can do it to deliver
-	// the remote clipboard's file list without its content, so a local paste
-	// reads the content later (see FileLister). A backend that cannot leaves it
-	// false and downloads as usual; the workbench only asks where the platform
-	// can put promised files on the clipboard.
-	DeferClipboardFiles bool
 	// Audio plays the remote system's sound on this computer's default output
 	// device. Off, the backend asks the server for no audio at all. A machine
 	// whose device cannot be opened, or whose server offers no PCM format,

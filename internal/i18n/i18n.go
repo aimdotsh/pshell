@@ -864,7 +864,6 @@ type Messages struct {
 	ClipboardTransferOutImageFmt string
 	ClipboardTransferOutFilesFmt string
 	ClipboardTransferInTextFmt   string
-	ClipboardTransferInImageFmt  string
 	ClipboardTransferInFilesFmt  string
 	ClipboardTransferBlocked     string
 	ClipboardRemoteLabel         string
