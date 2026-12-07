@@ -391,14 +391,27 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 	readPointerEvent := func() (x, y int, buttons uint8) {
 		t.Helper()
 		var msg [6]byte
-		server.SetReadDeadline(time.Now().Add(time.Second))
-		if _, err := io.ReadFull(server, msg[:]); err != nil {
-			t.Fatalf("read pointer event: %v", err)
+		for {
+			server.SetReadDeadline(time.Now().Add(time.Second))
+			if _, err := io.ReadFull(server, msg[:]); err != nil {
+				t.Fatalf("read pointer event: %v", err)
+			}
+			if msg[0] == 5 {
+				return int(binary.BigEndian.Uint16(msg[2:])), int(binary.BigEndian.Uint16(msg[4:])), msg[1]
+			}
+			// A handshake message the session flushed late (its SetPixelFormat
+			// or SetEncodings can land here, after the update request the test
+			// already read) precedes the pointer event; skip it whole.
+			skip := map[byte]int{0: 19, 2: -1, 3: 9, 4: 7}[msg[0]]
+			switch {
+			case skip > 0:
+				io.ReadFull(server, make([]byte, skip))
+			case skip < 0: // SetEncodings: 4 bytes per encoding, counted in the header
+				io.ReadFull(server, make([]byte, 4*int(binary.BigEndian.Uint16(msg[4:6]))))
+			default:
+				t.Fatalf("message type = %d, want 5 (PointerEvent)", msg[0])
+			}
 		}
-		if msg[0] != 5 {
-			t.Fatalf("message type = %d, want 5 (PointerEvent)", msg[0])
-		}
-		return int(binary.BigEndian.Uint16(msg[2:])), int(binary.BigEndian.Uint16(msg[4:])), msg[1]
 	}
 
 	// 1. Send first pointer event
