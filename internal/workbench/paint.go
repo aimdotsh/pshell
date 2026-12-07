@@ -3373,6 +3373,11 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 					// icon value and the proxy summary on VNC, RDP and Telnet.
 					b.proxy = state.declareHostProxyRow(c)
 				}
+				// The notes field is its own multi-line row: a remark may run
+				// several lines, and the form scrolls the rest.
+				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
+				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
+					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				if ssh || vncHost {
 					b.jump = state.declareHostJumpRow(c)
 				}
@@ -3420,13 +3425,6 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 						})
 					}
 				}
-				// The notes field is its own multi-line row, and it is the last
-				// row of the form: the advanced section is laid out in a slot of
-				// its own height, and a row above it would push its last rows
-				// out of a short window.
-				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
-				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
-					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				// The choices are declared after the rows they sit in: the frame that
 				// delivers a click lays out what it did before it, the choice writes
 				// its value at the end, and the next frame draws it.
