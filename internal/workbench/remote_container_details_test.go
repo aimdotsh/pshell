@@ -154,7 +154,7 @@ func TestContainerDetailsLoadsSelectableEnvironment(t *testing.T) {
 
 func TestContainerDetailsReportsEnvironmentFailureAndClosesWithEscape(t *testing.T) {
 	state, server := openContainerDetailsForTest(t)
-	server.failures["docker inspect --format '{{json .Config.Env}}'"] = errors.New("exit status 1")
+	server.setFailure("docker inspect --format '{{json .Config.Env}}'", errors.New("exit status 1"))
 	clickRemoteToolsDetailTab(t, state, hitRemoteContainerDetailsEnvironment)
 	waitFor(t, state, func() bool { return !state.remote.containerDetails.loading })
 	if !state.remote.containerDetails.failed ||
@@ -169,13 +169,13 @@ func TestContainerDetailsReportsEnvironmentFailureAndClosesWithEscape(t *testing
 
 func TestContainerEnvironmentCanRetryAfterFailure(t *testing.T) {
 	state, server := openContainerDetailsForTest(t)
-	server.failures["docker inspect --format '{{json .Config.Env}}'"] = errors.New("exit status 1")
+	server.setFailure("docker inspect --format '{{json .Config.Env}}'", errors.New("exit status 1"))
 	clickRemoteToolsDetailTab(t, state, hitRemoteContainerDetailsEnvironment)
 	waitFor(t, state, func() bool { return !state.remote.containerDetails.loading })
 	if !state.remote.containerDetails.failed {
 		t.Fatal("first container environment read did not fail")
 	}
-	delete(server.failures, "docker inspect --format '{{json .Config.Env}}'")
+	server.setFailure("docker inspect --format '{{json .Config.Env}}'", nil)
 	clickRemoteToolsDetailTab(t, state, hitRemoteContainerDetailsEnvironment)
 	waitFor(t, state, func() bool {
 		return !state.remote.containerDetails.loading && !state.remote.containerDetails.failed

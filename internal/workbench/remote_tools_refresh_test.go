@@ -176,9 +176,7 @@ func TestRemoteAutoRefreshClockSchedulingAndMenuKeyboard(t *testing.T) {
 
 func TestRemoteDockerPlaceholderRecoversAndDoesNotHideOtherErrors(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.mu.Lock()
-	server.failures["docker ps"] = errors.New("exit status 127")
-	server.mu.Unlock()
+	server.setFailure("docker ps", errors.New("exit status 127"))
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabContainers)
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
@@ -255,9 +253,7 @@ func TestRemoteDockerPlaceholderRecoversAndDoesNotHideOtherErrors(t *testing.T) 
 	if state.remote.loading {
 		t.Fatal("returning from processes did not reuse the known Docker empty state")
 	}
-	server.mu.Lock()
-	delete(server.failures, "docker ps")
-	server.mu.Unlock()
+	server.setFailure("docker ps", nil)
 	clickRemoteToolsAction(t, state, hitRemoteRefresh)
 	waitFor(t, state, func() bool { return !state.remote.loading })
 	if state.remote.noDocker || len(state.remote.rows) != 2 {
@@ -455,9 +451,7 @@ func TestRemoteToolbarAndTableHeadersAcrossScales(t *testing.T) {
 				}
 				clickChoice(state.messages.Tools.RemoteAutoStop)
 				view.Driver().Advance(250 * time.Millisecond)
-				server.mu.Lock()
-				server.failures = map[string]error{"docker ps": errors.New("exit status 127")}
-				server.mu.Unlock()
+				server.setFailures(map[string]error{"docker ps": errors.New("exit status 127")})
 				clickChoice(state.messages.Tools.RemoteTabContainers)
 				settle()
 				if err := view.Screenshot(filepath.Join(dir, fmt.Sprintf("remote-docker-empty-%g.png", scale))); err != nil && !errors.Is(err, headless.ErrNoRenderer) {
@@ -535,17 +529,13 @@ func remoteContentHasText(canvas *gfx.Canvas, text string) bool {
 // so the next Docker tab probes again instead of reusing the empty state.
 func TestRemoteDockerRefreshFromAnotherTabProbesAgain(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.mu.Lock()
-	server.failures["docker ps"] = errors.New("exit status 127")
-	server.mu.Unlock()
+	server.setFailure("docker ps", errors.New("exit status 127"))
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabContainers)
 	waitFor(t, state, func() bool { return !state.remote.loading && state.remote.noDocker })
 
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabProcesses)
 	waitFor(t, state, func() bool { return !state.remote.loading })
-	server.mu.Lock()
-	delete(server.failures, "docker ps")
-	server.mu.Unlock()
+	server.setFailure("docker ps", nil)
 	clickRemoteToolsAction(t, state, hitRemoteRefresh)
 	waitFor(t, state, func() bool { return !state.remote.loading })
 
