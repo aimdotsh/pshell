@@ -84,3 +84,21 @@ func TestHostColumnSwitchesAreIndependent(t *testing.T) {
 		t.Fatal("a column switch is named by another column")
 	}
 }
+
+// The settings page offers the switches in a group of its own, named as the
+// columns they switch.
+func TestHostColumnSettingsGroupIsOnTheConnectionPage(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.activeSection = sectionSettings
+	state.settingsCategory = settingsConnection
+	_, texts := paintedTexts(state)
+	if !contains(texts, state.messages.HostList.Group) {
+		t.Fatalf("the settings page has no %q group: %v", state.messages.HostList.Group, texts)
+	}
+	for _, label := range []string{state.messages.HostList.ColumnAddress, state.messages.HostList.ColumnNotes,
+		state.messages.HostList.ColumnTags, state.messages.HostList.ColumnStatus} {
+		if !contains(texts, label) {
+			t.Fatalf("the settings page has no %q row", label)
+		}
+	}
+}

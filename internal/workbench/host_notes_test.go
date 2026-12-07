@@ -177,7 +177,16 @@ func TestHostListEllipsizesALongNotesLine(t *testing.T) {
 	if !strings.HasSuffix(line.Value, "…") {
 		t.Fatalf("the notes line %q does not end in an ellipsis", line.Value)
 	}
-	if line.Bounds.X+line.Bounds.Width > state.hostList.rowWidth-124 {
-		t.Fatalf("the notes line runs under the status: bounds %+v", line.Bounds)
+	var status gfx.Text
+	for _, text := range canvas.Texts() {
+		if strings.Contains(text.Value, "Not connected") {
+			status = text
+		}
+	}
+	if status.Bounds.X == 0 {
+		t.Fatal("the row has no status")
+	}
+	if line.Bounds.X+line.Bounds.Width > status.Bounds.X {
+		t.Fatalf("the notes line runs under the status: notes %+v status %+v", line.Bounds, status.Bounds)
 	}
 }

@@ -2458,6 +2458,9 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	)
 	leadWidth := float32(92) // the leading control, the system and the gaps before the name
 	indent := left
+	// hostTagsLeastRoom is the room the tag column keeps beside the protocol
+	// badge: the badge and one tag of a word fit in it.
+	const hostTagsLeastRoom = float32(110)
 	// A row too narrow to hold the name beside the status in words shows the
 	// light alone: the name is what the row is for.
 	statusWidth := statusLeast
@@ -2467,17 +2470,6 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	statusWords := statusWidth > lightWidth
 	statusStart := rowWidth - statusWidth - indent
 	tagsStart := max(rowWidth*0.65, float32(560))
-	// The notes column sits between the address and the tags, when it is on and
-	// the row still leaves the address room to say something. It takes its
-	// share out of the tags' start, so the address math downstream sees one
-	// narrower row rather than two competing claims.
-	notesWidth := float32(0)
-	if state.hostColumns.enabled(hostColumnNotes) {
-		if room := tagsStart - leadWidth - nameLeast - 68; room > 0 {
-			notesWidth = min(max(rowWidth*0.14, 110), min(room, 180))
-			tagsStart -= notesWidth
-		}
-	}
 	// The name column takes a fair share of the row on its own, but the address
 	// keeps its own share before the tag column: a long host name must not be
 	// cut short beside columns that have space to spare (#1064), and a masked
@@ -2487,6 +2479,27 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	addressStart := max(leadWidth+nameLeast+8, min(addressShare, min(tagsStart, statusStart)-8-addressTarget))
 	nameWidth := min(max(rowWidth*0.34, nameLeast), max(addressStart-leadWidth-8, nameLeast))
 	addressWidth := max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
+	// The notes column sits between the address and the tags, when it is on and
+	// the row still leaves the tags room. It takes its share out of the tags'
+	// start, so the name and the address keep the room they had.
+	notesWidth := float32(0)
+	if state.hostColumns.enabled(hostColumnNotes) {
+		start := addressStart + addressWidth + 8
+		width := min(max(rowWidth*0.12, 100), 160)
+		// The notes take the room the tags had, but only while the tags keep
+		// room for the protocol badge and one tag beside it: a row too narrow
+		// for that keeps the columns it had.
+		if statusStart-start-width-8 >= hostTagsLeastRoom {
+			notesWidth = width
+			tagsStart = start + width + 8
+		}
+	}
+	addressRoom := tagsStart - addressStart
+	if notesWidth > 0 {
+		// The notes take the room the address row used to keep beside the
+		// tags, so the address ends where it always did.
+		addressRoom = addressWidth
+	}
 	tagsWidth := min(rowWidth*0.18, statusStart-tagsStart-8)
 	status, _ := state.hostStatus(host)
 	checkMargin := 46 - 10 - components.CheckboxExtent(state.Theme())
@@ -2524,7 +2537,7 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 					}
 				})
 			})
-			ui.Row(c).Width(tagsStart - addressStart).Shrink(0).Children(func() {
+			ui.Row(c).Width(addressRoom).Shrink(0).Children(func() {
 				if addressWidth < 60 { // a sliver of an address says less than nothing
 					return
 				}
@@ -3326,11 +3339,6 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 					// icon value and the proxy summary on VNC, RDP and Telnet.
 					b.proxy = state.declareHostProxyRow(c)
 				}
-				// The notes field is its own multi-line row: a remark may run
-				// several lines, and the form scrolls the rest.
-				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
-				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
-					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				if ssh || vncHost {
 					b.jump = state.declareHostJumpRow(c)
 				}
@@ -3378,6 +3386,13 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 						})
 					}
 				}
+				// The notes field is its own multi-line row, and it is the last
+				// row of the form: the advanced section is laid out in a slot of
+				// its own height, and a row above it would push its last rows
+				// out of a short window.
+				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
+				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
+					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				// The choices are declared after the rows they sit in: the frame that
 				// delivers a click lays out what it did before it, the choice writes
 				// its value at the end, and the next frame draws it.
