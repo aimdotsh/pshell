@@ -158,6 +158,7 @@ type savedState struct {
 	SFTPOpenMode            string              `json:"sftp_open_mode,omitempty"`
 	FilePreviewMB           int                 `json:"file_preview_mb,omitempty"`
 	SFTPColumns             string              `json:"sftp_columns,omitempty"`
+	HostColumns             string              `json:"host_columns,omitempty"`
 	SFTPDownloadDirectory   string              `json:"sftp_download_directory,omitempty"`
 	SFTPTransferFilter      int                 `json:"sftp_transfer_filter,omitempty"`
 	DefaultEditor           string              `json:"default_editor,omitempty"` // this computer's editor for remote folders
@@ -312,16 +313,19 @@ type savedShortcut struct {
 }
 
 type savedHost struct {
-	Color   string   `json:"color,omitempty"`
-	ID      string   `json:"id"`
-	Label   string   `json:"label"`
-	Group   string   `json:"group,omitempty"`
-	Tags    []string `json:"tags,omitempty"`
-	Icon    string   `json:"icon,omitempty"`
-	Address string   `json:"address"`
-	User    string   `json:"user,omitempty"`
-	Port    uint16   `json:"port,omitempty"`
-	System  string   `json:"system,omitempty"`
+	Color string   `json:"color,omitempty"`
+	ID    string   `json:"id"`
+	Label string   `json:"label"`
+	Group string   `json:"group,omitempty"`
+	Tags  []string `json:"tags,omitempty"`
+	// Notes is the host's free-form remark, possibly several lines. Empty (or
+	// missing, in a record older than the field) is no note at all.
+	Notes   string `json:"notes,omitempty"`
+	Icon    string `json:"icon,omitempty"`
+	Address string `json:"address"`
+	User    string `json:"user,omitempty"`
+	Port    uint16 `json:"port,omitempty"`
+	System  string `json:"system,omitempty"`
 	savedTransport
 }
 
@@ -668,6 +672,7 @@ func (state *State) snapshot() savedState {
 		SFTPOpenMode:               state.sftpOpenMode.String(),
 		FilePreviewMB:              state.filePreviewMB,
 		SFTPColumns:                state.sftpColumns.String(),
+		HostColumns:                state.hostColumns.String(),
 		SFTPDownloadDirectory:      savedSFTPDownloadDirectory(state.sftpDownloadDirectory),
 		SFTPTransferFilter:         state.transfers.filter,
 		DefaultEditor:              string(state.defaultEditor),
@@ -763,7 +768,8 @@ func (state *State) snapshot() savedState {
 	saved.AgentHostMode = state.agentHostMode.saved()
 	for _, host := range state.hosts {
 		saved.Hosts = append(saved.Hosts, savedHost{
-			ID: host.CatalogID, Label: host.Label, Group: host.Group, Tags: splitHostTags(host), Icon: host.Icon.String(), Color: host.Color,
+			ID: host.CatalogID, Label: host.Label, Group: host.Group, Tags: splitHostTags(host), Notes: host.Notes,
+			Icon: host.Icon.String(), Color: host.Color,
 			Address: host.Address, User: host.User, Port: host.Port, System: host.System.String(),
 			savedTransport: host.transport(),
 		})

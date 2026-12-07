@@ -630,6 +630,8 @@ var TraditionalMessages = Messages{
 	FieldPort:                            "連接埠",
 	FieldTags:                            "標籤",
 	FieldTagsPlaceholder:                 "選擇或輸入標籤",
+	FieldNotes:                           "備註",
+	FieldNotesPlaceholder:                "為這台主機添加備註",
 	HostTagsEmpty:                        "暫無標籤，輸入即可建立",
 	HostGroupsEmpty:                      "暫無符合群組，輸入即可建立",
 	HostGroupCreatePrefix:                "建立群組：",

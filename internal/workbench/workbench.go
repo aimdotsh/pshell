@@ -91,6 +91,7 @@ var (
 	hitDialogEncoding          = tree.ID(shellHits, "dialog-encoding")
 	hitDialogPort              = tree.ID(shellHits, "dialog-port")
 	hitDialogTags              = tree.ID(shellHits, "dialog-tags")
+	hitDialogNotes             = tree.ID(shellHits, "dialog-notes")
 	hitDialogIcon              = tree.ID(shellHits, "dialog-icon")
 	hitHostKeyTrust            = tree.ID(shellHits, "host-key-trust")
 	hitHostKeyOnce             = tree.ID(shellHits, "host-key-once")
@@ -886,6 +887,8 @@ type State struct {
 	filePreviewMB   int
 	filePreviewEdit numberStepperEdit
 	sftpColumns     sftpColumnPreferences
+	// hostColumns keeps which columns the hosts list shows (see host_columns.go).
+	hostColumns hostColumnPreferences
 	// sftpTypeIcons is the system icon of each file extension, shared by every
 	// row and every listing. A nil map means none has been asked for yet.
 	sftpTypeIcons map[string]*fileIconSlot
@@ -1331,6 +1334,7 @@ func New(options Options) *State {
 		sftpParallel:          DefaultSFTPParallel,
 		filePreviewMB:         defaultFilePreviewMB,
 		sftpColumns:           defaultSFTPColumnPreferences(),
+		hostColumns:           defaultHostColumnPreferences(),
 		sftpDownloadDirectory: defaultDownloadDirectory(),
 		terminalClipboard:     defaultTerminalClipboard,
 		terminalIntense:       defaultTerminalIntense,
@@ -3151,7 +3155,7 @@ func isHostTagsTarget(id gfx.ID) bool {
 // isDialogField reports whether a hit is one of the New Host dialog's text fields.
 func isDialogField(id gfx.ID) bool {
 	switch id {
-	case hitDialogLabel, hitDialogAddress, hitDialogUser, hitDialogPassword, hitDialogPassphrase, hitDialogGroup, hitDialogPort, hitDialogTags,
+	case hitDialogLabel, hitDialogAddress, hitDialogUser, hitDialogPassword, hitDialogPassphrase, hitDialogGroup, hitDialogPort, hitDialogTags, hitDialogNotes,
 		hitDialogIdleInterval, hitDialogIdleCustomInput, hitDialogResolution, hitDialogSSHLogDir, hitDialogSSHLogName:
 		return true
 	}
@@ -3175,6 +3179,8 @@ func fieldForDialogHit(id gfx.ID) hostField {
 		return fieldGroup
 	case hitDialogTags:
 		return fieldTags
+	case hitDialogNotes:
+		return fieldNotes
 	case hitDialogIdleInterval:
 		return fieldIdleInterval
 	case hitDialogIdleCustomInput:

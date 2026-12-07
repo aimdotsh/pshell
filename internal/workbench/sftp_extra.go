@@ -649,6 +649,7 @@ func (state *State) restoreSFTPSettings(saved savedState) {
 		state.sftpPanelWidth = saved.SFTPPanelWidth
 	}
 	state.sftpColumns = restoreSFTPColumnPreferences(saved.SFTPColumns)
+	state.hostColumns = restoreHostColumnPreferences(saved.HostColumns)
 	state.sftpDownloadDirectory = restoreSFTPDownloadDirectory(saved.SFTPDownloadDirectory)
 	if saved.SFTPTransferFilter >= transferFilterAll && saved.SFTPTransferFilter < transferFilterCount {
 		state.transfers.filter = saved.SFTPTransferFilter

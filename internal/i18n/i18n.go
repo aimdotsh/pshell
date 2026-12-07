@@ -103,6 +103,8 @@ type Messages struct {
 	ProxyProfiles ProxyProfileMessages
 	// HostTags holds the host tag manager's texts; see host_tags.go.
 	HostTags HostTagMessages
+	// HostList holds the hosts list columns' texts; see host_list.go.
+	HostList HostListMessages
 	// History holds the command history's texts; see history.go.
 	History HistoryMessages
 	// SessionLogs holds the local session-log page's texts; see session_logs.go.
@@ -593,6 +595,8 @@ type Messages struct {
 	FieldPort                            string
 	FieldTags                            string
 	FieldTagsPlaceholder                 string
+	FieldNotes                           string
+	FieldNotesPlaceholder                string
 	HostTagsEmpty                        string
 	HostGroupsEmpty                      string
 	HostGroupCreatePrefix                string
@@ -1409,6 +1413,7 @@ func For(language Language) Messages {
 		messages.Credentials = chineseCredentials
 		messages.ProxyProfiles = chineseProxyProfiles
 		messages.HostTags = chineseHostTags
+		messages.HostList = chineseHostList
 		messages.History = chineseHistory
 		messages.Completion = chineseCompletion
 		messages.SSHSync = chineseSSHSync
@@ -1424,6 +1429,7 @@ func For(language Language) Messages {
 		messages.Credentials = traditionalCredentials
 		messages.ProxyProfiles = traditionalProxyProfiles
 		messages.HostTags = traditionalHostTags
+		messages.HostList = traditionalHostList
 		messages.History = traditionalHistory
 		messages.Completion = traditionalCompletion
 		messages.SSHSync = traditionalSSHSync
@@ -1439,6 +1445,7 @@ func For(language Language) Messages {
 		messages.Credentials = englishCredentials
 		messages.ProxyProfiles = englishProxyProfiles
 		messages.HostTags = englishHostTags
+		messages.HostList = englishHostList
 		messages.History = englishHistory
 		messages.Completion = englishCompletion
 		messages.SSHSync = englishSSHSync

@@ -2467,6 +2467,17 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	statusWords := statusWidth > lightWidth
 	statusStart := rowWidth - statusWidth - indent
 	tagsStart := max(rowWidth*0.65, float32(560))
+	// The notes column sits between the address and the tags, when it is on and
+	// the row still leaves the address room to say something. It takes its
+	// share out of the tags' start, so the address math downstream sees one
+	// narrower row rather than two competing claims.
+	notesWidth := float32(0)
+	if state.hostColumns.enabled(hostColumnNotes) {
+		if room := tagsStart - leadWidth - nameLeast - 68; room > 0 {
+			notesWidth = min(max(rowWidth*0.14, 110), min(room, 180))
+			tagsStart -= notesWidth
+		}
+	}
 	// The name column takes a fair share of the row on its own, but the address
 	// keeps its own share before the tag column: a long host name must not be
 	// cut short beside columns that have space to spare (#1064), and a masked
@@ -2523,6 +2534,14 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 					ui.Text(c, host.target).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(22).Width(addressWidth).Shrink(0).Ellipsis()
 				}
 			})
+			if notesWidth >= 60 {
+				// The whole remark, shown one line deep; the hover tip offers
+				// every line the column hides.
+				ui.Row(c).Width(notesWidth).Shrink(0).Children(func() {
+					ui.Text(c, host.Notes).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(22).
+						Width(notesWidth).Shrink(0).MaxLines(1).Ellipsis().EllipsisTooltip(true)
+				})
+			}
 			if showProtocol || tagCount > 0 {
 				ui.Row(c).Width(tagsRoom).Shrink(0).Gap(5).Items(ui.Center).Children(func() {
 					if showProtocol {
@@ -3307,6 +3326,11 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 					// icon value and the proxy summary on VNC, RDP and Telnet.
 					b.proxy = state.declareHostProxyRow(c)
 				}
+				// The notes field is its own multi-line row: a remark may run
+				// several lines, and the form scrolls the rest.
+				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
+				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
+					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				if ssh || vncHost {
 					b.jump = state.declareHostJumpRow(c)
 				}

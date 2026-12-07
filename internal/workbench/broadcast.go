@@ -446,6 +446,7 @@ func (state *State) clickTerminalTools(id gfx.ID) bool {
 	case state.clickCredentialSettings(id):
 	case state.clickProxyProfileSettings(id):
 	case state.clickHostTagSettings(id):
+	case state.clickHostColumnSettings(id):
 	case id == hitSettingsHighlightManage:
 		state.openRuleManager(ruleDeleteHighlight)
 	case id == hitSettingsAutofillManage:

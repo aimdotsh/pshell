@@ -34,6 +34,7 @@ type hostFormScroll struct {
 	// fieldIdleCustomInput are the probe's custom values.
 	fieldLabel, fieldAddress, fieldUser, fieldPassphrase, fieldPort dialogField
 	fieldIdleInterval, fieldIdleCustomInput                         dialogField
+	fieldNotes                                                      dialogField
 	fieldAlgoCustom, fieldLoginCommand, fieldOTP                    dialogField
 	fieldResolution                                                 dialogField
 	fieldSSHLogDir, fieldSSHLogName                                 dialogField
@@ -129,6 +130,7 @@ type hostFormChoiceIDs struct {
 // paints by hand and the Box each page Choice was declared in.
 type hostFormBody struct {
 	protocol, label, endpoint, group, tags, encoding       ui.Box
+	notes                                                  ui.Box
 	iconField, colorField, transfer, proxy, jump, advanced ui.Box
 	vncRows                                                ui.Box
 	flow, algo                                             ui.Box

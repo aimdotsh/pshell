@@ -630,6 +630,8 @@ var EnglishMessages = Messages{
 	FieldPort:                            "Port",
 	FieldTags:                            "Tags",
 	FieldTagsPlaceholder:                 "Select or create tags",
+	FieldNotes:                           "Notes",
+	FieldNotesPlaceholder:                "Add a note for this host",
 	HostTagsEmpty:                        "Type to create a tag",
 	HostGroupsEmpty:                      "Type to create a group",
 	HostGroupCreatePrefix:                "Create group: ",

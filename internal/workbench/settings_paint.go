@@ -529,6 +529,7 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
 		state.paintProxyProfileSettings(page)
 		state.paintSSHSyncSettings(page)
 		state.paintHostTagSettings(page)
+		state.paintHostColumnSettings(page)
 	})
 }
 
