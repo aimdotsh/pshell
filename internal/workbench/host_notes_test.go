@@ -191,20 +191,28 @@ func TestHostListEllipsizesALongNotesLine(t *testing.T) {
 	}
 }
 
+// notesNarrowCase builds a fresh state for one switch combination, so the
+// cases never inherit each other's switches.
+func notesNarrowCase(t *testing.T, hidden hostColumnKey) *State {
+	t.Helper()
+	state := newTestState(t, testOptions(t))
+	state.hosts[0].Notes = testNotesFull
+	switch hidden {
+	case hostColumnTags:
+		state.Click(hitSettingsHostColumnTags)
+	case hostColumnProtocol:
+		state.Click(hitSettingsHostColumnProtocol)
+	}
+	return state
+}
+
 // The notes column survives the narrowest window the app supports, with the
 // badge columns shown and with each of them switched off, and its hover tip
 // still offers the whole remark.
 func TestHostListKeepsTheNotesColumnAtTheNarrowestWindow(t *testing.T) {
-	state := newTestState(t, testOptions(t))
-	state.hosts[0].Notes = testNotesFull
 	narrow := gfx.Size{Width: MinimumWindowWidth, Height: 900}
 	for _, hidden := range []hostColumnKey{0, hostColumnTags, hostColumnProtocol} {
-		switch hidden {
-		case hostColumnTags:
-			state.Click(hitSettingsHostColumnTags)
-		case hostColumnProtocol:
-			state.Click(hitSettingsHostColumnProtocol)
-		}
+		state := notesNarrowCase(t, hidden)
 		canvas, texts := paintAt(state, narrow)
 		if !contains(texts, testNotesFirstLine) {
 			t.Fatalf("the narrow list lost the notes column (hidden switch %v)", hidden)
@@ -223,5 +231,38 @@ func TestHostListKeepsTheNotesColumnAtTheNarrowestWindow(t *testing.T) {
 		if hint.Text != testNotesFull {
 			t.Fatalf("hovering the narrow notes line gives %q, want the whole remark (hidden switch %v)", hint.Text, hidden)
 		}
+	}
+}
+
+// The group tree beside the list takes its widest supported pane at the
+// narrowest window: the list's rows are then at their narrowest, and the
+// notes column with its hover tip survives them.
+func TestHostListKeepsTheNotesColumnBesideTheWidestGroupTree(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.hosts[0].Group = "Team"
+	state.hosts[0].Notes = testNotesFull
+	state.hostDataChanged()
+	state.hostSide.open = true
+	state.hostSide.width = hostSideMaxWidth
+	canvas, texts := paintAt(state, gfx.Size{Width: MinimumWindowWidth, Height: 900})
+	if !state.hostSide.visible {
+		t.Fatal("the group tree pane is not shown")
+	}
+	if !contains(texts, testNotesFirstLine) {
+		t.Fatalf("the narrowest list row lost the notes column: %v", texts)
+	}
+	var line gfx.Text
+	found := false
+	for _, text := range canvas.Texts() {
+		if strings.Contains(text.Value, testNotesFirstLine) {
+			line, found = text, true
+		}
+	}
+	if !found {
+		t.Fatal("the notes line is not painted")
+	}
+	hint := canvas.HoverHintAt(Tree().Feature(shellPageRoot), line.Bounds.X+line.Bounds.Width/2, line.Bounds.Y+line.Bounds.Height/2)
+	if hint.Text != testNotesFull {
+		t.Fatalf("hovering the notes line gives %q, want the whole remark", hint.Text)
 	}
 }

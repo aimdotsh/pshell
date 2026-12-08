@@ -2455,6 +2455,10 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 		statusLeast = float32(124) // the status in words, with the light before it
 		lightWidth  = float32(7)   // the size of the connection light
 		nameLeast   = float32(170)
+		// hostNameLeastReadable is the width the name keeps on the narrowest
+		// rows, where the address gives way to the notes: a name cut at four
+		// or five words still says which host the row is.
+		hostNameLeastReadable = float32(100)
 	)
 	leadWidth := float32(92) // the leading control, the system and the gaps before the name
 	indent := left
@@ -2498,10 +2502,12 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	badgeRender := state.hostBadgeRenderWidth(canvas, host, badgeArea, showProtocol, showTags, protocolWidth)
 	// The notes column sits between the address and the badges, when it is on.
 	// It takes what the badges leave over while the address keeps its share;
-	// a row too narrow for all three shrinks the address first, down to the
-	// least a readable address keeps, before the notes give way.
+	// a row too narrow for all three shrinks the address to a readable share,
+	// and a row narrower still gives the address's room to the notes and lets
+	// the name yield to its least readable width before the notes give way.
 	notesWidth := float32(0)
 	if showNotes {
+		desired := min(max(rowWidth*0.12, 100), 160)
 		// The badge area loses the notes' width and the gap before it, so the
 		// badges' rendered width stays clear only if the notes stop short of
 		// both.
@@ -2509,15 +2515,23 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 		if badgeRender > 0 {
 			room -= badgeRender + 16
 		}
-		if room-addressWidth >= 60 {
-			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room-addressWidth)
-		} else if showAddress && room-60 >= 60 {
-			// A row too narrow for all three: the address yields down to a
-			// readable share before the notes give way.
-			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room-60)
+		// The narrowest rows share the room between the lead controls and the
+		// status or badges among the name and the notes alone.
+		share := statusStart - leadWidth - 16 - badgeRender
+		switch {
+		case room-addressWidth >= 60:
+			notesWidth = min(desired, room-addressWidth)
+		case showAddress && room-60 >= 60:
+			// The address yields down to a readable share first.
+			notesWidth = min(desired, room-60)
 			addressWidth = room - notesWidth
-		} else if !showAddress && room >= 60 {
-			notesWidth = min(min(max(rowWidth*0.12, 100), 160), room)
+		case share-hostNameLeastReadable >= 60:
+			// The address gives way altogether.
+			showAddress = false
+			addressWidth = 0
+			notesWidth = min(desired, share-hostNameLeastReadable)
+			addressStart = leadWidth + 8 + share - notesWidth
+			nameWidth = share - notesWidth
 		}
 		if notesWidth > 0 {
 			tagsStart = addressStart + addressWidth + 8 + notesWidth + 8

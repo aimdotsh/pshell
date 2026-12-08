@@ -180,26 +180,37 @@ func TestHostColumnSwitchHidesTheProtocolBadgeIndependentlyOfTheTags(t *testing.
 	host := state.hosts[0]
 	host.Tags = "db"
 	state.hosts[0] = host
+	protocolLabel := state.hostProtocolTagLabel(state.hosts[0])
 	if _, texts := paintedTexts(state); !contains(texts, "db") {
 		t.Fatal("the tags column is off by default")
 	}
+	if _, texts := paintedTexts(state); !contains(texts, protocolLabel) {
+		t.Fatalf("the protocol badge is off by default: %v", texts)
+	}
 
+	// Turning the protocol badge off takes the badge out of the row and leaves
+	// the tags; the choice survives a restart.
 	state.Click(hitSettingsHostColumnProtocol)
 	if state.hostColumns.enabled(hostColumnProtocol) {
 		t.Fatal("the switch did not turn the protocol badge off")
 	}
+	if _, texts := paintedTexts(state); contains(texts, protocolLabel) {
+		t.Fatal("the list still shows the protocol badge after the switch turned it off")
+	}
 	if _, texts := paintedTexts(state); !contains(texts, "db") {
 		t.Fatal("hiding the protocol badge lost the tags")
 	}
-
-	// The badge goes with the switch, and the choice survives a restart.
 	again := New(state.options)
 	defer again.Close()
 	if again.hostColumns.enabled(hostColumnProtocol) {
 		t.Fatal("the switch did not survive a restart")
 	}
+	if _, texts := paintedTexts(again); contains(texts, protocolLabel) {
+		t.Fatal("the restarted list still shows the protocol badge")
+	}
 
-	// Turning the tags off leaves the badge on.
+	// Turning the tags off leaves the badge on, and the tags stay hidden after
+	// a restart.
 	again.Click(hitSettingsHostColumnProtocol)
 	if !again.hostColumns.enabled(hostColumnProtocol) {
 		t.Fatal("turning the protocol badge back on failed")
@@ -211,8 +222,18 @@ func TestHostColumnSwitchHidesTheProtocolBadgeIndependentlyOfTheTags(t *testing.
 	if !again.hostColumns.enabled(hostColumnProtocol) {
 		t.Fatal("turning the tags off moved the protocol switch")
 	}
-	protocolLabel := again.hostProtocolTagLabel(again.hosts[0])
 	if _, texts := paintedTexts(again); !contains(texts, protocolLabel) {
 		t.Fatalf("hiding the tags lost the protocol badge: %v", texts)
+	}
+	restarted := New(state.options)
+	defer restarted.Close()
+	if restarted.hostColumns.enabled(hostColumnTags) {
+		t.Fatal("the tags switch did not survive a restart")
+	}
+	if _, texts := paintedTexts(restarted); contains(texts, "db") {
+		t.Fatal("the restarted list still shows the tags")
+	}
+	if _, texts := paintedTexts(restarted); !contains(texts, protocolLabel) {
+		t.Fatalf("the restart lost the protocol badge: %v", texts)
 	}
 }
