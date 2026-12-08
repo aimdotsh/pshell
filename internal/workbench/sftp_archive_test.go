@@ -45,9 +45,10 @@ func TestRemoteFolderContextMenuCompressesOnTheServerAndRefreshes(t *testing.T) 
 		t.Fatal("invalid archive filename was accepted")
 	}
 	var command string
+	var input []byte
 	fake.mu.Lock()
-	fake.runCommand = func(_ context.Context, cmd string, _ int) ([]byte, error) {
-		command = cmd
+	fake.runCommandInput = func(_ context.Context, cmd string, list []byte, _ int) ([]byte, error) {
+		command, input = cmd, append([]byte(nil), list...)
 		remote.mu.Lock()
 		remote.entries["/home/test"] = append(remote.entries["/home/test"], workbenchFileInfo{name: "docs.zip", size: 100, mode: 0o644, when: time.Now()})
 		remote.mu.Unlock()
@@ -58,8 +59,11 @@ func TestRemoteFolderContextMenuCompressesOnTheServerAndRefreshes(t *testing.T) 
 	app.TextEvent{Kind: app.TextInsert, Text: "docs.zip"}.Apply(editor)
 	state.Click(hitSFTPDialogSubmit)
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && !view.extracting && len(view.rows) == 3 })
-	if !strings.Contains(command, "zip -qr") || !strings.Contains(command, "'/home/test/docs.zip'") || !strings.Contains(command, "-- 'docs'") {
+	if !strings.Contains(command, "zip -q -r -nw -MM") || !strings.Contains(command, "'/home/test/docs.zip'") || !strings.Contains(command, "-@") {
 		t.Fatalf("remote command = %s", command)
+	}
+	if strings.Contains(command, "./docs") || string(input) != "./docs\n" {
+		t.Fatalf("member list = %q on input %q; want only on standard input", command, input)
 	}
 	if len(view.transfers) != 0 || view.errorText != "" || !strings.Contains(view.status, "docs.zip") {
 		t.Fatalf("compression unexpectedly transferred a file or failed: %q", view.status)
@@ -72,7 +76,7 @@ func TestArchiveFailureNoticePreservesReasonAfterLongPath(t *testing.T) {
 	view := session.files
 	view.busy, view.extracting, view.archiveSequence = true, true, 1
 	directory := "/home/test/" + strings.Repeat("very-long-directory/", 20)
-	state.finishSFTPArchive(session.ID, view, 1, directory, "中文.zip", "destination", false, []byte(archiveMissingTool+"unzip\n"), errors.New("exit 127"))
+	state.finishSFTPArchive(session.ID, view, 1, directory, "中文.zip", "中文.zip", "destination", false, []byte(archiveMissingTool+"unzip\n"), errors.New("exit 127"))
 	if len(state.fileNotices.items) != 1 {
 		t.Fatalf("archive notices = %d", len(state.fileNotices.items))
 	}
@@ -99,7 +103,7 @@ func TestArchiveFailuresUseGlobalLocalizedNotices(t *testing.T) {
 				state.setLanguage(i18n.Chinese)
 				view := session.files
 				view.busy, view.extracting, view.archiveSequence = true, true, 1
-				state.finishSFTPArchive(session.ID, view, 1, view.path, "中文.zip", "destination", compress, []byte(test.output), test.err)
+				state.finishSFTPArchive(session.ID, view, 1, view.path, "中文.zip", "中文.zip", "destination", compress, []byte(test.output), test.err)
 				if view.errorText != "" || view.busy || view.extracting || len(state.fileNotices.items) != 1 {
 					t.Fatalf("archive error remained inline or did not settle: %q", view.errorText)
 				}
@@ -121,8 +125,8 @@ func TestArchiveCompletionCannotChangeAReopenedPanelOrANewerTask(t *testing.T) {
 	old.busy, old.extracting, old.archiveSequence = true, true, 1
 	replacement := &sftpView{busy: true, extracting: true, archiveSequence: 2}
 	session.files = replacement
-	state.finishSFTPArchive(session.ID, old, 1, "/home/test", "old.zip", "old", false, nil, errors.New("old error"))
-	state.finishSFTPArchive(session.ID, replacement, 1, "/home/test", "old.zip", "old", false, nil, errors.New("old error"))
+	state.finishSFTPArchive(session.ID, old, 1, "/home/test", "old.zip", "old.zip", "old", false, nil, errors.New("old error"))
+	state.finishSFTPArchive(session.ID, replacement, 1, "/home/test", "old.zip", "old.zip", "old", false, nil, errors.New("old error"))
 	if !replacement.busy || !replacement.extracting || len(state.fileNotices.items) != 0 {
 		t.Fatal("an old completion changed a new panel or task")
 	}
@@ -170,7 +174,7 @@ func TestArchiveCompletionTravelsWithItsPanelToAnotherWindow(t *testing.T) {
 	}
 	fake.mu.Unlock()
 	view := sourceSession.files
-	source.startSFTPArchive(sourceSession, view, view.path, "docs", "docs.zip", "server command", true)
+	source.startSFTPArchive(sourceSession, view, view.path, "docs", "docs.zip", "docs", sftpArchiveCommand{command: "server command"}, true)
 	<-started
 	target.closeSFTP(targetSession)
 	sourceSession.files = nil
@@ -179,5 +183,21 @@ func TestArchiveCompletionTravelsWithItsPanelToAnotherWindow(t *testing.T) {
 	waitSFTP(t, target, targetSession, func(view *sftpView) bool { return !view.extracting })
 	if len(source.fileNotices.items) != 0 || len(target.fileNotices.items) != 1 || view.busy {
 		t.Fatal("archive completion did not reach the panel's current window")
+	}
+}
+
+// An archive tool that does not understand the options the command needs
+// (an old Info-ZIP) gets a notice naming what it needs and the other format.
+func TestArchiveFailureOnAnOldZipToolSuggestsTar(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	view.busy, view.extracting, view.archiveSequence = true, true, 1
+	state.finishSFTPArchive(session.ID, view, 1, view.path, "docs", "docs", "docs.zip", true, []byte("zip: invalid option -- 'n'\n"), errors.New("exit 1"))
+	if len(state.fileNotices.items) != 1 {
+		t.Fatalf("archive notices = %d", len(state.fileNotices.items))
+	}
+	detail := state.fileNotices.items[0].detail
+	if !strings.Contains(detail, "zip") || !strings.Contains(detail, ".tar.gz") {
+		t.Fatalf("an old zip tool was not told what it needs and the alternative: %q", detail)
 	}
 }

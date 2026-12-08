@@ -27,20 +27,32 @@ type sftpWindowAction struct {
 type sftpWindowSelection struct {
 	valid        bool
 	count, index int
+	// compressible says the selection can be packed into one server-side
+	// archive: at least one item, none of them a symbolic link, on a POSIX
+	// server. Computed while the selection is scanned, never per paint frame.
+	compressible bool
 }
+
+// sftpSelectionScans counts the selection recomputations, so a test can tell a
+// cached action bar from one that sweeps the folder on every paint frame.
+var sftpSelectionScans int
 
 func (w *sftpWindow) selection(local bool) sftpWindowSelection {
 	cache := &w.ui.selection[sideIndex(local)]
 	if !cache.valid {
-		cache.count, cache.index = 0, -1
+		cache.count, cache.index, cache.compressible = 0, -1, false
+		link := false
 		rows := w.folder(local).rows
 		for i := range rows {
 			if rows[i].selected {
 				cache.count++
 				cache.index = i
+				link = link || rows[i].entry.IsLink()
 			}
 		}
+		cache.compressible = cache.count > 0 && !link && w.session.host.System != sshconn.SystemWindows
 		cache.valid = true
+		sftpSelectionScans++
 	}
 	return *cache
 }
@@ -83,9 +95,9 @@ func (w *sftpWindow) selectionActions(local bool) []sftpWindowAction {
 		if !entry.IsDir() && archiveKindOf(entry.Name) != archiveNone && w.session.host.System != sshconn.SystemWindows {
 			add(hitSFTPExtract, iconArchive, m.Tools.Extract)
 		}
-		if entry.IsDir() && !entry.IsLink() && w.session.host.System != sshconn.SystemWindows {
-			add(hitSFTPCompress, iconArchive, m.Tools.Compress)
-		}
+	}
+	if selection.compressible {
+		add(hitSFTPCompress, iconArchive, m.Tools.Compress)
 	}
 	if count > 0 {
 		add(hitSFTPChmod, iconLock, m.SFTPPermissions)

@@ -29,7 +29,16 @@ const localNameLimit = 255
 // map to one local name and the second transfer would fail as an existing
 // file.
 func SafeLocalName(remote string) string {
-	return safeLocalName(path.Base(remote))
+	return SafeLocalComponent(path.Base(remote))
+}
+
+// SafeLocalComponent turns one already single-component name into a name the
+// local file system takes, keeping the original for the digest. Callers that
+// clean a component they built themselves (a server's folder name, say) pass
+// the original here, so two originals that differ only in rejected characters
+// do not clean into one folder.
+func SafeLocalComponent(name string) string {
+	return safeLocalName(name)
 }
 
 // safeLocalName keeps a single path component, without a path separator.
@@ -75,21 +84,31 @@ func safeLocalName(name string) string {
 
 // reservedLocalName reports whether Windows would treat the name as a device
 // rather than a file; the check is case-insensitive and ignores an extension,
-// because CON.txt is reserved too.
+// because CON.txt is reserved too. The digit may be an ASCII one or the three
+// superscripts Windows counts as digits (COM¹, LPT²); the console devices
+// CONIN$ and CONOUT$ open a console handle instead of a file.
 func reservedLocalName(name string) bool {
 	stem, _, _ := strings.Cut(name, ".")
 	switch strings.ToUpper(stem) {
 	case "CON", "PRN", "AUX", "NUL":
 		return true
+	case "CONIN$", "CONOUT$":
+		return true
 	}
-	if len(stem) < 4 {
+	runes := []rune(stem)
+	if len(runes) != 4 {
 		return false
 	}
-	prefix := strings.ToUpper(stem[:3])
+	prefix := strings.ToUpper(string(runes[:3]))
 	if prefix != "COM" && prefix != "LPT" {
 		return false
 	}
-	return len(stem) == 4 && stem[3] >= '0' && stem[3] <= '9'
+	switch runes[3] {
+	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+		'¹', '²', '³':
+		return true
+	}
+	return false
 }
 
 // truncateLocalName keeps at most limit bytes without splitting a rune, then

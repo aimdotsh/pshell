@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"fmt"
 	"reflect"
 	"regexp"
 	"strings"
@@ -134,4 +135,37 @@ func hasHan(value string) bool {
 		}
 	}
 	return false
+}
+
+// The organize notices name the server and the download folder in the places
+// the sentence puts them. The caller passes (server, folder); a translated
+// sentence that swaps the two reads as a different folder, so each language
+// is formatted and checked against the sentence it ships.
+func TestOrganizeDownloadNoticesKeepServerAndFolderInPlace(t *testing.T) {
+	for _, test := range []struct {
+		language Language
+		want     string
+	}{
+		{English, "The folders for SERVER could not be created safely inside BASE"},
+		{Chinese, "无法在 BASE 内安全创建服务器 SERVER"},
+		{TraditionalChinese, "無法在 BASE 內安全建立伺服器 SERVER"},
+	} {
+		tools := For(test.language).Tools
+		for name, format := range map[string]string{
+			"unavailable": tools.FilesDownloadOrganizeUnavailableFmt,
+			"canceled":    tools.FilesDownloadOrganizeCanceledFmt,
+		} {
+			formatted := fmt.Sprintf(format, "SERVER", "BASE")
+			if !strings.Contains(formatted, test.want) {
+				t.Errorf("%s %s notice = %q; want it to say %q", test.language, name, formatted, test.want)
+			}
+		}
+		capability := fmt.Sprintf(tools.ArchiveToolCapabilityFmt, "ZIPTOOL", "ZIPALTERNATIVE")
+		if !strings.Contains(capability, "ZIPTOOL") || !strings.Contains(capability, "ZIPALTERNATIVE") {
+			t.Errorf("%s capability notice lost a name: %q", test.language, capability)
+		}
+		if strings.Index(capability, "ZIPTOOL") > strings.Index(capability, "ZIPALTERNATIVE") {
+			t.Errorf("%s capability notice puts the alternative before the tool: %q", test.language, capability)
+		}
+	}
 }

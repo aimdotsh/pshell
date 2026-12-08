@@ -72,13 +72,13 @@ func (d *scpDownloader) Dir(relative string, mode fs.FileMode, _ time.Time) erro
 	}
 	if relative == "." {
 		d.root = true
-		return ensureLocalRoot(d.next.local, d.next.policy)
+		return ensureLocalRoot(d.next.local, d.next.localRoot, d.next.policy)
 	}
 	local, err := joinLocalWithin(d.next.local, relative)
 	if err != nil {
 		return err
 	}
-	return ensureLocalDirectory(local, mode)
+	return ensureLocalDirectory(local, d.next.localRoot, mode)
 }
 
 func (d *scpDownloader) File(relative string, mode fs.FileMode, modTime time.Time, size int64) (scpclient.FileWriter, error) {
@@ -114,7 +114,10 @@ func (d *scpDownloader) File(relative string, mode fs.FileMode, modTime time.Tim
 		file.skipped = true
 		return file, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+	if err := prepareLocalFolder(filepath.Dir(local), d.next.localRoot, 0o755); err != nil {
+		return nil, err
+	}
+	if err := verifyLocalParent(local, d.next.localRoot); err != nil {
 		return nil, err
 	}
 	partial := localPartialPath(local)
@@ -178,6 +181,10 @@ func (f *scpLocalFile) Commit() error {
 		return err
 	}
 	if err := file.Close(); err != nil {
+		_ = os.Remove(f.partial)
+		return err
+	}
+	if err := verifyLocalParent(f.final, d.next.localRoot); err != nil {
 		_ = os.Remove(f.partial)
 		return err
 	}

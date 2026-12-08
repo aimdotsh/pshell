@@ -65,6 +65,7 @@ var (
 	hitSettingsConfigureColumns     = tree.ID(sftpHits, "settings-configure-columns")
 	hitSettingsDownloadDirectory    = tree.ID(sftpHits, "settings-download-directory")
 	hitSettingsDownloadAsk          = tree.ID(sftpHits, "settings-download-ask")
+	hitSettingsOrganizeDownloads    = tree.ID(sftpHits, "settings-organize-downloads")
 	hitSettingsPreviewMinus         = tree.ID(sftpHits, "settings-preview-minus")
 	hitSettingsPreviewValue         = tree.ID(sftpHits, "settings-preview-value")
 	hitSettingsPreviewPlus          = tree.ID(sftpHits, "settings-preview-plus")
@@ -281,7 +282,7 @@ func (state *State) submitSFTPExtract(view *sftpView) bool {
 	if command == "" {
 		return false
 	}
-	state.startSFTPArchive(session, view, directory, entry.Name, folder, command, false)
+	state.startSFTPArchive(session, view, directory, entry.Name, folder, entry.Name, sftpArchiveCommand{command: command}, false)
 	return true
 }
 
@@ -460,6 +461,7 @@ func (state *State) paintFilesSettings(page *settingsPage) {
 				page.actionRow(m.FilesCustomEditor, description, false, actions...)
 			}
 			page.actionRow(m.FilesDownloadDirectory, downloadDescription, false, downloadActions...)
+			page.toggleRow(m.FilesOrganizeDownloads, m.FilesOrganizeDownloadsDescription, state.sftpOrganizeDownloads, hitSettingsOrganizeDownloads)
 			settingsChoiceRow(page, m.FilesParallel, "", &state.sftpParallel, settingsParallelChoices[:], state.settingsParallelLabel,
 				func() { state.applySFTPSettings(); state.save() }, nil)
 			page.toggleRow(m.FilesKeepTimes, m.FilesKeepTimesDescription, !state.sftpKeepTimesOff, hitSettingsKeepTimesToggle)
@@ -523,6 +525,9 @@ func (state *State) clickFilesSettings(id gfx.ID) bool {
 	case hitSettingsDownloadAsk:
 		state.sftpDownloadDirectory = ""
 		state.status = state.messages.Tools.FilesDownloadAskSaved
+		state.save()
+	case hitSettingsOrganizeDownloads:
+		state.sftpOrganizeDownloads = !state.sftpOrganizeDownloads
 		state.save()
 	case hitSettingsKeepTimesToggle:
 		state.sftpKeepTimesOff = !state.sftpKeepTimesOff
@@ -650,6 +655,7 @@ func (state *State) restoreSFTPSettings(saved savedState) {
 	}
 	state.sftpColumns = restoreSFTPColumnPreferences(saved.SFTPColumns)
 	state.sftpDownloadDirectory = restoreSFTPDownloadDirectory(saved.SFTPDownloadDirectory)
+	state.sftpOrganizeDownloads = saved.SFTPOrganizeDownloads
 	if saved.SFTPTransferFilter >= transferFilterAll && saved.SFTPTransferFilter < transferFilterCount {
 		state.transfers.filter = saved.SFTPTransferFilter
 	}

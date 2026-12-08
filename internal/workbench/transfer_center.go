@@ -506,7 +506,13 @@ func (state *State) resumeInterruptedTransfers(view *sftpView) {
 				id, queued = view.worker.QueueUpload(snapshot.Source, snapshot.Destination, snapshot.Recursive, sftpclient.ExistingResume)
 			}
 		case sftpclient.OperationDownload:
-			id, queued = view.worker.QueueDownload(snapshot.Source, snapshot.Destination, snapshot.Recursive, sftpclient.ExistingResume)
+			// An organized download keeps the root it was queued with, so the
+			// connection coming back does not let it escape the download root.
+			if snapshot.LocalRoot != "" {
+				id, queued = view.worker.QueueDownloadWithin(snapshot.Source, snapshot.Destination, snapshot.LocalRoot, snapshot.Recursive, sftpclient.ExistingResume)
+			} else {
+				id, queued = view.worker.QueueDownload(snapshot.Source, snapshot.Destination, snapshot.Recursive, sftpclient.ExistingResume)
+			}
 		default:
 			continue
 		}
