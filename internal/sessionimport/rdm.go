@@ -79,7 +79,28 @@ type rdmEntry struct {
 	RDP      rdmRDPSettings    `json:"RDP"`
 	// PrivateKeyConnectionID is the session's own reference to the private key
 	// entry a Link-mode key points at.
-	PrivateKeyConnectionID string `json:"PrivateKeyConnectionID"`
+	PrivateKeyConnectionID rdmReference `json:"PrivateKeyConnectionID"`
+}
+
+// rdmReference is an optional reference to another entry, such as the
+// session's PrivateKeyConnectionID. A damaged value is not readable, which its
+// own entry reports rather than failing the whole file; a damaged reference is
+// treated like a live one, so its entry never passes for one without a key.
+type rdmReference struct {
+	text      string
+	malformed bool
+}
+
+func (ref *rdmReference) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		if !bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+			ref.malformed = true
+		}
+		return nil
+	}
+	ref.text = text
+	return nil
 }
 
 // rdmRDPSettings is the RDP part of an entry. The address is the entry's own
@@ -125,9 +146,20 @@ type rdmPort struct {
 }
 
 func (port *rdmPort) UnmarshalJSON(data []byte) error {
-	text := strings.Trim(strings.TrimSpace(string(data)), `"`)
-	if text == "null" || text == "" {
+	text := strings.TrimSpace(string(data))
+	if text == "null" {
 		return nil
+	}
+	if quoted := strings.Trim(text, `"`); len(quoted) != len(text) {
+		// The value is a JSON string. An empty one, or the word null written
+		// as text, is not a port the file named; it is damaged rather than
+		// absent, and its entry is left out instead of moved to a default
+		// endpoint.
+		if quoted == "" || quoted == "null" {
+			port.invalid = true
+			return nil
+		}
+		text = quoted
 	}
 	number, err := strconv.Atoi(text)
 	if err != nil || number < 0 || number > 65535 {
@@ -206,22 +238,31 @@ func (kind *rdmKeyType) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// sessionNamesAKey reports whether the session itself still points at a
+// private key entry: a non-empty PrivateKeyConnectionID, or one damaged beyond
+// reading, which counts the same to stay on the safe side.
+func (entry rdmEntry) sessionNamesAKey() bool {
+	return entry.PrivateKeyConnectionID.text != "" || entry.PrivateKeyConnectionID.malformed
+}
+
 // rdmTerminalKeepsAKey reports whether an SSH entry configures a private key
 // or certificate, which makes its SafePassword a passphrase and not the login
 // password. An explicit PrivateKeyType decides: NoKey keeps the login password,
 // and every mode that names a key — a file, embedded data, a link, the user's
 // default or a private vault key — is one, as is a mode this reader does not
-// know. Without the field, the loose private-key settings of older exports and
-// the session's own key-entry reference decide: any non-empty one means a key
-// is configured.
+// know. NoKey contradicted by the session's own key-entry reference is an
+// unclear key configuration, and its SafePassword is not offered as a login
+// password. Without the field, the loose private-key settings of older exports
+// and the session's own key-entry reference decide: any non-empty one means a
+// key is configured.
 func rdmTerminalKeepsAKey(entry rdmEntry) bool {
-	if entry.Terminal.KeyType != nil {
-		if !entry.Terminal.KeyType.known {
-			return true
-		}
-		return entry.Terminal.KeyType.mode != rdmKeyNoKey
+	if entry.Terminal.KeyType == nil {
+		return entry.Terminal.usesLooseKeyFields() || entry.sessionNamesAKey()
 	}
-	return entry.Terminal.usesLooseKeyFields() || entry.PrivateKeyConnectionID != ""
+	if !entry.Terminal.KeyType.known || entry.Terminal.KeyType.mode != rdmKeyNoKey {
+		return true
+	}
+	return entry.sessionNamesAKey()
 }
 
 // usesLooseKeyFields reports whether the entry's loose private-key settings

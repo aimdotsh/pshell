@@ -277,10 +277,15 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 			state.sessionImport.tabbyVault = tabbyVault
 		}
 		state.dialogError = ""
-		if changes, err := state.sessionImportPasswordChanges(); err != nil {
-			state.dialogError = state.hostPasswordSaveError(err)
-		} else {
-			state.sessionImport.eligible = len(changes)
+		// Only an import that has password candidates to confirm asks the vault
+		// anything here. A connections-only preview has none, and a vault that
+		// cannot answer must not be blamed for it.
+		if len(passwords) > 0 {
+			if changes, err := state.sessionImportPasswordChanges(); err != nil {
+				state.dialogError = state.hostPasswordSaveError(err)
+			} else {
+				state.sessionImport.eligible = len(changes)
+			}
 		}
 		state.modal = modalSessionImportPreview
 		return

@@ -227,3 +227,105 @@ func TestParseRDMHonorsPrivateKeyType(t *testing.T) {
 		}
 	}
 }
+
+// A session that still points at a private key entry on its own keeps no login
+// password, and neither does an explicit NoKey contradicted by such a
+// reference: both are unclear key configurations. Plain NoKey keeps its login
+// password.
+func TestParseRDMHonorsSessionKeyReferences(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "Reference Only", "Terminal": {"Host": "a.example.test", "Username": "ops", "SafePassword": "` + rdmSSHCipherFixture + `"}, "PrivateKeyConnectionID": "10a46b93-52fb-471e-82d9-00baea99df03"},
+		{"ConnectionType": 77, "Name": "NoKey With Reference", "Terminal": {"Host": "b.example.test", "Username": "ops", "PrivateKeyType": 0, "SafePassword": "` + rdmSSHCipherFixture + `"}, "PrivateKeyConnectionID": "10a46b93-52fb-471e-82d9-00baea99df03"},
+		{"ConnectionType": "SSHShell", "Name": "Named NoKey With Reference", "Terminal": {"Host": "c.example.test", "Username": "ops", "PrivateKeyType": "NoKey", "SafePassword": "` + rdmSSHCipherFixture + `"}, "PrivateKeyConnectionID": "10a46b93-52fb-471e-82d9-00baea99df03"},
+		{"ConnectionType": 77, "Name": "Plain NoKey", "Terminal": {"Host": "d.example.test", "Username": "ops", "PrivateKeyType": 0, "SafePassword": "` + rdmSSHCipherFixture + `"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "refs.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 4 || result.Keys != 3 {
+		t.Fatalf("entries %d keys %d", len(result.Entries), result.Keys)
+	}
+	byName := map[string]Entry{}
+	for _, entry := range result.Entries {
+		byName[entry.Name] = entry
+	}
+	for _, name := range []string{"Reference Only", "NoKey With Reference", "Named NoKey With Reference"} {
+		if keyed := byName[name]; keyed.Password != "" {
+			t.Fatalf("%s leaked a passphrase as a login password: %+v", name, keyed)
+		}
+	}
+	if plain := byName["Plain NoKey"]; plain.Password != rdmSSHPlainFixture {
+		t.Fatalf("Plain NoKey lost its login password: %+v", plain)
+	}
+}
+
+// A damaged session-level reference costs only its own entry: the connection
+// stays, its password is not offered, and the other entries and even entries of
+// kinds that are skipped are untouched.
+func TestParseRDMSeparatesMalformedSessionReferences(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "Broken Reference", "Terminal": {"Host": "a.example.test", "Username": "ops", "SafePassword": "` + rdmSSHCipherFixture + `"}, "PrivateKeyConnectionID": {"entry": "key-1"}},
+		{"ConnectionType": 77, "Name": "Broken Password", "Terminal": {"Host": "b.example.test", "Username": "ops", "SafePassword": {"no": "text"}}},
+		{"ConnectionType": 77, "Name": "Good SSH", "Terminal": {"Host": "c.example.test", "Username": "ops", "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": 2, "Name": "FTP", "Url": "ftp.example.test", "PrivateKeyConnectionID": [1]}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "badrefs.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 3 || result.Skipped != 1 || result.Keys != 1 {
+		t.Fatalf("entries %d skipped %d keys %d", len(result.Entries), result.Skipped, result.Keys)
+	}
+	byName := map[string]Entry{}
+	for _, entry := range result.Entries {
+		byName[entry.Name] = entry
+	}
+	if broken := byName["Broken Reference"]; broken.Host != "a.example.test" || broken.Password != "" {
+		t.Fatalf("entry = %+v", broken)
+	}
+	if good := byName["Good SSH"]; good.Password != rdmSSHPlainFixture {
+		t.Fatalf("entry = %+v", good)
+	}
+	joined := strings.Join(result.Warnings, "\n")
+	for _, leaked := range []string{"key-1", "{", "[", "}"} {
+		if strings.Contains(joined, leaked) {
+			t.Fatalf("a warning echoes damaged field content: %v", result.Warnings)
+		}
+	}
+}
+
+// Only the default spellings the format allows stand for "no port named". An
+// empty string, or the word null written as text, is a damaged port: its entry
+// is left out with a sanitized warning instead of moving to the default
+// endpoint, while a native null and a numeric string keep working.
+func TestParseRDMDistinguishesNullAndInvalidStringPorts(t *testing.T) {
+	export := `[
+		{"ConnectionType": 1, "Name": "Blank Port", "Url": "a.example.test", "RDP": {"Port": ""}},
+		{"ConnectionType": 1, "Name": "Word Port", "Url": "b.example.test", "RDP": {"Port": "null"}},
+		{"ConnectionType": 1, "Name": "Native Null", "Url": "c.example.test", "RDP": {"Port": null}},
+		{"ConnectionType": 1, "Name": "Text Number", "Url": "d.example.test", "RDP": {"Port": "3390"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "nullports.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 2 {
+		t.Fatalf("entries = %+v", result.Entries)
+	}
+	if native := result.Entries[0]; native.Name != "Native Null" || native.Port != 3389 {
+		t.Fatalf("entry = %+v", native)
+	}
+	if text := result.Entries[1]; text.Name != "Text Number" || text.Port != 3390 {
+		t.Fatalf("entry = %+v", text)
+	}
+	joined := strings.Join(result.Warnings, "\n")
+	if len(result.Warnings) != 2 || strings.Count(joined, "not usable") != 2 {
+		t.Fatalf("warnings = %v", result.Warnings)
+	}
+	for _, leaked := range []string{"3389", "3390", "blank", "word"} {
+		if strings.Contains(joined, leaked) {
+			t.Fatalf("a warning echoes or invents a port value: %v", result.Warnings)
+		}
+	}
+}
