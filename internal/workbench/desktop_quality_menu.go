@@ -37,10 +37,20 @@ func (state *State) setDesktopQuality(session *Session, change func(*Host)) {
 	session.reusePolicy = reusePolicyFor(session.host)
 	if session.desk != nil {
 		if session.host.Clipboard != previous.Clipboard {
+			// The switch changes what the session may share: a transfer asked
+			// under the old setting is revoked, and what the remote was holding
+			// for this side is let go.
+			session.desk.clipboardVersion++
+			state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)
 			session.desk.clipboard = session.host.Clipboard
+			// A paste chord pressed for a supply of the old sharing state is
+			// revoked with it.
+			session.desk.pasteTakenOverKey = ""
+			session.desk.files.revokePaste()
 			if !session.host.Clipboard {
 				session.desk.sentClip = ""
 				session.desk.sentImage = imageDigest{}
+				state.releaseRemoteFileState(session.desk)
 			}
 			if clipper, ok := session.desk.session.(desktop.ClipboardAdjuster); ok {
 				clipper.SetClipboardSharing(session.host.Clipboard)

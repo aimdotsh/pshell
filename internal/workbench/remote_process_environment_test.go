@@ -110,7 +110,7 @@ func TestProcessEnvironmentReportsEmptyFailureAndUnsupportedStates(t *testing.T)
 
 	t.Run("failure", func(t *testing.T) {
 		state, server, _ := openRemoteToolsDialog(t)
-		server.failures["environment"] = errors.New("exit status 1")
+		server.setFailure("environment", errors.New("exit status 1"))
 		doubleClickRemoteToolsRow(t, state, 0)
 		clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsEnv)
 		waitFor(t, state, func() bool { return !state.remote.processDetails.loading })
@@ -128,7 +128,7 @@ func TestProcessEnvironmentReportsEmptyFailureAndUnsupportedStates(t *testing.T)
 
 	t.Run("process exited", func(t *testing.T) {
 		state, server, _ := openRemoteToolsDialog(t)
-		server.failures["environment"] = errors.New("exit status 1")
+		server.setFailure("environment", errors.New("exit status 1"))
 		server.environmentFailure = "pshell-env-before 12345678-1234-1234-1234-123456789abc 221101\n"
 		doubleClickRemoteToolsRow(t, state, 0)
 		clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsEnv)
@@ -311,7 +311,7 @@ func TestProcessDetailsLoadsTheCompleteCommandAndSupportsKeyboardSelection(t *te
 
 func TestProcessCommandFailureShowsSummaryAndCanRetry(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.failures["command"] = errors.New("exit status 1")
+	server.setFailure("command", errors.New("exit status 1"))
 	doubleClickRemoteToolsRow(t, state, 0)
 	waitFor(t, state, func() bool {
 		return state.remote.processDetails.commandLoaded && !state.remote.processDetails.commandLoading
@@ -325,7 +325,7 @@ func TestProcessCommandFailureShowsSummaryAndCanRetry(t *testing.T) {
 	if !remoteCanvasHasText(&canvas, state.messages.Tools.RemoteProcessCommandSummary) {
 		t.Fatal("command summary was not disclosed in the dialog")
 	}
-	delete(server.failures, "command")
+	server.setFailure("command", nil)
 	clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsCommand)
 	waitFor(t, state, func() bool {
 		return state.remote.processDetails.commandLoaded &&
@@ -340,14 +340,14 @@ func TestProcessCommandFailureShowsSummaryAndCanRetry(t *testing.T) {
 
 func TestProcessEnvironmentCanRetryAfterFailure(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.failures["environment"] = errors.New("exit status 1")
+	server.setFailure("environment", errors.New("exit status 1"))
 	doubleClickRemoteToolsRow(t, state, 0)
 	clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsEnv)
 	waitFor(t, state, func() bool { return !state.remote.processDetails.loading })
 	if !state.remote.processDetails.failed {
 		t.Fatal("first environment read did not fail")
 	}
-	delete(server.failures, "environment")
+	server.setFailure("environment", nil)
 	clickRemoteToolsDetailTab(t, state, hitRemoteProcessDetailsEnv)
 	waitFor(t, state, func() bool {
 		return !state.remote.processDetails.loading && !state.remote.processDetails.failed
@@ -503,7 +503,7 @@ func remoteCanvasExactTextBounds(canvas *gfx.Canvas, value string) (gfx.Rect, bo
 // panel itself: no column gap sits between them.
 func TestProcessCommandStatusSharesThePanelWithoutAGap(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.failures["command"] = errors.New("exit status 1")
+	server.setFailure("command", errors.New("exit status 1"))
 	doubleClickRemoteToolsRow(t, state, 0)
 	waitFor(t, state, func() bool {
 		return state.remote.processDetails.commandLoaded && !state.remote.processDetails.commandLoading

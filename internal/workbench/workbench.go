@@ -34,117 +34,124 @@ import (
 )
 
 var (
-	hitHosts                   = tree.ID(shellHits, "hosts")
-	hitHostListBar             = tree.ID(shellHits, "host-list-bar")
-	hitWorkspaces              = tree.ID(shellHits, "workspaces")
-	hitKeychain                = tree.ID(shellHits, "keychain")
-	hitProxies                 = tree.ID(shellHits, "proxies")
-	hitSnippets                = tree.ID(shellHits, "snippets")
-	hitPortForwarding          = tree.ID(shellHits, "port-forwarding")
-	hitKnownHosts              = tree.ID(shellHits, "known-hosts")
-	hitSettings                = tree.ID(shellHits, "settings")
-	hitWindowSettings          = tree.ID(shellHits, "window-settings")
-	hitWindowLocalTerminal     = tree.ID(shellHits, "window-local-terminal")
-	hitSearch                  = tree.ID(shellHits, "search")
-	hitConnect                 = tree.ID(shellHits, "connect")
-	hitAddHost                 = tree.ID(shellHits, "add-host")
-	hitAddHostEmpty            = tree.ID(shellHits, "add-host-empty")
-	hitImportSSHConfig         = tree.ID(shellHits, "import-ssh-config")
-	hitEditHost                = tree.ID(shellHits, "edit-host")
-	hitCopyHost                = tree.ID(shellHits, "copy-host")
-	hitDeleteHost              = tree.ID(shellHits, "delete-host")
-	hitMoveHostGroup           = tree.ID(shellHits, "move-host-group")
-	hitConnectSelectedHosts    = tree.ID(shellHits, "connect-selected-hosts")
-	hitExportHosts             = tree.ID(shellHits, "export-hosts")
-	hitImportHostCatalog       = tree.ID(shellHits, "import-host-catalog")
-	hitImportMenu              = tree.ID(shellHits, "import-menu")
-	hitHostGroupDismiss        = tree.ID(shellHits, "host-group-dismiss")
-	hitHostFilterAll           = tree.ID(shellHits, "host-filter-all")
-	hitHostFilterMore          = tree.ID(shellHits, "host-filter-more")
-	hitHostFilterMenuDismiss   = tree.ID(shellHits, "host-filter-menu-dismiss")
-	hitHostGroupNone           = tree.ID(shellHits, "host-group-none")
-	hitHostGroupNew            = tree.ID(shellHits, "host-group-new")
-	hitHostDeleteDismiss       = tree.ID(shellHits, "host-delete-dismiss")
-	hitHostDeleteClose         = tree.ID(shellHits, "host-delete-close")
-	hitHostDeleteCancel        = tree.ID(shellHits, "host-delete-cancel")
-	hitHostDeleteConfirm       = tree.ID(shellHits, "host-delete-confirm")
-	hitMoveGroupDismiss        = tree.ID(shellHits, "move-group-dismiss")
-	hitMoveGroupClose          = tree.ID(shellHits, "move-group-close")
-	hitMoveGroupCancel         = tree.ID(shellHits, "move-group-cancel")
-	hitMoveGroupSubmit         = tree.ID(shellHits, "move-group-submit")
-	hitMoveGroupField          = tree.ID(shellHits, "move-group-field")
-	hitHostImportDismiss       = tree.ID(shellHits, "host-import-dismiss")
-	hitHostImportClose         = tree.ID(shellHits, "host-import-close")
-	hitHostImportDone          = tree.ID(shellHits, "host-import-done")
-	hitGitHub                  = tree.ID(shellHits, "github")
-	hitTheme                   = tree.ID(shellHits, "theme")
-	hitDialogClose             = tree.ID(shellHits, "dialog-close")
-	hitDialogCancel            = tree.ID(shellHits, "dialog-cancel")
-	hitDialogSubmit            = tree.ID(shellHits, "dialog-submit")
-	hitDialogVaultForget       = tree.ID(shellHits, "dialog-vault-forget")
-	hitDialogLabel             = tree.ID(shellHits, "dialog-label")
-	hitDialogAddress           = tree.ID(shellHits, "dialog-address")
-	hitDialogUser              = tree.ID(shellHits, "dialog-user")
-	hitDialogPassword          = tree.ID(shellHits, "dialog-password")
-	hitDialogPassphrase        = tree.ID(shellHits, "dialog-passphrase")
-	hitDialogGroup             = tree.ID(shellHits, "dialog-group")
-	hitDialogEncoding          = tree.ID(shellHits, "dialog-encoding")
-	hitDialogPort              = tree.ID(shellHits, "dialog-port")
-	hitDialogTags              = tree.ID(shellHits, "dialog-tags")
-	hitDialogNotes             = tree.ID(shellHits, "dialog-notes")
-	hitDialogIcon              = tree.ID(shellHits, "dialog-icon")
-	hitHostKeyTrust            = tree.ID(shellHits, "host-key-trust")
-	hitHostKeyOnce             = tree.ID(shellHits, "host-key-once")
-	hitHostKeyReject           = tree.ID(shellHits, "host-key-reject")
-	hitHostKeyForget           = tree.ID(shellHits, "host-key-forget")
-	hitHostKeyClose            = tree.ID(shellHits, "host-key-close")
-	hitHostKeyDismiss          = tree.ID(shellHits, "host-key-dismiss")
-	hitPasswordFields          = tree.Sub(shellHits, tree.Name("password-fields"))
-	hitPasswordField           = hitPasswordFields.At(1)
-	hitPasswordSubmit          = tree.ID(shellHits, "password-submit")
-	hitPasswordCancel          = tree.ID(shellHits, "password-cancel")
-	hitPasswordClose           = tree.ID(shellHits, "password-close")
-	hitHome                    = tree.ID(shellHits, "home")
-	hitNewTab                  = tree.ID(shellHits, "new-tab")
-	hitNewWindow               = tree.ID(shellHits, "new-window")
-	hitConnLog                 = tree.ID(connHits, "conn-log")
-	hitConnProgress            = tree.ID(connHits, "conn-progress")
-	hitConnClose               = tree.ID(connHits, "conn-close")
-	hitConnRetry               = tree.ID(connHits, "conn-retry")
-	hitConnForget              = tree.ID(connHits, "conn-forget")
-	hitConnCancelReconnect     = tree.ID(connHits, "conn-cancel-reconnect")
-	hitConnExport              = tree.ID(connHits, "conn-export")
-	hitKeyPassphraseField      = tree.ID(shellHits, "key-passphrase-field")
-	hitKeyPassphraseSubmit     = tree.ID(shellHits, "key-passphrase-submit")
-	hitKeyPassphraseSkip       = tree.ID(shellHits, "key-passphrase-skip")
-	hitKeyPassphraseClose      = tree.ID(shellHits, "key-passphrase-close")
-	hitKeyPassphraseDismiss    = tree.ID(shellHits, "key-passphrase-dismiss")
-	hitPanePrevious            = tree.ID(shellHits, "pane-previous")
-	hitPaneNext                = tree.ID(shellHits, "pane-next")
-	hitPaneSplitHorizontal     = tree.ID(shellHits, "pane-split-horizontal")
-	hitPaneSplitVertical       = tree.ID(shellHits, "pane-split-vertical")
-	hitPaneClose               = tree.ID(shellHits, "pane-close")
-	hitPaneChooseHost          = tree.ID(shellHits, "pane-choose-host")
-	hitContextDivider          = tree.ID(shellHits, "context-divider")
-	hitClipboardDismiss        = tree.ID(shellHits, "clipboard-dismiss")
-	hitClipboardClose          = tree.ID(shellHits, "clipboard-close")
-	hitClipboardCancel         = tree.ID(shellHits, "clipboard-cancel")
-	hitClipboardAllow          = tree.ID(shellHits, "clipboard-allow")
-	hitClipboardAlways         = tree.ID(shellHits, "clipboard-always")
-	hitShortcutReset           = tree.ID(shellHits, "shortcut-reset")
-	hitShortcutClearAll        = tree.ID(shellHits, "shortcut-clear-all")
-	hitShortcutCaptureDismiss  = tree.ID(shellHits, "shortcut-capture-dismiss")
-	hitShortcutCaptureClose    = tree.ID(shellHits, "shortcut-capture-close")
-	hitShortcutCaptureCancel   = tree.ID(shellHits, "shortcut-capture-cancel")
-	hitShortcutCaptureReset    = tree.ID(shellHits, "shortcut-capture-reset")
-	hitShortcutCaptureDelete   = tree.ID(shellHits, "shortcut-capture-delete")
-	hitTerminalRecord          = tree.ID(shellHits, "terminal-record")
-	hitTerminalSaveOutput      = tree.ID(shellHits, "terminal-save-output")
-	hitTerminalRecordingExport = tree.ID(shellHits, "terminal-recording-export")
-	hitStateNoticeDismiss      = tree.ID(shellHits, "state-notice-dismiss")
-	hitStateNoticeClose        = tree.ID(shellHits, "state-notice-close")
-	hitStateNoticeOK           = tree.ID(shellHits, "state-notice-ok")
-	hitStateNoticeReveal       = tree.ID(shellHits, "state-notice-reveal")
+	hitHosts                 = tree.ID(shellHits, "hosts")
+	hitHostListBar           = tree.ID(shellHits, "host-list-bar")
+	hitWorkspaces            = tree.ID(shellHits, "workspaces")
+	hitKeychain              = tree.ID(shellHits, "keychain")
+	hitProxies               = tree.ID(shellHits, "proxies")
+	hitSnippets              = tree.ID(shellHits, "snippets")
+	hitPortForwarding        = tree.ID(shellHits, "port-forwarding")
+	hitKnownHosts            = tree.ID(shellHits, "known-hosts")
+	hitSettings              = tree.ID(shellHits, "settings")
+	hitWindowSettings        = tree.ID(shellHits, "window-settings")
+	hitWindowLocalTerminal   = tree.ID(shellHits, "window-local-terminal")
+	hitSearch                = tree.ID(shellHits, "search")
+	hitConnect               = tree.ID(shellHits, "connect")
+	hitAddHost               = tree.ID(shellHits, "add-host")
+	hitAddHostEmpty          = tree.ID(shellHits, "add-host-empty")
+	hitImportSSHConfig       = tree.ID(shellHits, "import-ssh-config")
+	hitEditHost              = tree.ID(shellHits, "edit-host")
+	hitCopyHost              = tree.ID(shellHits, "copy-host")
+	hitDeleteHost            = tree.ID(shellHits, "delete-host")
+	hitMoveHostGroup         = tree.ID(shellHits, "move-host-group")
+	hitConnectSelectedHosts  = tree.ID(shellHits, "connect-selected-hosts")
+	hitExportHosts           = tree.ID(shellHits, "export-hosts")
+	hitImportHostCatalog     = tree.ID(shellHits, "import-host-catalog")
+	hitImportMenu            = tree.ID(shellHits, "import-menu")
+	hitHostGroupDismiss      = tree.ID(shellHits, "host-group-dismiss")
+	hitHostFilterAll         = tree.ID(shellHits, "host-filter-all")
+	hitHostFilterMore        = tree.ID(shellHits, "host-filter-more")
+	hitHostFilterMenuDismiss = tree.ID(shellHits, "host-filter-menu-dismiss")
+	hitHostGroupNone         = tree.ID(shellHits, "host-group-none")
+	hitHostGroupNew          = tree.ID(shellHits, "host-group-new")
+	hitHostDeleteDismiss     = tree.ID(shellHits, "host-delete-dismiss")
+	hitHostDeleteClose       = tree.ID(shellHits, "host-delete-close")
+	hitHostDeleteCancel      = tree.ID(shellHits, "host-delete-cancel")
+	hitHostDeleteConfirm     = tree.ID(shellHits, "host-delete-confirm")
+	hitMoveGroupDismiss      = tree.ID(shellHits, "move-group-dismiss")
+	hitMoveGroupClose        = tree.ID(shellHits, "move-group-close")
+	hitMoveGroupCancel       = tree.ID(shellHits, "move-group-cancel")
+	hitMoveGroupSubmit       = tree.ID(shellHits, "move-group-submit")
+	hitMoveGroupField        = tree.ID(shellHits, "move-group-field")
+	hitHostImportDismiss     = tree.ID(shellHits, "host-import-dismiss")
+	hitHostImportClose       = tree.ID(shellHits, "host-import-close")
+	hitHostImportDone        = tree.ID(shellHits, "host-import-done")
+	hitGitHub                = tree.ID(shellHits, "github")
+	hitTheme                 = tree.ID(shellHits, "theme")
+	hitDialogClose           = tree.ID(shellHits, "dialog-close")
+	hitDialogCancel          = tree.ID(shellHits, "dialog-cancel")
+	hitDialogSubmit          = tree.ID(shellHits, "dialog-submit")
+	hitDialogVaultForget     = tree.ID(shellHits, "dialog-vault-forget")
+	hitDialogLabel           = tree.ID(shellHits, "dialog-label")
+	hitDialogAddress         = tree.ID(shellHits, "dialog-address")
+	hitDialogUser            = tree.ID(shellHits, "dialog-user")
+	hitDialogPassword        = tree.ID(shellHits, "dialog-password")
+	hitDialogPassphrase      = tree.ID(shellHits, "dialog-passphrase")
+	hitDialogGroup           = tree.ID(shellHits, "dialog-group")
+	hitDialogEncoding        = tree.ID(shellHits, "dialog-encoding")
+	hitDialogPort            = tree.ID(shellHits, "dialog-port")
+	hitDialogTags            = tree.ID(shellHits, "dialog-tags")
+	hitDialogNotes           = tree.ID(shellHits, "dialog-notes")
+	hitDialogIcon            = tree.ID(shellHits, "dialog-icon")
+	hitHostKeyTrust          = tree.ID(shellHits, "host-key-trust")
+	hitHostKeyOnce           = tree.ID(shellHits, "host-key-once")
+	hitHostKeyReject         = tree.ID(shellHits, "host-key-reject")
+	hitHostKeyForget         = tree.ID(shellHits, "host-key-forget")
+	hitHostKeyClose          = tree.ID(shellHits, "host-key-close")
+	hitHostKeyDismiss        = tree.ID(shellHits, "host-key-dismiss")
+	hitPasswordFields        = tree.Sub(shellHits, tree.Name("password-fields"))
+	hitPasswordField         = hitPasswordFields.At(1)
+	hitPasswordSubmit        = tree.ID(shellHits, "password-submit")
+	hitPasswordCancel        = tree.ID(shellHits, "password-cancel")
+	hitPasswordClose         = tree.ID(shellHits, "password-close")
+	hitHome                  = tree.ID(shellHits, "home")
+	hitNewTab                = tree.ID(shellHits, "new-tab")
+	hitNewWindow             = tree.ID(shellHits, "new-window")
+	hitConnLog               = tree.ID(connHits, "conn-log")
+	hitConnProgress          = tree.ID(connHits, "conn-progress")
+	hitConnClose             = tree.ID(connHits, "conn-close")
+	hitConnRetry             = tree.ID(connHits, "conn-retry")
+	hitConnForget            = tree.ID(connHits, "conn-forget")
+	hitConnCancelReconnect   = tree.ID(connHits, "conn-cancel-reconnect")
+	hitConnExport            = tree.ID(connHits, "conn-export")
+	hitKeyPassphraseField    = tree.ID(shellHits, "key-passphrase-field")
+	hitKeyPassphraseSubmit   = tree.ID(shellHits, "key-passphrase-submit")
+	hitKeyPassphraseSkip     = tree.ID(shellHits, "key-passphrase-skip")
+	hitKeyPassphraseClose    = tree.ID(shellHits, "key-passphrase-close")
+	hitKeyPassphraseDismiss  = tree.ID(shellHits, "key-passphrase-dismiss")
+	hitPanePrevious          = tree.ID(shellHits, "pane-previous")
+	hitPaneNext              = tree.ID(shellHits, "pane-next")
+	hitPaneSplitHorizontal   = tree.ID(shellHits, "pane-split-horizontal")
+	hitPaneSplitVertical     = tree.ID(shellHits, "pane-split-vertical")
+	hitPaneClose             = tree.ID(shellHits, "pane-close")
+	hitPaneChooseHost        = tree.ID(shellHits, "pane-choose-host")
+	hitContextDivider        = tree.ID(shellHits, "context-divider")
+	hitClipboardDismiss      = tree.ID(shellHits, "clipboard-dismiss")
+	hitClipboardClose        = tree.ID(shellHits, "clipboard-close")
+	hitClipboardCancel       = tree.ID(shellHits, "clipboard-cancel")
+	hitClipboardAllow        = tree.ID(shellHits, "clipboard-allow")
+	hitClipboardAlways       = tree.ID(shellHits, "clipboard-always")
+	// The desktop clipboard dialog acts on the question it was painted for: its
+	// controls are indexed by the question's own ID, so a click on a dialog that
+	// has since been replaced does not answer the one that took its place.
+	hitDesktopClipboardAllowFor   = tree.Sub(shellHits, tree.Name("desktop-clipboard-allow-for"))
+	hitDesktopClipboardCancelFor  = tree.Sub(shellHits, tree.Name("desktop-clipboard-cancel-for"))
+	hitDesktopClipboardDismissFor = tree.Sub(shellHits, tree.Name("desktop-clipboard-dismiss-for"))
+	hitDesktopClipboardCloseFor   = tree.Sub(shellHits, tree.Name("desktop-clipboard-close-for"))
+	hitShortcutReset              = tree.ID(shellHits, "shortcut-reset")
+	hitShortcutClearAll           = tree.ID(shellHits, "shortcut-clear-all")
+	hitShortcutCaptureDismiss     = tree.ID(shellHits, "shortcut-capture-dismiss")
+	hitShortcutCaptureClose       = tree.ID(shellHits, "shortcut-capture-close")
+	hitShortcutCaptureCancel      = tree.ID(shellHits, "shortcut-capture-cancel")
+	hitShortcutCaptureReset       = tree.ID(shellHits, "shortcut-capture-reset")
+	hitShortcutCaptureDelete      = tree.ID(shellHits, "shortcut-capture-delete")
+	hitTerminalRecord             = tree.ID(shellHits, "terminal-record")
+	hitTerminalSaveOutput         = tree.ID(shellHits, "terminal-save-output")
+	hitTerminalRecordingExport    = tree.ID(shellHits, "terminal-recording-export")
+	hitStateNoticeDismiss         = tree.ID(shellHits, "state-notice-dismiss")
+	hitStateNoticeClose           = tree.ID(shellHits, "state-notice-close")
+	hitStateNoticeOK              = tree.ID(shellHits, "state-notice-ok")
+	hitStateNoticeReveal          = tree.ID(shellHits, "state-notice-reveal")
 )
 
 // Lists whose items are numbered by a database or session number: a host row, a
@@ -1172,6 +1179,8 @@ type State struct {
 	keyPassphraseDescription    string
 	keyPassphraseInput          dialogField
 	clipboardRequest            remoteClipboardRequest
+	desktopClipboard            []desktopClipboardPrompt
+	desktopClipboardSeq         uint64
 	autofillRules               autofillUI
 	credentialForm              credentialUI
 	proxyProfileForm            proxyProfileUI
@@ -2072,6 +2081,9 @@ func (state *State) click(id gfx.ID, feedback bool) {
 	case modalRemoteClipboard:
 		state.clickRemoteClipboard(id)
 		return
+	case modalDesktopClipboard:
+		state.clickDesktopClipboard(id)
+		return
 	case modalFileTransfer:
 		state.clickTransfer(id)
 		return
@@ -2400,10 +2412,23 @@ func (state *State) openNewWindow() {
 
 // closeSession ends a tab: its connection and shell are released and the
 // neighbouring tab, or the host list when it was the last, takes over.
+// setActiveSession records the session the user is working in. A transfer asked
+// for another session is revoked with it: the user is no longer there to
+// answer it.
+func (state *State) setActiveSession(id uint32) {
+	if state.activeSessionID == id {
+		return
+	}
+	state.activeSessionID = id
+	state.removeDesktopClipboardOtherSessions(id)
+}
+
 func (state *State) closeSession(id uint32) {
 	// The tab may be the last live one: after it is gone the watcher has
 	// nothing left to report on.
 	defer state.syncLinkWatch()
+	// A transfer asked for this session is revoked with it.
+	state.removeDesktopClipboardSession(id, desktopClipboardDiscard)
 	if workspace, _, ok := state.deck.PaneForSession(layoutcore.SessionID(id)); ok &&
 		state.deck.Locked(workspace) && len(state.deck.Panes(workspace, nil)) == 1 {
 		state.askCloseLockedTab(workspace)
@@ -2474,11 +2499,11 @@ func (state *State) closeSession(id uint32) {
 		return
 	}
 	if len(state.sessions) == 0 {
-		state.activeSessionID = 0
+		state.setActiveSession(0)
 		state.setActiveSection(sectionHosts)
 		return
 	}
-	state.activeSessionID = state.sessions[min(index, len(state.sessions)-1)].ID
+	state.setActiveSession(state.sessions[min(index, len(state.sessions)-1)].ID)
 }
 
 func (state *State) closeActivePane() {
@@ -3710,7 +3735,7 @@ func (state *State) createHostSessionWithConnection(host Host, address string, c
 		return nil
 	}
 	session.setStartDirectory(directory)
-	state.activeSessionID = session.ID
+	state.setActiveSession(session.ID)
 	state.setActiveSection(sectionTerminal)
 	state.status = state.messages.StatusOpened + session.Title
 	if conn == nil {
@@ -3741,7 +3766,7 @@ func (state *State) bindWorkspaceSession(workspaceID layoutcore.WorkspaceID, pan
 	if session == nil {
 		return nil
 	}
-	state.activeSessionID = session.ID
+	state.setActiveSession(session.ID)
 	state.setActiveSection(sectionTerminal)
 	state.status = state.messages.StatusOpened + session.Title
 	return session

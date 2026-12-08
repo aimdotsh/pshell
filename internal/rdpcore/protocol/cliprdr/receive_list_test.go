@@ -29,7 +29,7 @@ func requestFileList(t *testing.T, server *receiveServer) ([]RemoteFile, uint64)
 		err     error
 	)
 	done := make(chan struct{})
-	server.handler.OnRemoteFileList(func(list []RemoteFile, v uint64, listErr error) {
+	server.handler.OnRemoteFileList(func(list []RemoteFile, v uint64, _ uint64, listErr error) {
 		files, version, err = list, v, listErr
 		close(done)
 	})
@@ -167,7 +167,7 @@ func TestDownloadingAListThatWasNotPromised(t *testing.T) {
 		err error
 	)
 	done := make(chan struct{})
-	server.handler.OnRemoteFiles(func(files RemoteFiles, filesErr error) {
+	server.handler.OnRemoteFiles(func(files RemoteFiles, filesErr error, _ uint64) {
 		got, err = files, filesErr
 		close(done)
 	})

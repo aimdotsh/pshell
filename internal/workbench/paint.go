@@ -3142,6 +3142,8 @@ func (state *State) declareDialogs(c ui.C) {
 		state.declarePasteReviewDialog(c)
 	case modalRemoteClipboard:
 		state.declareRemoteClipboardDialog(c)
+	case modalDesktopClipboard:
+		state.declareDesktopClipboardDialog(c)
 	case modalFileTransfer:
 		state.declareFileTransferDialog(c)
 	case modalDeleteHost:

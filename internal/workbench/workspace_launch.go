@@ -175,7 +175,7 @@ func (state *State) rollbackWorkspaceLaunch(
 		state.deck.ActivateWorkspace(previousWorkspace)
 	}
 	state.nextSessionID = previousNextSessionID
-	state.activeSessionID = previousSessionID
+	state.setActiveSession(previousSessionID)
 	state.setActiveSection(previousSection)
 	state.refreshWorkspaceViews()
 	state.rebuildTabOptions()

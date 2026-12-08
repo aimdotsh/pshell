@@ -61,6 +61,25 @@ type remoteServer struct {
 	commandFailure       string
 }
 
+// setFailure records a failing command for the run to return, under the same
+// mutex the run reads it with: a test sets failures while a background run may
+// still be reading them.
+func (server *remoteServer) setFailure(key string, err error) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if err == nil {
+		delete(server.failures, key)
+		return
+	}
+	server.failures[key] = err
+}
+
+func (server *remoteServer) setFailures(failures map[string]error) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.failures = failures
+}
+
 // dockerFixtureCommand takes the Docker branch of the POSIX runtime wrapper.
 func dockerFixtureCommand(command string) string {
 	if rest, ok := strings.CutPrefix(command, "if command -v docker >/dev/null 2>&1; then "); ok {

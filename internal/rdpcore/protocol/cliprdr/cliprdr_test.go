@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/png"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -411,7 +412,7 @@ func TestHandlerFormatListCallback(t *testing.T) {
 
 	var gotHasText bool
 	var callbackCalled bool
-	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool) {
+	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool, _ uint64) {
 		callbackCalled = true
 		gotHasText = hasText
 	})
@@ -447,7 +448,7 @@ func TestHandlerFormatListCallback_NoText(t *testing.T) {
 	h := NewHandler(func(data []byte) error { return nil }, testLog)
 
 	var gotHasText bool
-	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool) {
+	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool, _ uint64) {
 		gotHasText = hasText
 	})
 
@@ -524,7 +525,7 @@ func TestHandlerTextDataCallback(t *testing.T) {
 	h := NewHandler(func(data []byte) error { return nil }, testLog)
 
 	var gotText string
-	h.OnTextData(func(text string) {
+	h.OnTextData(func(text string, _ uint64) {
 		gotText = text
 	})
 	if err := h.RequestRemoteText(); err != nil {
@@ -682,7 +683,7 @@ func TestSetEnabled_SuppressesCallbacks(t *testing.T) {
 	h := NewHandler(func(data []byte) error { return nil }, testLog)
 
 	var callbackCalled bool
-	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool) {
+	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool, _ uint64) {
 		callbackCalled = true
 	})
 
@@ -780,7 +781,7 @@ func TestHandlerFormatListCallback_WithImage(t *testing.T) {
 	h := NewHandler(func(data []byte) error { return nil }, testLog)
 
 	var gotHasText, gotHasImage bool
-	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool) {
+	h.OnRemoteCopy(func(hasText, hasImage, hasFiles bool, _ uint64) {
 		gotHasText = hasText
 		gotHasImage = hasImage
 	})
@@ -849,7 +850,7 @@ func TestHandlerImageDataCallback(t *testing.T) {
 	dib[bihSize+2] = 0x00                         // R
 
 	var gotPNG []byte
-	h.OnImageData(func(pngData []byte) {
+	h.OnImageData(func(pngData []byte, _ uint64) {
 		gotPNG = pngData
 	})
 
@@ -986,5 +987,375 @@ func TestSetLocalClipboardSyncRequiresAcknowledgement(t *testing.T) {
 	handler.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
 	if err := handler.SetLocalClipboardSync("local fixture", time.Millisecond); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("clipboard confirmation timed out, got %v, want %v", err, ErrNotReady)
+	}
+}
+
+// readyHandler is a handler whose channel has finished its handshake, so it
+// sends and answers format lists.
+func readyHandler() *Handler {
+	h := NewHandler(func([]byte) error { return nil }, testLog)
+	h.ProcessPDU(encodeCapsPDU(CBCapsVersion2, 0))
+	h.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
+	return h
+}
+
+// announceTextFormats is the server putting text on its clipboard.
+func announceTextFormats(h *Handler) {
+	h.ProcessPDU(encodeFormatListShort([]FormatListEntry{{FormatID: CFUnicodeText}}))
+}
+
+// TestAPullForAReplacedGenerationIsRefused: a pull names the clipboard
+// generation it was approved for, and the protocol layer refuses one the server
+// has replaced, so an older approval cannot read a newer announcement's
+// content.
+func TestAPullForAReplacedGenerationIsRefused(t *testing.T) {
+	h := readyHandler()
+	announceTextFormats(h)
+	generation := h.Generation()
+	if err := h.RequestRemoteTextFor(generation); err != nil {
+		t.Fatalf("the current generation was refused: %v", err)
+	}
+	// The server's clipboard changes: the older generation no longer reads.
+	announceTextFormats(h)
+	if err := h.RequestRemoteTextFor(generation); !errors.Is(err, ErrClipboardAnnouncementChanged) {
+		t.Fatalf("the replaced generation was accepted: %v", err)
+	}
+	if err := h.RequestRemoteTextFor(h.Generation()); err != nil {
+		t.Fatalf("the current generation was refused after the change: %v", err)
+	}
+}
+
+// TestAFilePullForAReplacedGenerationIsRefused: the file list and the files
+// themselves are bound to the announced generation the same way.
+func TestAFilePullForAReplacedGenerationIsRefused(t *testing.T) {
+	h := readyHandler()
+	announceFileFormats(h)
+	generation := h.Generation()
+	if err := h.RequestRemoteFilesFor(false, generation); err != nil {
+		t.Fatalf("the current generation was refused: %v", err)
+	}
+	announceFileFormats(h)
+	if err := h.RequestRemoteFilesFor(false, generation); !errors.Is(err, ErrClipboardAnnouncementChanged) {
+		t.Fatalf("the replaced generation was accepted: %v", err)
+	}
+	if err := h.RequestRemoteFilesFor(true, h.Generation()); err != nil {
+		t.Fatalf("the current generation was refused after the change: %v", err)
+	}
+}
+
+// TestAResponseToAReplacedAnnouncementIsDropped: a payload that names a
+// generation the clipboard has left is dropped instead of delivered.
+func TestAResponseToAReplacedAnnouncementIsDropped(t *testing.T) {
+	var text string
+	h := readyHandler()
+	announceTextFormats(h)
+	generation := h.Generation()
+	if err := h.RequestRemoteTextFor(generation); err != nil {
+		t.Fatal(err)
+	}
+	h.OnTextData(func(value string, _ uint64) { text = value })
+	// The clipboard changes before the answer arrives; the newer announcement is
+	// asked about on its own.
+	announceTextFormats(h)
+	if err := h.RequestRemoteTextFor(h.Generation()); err != nil {
+		t.Fatal(err)
+	}
+	h.ProcessPDU(encodeFormatDataResponse(true, textToWire("old selection")))
+	if text != "" {
+		t.Fatalf("the stale payload was delivered: %q", text)
+	}
+	// The answer to the newer clipboard is delivered.
+	h.ProcessPDU(encodeFormatDataResponse(true, textToWire("new selection")))
+	if text != "new selection" {
+		t.Fatalf("text = %q, want the newer selection", text)
+	}
+}
+
+// TestAnAsyncAcknowledgementDoesNotCompleteASyncWait: a format list sent
+// without a waiter occupies its own slot, so its acknowledgement cannot
+// complete a synchronous send waiting for its own.
+func TestAnAsyncAcknowledgementDoesNotCompleteASyncWait(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	// One asynchronous announcement occupies the next slot.
+	if err := h.SetLocalClipboard("async"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- h.SetLocalClipboardSync("sync", 2*time.Second)
+	}()
+	waitForPendingAcks(t, h, 2)
+	// The first response belongs to the asynchronous announcement: the sync
+	// send stays waiting.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	select {
+	case err := <-done:
+		t.Fatalf("the asynchronous acknowledgement completed the sync wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	// The second response is the sync send's own.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the sync send failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the sync send was never answered")
+	}
+}
+
+// TestTwoSyncSendsGetTheirOwnResponses: two synchronous sends are answered in
+// order, each by its own response.
+func TestTwoSyncSendsGetTheirOwnResponses(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	first := make(chan error, 1)
+	second := make(chan error, 1)
+	go func() { first <- h.SetLocalClipboardSync("first", 2*time.Second) }()
+	go func() { second <- h.SetLocalClipboardSync("second", 2*time.Second) }()
+	waitForPendingAcks(t, h, 2)
+	// Each wait is answered by its own response, in the order the sends were
+	// made: one accepted, one refused, never crossed.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseFail, nil))
+	accepted, refused := 0, 0
+	for range 2 {
+		select {
+		case err := <-first:
+			if err == nil {
+				accepted++
+			} else {
+				refused++
+			}
+		case err := <-second:
+			if err == nil {
+				accepted++
+			} else {
+				refused++
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("a synchronous send was never answered")
+		}
+	}
+	if accepted != 1 || refused != 1 {
+		t.Fatalf("the two sends were answered as %d accepted and %d refused, want one of each", accepted, refused)
+	}
+}
+
+// TestALateResponseAfterATimeoutIsDropped: a response that arrives after the
+// wait gave up is dropped with its own slot, and the next wait is answered by
+// its own response.
+func TestALateResponseAfterATimeoutIsDropped(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	// A send whose wait times out immediately.
+	if err := h.SetLocalClipboardSync("late", time.Nanosecond); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("the timed-out send = %v, want ErrNotReady", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- h.SetLocalClipboardSync("next", 2*time.Second) }()
+	// The abandoned send's slot and the new send's own slot are both waiting.
+	waitForPendingAcks(t, h, 2)
+	// The late response of the abandoned send arrives first: dropped with its
+	// own slot.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseFail, nil))
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotReady) {
+			t.Fatalf("the next send = %v, want ErrNotReady", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the next send was never answered")
+	}
+}
+
+// waitForPendingAcks waits until the handler holds count format lists whose
+// responses have not arrived yet.
+func waitForPendingAcks(t *testing.T, h *Handler, count int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.pendingAcksForTest() >= count {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("the handler held %d pending format lists, want %d", h.pendingAcksForTest(), count)
+}
+
+// pendingAcksForTest counts the format lists whose responses have not arrived.
+func (h *Handler) pendingAcksForTest() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.pendingAcks)
+}
+
+// TestSlotOrderFollowsTheWireOrder: two announcements cannot reach the wire in
+// the reverse order of their slots, so a response always completes the send it
+// belongs to. The first send blocks in the transport; the second one may not
+// even register while it does.
+func TestSlotOrderFollowsTheWireOrder(t *testing.T) {
+	gate := make(chan struct{})
+	var blocked atomic.Bool
+	var wire [][]byte
+	h := NewHandler(func(data []byte) error {
+		wire = append(wire, bytes.Clone(data))
+		if blocked.Load() {
+			<-gate
+		}
+		return nil
+	}, testLog)
+	h.ProcessPDU(encodeCapsPDU(CBCapsVersion2, 0))
+	h.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+
+	blocked.Store(true)
+	first := make(chan error, 1)
+	go func() { first <- h.SetLocalClipboardSync("first", 2*time.Second) }()
+	waitForPendingAcks(t, h, 1)
+	second := make(chan error, 1)
+	go func() { second <- h.SetLocalClipboardSync("second", 2*time.Second) }()
+	// The first send is still on the wire, so the second one has not registered:
+	// the slot order cannot differ from the wire order.
+	time.Sleep(50 * time.Millisecond)
+	if pending := h.pendingAcksForTest(); pending != 1 {
+		t.Fatalf("the handler holds %d pending format lists while the first send is on the wire, want 1", pending)
+	}
+	close(gate)
+	blocked.Store(false)
+	waitForPendingAcks(t, h, 2)
+	// The two responses arrive in the order the announcements did.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	for name, done := range map[string]chan error{"first": first, "second": second} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("the %s send failed: %v", name, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("the %s send was never answered", name)
+		}
+	}
+}
+
+// TestSlotsSurviveSharingToggles: the slots of the announcements already sent
+// keep their places when sharing is switched off and on again, so a late
+// response cannot complete another send's wait.
+func TestSlotsSurviveSharingToggles(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	if err := h.SetLocalClipboard("before"); err != nil {
+		t.Fatal(err)
+	}
+	h.SetEnabled(false)
+	h.SetEnabled(true)
+	// The re-enabling announcement has a slot of its own.
+	if pending := h.pendingAcksForTest(); pending != 2 {
+		t.Fatalf("the handler holds %d pending format lists, want the earlier one and the re-enabled one", pending)
+	}
+	done := make(chan error, 1)
+	go func() { done <- h.SetLocalClipboardSync("after", 2*time.Second) }()
+	waitForPendingAcks(t, h, 3)
+	// The responses arrive in the order the announcements did: the earlier one,
+	// then the re-enabled one, then the synchronous send's own.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	select {
+	case err := <-done:
+		t.Fatalf("a response of another send completed the wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the synchronous send failed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the synchronous send was never answered")
+	}
+}
+
+// TestALateResponseAfterExpiryKeepsItsOwnIdentity: a request the server took
+// too long to answer keeps its slot, so its late response is dropped with it
+// instead of being taken for a newer request's.
+func TestALateResponseAfterExpiryKeepsItsOwnIdentity(t *testing.T) {
+	var text string
+	h := readyHandler()
+	announceTextFormats(h)
+	generation := h.Generation()
+	if err := h.RequestRemoteTextFor(generation); err != nil {
+		t.Fatal(err)
+	}
+	h.OnTextData(func(value string, _ uint64) { text = value })
+	// The first request times out: its slot stays, marked expired.
+	h.mu.Lock()
+	for index := range h.pendingData {
+		h.pendingData[index].sent = time.Now().Add(-2 * formatDataTimeout)
+	}
+	h.mu.Unlock()
+	// A second request is registered behind it.
+	if err := h.RequestRemoteTextFor(generation); err != nil {
+		t.Fatal(err)
+	}
+	// The late answer of the expired request is dropped with it.
+	h.ProcessPDU(encodeFormatDataResponse(true, textToWire("expired answer")))
+	if text != "" {
+		t.Fatalf("the expired request's answer was delivered: %q", text)
+	}
+	// The answer of the second request is delivered as its own.
+	h.ProcessPDU(encodeFormatDataResponse(true, textToWire("fresh answer")))
+	if text != "fresh answer" {
+		t.Fatalf("text = %q, want the answer of the second request", text)
+	}
+}
+
+// TestASyncSendConsumesARefusalDeliveredBeforeTheWait: a refusal that arrives
+// while the send is still on the wire — delivered before the wait even starts —
+// is consumed by its own slot, so the refused picture send fails instead of
+// letting the paste key go out.
+func TestASyncSendConsumesARefusalDeliveredBeforeTheWait(t *testing.T) {
+	var h *Handler
+	h = NewHandler(func(data []byte) error {
+		// The server's refusal arrives while the announcement is on the wire.
+		if h != nil {
+			h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseFail, nil))
+		}
+		return nil
+	}, testLog)
+	h.ProcessPDU(encodeCapsPDU(CBCapsVersion2, 0))
+	h.ProcessPDU(encodePDU(CBMonitorReady, 0, nil))
+	if err := h.SetLocalImageSync(createTestPNG(t, 2, 2), 2*time.Second); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("the refused picture send = %v, want ErrNotReady", err)
+	}
+}
+
+// TestASharingToggleFailsASyncSendStillWaiting: switching sharing off fails a
+// synchronous send that is still waiting for its acknowledgement, and the wait
+// consumes the delivered refusal rather than reading success.
+func TestASharingToggleFailsASyncSendStillWaiting(t *testing.T) {
+	h := readyHandler()
+	// The handshake's own announcement occupies a slot; acknowledge it.
+	h.ProcessPDU(encodePDU(CBFormatListResponse, CBResponseOK, nil))
+	done := make(chan error, 1)
+	go func() { done <- h.SetLocalImageSync(createTestPNG(t, 2, 2), 5*time.Second) }()
+	waitForPendingAcks(t, h, 1)
+	h.SetEnabled(false)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotReady) {
+			t.Fatalf("the send after the toggle = %v, want ErrNotReady", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the synchronous send was never answered by the toggle")
 	}
 }

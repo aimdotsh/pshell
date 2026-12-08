@@ -158,12 +158,12 @@ func TestRemoteFilesAreReadIntoTheirTopLevelEntries(t *testing.T) {
 	var got RemoteFiles
 	var gotErr error
 	done := make(chan struct{})
-	server.handler.OnRemoteFiles(func(files RemoteFiles, err error) {
+	server.handler.OnRemoteFiles(func(files RemoteFiles, err error, _ uint64) {
 		got, gotErr = files, err
 		close(done)
 	})
 	var hasFiles bool
-	server.handler.OnRemoteCopy(func(_, _, files bool) { hasFiles = files })
+	server.handler.OnRemoteCopy(func(_, _, files bool, _ uint64) { hasFiles = files })
 	// The format list above already ran; ask again through the same state.
 	server.handler.ProcessPDU(encodeFormatListShort([]FormatListEntry{
 		{FormatID: formatIDFileGroupDescriptorW, FormatName: FormatFileGroupDescriptorW},
@@ -222,7 +222,7 @@ func TestRemoteFilesCanBeReadWithoutLocking(t *testing.T) {
 	var got RemoteFiles
 	var gotErr error
 	done := make(chan struct{})
-	server.handler.OnRemoteFiles(func(files RemoteFiles, err error) {
+	server.handler.OnRemoteFiles(func(files RemoteFiles, err error, _ uint64) {
 		got, gotErr = files, err
 		close(done)
 	})
@@ -269,7 +269,7 @@ func TestRemoteFileNamesCannotLeaveTheirDirectory(t *testing.T) {
 	var got RemoteFiles
 	var gotErr error
 	done := make(chan struct{})
-	server.handler.OnRemoteFiles(func(files RemoteFiles, err error) {
+	server.handler.OnRemoteFiles(func(files RemoteFiles, err error, _ uint64) {
 		got, gotErr = files, err
 		close(done)
 	})
@@ -336,8 +336,8 @@ func TestAStaleFileListDoesNotBecomeTheNextText(t *testing.T) {
 	}
 	var text string
 	var filesCalled bool
-	h.OnTextData(func(value string) { text = value })
-	h.OnRemoteFiles(func(RemoteFiles, error) { filesCalled = true })
+	h.OnTextData(func(value string, _ uint64) { text = value })
+	h.OnRemoteFiles(func(_ RemoteFiles, _ error, _ uint64) { filesCalled = true })
 
 	// The answer to the first request arrives first; it belongs to the old
 	// clipboard and must not be read as the file list or as the text.
@@ -361,7 +361,9 @@ func TestResponsesAreMatchedToTheirRequests(t *testing.T) {
 		return nil
 	}, testLog)
 	// Text was requested first, then the clipboard came to hold files and their
-	// list was requested before the text answer arrived.
+	// list was requested before the text answer arrived. The text answer names
+	// the clipboard it was asked on, which is no longer the current one, so it
+	// is dropped rather than applied to the newer clipboard.
 	if err := h.RequestRemoteText(); err != nil {
 		t.Fatal(err)
 	}
@@ -373,14 +375,14 @@ func TestResponsesAreMatchedToTheirRequests(t *testing.T) {
 	var got RemoteFiles
 	var gotErr error
 	done := make(chan struct{})
-	h.OnTextData(func(value string) { text = value })
-	h.OnRemoteFiles(func(files RemoteFiles, err error) {
+	h.OnTextData(func(value string, _ uint64) { text = value })
+	h.OnRemoteFiles(func(files RemoteFiles, err error, _ uint64) {
 		got, gotErr = files, err
 		close(done)
 	})
 	h.ProcessPDU(encodeFormatDataResponse(true, textToWire("first answer")))
-	if text != "first answer" {
-		t.Fatalf("text = %q, want the first answer", text)
+	if text != "" {
+		t.Fatalf("the stale text answer was applied: %q", text)
 	}
 	if gotErr != nil || len(got.Paths) != 0 {
 		t.Fatalf("the text answer was read as files: %+v, %v", got, gotErr)
@@ -411,7 +413,7 @@ func TestResponsesAreMatchedToTheirRequests(t *testing.T) {
 func TestARequestThatCouldNotBeSentLeavesNothingPending(t *testing.T) {
 	h := NewHandler(func([]byte) error { return errors.New("the channel is closed") }, testLog)
 	var text string
-	h.OnTextData(func(value string) { text = value })
+	h.OnTextData(func(value string, _ uint64) { text = value })
 	if err := h.RequestRemoteText(); err == nil {
 		t.Fatal("the send failure was not reported")
 	}
@@ -459,7 +461,7 @@ func TestAFileListTheServerRefusesReleasesItsLock(t *testing.T) {
 	}, testLog)
 	announceFileFormats(h)
 	var gotErr error
-	h.OnRemoteFiles(func(_ RemoteFiles, err error) { gotErr = err })
+	h.OnRemoteFiles(func(_ RemoteFiles, err error, _ uint64) { gotErr = err })
 	if err := h.RequestRemoteFiles(); err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +511,7 @@ func TestRemoteFilesReportTheirProgressUntilTheyArrive(t *testing.T) {
 		}
 	})
 	arrived := make(chan RemoteFiles, 1)
-	server.handler.OnRemoteFiles(func(files RemoteFiles, err error) {
+	server.handler.OnRemoteFiles(func(files RemoteFiles, err error, _ uint64) {
 		if err != nil {
 			t.Error(err)
 		}
@@ -573,7 +575,7 @@ func TestCancellingRemoteFilesDeliversNothingAndKeepsNothing(t *testing.T) {
 		}
 	})
 	delivered := make(chan struct{}, 1)
-	server.handler.OnRemoteFiles(func(RemoteFiles, error) { delivered <- struct{}{} })
+	server.handler.OnRemoteFiles(func(_ RemoteFiles, _ error, _ uint64) { delivered <- struct{}{} })
 	if err := server.handler.RequestRemoteFiles(); err != nil {
 		t.Fatal(err)
 	}

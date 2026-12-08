@@ -19,9 +19,7 @@ func TestRemoteProcessRefreshFailurePreservesStaleRowsAndRecovers(t *testing.T) 
 	stamp := state.remote.collectedAt
 	selectRemoteToolsRow(state, 0)
 	selected := state.remote.selected
-	server.mu.Lock()
-	server.failures["processes"] = errors.New("listing failed")
-	server.mu.Unlock()
+	server.setFailure("processes", errors.New("listing failed"))
 	clickRemoteToolsAction(t, state, hitRemoteRefresh)
 	waitFor(t, state, func() bool { return !state.remote.loading })
 	if len(state.remote.rows) != 3 || state.remote.selected != selected || !state.remote.stale || state.remote.collectedAt != stamp || stamp.IsZero() {
@@ -65,9 +63,7 @@ func TestRemoteProcessRefreshFailurePreservesStaleRowsAndRecovers(t *testing.T) 
 	if result := state.Key(gfx.KeyEvent{Key: gfx.KeyEscape}); !result.Handled {
 		t.Fatal("Escape did not dismiss the stale process details")
 	}
-	server.mu.Lock()
-	delete(server.failures, "processes")
-	server.mu.Unlock()
+	server.setFailure("processes", nil)
 	clickRemoteToolsAction(t, state, hitRemoteRefresh)
 	waitFor(t, state, func() bool { return !state.remote.loading })
 	if state.remote.stale || state.remote.failed || !state.remote.collectedAt.After(stamp) {
@@ -211,9 +207,7 @@ func TestRemotePIDReuseBetweenConfirmationAndExecutionNeverSignals(t *testing.T)
 func TestRemoteFailedTabSwitchNeverShowsAnotherTabsTimestamp(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
 	previous := state.remote.snapshotStatus
-	server.mu.Lock()
-	server.failures["docker ps"] = errors.New("missing docker")
-	server.mu.Unlock()
+	server.setFailure("docker ps", errors.New("missing docker"))
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabContainers)
 	if !state.remote.collectedAt.IsZero() || state.remote.snapshotStatus != "" || strings.Contains(state.remote.searchSummary, previous) {
 		t.Fatal("tab switch painted the previous tab's collection timestamp")

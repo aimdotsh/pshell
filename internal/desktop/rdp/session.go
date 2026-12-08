@@ -76,6 +76,18 @@ type Session struct {
 	hasText     bool
 	remoteFiles desktop.ReceivedFiles
 	hasFiles    bool
+	// announcement is the remote clipboard's latest format list, waiting for the
+	// workbench to confirm the transfer before any content is read. version is
+	// the protocol layer's clipboard generation, the same one a pull and its
+	// result are bound to.
+	announcement    clipboardAnnouncement
+	hasAnnouncement bool
+	// remoteTextVersion, remoteFilesVersion and remoteListVersion are the
+	// generations the payloads waiting to be consumed were read for, as the
+	// protocol layer reported them with their callbacks.
+	remoteTextVersion  uint64
+	remoteFilesVersion uint64
+	remoteListVersion  uint64
 	// remoteFileList is the server's file list when the caller reads it on
 	// demand instead of downloading it, and hasFileList says one arrived.
 	remoteFileList desktop.ClipboardFileList
@@ -118,9 +130,17 @@ var _ desktop.Session = (*Session)(nil)
 var _ desktop.LevelsAdjuster = (*Session)(nil)
 var _ desktop.ClipboardAdjuster = (*Session)(nil)
 var _ desktop.SyncedClipboard = (*Session)(nil)
+var _ desktop.ClipboardPuller = (*Session)(nil)
 var _ desktop.ScreenCapturer = (*Session)(nil)
 var _ desktop.FileReceiver = (*Session)(nil)
 var _ desktop.FileLister = (*Session)(nil)
+
+// clipboardAnnouncement is one remote clipboard format list waiting for the
+// workbench to confirm what to read.
+type clipboardAnnouncement struct {
+	hasText, hasFiles bool
+	version           uint64
+}
 
 // CaptureScreen 从 RDP 客户端帧缓冲读取当前完整画面副本，并在启用显示色阶模式时同步应用映射。
 func (session *Session) CaptureScreen() (width, height int, bgra []byte, err error) {
@@ -339,29 +359,30 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	client.OnNetworkRTTChanged(session.wake)
 	client.OnDisconnect(func(err error) { session.finish(err) })
 	client.SetClipboardEnabled(opts.Clipboard)
-	client.OnClipboardUpdate(func(hasText, _, hasFiles bool) {
+	// A format list is only an announcement: its content is read when the
+	// workbench has confirmed the transfer and asks for it (ClipboardPuller), so
+	// a refusal never reads text or starts a file download.
+	client.OnClipboardUpdate(func(hasText, _, hasFiles bool, generation uint64) {
 		if !session.clipboardEnabled() {
 			return
 		}
-		switch {
-		case hasFiles && opts.DeferClipboardFiles:
-			_ = client.RequestClipboardFileList()
-		case hasFiles:
-			_ = client.RequestClipboardFiles()
-		case hasText:
-			_ = client.RequestClipboard()
-		}
+		session.mu.Lock()
+		session.announcement = clipboardAnnouncement{hasText: hasText, hasFiles: hasFiles, version: generation}
+		session.hasAnnouncement = true
+		session.mu.Unlock()
+		session.wake()
 	})
-	client.OnClipboardText(func(text string) {
+	client.OnClipboardText(func(text string, generation uint64) {
 		if !session.clipboardEnabled() {
 			return
 		}
 		session.mu.Lock()
 		session.remote, session.hasText = text, true
+		session.remoteTextVersion = generation
 		session.mu.Unlock()
 		session.wake()
 	})
-	client.OnClipboardFiles(func(files rdpcore.ClipboardFiles, err error) {
+	client.OnClipboardFiles(func(files rdpcore.ClipboardFiles, err error, generation uint64) {
 		if !session.clipboardEnabled() {
 			return
 		}
@@ -371,6 +392,7 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 			Bytes: files.Bytes, Skipped: files.Skipped, Err: err,
 		}
 		session.hasFiles = true
+		session.remoteFilesVersion = generation
 		session.mu.Unlock()
 		session.wake()
 	})
@@ -711,6 +733,82 @@ func (session *Session) RemoteClipboard() (string, bool) {
 	return text, ok
 }
 
+// ClipboardAnnouncement returns the format list announced since the previous
+// call. Reading it does not read the clipboard: the caller confirms first, then
+// asks for the text or the files.
+func (session *Session) ClipboardAnnouncement() (hasText, hasFiles bool, version uint64, ok bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	if !session.hasAnnouncement {
+		return false, false, 0, false
+	}
+	announcement := session.announcement
+	session.hasAnnouncement = false
+	return announcement.hasText, announcement.hasFiles, announcement.version, true
+}
+
+func (session *Session) RemoteClipboardWithGeneration() (string, uint64, bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	text, ok := session.remote, session.hasText
+	version := session.remoteTextVersion
+	session.remote, session.hasText = "", false
+	session.remoteTextVersion = 0
+	return text, version, ok
+}
+
+func (session *Session) RemoteFilesWithGeneration() (desktop.ReceivedFiles, uint64, bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	files, ok := session.remoteFiles, session.hasFiles
+	version := session.remoteFilesVersion
+	session.remoteFiles, session.hasFiles = desktop.ReceivedFiles{}, false
+	session.remoteFilesVersion = 0
+	return files, version, ok
+}
+
+func (session *Session) RemoteFileListWithGeneration() (desktop.ClipboardFileList, uint64, bool) {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	list, ok := session.remoteFileList, session.hasFileList
+	version := session.remoteListVersion
+	session.remoteFileList, session.hasFileList = desktop.ClipboardFileList{}, false
+	session.remoteListVersion = 0
+	return list, version, ok
+}
+
+// PullRemoteClipboardText requests the text of the announcement called version.
+// It is called only after the user allowed the transfer. The protocol layer
+// validates the generation against the clipboard it still holds, so a replaced
+// announcement refuses to be read.
+func (session *Session) PullRemoteClipboardText(version uint64) error {
+	if !session.clipboardEnabled() {
+		return desktop.ErrClipboardOff
+	}
+	return session.client.RequestClipboardFor(version)
+}
+
+// PullRemoteClipboardFiles requests the files of the announcement called
+// version; deferred asks only for the file list, to be read on demand or
+// downloaded. The protocol layer validates the generation the same way.
+func (session *Session) PullRemoteClipboardFiles(deferred bool, version uint64) error {
+	if !session.clipboardEnabled() {
+		return desktop.ErrClipboardOff
+	}
+	return session.client.RequestClipboardFilesFor(deferred, version)
+}
+
+// DownloadRemoteClipboardFiles reads the on-demand list called version, which
+// was read for the announcement generation, into a staging directory instead of
+// promising it. Its files arrive through RemoteFiles tagged with that same
+// generation, so the transfer they belong to stays identifiable.
+func (session *Session) DownloadRemoteClipboardFiles(version, generation uint64) error {
+	if !session.clipboardEnabled() {
+		return desktop.ErrClipboardOff
+	}
+	return session.client.DownloadClipboardFilesFor(version, generation)
+}
+
 // RemoteFiles returns the files the server's clipboard delivered since the
 // previous call (see desktop.FileReceiver).
 func (session *Session) RemoteFiles() (desktop.ReceivedFiles, bool) {
@@ -723,8 +821,8 @@ func (session *Session) RemoteFiles() (desktop.ReceivedFiles, bool) {
 
 // onFileList records the server's file list read on demand, or why none
 // arrived, for the workbench to promise it to the local clipboard.
-func (session *Session) onFileList(files []rdpcore.ClipboardFile, version uint64, err error) {
-	list := desktop.ClipboardFileList{Version: version, Err: err}
+func (session *Session) onFileList(files []rdpcore.ClipboardFile, version uint64, generation uint64, err error) {
+	list := desktop.ClipboardFileList{Version: version, Generation: generation, Err: err}
 	for _, file := range files {
 		size := int64(-1)
 		if file.HasSize {
@@ -734,6 +832,7 @@ func (session *Session) onFileList(files []rdpcore.ClipboardFile, version uint64
 	}
 	session.mu.Lock()
 	session.remoteFileList, session.hasFileList = list, true
+	session.remoteListVersion = generation
 	session.mu.Unlock()
 	session.wake()
 }
@@ -761,9 +860,11 @@ func (session *Session) ReleaseRemoteFileList(version uint64) {
 }
 
 // DownloadRemoteFileList reads the list delivered on demand into a staging
-// directory instead, for a caller that cannot promise it.
-func (session *Session) DownloadRemoteFileList(version uint64) error {
-	return session.client.DownloadClipboardFiles(version)
+// directory instead, for a caller that cannot promise it. generation is the
+// remote clipboard generation the list was read for: the download carries it,
+// so its files stay attributable to that transfer.
+func (session *Session) DownloadRemoteFileList(version, generation uint64) error {
+	return session.client.DownloadClipboardFilesFor(version, generation)
 }
 
 // ReceivingFiles reports the server's files being saved now (see
@@ -818,6 +919,9 @@ func (session *Session) SetClipboardSharing(enabled bool) {
 	session.opts.Clipboard = enabled
 	if !enabled {
 		session.remote, session.hasText = "", false
+		session.announcement, session.hasAnnouncement = clipboardAnnouncement{}, false
+		session.remoteFiles, session.hasFiles = desktop.ReceivedFiles{}, false
+		session.remoteTextVersion, session.remoteFilesVersion, session.remoteListVersion = 0, 0, 0
 	}
 	session.mu.Unlock()
 	session.client.SetClipboardEnabled(enabled)
@@ -862,14 +966,60 @@ func (session *Session) SetClipboardImage(png []byte) error {
 	return session.client.SetClipboardImage(png)
 }
 
+// SetClipboardImageSync 与 SetClipboardImage 相同地宣告图片，并同步等待服务端确认
+// 格式列表（见 desktop.ImageClipboardSync）。
+func (session *Session) SetClipboardImageSync(png []byte, timeout time.Duration) error {
+	if !session.clipboardEnabled() {
+		return desktop.ErrClipboardOff
+	}
+	return translateClipboardError(session.client.SetClipboardImageSync(png, timeout))
+}
+
+// translateClipboardError 把剪贴板通道的错误翻译成本包的错误值。
+func translateClipboardError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, rdpcore.ErrClipboardOff):
+		return desktop.ErrClipboardOff
+	case errors.Is(err, rdpcore.ErrClipboardNotReady):
+		return desktop.ErrClipboardNotReady
+	case errors.Is(err, rdpcore.ErrClipboardFilesUnsupported):
+		return desktop.ErrFilesUnsupported
+	case errors.Is(err, rdpcore.ErrNothingToOffer):
+		return desktop.ErrNothingToOffer
+	case errors.Is(err, rdpcore.ErrTooManyFiles):
+		return desktop.ErrTooManyFiles
+	case errors.Is(err, rdpcore.ErrFileNameTooLong):
+		return desktop.ErrPathTooLong
+	}
+	return err
+}
+
 // SetClipboardFiles offers files of this computer to the server's clipboard, as a
 // clipboard file transfer (see desktop.FileClipboard).
 func (session *Session) SetClipboardFiles(paths []string) (desktop.FileOffer, error) {
+	return session.offerClipboardFiles(paths, func(paths []string) (rdpcore.ClipboardFileOffer, error) {
+		return session.client.SetClipboardFiles(paths)
+	})
+}
+
+// SetClipboardFilesSync 与 SetClipboardFiles 相同地宣告文件，并同步等待服务端确认
+// 格式列表（见 desktop.FileClipboardSync）。
+func (session *Session) SetClipboardFilesSync(paths []string, timeout time.Duration) (desktop.FileOffer, error) {
+	return session.offerClipboardFiles(paths, func(paths []string) (rdpcore.ClipboardFileOffer, error) {
+		return session.client.SetClipboardFilesSync(paths, timeout)
+	})
+}
+
+// offerClipboardFiles 是 SetClipboardFiles 与 SetClipboardFilesSync 的公共路径。
+func (session *Session) offerClipboardFiles(paths []string, offer func([]string) (rdpcore.ClipboardFileOffer, error)) (desktop.FileOffer, error) {
 	if !session.clipboardEnabled() {
 		return desktop.FileOffer{}, desktop.ErrClipboardOff
 	}
-	offer, err := session.client.SetClipboardFiles(paths)
-	result := desktop.FileOffer{Files: offer.Files, Folders: offer.Folders, Bytes: offer.Bytes, Skipped: offer.Skipped, FirstSkipped: offer.FirstSkipped}
+	got, err := offer(paths)
+	result := desktop.FileOffer{Files: got.Files, Folders: got.Folders, Bytes: got.Bytes, Skipped: got.Skipped, FirstSkipped: got.FirstSkipped}
 	switch {
 	case err == nil:
 		return result, nil
