@@ -55,7 +55,7 @@ func TestContainerTableShowsDockerStatsUsage(t *testing.T) {
 
 func TestContainerTableKeepsListingWhenUsageFails(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
-	server.failures["docker stats"] = errors.New("exit status 1")
+	server.setFailure("docker stats", errors.New("exit status 1"))
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabContainers)
 	waitFor(t, state, func() bool { return !state.remote.loading && len(state.remote.rows) == 2 })
 
@@ -132,7 +132,7 @@ func TestContainerDetailsReportsConfigurationFailureAndRetries(t *testing.T) {
 	state, server, _ := openRemoteToolsDialog(t)
 	clickSettingsChoice(t, state, state.messages.Tools.RemoteTabContainers)
 	waitFor(t, state, func() bool { return !state.remote.loading && len(state.remote.rows) == 2 })
-	server.failures["docker inspect"] = errors.New("exit status 1")
+	server.setFailure("docker inspect", errors.New("exit status 1"))
 	selectRemoteToolsRow(state, 0)
 	clickRemoteToolsAction(t, state, hitRemoteContainerDetails)
 	waitFor(t, state, func() bool {
@@ -151,7 +151,7 @@ func TestContainerDetailsReportsConfigurationFailureAndRetries(t *testing.T) {
 
 	// Clicking the active tab asks for that read again, as the environment tab
 	// does; this time the server answers.
-	delete(server.failures, "docker inspect")
+	server.setFailure("docker inspect", nil)
 	clickRemoteToolsDetailTab(t, state, hitRemoteContainerDetailsOverview)
 	waitFor(t, state, func() bool {
 		return state.remote.containerDetails.inspectLoaded &&

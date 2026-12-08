@@ -95,8 +95,24 @@ func (h *Handler) RequestRemoteFiles() error { return h.requestRemoteFiles(false
 func (h *Handler) RequestRemoteFileList() error { return h.requestRemoteFiles(true) }
 
 func (h *Handler) requestRemoteFiles(listOnly bool) error {
+	return h.requestRemoteFilesFor(listOnly, 0)
+}
+
+// RequestRemoteFilesFor asks for the files, or the list alone, of the remote
+// clipboard generation called version; version 0 names whatever the clipboard
+// holds now. It fails when a named generation is no longer the current one at
+// this layer.
+func (h *Handler) RequestRemoteFilesFor(listOnly bool, version uint64) error {
+	return h.requestRemoteFilesFor(listOnly, version)
+}
+
+func (h *Handler) requestRemoteFilesFor(listOnly bool, version uint64) error {
 	h.mu.Lock()
 	enabled, hasFiles, id := h.enabled, h.remoteHasFiles, h.remoteFileListID
+	if version != 0 && version != h.downloadGeneration {
+		h.mu.Unlock()
+		return ErrClipboardAnnouncementChanged
+	}
 	canLock := h.serverCaps&CBCanLockClipData != 0
 	lockID := h.remoteLockID
 	newLock := false
@@ -167,6 +183,7 @@ func (h *Handler) releaseLazyLocked() (context.CancelFunc, uint32) {
 	clipID := h.lazyClipID
 	h.lazyCancel, h.lazyContext = nil, nil
 	h.lazyFiles, h.lazyClipID, h.lazyVersion, h.lazyActive = nil, 0, 0, false
+	h.lazyGeneration = 0
 	if clipID != 0 && h.remoteLockID == clipID {
 		h.remoteLockID = 0
 	}
@@ -193,7 +210,7 @@ func (h *Handler) releaseRemoteLockIfIdle(id uint32) {
 // OnRemoteFileList sets the callback invoked with the file list alone, read on
 // demand (see RequestRemoteFileList). It runs on a goroutine of its own, since
 // a list whose entries have no size asks the server for each one first.
-func (h *Handler) OnRemoteFileList(fn func(files []RemoteFile, version uint64, err error)) {
+func (h *Handler) OnRemoteFileList(fn func(files []RemoteFile, version uint64, generation uint64, err error)) {
 	h.mu.Lock()
 	h.onFileList = fn
 	h.mu.Unlock()
@@ -248,7 +265,7 @@ func (h *Handler) finishRemoteFiles(generation uint64, files RemoteFiles, err er
 		return
 	}
 	if callback != nil {
-		callback(files, err)
+		callback(files, err, generation)
 	}
 }
 
@@ -423,7 +440,7 @@ func (h *Handler) startRemoteFileList(files []RemoteFile, generation uint64, cli
 	old := h.lazyCancel
 	h.lazySerial++
 	version := h.lazySerial
-	h.lazyCancel, h.lazyContext, h.lazyVersion = cancel, ctx, version
+	h.lazyCancel, h.lazyContext, h.lazyVersion, h.lazyGeneration = cancel, ctx, version, generation
 	h.mu.Unlock()
 	if old != nil {
 		old()
@@ -434,7 +451,7 @@ func (h *Handler) startRemoteFileList(files []RemoteFile, generation uint64, cli
 // prepareRemoteFileList fills in the sizes the list did not carry and makes it
 // the list ReadRemoteFileRange reads. A newer clipboard releases it before it
 // is delivered, so a stale list never replaces a newer one.
-func (h *Handler) prepareRemoteFileList(ctx context.Context, version uint64, generation uint64, clipID uint32, files []RemoteFile, callback func([]RemoteFile, uint64, error)) {
+func (h *Handler) prepareRemoteFileList(ctx context.Context, version uint64, generation uint64, clipID uint32, files []RemoteFile, callback func([]RemoteFile, uint64, uint64, error)) {
 	h.lazyMu.Lock()
 	defer h.lazyMu.Unlock()
 	if _, err := h.sizeRemoteFiles(ctx, files, clipID); err != nil {
@@ -450,7 +467,7 @@ func (h *Handler) prepareRemoteFileList(ctx context.Context, version uint64, gen
 	if !current {
 		return
 	}
-	callback(files, version, nil)
+	callback(files, version, generation, nil)
 }
 
 // sizeRemoteFiles resolves unknown sizes and applies the same budget to staged
@@ -488,9 +505,11 @@ func (h *Handler) sizeRemoteFiles(ctx context.Context, files []RemoteFile, clipI
 func (h *Handler) finishRemoteFileList(err error) {
 	h.mu.Lock()
 	callback := h.onFileList
+	generation := h.downloadGeneration
 	cancel := h.lazyCancel
 	h.lazyCancel, h.lazyContext = nil, nil
 	h.lazyFiles, h.lazyClipID, h.lazyVersion, h.lazyActive = nil, 0, 0, false
+	h.lazyGeneration = 0
 	unlock := h.takeRemoteLockLocked()
 	h.mu.Unlock()
 	if cancel != nil {
@@ -500,7 +519,7 @@ func (h *Handler) finishRemoteFileList(err error) {
 		h.sendResponse(encodeLockClipData(CBUnlockClipData, unlock))
 	}
 	if callback != nil {
-		callback(nil, 0, err)
+		callback(nil, 0, generation, err)
 	}
 }
 
@@ -578,19 +597,37 @@ func (h *Handler) ReleaseRemoteFileList(version uint64) {
 // demand, for a caller that decided not to promise it: the content goes to a
 // staging directory and arrives through OnRemoteFiles like any download.
 func (h *Handler) DownloadRemoteFiles(version uint64) error {
+	return h.downloadRemoteFilesFor(version, 0)
+}
+
+// DownloadRemoteFilesFor is DownloadRemoteFiles bound to the remote clipboard
+// generation the list was read for: a list that no longer belongs to that
+// generation is refused instead of downloaded.
+func (h *Handler) DownloadRemoteFilesFor(version, generation uint64) error {
+	return h.downloadRemoteFilesFor(version, generation)
+}
+
+func (h *Handler) downloadRemoteFilesFor(version, generation uint64) error {
 	h.mu.Lock()
 	if h.lazyVersion != version || !h.lazyActive || len(h.lazyFiles) == 0 {
 		h.mu.Unlock()
 		return errFileListGone
 	}
-	files, clipID, generation, cancel := h.lazyFiles, h.lazyClipID, h.downloadGeneration, h.lazyCancel
+	if generation != 0 && generation != h.lazyGeneration {
+		// The list on hand was read for another clipboard generation: refuse
+		// rather than stage content of a transfer that was replaced.
+		h.mu.Unlock()
+		return ErrClipboardAnnouncementChanged
+	}
+	files, clipID, listGeneration, cancel := h.lazyFiles, h.lazyClipID, h.lazyGeneration, h.lazyCancel
 	h.lazyCancel, h.lazyContext = nil, nil
 	h.lazyFiles, h.lazyClipID, h.lazyVersion, h.lazyActive = nil, 0, 0, false
+	h.lazyGeneration = 0
 	h.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
-	h.startRemoteFiles(files, generation, clipID)
+	h.startRemoteFiles(files, listGeneration, clipID)
 	return nil
 }
 

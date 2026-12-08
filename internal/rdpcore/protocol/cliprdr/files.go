@@ -87,6 +87,9 @@ var (
 	ErrFileClipUnsupported = errors.New("the server does not take files through the clipboard")
 	// ErrNotReady: the clipboard channel has not finished its handshake.
 	ErrNotReady = errors.New("the clipboard channel is not ready")
+	// ErrClipboardAnnouncementChanged is why a pull is refused: the remote
+	// clipboard generation it was asked for has been replaced.
+	ErrClipboardAnnouncementChanged = errors.New("the remote clipboard changed before it was read")
 	// ErrClipboardDisabled: clipboard sharing is switched off.
 	ErrClipboardDisabled = errors.New("clipboard sharing is off")
 	// ErrNothingToOffer: no readable file or folder is left to offer.
@@ -391,31 +394,62 @@ func (s *fileSnapshot) contents(request fileContentsRequest) ([]byte, bool) {
 // server did not negotiate it, sharing is off. What was left out of the list
 // is counted in the Offer.
 func (h *Handler) SetLocalFiles(paths []string) (Offer, error) {
+	return h.offerLocalFiles(paths, false, 0)
+}
+
+// SetLocalFilesSync 与 SetLocalFiles 相同地宣告文件，并同步等待服务端返回
+// CB_FORMAT_LIST_RESPONSE：未就绪、被拒绝或超时未确认时返回错误，供上层在确认
+// 接受之前不发送粘贴按键。
+func (h *Handler) SetLocalFilesSync(paths []string, timeout time.Duration) (Offer, error) {
+	return h.offerLocalFiles(paths, true, timeout)
+}
+
+func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Duration) (Offer, error) {
+	// The state change, slot registration and wire send are one critical
+	// section under sendMu, so the slot order follows the wire; the wait for
+	// the response happens outside it.
+	h.sendMu.Lock()
 	h.mu.Lock()
 	enabled, ready, caps := h.enabled, h.ready, h.serverCaps
 	h.mu.Unlock()
 	switch {
 	case !enabled:
+		h.sendMu.Unlock()
 		return Offer{}, ErrClipboardDisabled
 	case !ready:
+		h.sendMu.Unlock()
 		return Offer{}, ErrNotReady
 	case caps&CBStreamFileclipEnabled == 0:
+		h.sendMu.Unlock()
 		return Offer{}, ErrFileClipUnsupported
 	}
 	snapshot, offer, err := buildSnapshot(paths, caps&CBHugeFileSupportEnabled != 0)
 	if err != nil {
+		h.sendMu.Unlock()
 		return offer, err
 	}
 	h.mu.Lock()
 	if !h.enabled {
 		h.mu.Unlock()
+		h.sendMu.Unlock()
 		return Offer{}, ErrClipboardDisabled
 	}
 	h.dropFilesLocked()
 	h.files = snapshot
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
+	record := h.registerFormatListAckLocked(await && timeout > 0)
 	h.mu.Unlock()
-	return offer, h.sendFn(pdu)
+	err = h.sendFn(pdu)
+	if err != nil {
+		h.forgetFormatListAck(record)
+		h.sendMu.Unlock()
+		return offer, err
+	}
+	h.sendMu.Unlock()
+	if !await || timeout <= 0 {
+		return offer, nil
+	}
+	return offer, h.waitFormatListAck(record, timeout)
 }
 
 // FileClipboardInForce reports whether the server negotiated file transfer, so a

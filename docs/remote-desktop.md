@@ -64,6 +64,31 @@ type Session interface {
   `desktop.FileReceiver`. The workbench puts the received paths on the system
   clipboard and remembers them as what the clipboard holds, so the next sync
   does not offer the remote's own files back to it.
+* Clipboard data crossing between this computer and a remote desktop is
+  confirmed first, in both directions, unless the user asked for it by pasting
+  (or by dropping files on the picture). With the host's clipboard switch on, an
+  automatic local copy, a picture, a file offer, a remote text or a remote file
+  list raises a dialog that allows that one transfer or cancels it; cancelling
+  leaves both clipboards as they were. The host switch is a saved preference, and
+  the protocol's own acknowledgement is not the user's answer: neither replaces
+  the dialog (`internal/workbench/desktop_clipboard_confirm.go`).
+* A remote desktop that can wait to be asked (RDP) announces its clipboard's
+  formats and reads nothing until the user allowed the transfer: the text is not
+  fetched, and the files are neither listed nor downloaded, before the answer. A
+  refusal therefore leaves the remote's data on the server, and the list is let
+  go when the transfer is refused or replaced.
+* A question is bound to its session and to that session's sharing state:
+  switching to another session, ending the connection, turning the sharing
+  switch off, or closing the dialog takes it away instead of leaving it waiting.
+  A newer update of the same session replaces the older question, and the window
+  keeps only a few of them.
+* A paste is the user asking for that transfer: the paste shortcut, the menu
+  entry, the platform's own paste event and a drop of files on the picture send
+  the content without a second question. A physical Ctrl+V or Cmd+V sends the
+  paste key once, and only after the files or the picture are on the remote
+  clipboard; a refused or failed offer sends no key at all, so the remote never
+  pastes what it held before. With sharing off the clipboard does not cross and
+  a fresh local copy is typed on the remote instead, as before.
 * Passwords are asked through `Options.AskPassword` during the handshake, on the
   same connection. RealVNC system accounts use `Options.AskCredentials` after
   server-key verification. The ordinary password dialog supports vault autofill
@@ -199,9 +224,10 @@ DesktopSize; pointer, key and cut-text messages.
 * The remote cursor is drawn by the server into the framebuffer (the cursor
   pseudo-encoding is not requested). The local pointer over the picture is a
   crosshair.
-* Clipboard: per host, default off, text only. Remote to local is applied at
-  once; local to remote is sent when the pointer is pressed or a paste chord is
-  typed, if it changed. Servers that speak the Extended Clipboard
+* Clipboard: per host, default off, text only. Remote to local is asked for
+  first and applied once the user allows it; local to remote is sent when the
+  pointer is pressed (confirmed first) or directly when a paste chord is typed,
+  if it changed. Servers that speak the Extended Clipboard
   pseudo-encoding (TigerVNC and compatible) get UTF-8; for any other, RFB
   carries only Latin-1 and other characters go as `?`. Pasting with the system
   paste shortcut types the clipboard on the remote instead.
@@ -470,7 +496,8 @@ system, or drop them on the picture and paste. The paste shortcut of this comput
 Ctrl+V; a file manager also leaves the files' names on the clipboard as text, and
 those are not typed instead. The files dropped stay the remote clipboard until
 something new is copied here. The host's clipboard
-sharing must be on and the server must negotiate file transfer; a drop on a
+sharing must be on, an automatic offer is confirmed first, and the server must
+negotiate file transfer; a drop on a
 connection that cannot take files says why in a notice.
 
 Nothing is sent when the files are copied. pshell announces `FileGroupDescriptorW`
@@ -505,18 +532,25 @@ text, so an application that takes pictures gets the image and one that takes on
 text finds nothing. The PNG is turned into a DIB when the server's application asks
 for it, and the same picture is not announced again by every click. Text or files
 copied afterwards replace the picture on the remote clipboard, and copying the
-same picture again offers it again. The host's clipboard sharing must be on.
+same picture again offers it again. The host's clipboard sharing must be on, and
+an automatic picture offer is confirmed first.
 
 The picture is read as a PNG of at most 32 MiB (`app.MaxClipboardImageBytes`); a
 larger one is not offered. A picture copied on the server does not come back to
-this computer.
+this computer. Where the backend can wait for it, the picture's format list is
+announced and the server's confirmation (`CB_FORMAT_LIST_RESPONSE`) is awaited
+before a paste key is pressed, so a server that refuses the picture pastes
+nothing; the same holds for a file offer.
 
 ### Copying files from the server
 
 Files copied on the server come back through the same protocol: the server
-announces `FileGroupDescriptorW` and `FileContents`, and pshell reads the list and
-each file's bytes into a private directory under the system temporary
-directory. The client checks the combined size first and rejects selections
+announces `FileGroupDescriptorW` and `FileContents`. pshell asks the user before
+it reads anything: until the transfer is allowed, the list is neither requested
+nor read (a pull that names an announcement the server has since replaced is
+refused). Once allowed, the list and each file's bytes are read into a private
+directory under the system temporary directory — except where the list can be
+promised, below. The client checks the combined size first and rejects selections
 larger than 1 GiB, including when it offers file promises. The top-level entries
 are then put on this computer's clipboard as a
 file list (`CF_HDROP` on Windows, file URLs on macOS, `text/uri-list` and
@@ -533,8 +567,8 @@ clipboard data stays locked while it is on the clipboard. When something else
 replaces the local clipboard, the promise's release callback unlocks the
 server's data and the list is dropped. macOS and Linux file managers copy the
 paths the clipboard names and cannot ask for a file's content at paste time, so
-there the files are still read into the staging directory as soon as the server
-copies them.
+there the files are read into the staging directory once the user has allowed
+the transfer, and not before.
 
 The server's clipboard data is locked (`CB_LOCK_CLIPDATA`) while it is read, as
 `mstsc` does, and unlocked when the read ends; a copy made on the server

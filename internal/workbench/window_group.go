@@ -393,7 +393,7 @@ func (state *State) detachWorkspace(id layoutcore.WorkspaceID) (*tabPayload, boo
 	state.syncActiveSession()
 	if state.deck.ActiveWorkspace() == 0 {
 		state.setActiveSection(sectionHosts)
-		state.activeSessionID = 0
+		state.setActiveSession(0)
 	}
 	state.rebuildTabOptions()
 	state.refreshWorkspaceViews()

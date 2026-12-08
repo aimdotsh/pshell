@@ -298,12 +298,12 @@ type Client struct {
 	onDisconnect             func(error)
 	onReconnecting           func()
 	onReconnected            func()
-	onClipboardUpdate        func(hasText, hasImage, hasFiles bool)
-	onClipboardText          func(text string)
-	onClipboardImage         func(pngData []byte)
-	onClipboardFiles         func(files cliprdr.RemoteFiles, err error)
+	onClipboardUpdate        func(hasText, hasImage, hasFiles bool, generation uint64)
+	onClipboardText          func(text string, generation uint64)
+	onClipboardImage         func(pngData []byte, generation uint64)
+	onClipboardFiles         func(files cliprdr.RemoteFiles, err error, generation uint64)
 	onClipboardFilesProgress func(cliprdr.RemoteFilesProgress)
-	onClipboardFileList      func(files []cliprdr.RemoteFile, version uint64, err error)
+	onClipboardFileList      func(files []cliprdr.RemoteFile, version uint64, generation uint64, err error)
 
 	// The server's first heartbeat arms silence detection for this connection.
 	lastReceived           atomic.Int64
@@ -1490,24 +1490,24 @@ func (c *Client) mcsConnect() error {
 		c.clipHandler = cliprdr.NewHandler(func(data []byte) error {
 			return c.sendChannelData("cliprdr", data)
 		}, c.log.With("component", "CLIPRDR"))
-		c.clipHandler.OnRemoteCopy(func(hasText, hasImage, hasFiles bool) {
+		c.clipHandler.OnRemoteCopy(func(hasText, hasImage, hasFiles bool, generation uint64) {
 			if fn := c.loadOnClipboardUpdate(); fn != nil {
-				fn(hasText, hasImage, hasFiles)
+				fn(hasText, hasImage, hasFiles, generation)
 			}
 		})
-		c.clipHandler.OnTextData(func(text string) {
+		c.clipHandler.OnTextData(func(text string, generation uint64) {
 			if fn := c.loadOnClipboardText(); fn != nil {
-				fn(text)
+				fn(text, generation)
 			}
 		})
-		c.clipHandler.OnImageData(func(pngData []byte) {
+		c.clipHandler.OnImageData(func(pngData []byte, generation uint64) {
 			if fn := c.loadOnClipboardImage(); fn != nil {
-				fn(pngData)
+				fn(pngData, generation)
 			}
 		})
-		c.clipHandler.OnRemoteFiles(func(files cliprdr.RemoteFiles, err error) {
+		c.clipHandler.OnRemoteFiles(func(files cliprdr.RemoteFiles, err error, generation uint64) {
 			if fn := c.loadOnClipboardFiles(); fn != nil {
-				fn(files, err)
+				fn(files, err, generation)
 			}
 		})
 		c.clipHandler.OnRemoteFilesProgress(func(progress cliprdr.RemoteFilesProgress) {
@@ -1518,12 +1518,12 @@ func (c *Client) mcsConnect() error {
 				fn(progress)
 			}
 		})
-		c.clipHandler.OnRemoteFileList(func(files []cliprdr.RemoteFile, version uint64, err error) {
+		c.clipHandler.OnRemoteFileList(func(files []cliprdr.RemoteFile, version uint64, generation uint64, err error) {
 			c.cbMu.RLock()
 			fn := c.onClipboardFileList
 			c.cbMu.RUnlock()
 			if fn != nil {
-				fn(files, version, err)
+				fn(files, version, generation, err)
 			}
 		})
 		c.registerChannelHandler("cliprdr", func(_ uint16, data []byte) {
@@ -5530,28 +5530,28 @@ func (c *Client) loadOnReconnected() func() {
 	return fn
 }
 
-func (c *Client) loadOnClipboardUpdate() func(hasText, hasImage, hasFiles bool) {
+func (c *Client) loadOnClipboardUpdate() func(hasText, hasImage, hasFiles bool, generation uint64) {
 	c.cbMu.RLock()
 	fn := c.onClipboardUpdate
 	c.cbMu.RUnlock()
 	return fn
 }
 
-func (c *Client) loadOnClipboardFiles() func(cliprdr.RemoteFiles, error) {
+func (c *Client) loadOnClipboardFiles() func(cliprdr.RemoteFiles, error, uint64) {
 	c.cbMu.RLock()
 	fn := c.onClipboardFiles
 	c.cbMu.RUnlock()
 	return fn
 }
 
-func (c *Client) loadOnClipboardText() func(text string) {
+func (c *Client) loadOnClipboardText() func(text string, generation uint64) {
 	c.cbMu.RLock()
 	fn := c.onClipboardText
 	c.cbMu.RUnlock()
 	return fn
 }
 
-func (c *Client) loadOnClipboardImage() func(pngData []byte) {
+func (c *Client) loadOnClipboardImage() func(pngData []byte, generation uint64) {
 	c.cbMu.RLock()
 	fn := c.onClipboardImage
 	c.cbMu.RUnlock()
@@ -5680,7 +5680,7 @@ func (c *Client) GetOnReconnected() func() { return c.loadOnReconnected() }
 // the server advertises CF_DIB; hasFiles is true if it advertises file transfer.
 // Call RequestClipboard, RequestClipboardImage or RequestClipboardFiles to
 // fetch the data.
-func (c *Client) OnClipboardUpdate(fn func(hasText, hasImage, hasFiles bool)) {
+func (c *Client) OnClipboardUpdate(fn func(hasText, hasImage, hasFiles bool, generation uint64)) {
 	c.cbMu.Lock()
 	c.onClipboardUpdate = fn
 	c.cbMu.Unlock()
@@ -5688,7 +5688,7 @@ func (c *Client) OnClipboardUpdate(fn func(hasText, hasImage, hasFiles bool)) {
 
 // OnClipboardText sets the callback invoked when clipboard text data arrives
 // from the server (in response to RequestClipboard).
-func (c *Client) OnClipboardText(fn func(text string)) {
+func (c *Client) OnClipboardText(fn func(text string, generation uint64)) {
 	c.cbMu.Lock()
 	c.onClipboardText = fn
 	c.cbMu.Unlock()
@@ -5696,7 +5696,7 @@ func (c *Client) OnClipboardText(fn func(text string)) {
 
 // OnClipboardImage sets the callback invoked when clipboard image data arrives
 // from the server (in response to RequestClipboardImage). The data is PNG-encoded.
-func (c *Client) OnClipboardImage(fn func(pngData []byte)) {
+func (c *Client) OnClipboardImage(fn func(pngData []byte, generation uint64)) {
 	c.cbMu.Lock()
 	c.onClipboardImage = fn
 	c.cbMu.Unlock()
@@ -5705,7 +5705,7 @@ func (c *Client) OnClipboardImage(fn func(pngData []byte)) {
 // OnClipboardFiles sets the callback invoked when the files the server put on
 // its clipboard have arrived, or could not be read. The paths are in files.Dir;
 // the callback runs on a goroutine of its own.
-func (c *Client) OnClipboardFiles(fn func(files cliprdr.RemoteFiles, err error)) {
+func (c *Client) OnClipboardFiles(fn func(files cliprdr.RemoteFiles, err error, generation uint64)) {
 	c.cbMu.Lock()
 	c.onClipboardFiles = fn
 	c.cbMu.Unlock()
@@ -5717,7 +5717,7 @@ type ClipboardFile = cliprdr.RemoteFile
 // OnClipboardFileList sets the callback invoked with the file list alone, for a
 // caller that reads its files on demand instead of downloading them (see
 // RequestClipboardFileList). It runs on a goroutine of its own.
-func (c *Client) OnClipboardFileList(fn func(files []ClipboardFile, version uint64, err error)) {
+func (c *Client) OnClipboardFileList(fn func(files []ClipboardFile, version uint64, generation uint64, err error)) {
 	c.cbMu.Lock()
 	c.onClipboardFileList = fn
 	c.cbMu.Unlock()
@@ -5791,6 +5791,15 @@ func (c *Client) SetClipboardImage(pngData []byte) error {
 	return c.clipHandler.SetLocalImage(pngData)
 }
 
+// SetClipboardImageSync 与 SetClipboardImage 相同，并同步等待服务端返回格式列表
+// 确认；未就绪、被拒绝或超时未确认时返回错误。
+func (c *Client) SetClipboardImageSync(pngData []byte, timeout time.Duration) error {
+	if c.clipHandler == nil {
+		return ErrNotConnected
+	}
+	return c.clipHandler.SetLocalImageSync(pngData, timeout)
+}
+
 // ClipboardFileOffer says what SetClipboardFiles put on the clipboard.
 type ClipboardFileOffer = cliprdr.Offer
 
@@ -5821,6 +5830,16 @@ func (c *Client) SetClipboardFiles(paths []string) (ClipboardFileOffer, error) {
 	return handler.SetLocalFiles(paths)
 }
 
+// SetClipboardFilesSync 与 SetClipboardFiles 相同，并同步等待服务端返回格式列表
+// 确认；未就绪、被拒绝或超时未确认时返回错误。
+func (c *Client) SetClipboardFilesSync(paths []string, timeout time.Duration) (ClipboardFileOffer, error) {
+	handler := c.clipHandler
+	if handler == nil {
+		return ClipboardFileOffer{}, ErrNotConnected
+	}
+	return handler.SetLocalFilesSync(paths, timeout)
+}
+
 // ClipboardFilesInForce reports whether the server negotiated file transfer.
 func (c *Client) ClipboardFilesInForce() bool {
 	handler := c.clipHandler
@@ -5834,6 +5853,42 @@ func (c *Client) RequestClipboard() error {
 		return ErrNotConnected
 	}
 	return c.clipHandler.RequestRemoteText()
+}
+
+// RequestClipboardFor asks for the text of the remote clipboard generation
+// called version. It fails when that generation is no longer the current one at
+// the protocol layer, so an approval given for an older announcement cannot read
+// a newer one's content.
+func (c *Client) RequestClipboardFor(version uint64) error {
+	handler := c.clipHandler
+	if handler == nil {
+		return ErrNotConnected
+	}
+	return handler.RequestRemoteTextFor(version)
+}
+
+// RequestClipboardFilesFor asks for the files, or the file list alone, of the
+// remote clipboard generation called version; deferred asks for the list alone.
+// It fails when that generation is no longer the current one at the protocol
+// layer.
+func (c *Client) RequestClipboardFilesFor(deferred bool, version uint64) error {
+	handler := c.clipHandler
+	if handler == nil {
+		return ErrNotConnected
+	}
+	return handler.RequestRemoteFilesFor(deferred, version)
+}
+
+// DownloadClipboardFilesFor reads the on-demand list called version into a
+// staging directory, delivering it through OnClipboardFiles. generation is the
+// remote clipboard generation the list was read for: a download of a list that
+// no longer belongs to it is refused.
+func (c *Client) DownloadClipboardFilesFor(version, generation uint64) error {
+	handler := c.clipHandler
+	if handler == nil {
+		return ErrNotConnected
+	}
+	return handler.DownloadRemoteFilesFor(version, generation)
 }
 
 // RequestClipboardImage sends a request to the server for its clipboard image.

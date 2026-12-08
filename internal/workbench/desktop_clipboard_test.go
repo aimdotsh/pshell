@@ -96,9 +96,11 @@ func clipboardStateWithTwoDesktops(t *testing.T) (state *State, front, behind *c
 func TestClipboardChangeReachesOnlyTheDesktopInFront(t *testing.T) {
 	state, front, behind := clipboardStateWithTwoDesktops(t)
 
-	// The watcher's word, from any goroutine.
+	// The watcher's word, from any goroutine. The changed clipboard is confirmed
+	// before it reaches the session.
 	state.ClipboardChanged()
 	state.Wake()
+	allowDesktopClipboard(t, state)
 	if offered := front.offered(); len(offered) != 1 || offered[0] != "pasted text" {
 		t.Fatalf("the session in front was offered %v", offered)
 	}
@@ -131,6 +133,7 @@ func TestClipboardChangeWaitsForADesktopInFront(t *testing.T) {
 	shown = true
 	state.activeSessionID = 2
 	state.Wake()
+	allowDesktopClipboard(t, state)
 	if offered := front.offered(); len(offered) != 0 {
 		t.Fatalf("the session the user left was offered %v", offered)
 	}
@@ -176,6 +179,7 @@ func TestClipboardPictureReachesTheDesktopInFront(t *testing.T) {
 
 	state.ClipboardChanged()
 	state.Wake()
+	allowDesktopClipboard(t, state)
 	if images := remote.offeredImages(); len(images) != 1 || !bytes.Equal(images[0], picture) {
 		t.Fatalf("the desktop in front was offered %d pictures", len(images))
 	}
@@ -192,6 +196,7 @@ func TestClipboardPictureReachesTheDesktopInFront(t *testing.T) {
 	// A different picture is news.
 	current = other
 	state.syncClipboard(front.desk)
+	allowDesktopClipboard(t, state)
 	images := remote.offeredImages()
 	if len(images) != 2 || !bytes.Equal(images[1], other) {
 		t.Fatalf("a new picture was not offered: %d pictures", len(images))
@@ -201,11 +206,13 @@ func TestClipboardPictureReachesTheDesktopInFront(t *testing.T) {
 	// the same picture again is offered again rather than taken as unchanged.
 	text = "words"
 	state.syncClipboard(front.desk)
+	allowDesktopClipboard(t, state)
 	if offered := remote.offered(); len(offered) != 1 || offered[0] != text {
 		t.Fatalf("text after the picture = %v", offered)
 	}
 	text = ""
 	state.syncClipboard(front.desk)
+	allowDesktopClipboard(t, state)
 	if images := remote.offeredImages(); len(images) != 3 || !bytes.Equal(images[2], other) {
 		t.Fatalf("the picture copied again was not offered: %d pictures", len(images))
 	}
@@ -594,6 +601,8 @@ func TestDesktopControlVPastesLocalCopyWhenClipboardOffOrRejected(t *testing.T) 
 	if !session.desk.clipboard || !slices.Equal(remote.sharing, []bool{true}) {
 		t.Fatalf("live clipboard toggle failed: view.clipboard=%v sharing=%v", session.desk.clipboard, remote.sharing)
 	}
+	// 开启共享后，当前剪贴板仍要经过一次确认才传输。
+	allowDesktopClipboard(t, state)
 
 	// 场景 3：开启后若远端策略拒绝剪贴板，本机复制新文本按 Ctrl+V 同样自动回退打字，且随后远端内部 Ctrl+V 不被拦截
 	copied = "restricted-ctrl-v"

@@ -568,6 +568,7 @@ const (
 	modalKeyPassphrase
 	modalPassword
 	modalRemoteClipboard
+	modalDesktopClipboard
 	modalCommandPalette
 	modalShortcutCapture
 	modalStateNotice
@@ -1483,6 +1484,12 @@ func (state *State) showNextPrompt() {
 		state.modalSession = state.clipboardRequest.sessionID
 		return
 	}
+	state.pruneDesktopClipboard()
+	if prompt := state.currentDesktopClipboard(); prompt != nil {
+		state.modal = modalDesktopClipboard
+		state.modalSession = prompt.sessionID
+		return
+	}
 	for index := range state.sessions {
 		if state.sessions[index].transfer.phase != transferOffered || state.sessions[index].transfer.choosesDirectly() {
 			continue
@@ -1538,6 +1545,11 @@ func (state *State) closeModal() {
 	}
 	if state.modal == modalRemoteClipboard {
 		state.clipboardRequest = remoteClipboardRequest{}
+	}
+	if state.modal == modalDesktopClipboard {
+		// A generic close dismisses the transfer question: clean up whatever it
+		// held, and never treat the dismissal as permission.
+		state.cancelDesktopClipboardPrompt()
 	}
 	if state.modal == modalAutofillConfirm {
 		state.autofillRules.ask = autofillAsk{}

@@ -313,10 +313,10 @@ func (state *State) syncActiveSession() {
 	state.syncCachedWorkspacePane(workspaceID, paneID)
 	pane, ok := state.deck.Pane(workspaceID, paneID)
 	if !ok {
-		state.activeSessionID = 0
+		state.setActiveSession(0)
 		return
 	}
-	state.activeSessionID = uint32(pane.SessionID)
+	state.setActiveSession(uint32(pane.SessionID))
 	state.ensureContextSFTP()
 }
 

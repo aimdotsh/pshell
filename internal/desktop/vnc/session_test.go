@@ -386,19 +386,51 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 	session, server := open(t, desktop.Options{})
 	defer session.Close()
 
-	io.ReadFull(server, make([]byte, 10)) // first FramebufferUpdateRequest
+	// readClientMessage reads one client message whole, by its type: the
+	// handshake's own messages (the pixel format, the encodings) can be flushed
+	// late and land between the messages this test reads, so the stream is
+	// framed by type rather than by a fixed length.
+	readClientMessage := func(want byte) (header, payload []byte) {
+		t.Helper()
+		for {
+			var head [4]byte
+			server.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if _, err := io.ReadFull(server, head[:]); err != nil {
+				t.Fatalf("read message header: %v", err)
+			}
+			body := 0
+			switch head[0] {
+			case 0: // SetPixelFormat: 16 bytes of pixel format after the header
+				body = 16
+			case 2: // SetEncodings: four bytes per encoding, counted in the header
+				body = 4 * int(binary.BigEndian.Uint16(head[2:4]))
+			case 3: // FramebufferUpdateRequest: six bytes after the header
+				body = 6
+			case 4: // KeyEvent: four bytes after the header
+				body = 4
+			case 5: // PointerEvent: the y coordinate after the header
+				body = 2
+			default:
+				t.Fatalf("message type = %d, want %d", head[0], want)
+			}
+			payload = make([]byte, body)
+			if body > 0 {
+				if _, err := io.ReadFull(server, payload); err != nil {
+					t.Fatalf("read message body: %v", err)
+				}
+			}
+			if head[0] == want {
+				return head[:], payload
+			}
+		}
+	}
+
+	readClientMessage(3) // the first FramebufferUpdateRequest
 
 	readPointerEvent := func() (x, y int, buttons uint8) {
 		t.Helper()
-		var msg [6]byte
-		server.SetReadDeadline(time.Now().Add(time.Second))
-		if _, err := io.ReadFull(server, msg[:]); err != nil {
-			t.Fatalf("read pointer event: %v", err)
-		}
-		if msg[0] != 5 {
-			t.Fatalf("message type = %d, want 5 (PointerEvent)", msg[0])
-		}
-		return int(binary.BigEndian.Uint16(msg[2:])), int(binary.BigEndian.Uint16(msg[4:])), msg[1]
+		head, payload := readClientMessage(5)
+		return int(binary.BigEndian.Uint16(head[2:4])), int(binary.BigEndian.Uint16(payload[0:2])), head[1]
 	}
 
 	// 1. Send first pointer event
