@@ -625,32 +625,69 @@ func TestCommandPalettePlainCommandSearchStaysCommands(t *testing.T) {
 	}
 }
 
-// TestCommandPaletteCommandBeatsAHostWithTheSameWords guards the default
-// action: a host whose label shares the words of a command joins after that
-// command, so Enter keeps opening the command and the host stays a choice
-// below it.
-func TestCommandPaletteCommandBeatsAHostWithTheSameWords(t *testing.T) {
+// TestCommandPaletteImportCommandBeatsAHostWithTheSameWords is the repro the
+// review asked for: a host whose label shares the words of a command joins
+// after that command, so Enter keeps opening the command and the host stays a
+// choice below it.
+func TestCommandPaletteImportCommandBeatsAHostWithTheSameWords(t *testing.T) {
 	world, options := newWorld(t)
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return nil, app.ErrCanceled }
 	hosts := append([]savedHost{}, sampleHosts...)
-	hosts = append(hosts, savedHost{Label: "Settings Server", Group: "Servers", Address: "settings.example.com", User: "deploy", Port: 22})
+	hosts = append(hosts, savedHost{Label: "Import SSH Config server", Address: "import.example.com", User: "deploy", Port: 22})
 	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
 		t.Fatal(err)
 	}
 	state := newTestState(t, options)
 	state.Click(hitCommandPalette)
-	app.TextEvent{Kind: app.TextInsert, Text: "settings"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	app.TextEvent{Kind: app.TextInsert, Text: "import ssh config"}.Apply(state.EditorFor(hitCommandPaletteSearch))
 	state.refreshCommandPalette()
 	palette := &state.commandPalette
 	if len(palette.visible) < 2 {
 		t.Fatalf("the colliding query matched %d rows, want the command and the host", len(palette.visible))
 	}
-	if first := palette.entries[palette.visible[0]]; first.target != hitSettings {
-		t.Fatalf("the first match target = %d, want the settings command", first.target)
+	if first := palette.entries[palette.visible[0]]; first.target != hitImportSSHConfig {
+		t.Fatalf("the first match target = %d, want the import command", first.target)
 	}
 	commandPaletteRow(t, state, hitConnectPickList.At(int(state.hosts[3].ID)))
-	result := state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
-	if !result.Handled || state.modal != modalNone || state.activeSection != sectionSettings {
-		t.Fatalf("Enter result=%+v modal=%d section=%d", result, state.modal, state.activeSection)
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.status != state.messages.SSHConfigImportCanceled {
+		t.Fatalf("Enter status = %q, want the canceled import", state.status)
+	}
+	if len(world.configs) != 0 {
+		t.Fatalf("Enter dialed %d connections, want none", len(world.configs))
+	}
+}
+
+// TestCommandPaletteSessionSwitchBeatsAHostWithTheSameWords covers the switch
+// commands, which come after the tool commands: a host named like a switch
+// command must not take the switch's Enter either.
+func TestCommandPaletteSessionSwitchBeatsAHostWithTheSameWords(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Switch to Production server", Address: "switch.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.sessions = append(state.sessions,
+		Session{ID: 1, Title: "Alpha", restored: true},
+		Session{ID: 2, Title: "Production server", restored: true},
+	)
+	state.activeSessionID, state.nextSessionID = 1, 3
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "switch to Production"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) < 2 {
+		t.Fatalf("the colliding query matched %d rows, want the switch command and the host", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitCommandSessionList.At(2) {
+		t.Fatalf("the first match target = %d, want the session switch", first.target)
+	}
+	commandPaletteRow(t, state, hitConnectPickList.At(int(state.hosts[3].ID)))
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.activeSessionID != 2 {
+		t.Fatalf("activeSessionID = %d, want the switched session", state.activeSessionID)
 	}
 	if len(world.configs) != 0 {
 		t.Fatalf("Enter dialed %d connections, want none", len(world.configs))
@@ -702,6 +739,99 @@ func TestCommandPaletteFindsAnIPv6HostByAnEquivalentWriting(t *testing.T) {
 	}
 }
 
+// TestCommandPalettePrefillsANewAddressAHostsTextMerelyContains guards the
+// offer's boundary: a saved host the query's text runs through is a result of
+// the search, but only an endpoint saved exactly keeps a typed address from
+// its form, and the form stays what Enter does for the address.
+func TestCommandPalettePrefillsANewAddressAHostsTextMerelyContains(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "old-new", Address: "old-new.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "new.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 2 {
+		t.Fatalf("the query matched %d rows, want the form offer and the old host", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitCommandPaletteNewHost {
+		t.Fatalf("the first row target = %d, want the form offer", first.target)
+	}
+	commandPaletteRow(t, state, hitConnectPickList.At(int(state.hosts[3].ID)))
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.modal != modalNewHost || state.editor.address.String() != "new.example.com" {
+		t.Fatalf("Enter modal=%d address=%q", state.modal, state.editor.address.String())
+	}
+}
+
+// TestCommandPaletteExactEndpointBeatsAHostItsTextMatches covers the order the
+// results read in: the host the typed endpoint names comes before a host whose
+// label merely contains the query's text, and Enter dials the named one.
+func TestCommandPaletteExactEndpointBeatsAHostItsTextMatches(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "ssh://deploy@prod.example.com mirror", Address: "mirror.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://deploy@prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 2 {
+		t.Fatalf("the URI matched %d rows, want the named host and the text match", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitConnectPickList.At(int(state.hosts[0].ID)) {
+		t.Fatalf("the first row target = %d, want the host the endpoint names", first.target)
+	}
+	if second := palette.entries[palette.visible[1]]; second.target != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the second row target = %d, want the text match", second.target)
+	}
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if len(world.configs) != 1 || world.configs[0].Host != "prod.example.com" {
+		t.Fatalf("Enter dialed %+v, want prod.example.com", world.configs)
+	}
+}
+
+// TestCommandPaletteKeepsEveryHostOfTheSameEndpoint covers one destination
+// saved under several names: the typed endpoint lists each of them, not only
+// the first.
+func TestCommandPaletteKeepsEveryHostOfTheSameEndpoint(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts,
+		savedHost{Label: "Prod alias A", Address: "prod.example.com", User: "deploy", Port: 22},
+		savedHost{Label: "Prod alias B", Address: "prod.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://deploy@prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 3 {
+		t.Fatalf("the endpoint matched %d rows, want every host of the destination", len(palette.visible))
+	}
+	want := map[uint32]bool{state.hosts[0].ID: true, state.hosts[3].ID: true, state.hosts[4].ID: true}
+	for _, index := range palette.visible {
+		target := palette.entries[index].target
+		id, ok := target.In(hitConnectPickList)
+		if !ok || !want[uint32(id)] {
+			t.Fatalf("row %d is not one of the destination's hosts", index)
+		}
+		delete(want, uint32(id))
+	}
+	if len(want) != 0 {
+		t.Fatalf("hosts %v of the destination are missing", want)
+	}
+}
+
 // TestCommandPaletteOffersANewHostForASavedAddressOnAnotherPort covers the
 // port part of the destination rule: the same address on another port is a
 // different destination, so it is neither suppressed nor searched away.
@@ -737,6 +867,72 @@ func TestCommandPaletteOffersNothingForAnInvalidExplicitPort(t *testing.T) {
 // the single-label end of the endpoint rule: a legal short host name nothing
 // else matched opens the prefilled form, while a command the palette already
 // answers keeps its Enter.
+// TestCommandPaletteFindsASavedVNCByItsBareEndpoint covers the port part of
+// the target inference: a bare address on a VNC port names the VNC host, so it
+// is found instead of offered again as a new host.
+func TestCommandPaletteFindsASavedVNCByItsBareEndpoint(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Display", Address: "display.example.com", User: "viewer", Port: 5900, savedTransport: savedTransport{Protocol: "vnc"}})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "viewer@display.example.com:5900"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the VNC endpoint matched %+v", palette.visible)
+	}
+}
+
+// TestCommandPaletteFindsASavedTelnetWhateverAccountIsTyped covers the account
+// part of the target inference: the form takes no account from a paste into a
+// Telnet host, so the search does not either.
+func TestCommandPaletteFindsASavedTelnetWhateverAccountIsTyped(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Board", Address: "board.example.com", Port: 23, savedTransport: savedTransport{Protocol: "telnet"}})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "admin@board.example.com:23"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the Telnet endpoint matched %+v", palette.visible)
+	}
+}
+
+// TestCommandPaletteDistinguishesTheSSHTransportATypedSchemeNames covers the
+// transport part of the destination rule: mosh:// names the mosh host of an
+// address, ssh:// the plain SSH one, and neither offers the other's form.
+func TestCommandPaletteDistinguishesTheSSHTransportATypedSchemeNames(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Prod mosh", Address: "prod.example.com", User: "deploy", Port: 22, savedTransport: savedTransport{Terminal: "mosh"}})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "mosh://deploy@prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the mosh scheme matched %+v, want only the mosh host", palette.visible)
+	}
+	palette.search = text.Editor{}
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://deploy@prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(state.hosts[0].ID)) {
+		t.Fatalf("the ssh scheme matched %+v, want only the plain SSH host", palette.visible)
+	}
+}
+
 func TestCommandPalettePrefillsALegalShortHostnameAndKeepsCommandEnters(t *testing.T) {
 	state := newTestState(t, testOptions(t))
 	state.Click(hitCommandPalette)

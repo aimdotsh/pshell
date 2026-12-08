@@ -230,17 +230,19 @@ func (state *State) rebuildCommandPalette() {
 			palette.addDetailed(fmt.Sprintf(messages.Tools.SnippetPaletteFmt, entry.Name), snippetDetail(&entry), hitSnippetSendList.At(index))
 		}
 	}
-	// A saved host is reachable from the palette by the same search that finds
-	// it in the new-tab picker, and choosing it connects a tab. The rows follow
-	// every command and stay out of the unfiltered list, so a host whose name
-	// shares words with a command never takes that command's Enter away.
-	for index := range state.hosts {
-		host := &state.hosts[index]
-		palette.addSearchOnly(host.Label, state.sessionAddress(*host), hitConnectPickList.At(int(host.ID)))
-	}
 	for index := range state.sessions {
 		session := &state.sessions[index]
 		palette.add(fmt.Sprintf(messages.CommandSwitchSessionFmt, session.Title), hitCommandSessionList.At(int(session.ID)))
+	}
+	// A saved host is reachable from the palette by the same search that finds
+	// it in the new-tab picker, and choosing it connects a tab. The rows follow
+	// every command — the pane and tool commands above, and the session
+	// switching just above this loop — and stay out of the unfiltered list, so
+	// a host whose name shares words with a command never takes that command's
+	// Enter away.
+	for index := range state.hosts {
+		host := &state.hosts[index]
+		palette.addSearchOnly(host.Label, state.sessionAddress(*host), hitConnectPickList.At(int(host.ID)))
 	}
 	palette.baseEntries = len(palette.entries)
 	palette.rawQuery = ""
@@ -332,7 +334,7 @@ func (state *State) refreshCommandPalette() {
 		palette.visible = append(palette.visible, index)
 	}
 	if general {
-		state.offerNewHostFromCommandPalette(palette, rawQuery)
+		state.arrangeCommandPaletteEndpoint(palette, rawQuery)
 	}
 	palette.selected = max(palette.choiceAt(0, 1), 0)
 	palette.scroll = 0
@@ -341,47 +343,71 @@ func (state *State) refreshCommandPalette() {
 	}
 }
 
-// offerNewHostFromCommandPalette reads a typed endpoint into the results. An
-// endpoint a saved host already answers joins that host's row (a writing the
-// substring search cannot see, such as its URI); anything else nothing else
-// matched offers to become a host, and the user saves it from the form. The
-// row follows every row the search kept, so a command the query also fits
-// keeps its Enter.
-func (state *State) offerNewHostFromCommandPalette(palette *commandPalette, rawQuery string) {
+// arrangeCommandPaletteEndpoint reads a typed endpoint into the results. The
+// commands the search kept stay first and keep their Enter. Then the hosts the
+// endpoint names exactly — a writing the substring search cannot see, and every
+// saved configuration of that one destination — then the hosts its text alone
+// happened to match, and last, when the endpoint is saved nowhere and no
+// command the query fits has answered it, the row that opens the prefilled
+// New Host form.
+func (state *State) arrangeCommandPaletteEndpoint(palette *commandPalette, rawQuery string) {
 	endpoint, ok := commandPaletteNewHostEndpoint(rawQuery)
 	if !ok {
 		return
 	}
-	if host, saved := state.savedEndpointHost(endpoint); saved {
+	matches := state.savedEndpointHosts(endpoint)
+	commandRows, textRows := make([]int, 0, len(palette.visible)), make([]int, 0, len(palette.visible))
+	for _, index := range palette.visible {
+		if palette.entries[index].target.Scope() == hitConnectPickList {
+			textRows = append(textRows, index)
+		} else {
+			commandRows = append(commandRows, index)
+		}
+	}
+	if len(matches) == 0 && len(commandRows) != 0 {
+		// A command the query fits keeps its Enter: the form waits for a query
+		// nothing else answers.
+		return
+	}
+	exactRows := make([]int, 0, len(matches))
+	for _, host := range matches {
 		target := hitConnectPickList.At(int(host.ID))
 		for index := range palette.entries {
-			if palette.entries[index].target != target {
-				continue
+			if palette.entries[index].target == target {
+				exactRows = append(exactRows, index)
+				break
 			}
-			for _, visible := range palette.visible {
-				if visible == index {
-					return
-				}
-			}
-			palette.visible = append(palette.visible, index)
-			return
 		}
-		return
 	}
-	if len(palette.visible) != 0 {
-		return
+	if len(matches) == 0 {
+		// The endpoint is saved nowhere. Its form is the answer, above the hosts
+		// the query's text alone happened to match.
+		palette.entries = append(palette.entries, commandPaletteEntry{
+			label:  fmt.Sprintf(state.messages.NewHostFromFmt, endpoint.displayText()),
+			target: hitCommandPaletteNewHost,
+		})
+		exactRows = append(exactRows, len(palette.entries)-1)
 	}
-	palette.entries = append(palette.entries, commandPaletteEntry{
-		label:  fmt.Sprintf(state.messages.NewHostFromFmt, endpoint.displayText()),
-		target: hitCommandPaletteNewHost,
-	})
-	palette.visible = append(palette.visible, len(palette.entries)-1)
+	palette.visible = append(palette.visible[:0], commandRows...)
+	palette.visible = append(palette.visible, exactRows...)
+	for _, index := range textRows {
+		listed := false
+		for _, exact := range exactRows {
+			if exact == index {
+				listed = true
+				break
+			}
+		}
+		if !listed {
+			palette.visible = append(palette.visible, index)
+		}
+	}
 }
 
 // commandPaletteNewHostEndpoint reads the search as an endpoint a host could be
 // made from. A command word can also be a legal single-label hostname; that
-// ambiguity is settled by the results, not here: a query the palette already
-// answers never gains a New Host row.
+// ambiguity is settled by the results, not here: a query a command answers
+// never gains a New Host row.
 func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
 	endpoint, ok := parseHostPaste(rawQuery)
 	if !ok || !endpoint.isCompleteEndpoint() {
@@ -390,16 +416,17 @@ func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
 	return endpoint, true
 }
 
-// savedEndpointHost is the saved host the paste names, if there is one. The
-// match is the destination rule sameEndpoint applies, so the typed scheme,
-// account and port must be the host's own.
-func (state *State) savedEndpointHost(paste hostPaste) (Host, bool) {
+// savedEndpointHosts is every saved host the paste names, in the catalog's
+// order: one destination can be saved more than once, with different accounts
+// for it or different names for it, and each is a connection of its own.
+func (state *State) savedEndpointHosts(paste hostPaste) []Host {
+	var hosts []Host
 	for index := range state.hosts {
 		if samePasteEndpoint(paste, state.hosts[index]) {
-			return state.hosts[index], true
+			hosts = append(hosts, state.hosts[index])
 		}
 	}
-	return Host{}, false
+	return hosts
 }
 
 // choiceAt returns the first choice from index and in direction, stepping over

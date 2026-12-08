@@ -89,31 +89,35 @@ func (paste hostPaste) isCompleteEndpoint() bool {
 	return !paste.hasPort || paste.port != 0
 }
 
-// endpointHost is the destination the paste names: its scheme fills in the
-// protocol, and a port left out is the default one of that protocol.
-func (paste hostPaste) endpointHost() Host {
-	protocol, terminal := protocolSSH, terminalSSH
-	switch paste.scheme {
-	case "telnet":
-		protocol = protocolTelnet
-	case "vnc":
-		protocol = protocolVNC
-	case "rdp":
-		protocol = protocolRDP
-	case "mosh":
-		terminal = terminalMosh
-	}
+// endpointHost is the destination the paste names, inferred the way the host
+// form infers one from a paste (hostPasteConnection, from the fresh dialog's
+// SSH): the scheme names the protocol, a bare port names one by its number,
+// and a port left out keeps the inferred protocol's default. The account is
+// left out for Telnet, whose form does not take one from a paste.
+func (paste hostPaste) endpointHost(current hostConnectionType) Host {
+	connection := hostPasteConnection(paste, current)
+	protocol, terminal := connection.protocol(), connection.terminal()
 	port := paste.port
 	if !paste.hasPort || port == 0 {
 		port = Host{Protocol: protocol}.defaultPort()
 	}
-	return Host{Protocol: protocol, Terminal: terminal, Address: paste.address, User: paste.user, Port: port}
+	user := paste.user
+	if protocol == protocolTelnet {
+		user = ""
+	}
+	return Host{Protocol: protocol, Terminal: terminal, Address: paste.address, User: user, Port: port}
 }
 
 // samePasteEndpoint reports whether the paste names the saved host, through the
-// same destination rule the rest of the workbench applies (sameEndpoint).
+// same destination rule the rest of the workbench applies (sameEndpoint) and
+// the same target inference the form offer applies. A paste that named no
+// account answers a host at the destination under any account: the address is
+// taken either way, and its row is the one the search shows.
 func samePasteEndpoint(paste hostPaste, host Host) bool {
-	candidate := paste.endpointHost()
+	candidate := paste.endpointHost(connectionSSH)
+	if candidate.User == "" {
+		candidate.User = host.User
+	}
 	candidate.Address = canonicalEndpointAddress(candidate.Address)
 	saved := host
 	saved.Address = canonicalEndpointAddress(saved.Address)
