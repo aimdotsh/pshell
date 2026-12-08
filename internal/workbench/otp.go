@@ -237,6 +237,31 @@ func (state *State) sessionAppends(session *Session) bool {
 	return ok && host.OTPAppend && otpProtocol(host.Protocol)
 }
 
+// appendCodeAvailable reports whether the host that owns the open prompt has a
+// usable TOTP seed to append to its password.
+func (state *State) appendCodeAvailable(session *Session) bool {
+	if !state.sessionAppends(session) {
+		return false
+	}
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
+	if !ok {
+		return false
+	}
+	_, ok = state.otpAppendCode(host, state.otpSecretName(session))
+	return ok
+}
+
+// combinedAnswerPure reports whether the text in a combined field is still the
+// account password alone. Only a host that can append the code itself knows
+// that: with no usable TOTP seed the user's text may already carry the code, and
+// saving it would put the one-time code in the vault.
+func (state *State) combinedAnswerPure(session *Session) bool {
+	if classifyRound(session.questions, state.sessionAppends(session)) != roundCombined {
+		return true
+	}
+	return state.appendCodeAvailable(session)
+}
+
 // otpAppendCode is the code to append to the account password when the host that
 // owns the prompt asked for it. A TOTP seed is required: an HOTP counter used by
 // another application must not be advanced behind its back.

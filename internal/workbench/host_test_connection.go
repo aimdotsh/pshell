@@ -222,7 +222,28 @@ func (state *State) finishFailedHostTest(status sshconn.Status) {
 
 func (state *State) answerHostTestPassword(status sshconn.Status) {
 	test, m := &state.hostTest, state.messages
-	if !passwordAnswerable(status.Questions, test.appends) {
+	// The prompt belongs to the target the form drafts, or to a saved jump host
+	// along the way: each answers with its own switch and its own seed.
+	password, appends, seed := "", false, ""
+	if status.EndpointRole == sshconn.EndpointTarget {
+		password, appends, seed = test.password, test.appends, test.otpSeed
+	} else {
+		if state.secrets.vault != nil {
+			owner := state.secretOwner(Host{}, status.Endpoint, status.EndpointRole)
+			if value, found, err := state.secrets.vault.Get(hostSecretName(owner, hostPasswordPart)); err == nil && found {
+				password = value
+			}
+		}
+		// A jump host nobody saved has no one-time code settings of its own; the
+		// prompt is then the user's, with the password alone at most.
+		if jump, ok := state.hostByConnection(status.Endpoint.Host, status.Endpoint.User, status.Endpoint.Port); ok {
+			appends = jump.OTPAppend && otpProtocol(jump.Protocol)
+			if appends {
+				seed = state.savedOTPSeed(jump.CatalogID)
+			}
+		}
+	}
+	if !passwordAnswerable(status.Questions, appends) {
 		test.finish(hostTestReachable, m.HostTestNeedsInput)
 		return
 	}
@@ -230,30 +251,24 @@ func (state *State) answerHostTestPassword(status sshconn.Status) {
 		test.finish(hostTestFailed, m.ConnAuthFailed)
 		return
 	}
-	password := ""
-	if status.EndpointRole == sshconn.EndpointTarget {
-		password = test.password
-	} else if state.secrets.vault != nil {
-		owner := state.secretOwner(Host{}, status.Endpoint, status.EndpointRole)
-		if value, found, err := state.secrets.vault.Get(hostSecretName(owner, hostPasswordPart)); err == nil && found {
-			password = value
-		}
-	}
 	if password == "" {
 		test.finish(hostTestReachable, m.HostTestNoPassword)
 		return
 	}
-	test.conn.SubmitPassword(state.appendDraftOTP(test, password))
+	if appends {
+		password = state.appendSeedCode(password, seed)
+	}
+	test.conn.SubmitPassword(password)
 }
 
-// appendDraftOTP adds the current code of the form's own seed to the answer when
-// the host asked for it. Only a TOTP seed is used: an HOTP counter belongs to
-// another application.
-func (state *State) appendDraftOTP(test *hostTest, password string) string {
-	if password == "" || !test.appends || test.otpSeed == "" {
+// appendSeedCode adds the current code of seed to the answer when the host asked
+// for it. Only a TOTP seed is used: an HOTP counter belongs to another
+// application.
+func (state *State) appendSeedCode(password, seed string) string {
+	if password == "" || seed == "" {
 		return password
 	}
-	secret, err := otp.Parse(test.otpSeed)
+	secret, err := otp.Parse(seed)
 	if err != nil || secret.Kind != otp.TOTP {
 		return password
 	}
@@ -261,20 +276,26 @@ func (state *State) appendDraftOTP(test *hostTest, password string) string {
 }
 
 // draftOTPSeed is the one-time-code secret the open form would save, ahead of
-// the vault's own: a typed one replaces it, and a removal takes it away. A seed
-// that cannot be parsed is refused at save, so the test has none to use.
+// the vault's own. It follows the same priority as hostDialogOTPChanges: a
+// parseable typed seed replaces the saved one even when removal is also ticked,
+// and only then does a removal take the saved one away. A typed seed that cannot
+// be parsed is refused at save, so the test has none to use.
 func (state *State) draftOTPSeed(catalogID string) string {
-	editor := &state.editor
-	if editor.otpRemove {
-		return ""
-	}
-	if typed := editor.value(fieldOTP); typed != "" {
+	if typed := state.editor.value(fieldOTP); typed != "" {
 		secret, err := otp.Parse(typed)
 		if err != nil {
 			return ""
 		}
 		return secret.String()
 	}
+	if state.editor.otpRemove {
+		return ""
+	}
+	return state.savedOTPSeed(catalogID)
+}
+
+// savedOTPSeed is the one-time-code secret already saved for the host, if any.
+func (state *State) savedOTPSeed(catalogID string) string {
 	if catalogID == "" || state.secrets.vault == nil || state.secrets.vault.Len() == 0 || state.secrets.vault.NeedsConversion() {
 		return ""
 	}

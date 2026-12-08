@@ -59,10 +59,12 @@ func (state *State) preparePassword(session *Session) {
 	appends := state.sessionAppends(session)
 	passwordIndex := passwordFieldIndex(questions, appends)
 	codeIndex := codeFieldIndex(questions, appends)
-	if passwordIndex < 0 || state.passwordShared(session) {
+	if passwordIndex < 0 || state.passwordShared(session) || !state.combinedAnswerPure(session) {
 		// Nothing here is the account password, so there is nothing worth
 		// saving under the password's name; and a saved password is changed in
-		// Settings, not by whatever one host was last answered with.
+		// Settings, not by whatever one host was last answered with. A combined
+		// field with no usable TOTP is the user's own combined answer: it must not
+		// be saved as the password, because it may carry the code.
 		state.secrets.canSave = false
 	}
 	switch {
@@ -140,11 +142,6 @@ func passwordQuestionIndex(questions []sshconn.Question) int {
 	return passwordFieldIndex(questions, false)
 }
 
-// otpQuestionIndex is the question asking for a one-time code, if one does.
-func otpQuestionIndex(questions []sshconn.Question) int {
-	return codeFieldIndex(questions, false)
-}
-
 // prefillPasswordAnswers fills what the vault can answer without sending it:
 // a multi-question round is confirmed by the user, and a code sent by itself
 // would be spent if the dialog was dismissed. A single question keeps the
@@ -211,7 +208,9 @@ func (state *State) submitPassword() {
 		}
 	}
 	session.conn.SubmitAnswers(submitted)
-	if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && index < len(answers) {
+	if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && index < len(answers) && state.combinedAnswerPure(session) {
+		// Only a known raw password is saved. With no usable TOTP a combined
+		// field may already carry the code, and it must never reach the vault.
 		state.stageSecret(session, state.passwordName(session), answers[index])
 	}
 	if codeFieldIndex(state.passwordQuestions, appends) >= 0 {

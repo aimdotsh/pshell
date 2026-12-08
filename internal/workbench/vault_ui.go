@@ -181,11 +181,6 @@ func looksLikePasswordPrompt(wording string) bool {
 	return false
 }
 
-// isOTPQuestion reports a single prompt whose wording asks for a one-time code.
-func isOTPQuestion(questions []sshconn.Question) bool {
-	return len(questions) == 1 && questions[0].Text != "" && otp.LooksLikeQuestion(questions[0].Text)
-}
-
 // roundKind says what a round of questions asks the user for.
 type roundKind uint8
 
@@ -200,10 +195,43 @@ const (
 	roundSeparate
 )
 
-// combinedPassword reports whether a question asks for the account password
-// and a one-time code in the same field.
+// otpCodeNamePhrases are the ways a server names the one-time code itself. They
+// contain words a password prompt also uses ("one-time password", "一次性密码"),
+// so they are set aside before asking whether the field also names the account
+// password.
+var otpCodeNamePhrases = []string{
+	"one-time password", "one time password", "otp password",
+	"一次性密码", "动态密码", "動態密碼", "一次性口令", "動態口令", "一次性验证码", "一次性驗證碼",
+}
+
+// passwordCodeJoining are what can explicitly join the account password and its
+// code in one prompt: a conjunction or an explicit concatenation. A prompt that
+// names both without one is ambiguous and stays the user's to type.
+var passwordCodeJoining = []string{
+	"+", "＋", "&", " plus ", " and ", " with ", " including ", " followed by ", " then ",
+	"和", "与", "與", "及", "以及", "加", "连同", "連同", "拼接", "追加", "连着", "連著", "后接", "後接",
+}
+
+// combinedPassword reports whether a single field explicitly asks for the account
+// password and its one-time code together. Both must be named and joined by an
+// explicit conjunction; "One-time password:" names the code alone and
+// "Password / OTP:" is ambiguous, so both stay the user's to answer. Two
+// substrings matching at once is not proof that the server wants both credentials.
 func combinedPassword(text string) bool {
-	return otp.LooksLikeQuestion(text) && looksLikePasswordPrompt(text)
+	lower := strings.ToLower(text)
+	named := lower
+	for _, phrase := range otpCodeNamePhrases {
+		named = strings.ReplaceAll(named, phrase, " ")
+	}
+	if !looksLikePasswordPrompt(named) || !otp.LooksLikeQuestion(named) {
+		return false
+	}
+	for _, join := range passwordCodeJoining {
+		if strings.Contains(lower, join) {
+			return true
+		}
+	}
+	return false
 }
 
 // classifyRound says what a round of questions asks for. appends says the host
@@ -292,13 +320,27 @@ func passwordAnswerable(questions []sshconn.Question, appends bool) bool {
 	return isPasswordQuestion(questions)
 }
 
+// passwordPromptAnswerable says whether autofill may answer the open prompt with
+// the account password. A question the password answers is enough, except a
+// combined field, which also needs a usable code to append: without one the
+// answer is the user's to type, and it is never saved (see combinedAnswerPure).
+func (state *State) passwordPromptAnswerable(session *Session) bool {
+	appends := state.sessionAppends(session)
+	if !passwordAnswerable(session.questions, appends) {
+		return false
+	}
+	if classifyRound(session.questions, appends) == roundCombined {
+		return state.appendCodeAvailable(session)
+	}
+	return true
+}
+
 // promptSecret is the secret an open question could be answered with: its name,
 // and what kind. A question that is not a plain password or passphrase, or that
 // is asked again because the first answer was refused, has none.
 func (state *State) promptSecret(session *Session) (string, secretKind) {
 	switch {
-	case session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 &&
-		passwordAnswerable(session.questions, state.sessionAppends(session)):
+	case session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 && state.passwordPromptAnswerable(session):
 		return state.passwordName(session), secretPassword
 	case session.phase == sshconn.PhaseKeyPassphrasePrompt && session.attempt == 1 && session.identity != "":
 		return passphraseSecretName(session.identity), secretPassphrase
@@ -319,11 +361,15 @@ const (
 // after the server refuses it.
 func (state *State) autofill(session *Session) autofillResult {
 	appends := state.sessionAppends(session)
-	if session.phase == sshconn.PhasePasswordPrompt && classifyRound(session.questions, appends) == roundOneTimeCode {
+	if session.phase == sshconn.PhasePasswordPrompt && len(session.questions) == 1 &&
+		classifyRound(session.questions, appends) == roundOneTimeCode {
+		// Only a lone code prompt is answered on its own; a mixed round is
+		// prefilled field by field and confirmed by the user, as one answer
+		// cannot satisfy several questions.
 		return state.autofillOTP(session)
 	}
 	if session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 && session.role == sshconn.EndpointTarget &&
-		session.host.linkPassword != "" && passwordAnswerable(session.questions, appends) {
+		session.host.linkPassword != "" && state.passwordPromptAnswerable(session) {
 		// The link's password answers one connection and is dropped at once;
 		// it is never saved, with or without the code a host that appends asks
 		// to be sent beside it.
@@ -369,36 +415,52 @@ func (state *State) autofill(session *Session) autofillResult {
 // the vault answers with no one's help, as a restore needs to know before it
 // decides to give up on the tab.
 func (state *State) canAutofill(session *Session, status sshconn.Status) bool {
-	owner := state.secretOwner(session.host, status.Endpoint, status.EndpointRole)
 	vaultFile := state.secrets.vault
-	if vaultFile != nil && vaultFile.Len() > 0 && status.Phase == sshconn.PhasePasswordPrompt &&
-		isOTPQuestion(status.Questions) {
-		_, found, err := vaultFile.Get(hostSecretName(owner, hostOTPPart))
+	if vaultFile == nil || vaultFile.Len() == 0 {
+		return false
+	}
+	if status.Phase == sshconn.PhaseKeyPassphrasePrompt {
+		if status.Attempt > 1 || status.IdentityPath == "" {
+			return false
+		}
+		_, found, err := vaultFile.Get(passphraseSecretName(status.IdentityPath))
+		return err == nil && found
+	}
+	if status.Phase != sshconn.PhasePasswordPrompt {
+		return false
+	}
+	host, known := state.appendOwnerHost(session.host, status.Endpoint, status.EndpointRole)
+	appends := known && host.OTPAppend && otpProtocol(host.Protocol)
+	owner := state.secretOwner(session.host, status.Endpoint, status.EndpointRole)
+	switch classifyRound(status.Questions, appends) {
+	case roundOneTimeCode:
+		if len(status.Questions) != 1 {
+			return false // a mixed round is answered field by field in the dialog
+		}
+		// A lone code is answered at any attempt; it needs a seed that parses.
+		value, found, err := vaultFile.Get(hostSecretName(owner, hostOTPPart))
 		if err != nil || !found {
 			return false
 		}
-		host, ok := state.appendOwnerHost(session.host, status.Endpoint, status.EndpointRole)
-		if !ok || classifyRound(status.Questions, host.OTPAppend && otpProtocol(host.Protocol)) == roundOneTimeCode {
-			return true
+		_, parseErr := otp.Parse(value)
+		return parseErr == nil
+	case roundPassword, roundCombined:
+		if status.Attempt > 1 || !passwordAnswerable(status.Questions, appends) {
+			return false // the account password is only answered on the first attempt
 		}
-		// A combined field needs the account password beside the seed.
-		_, found, err = vaultFile.Get(state.passwordSecret(session.host, status.Endpoint, status.EndpointRole))
+		if classifyRound(status.Questions, appends) == roundCombined {
+			// The combined answer needs a usable TOTP to append, as the send path does.
+			if !known {
+				return false
+			}
+			if _, usable := state.otpAppendCode(host, hostSecretName(owner, hostOTPPart)); !usable {
+				return false
+			}
+		}
+		_, found, err := vaultFile.Get(state.passwordSecret(session.host, status.Endpoint, status.EndpointRole))
 		return err == nil && found
 	}
-	if vaultFile == nil || vaultFile.Len() == 0 || status.Attempt > 1 {
-		return false
-	}
-	var name string
-	switch {
-	case status.Phase == sshconn.PhasePasswordPrompt && isPasswordQuestion(status.Questions):
-		name = state.passwordSecret(session.host, status.Endpoint, status.EndpointRole)
-	case status.Phase == sshconn.PhaseKeyPassphrasePrompt && status.IdentityPath != "":
-		name = passphraseSecretName(status.IdentityPath)
-	default:
-		return false
-	}
-	_, found, err := vaultFile.Get(name)
-	return err == nil && found
+	return false
 }
 
 // forgetRefusedSecret drops a saved secret the server has just refused, so the

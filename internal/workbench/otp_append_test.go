@@ -250,6 +250,9 @@ func TestACombinedPromptIsOnePasswordFieldForAHostThatAppends(t *testing.T) {
 		t.Fatalf("the combined retry is not the password's dialog (modal %d, can save %v)",
 			state.modal, state.secrets.canSave)
 	}
+	if !vaultHolds(t, state, prodPasswordName, testAppendPassword) {
+		t.Fatal("the refused combined answer forgot the saved password")
+	}
 	state.Click(hitPasswordSave)
 	typeInto(state, hitPasswordField, testAppendPassword)
 	state.Click(hitPasswordSubmit)
@@ -394,6 +397,11 @@ func TestRDPAppendModeRetriesThroughTheRealPasswordQuestion(t *testing.T) {
 	clock := &stepClock{unix: 59}
 	state, session, sent := rdpAppendState(t, clock)
 	waitUntil(t, state, "the retry dialog", func() bool { return state.modal == modalPassword })
+	// The refused appended answer must not have forgotten the saved password before
+	// the user has a chance to re-submit it.
+	if !vaultHolds(t, state, hostSecretName(savedHostNamed(t, state, "Win").CatalogID, hostPasswordPart), testAppendPassword) {
+		t.Fatal("the refused appended answer forgot the saved RDP password")
+	}
 	clock.unix = 89
 	state.Click(hitPasswordSave)
 	typeInto(state, hitPasswordField, testAppendPassword)
@@ -662,5 +670,302 @@ func TestHostTestAnswersWithTheDraftAppendSettings(t *testing.T) {
 	}
 	if _, texts := paintedTexts(state); contains(texts, "Connected") {
 		t.Fatal("a result for the old draft is still shown")
+	}
+}
+
+func TestAMixedRoundIsPrefilledNotAutoAnswered(t *testing.T) {
+	for _, appends := range []bool{false, true} {
+		name := "default host"
+		if appends {
+			name = "appending host"
+		}
+		t.Run(name, func(t *testing.T) {
+			state, world := otpState(t)
+			if appends {
+				enableOTPAppend(t, state)
+			}
+			if err := state.secrets.vault.Set(prodPasswordName, testAppendPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.secrets.vault.Set(prodOTPName, testOTPSeed); err != nil {
+				t.Fatal(err)
+			}
+			fake := connect(t, state, world)
+			fake.set(func(s *sshconn.Status) {
+				s.Phase, s.Attempt = sshconn.PhasePasswordPrompt, 1
+				s.Questions = []sshconn.Question{
+					{Text: "Password: ", Secret: true},
+					{Text: "Verification code: ", Secret: true},
+				}
+				s.Endpoint = sshconn.Endpoint{Host: "prod.example.com", Port: 22, User: "deploy"}
+			})
+			state.Wake()
+			if state.modal != modalPassword {
+				t.Fatalf("a mixed round was not shown field by field (modal %d)", state.modal)
+			}
+			if len(sentAnswers(fake)) != 0 {
+				t.Fatal("a mixed round was answered with fewer fields than it asked")
+			}
+			if len(state.passwordFields) != 2 {
+				t.Fatalf("the dialog has %d fields, want one per question", len(state.passwordFields))
+			}
+			if got := state.passwordFields[0].String(); got != testAppendPassword {
+				t.Fatal("the password field was not prefilled")
+			}
+			if got := state.passwordFields[1].String(); got != testOTPCode {
+				t.Fatal("the code field was not prefilled")
+			}
+		})
+	}
+}
+
+func TestAnIndependentCodeNameIsNotACombinedPrompt(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		question string
+		combined bool
+	}{
+		{"a code's own name", "One-time password: ", false},
+		{"ambiguous wording", "Password / OTP: ", false},
+		{"explicit combination", "Account password + one-time code: ", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, world := otpState(t)
+			enableOTPAppend(t, state)
+			if err := state.secrets.vault.Set(prodPasswordName, testAppendPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.secrets.vault.Set(prodOTPName, testOTPSeed); err != nil {
+				t.Fatal(err)
+			}
+			fake := connect(t, state, world)
+			askForQuestion(state, fake, 1, test.question)
+			want := testOTPCode
+			if test.combined {
+				want = testAppendPassword + testOTPCode
+			}
+			expectAnswers(t, sentAnswers(fake), []string{want}, test.name)
+			if state.modal != modalNone {
+				t.Fatalf("%s: the prompt was not answered by itself (modal %d)", test.name, state.modal)
+			}
+			session, _ := state.sessionByIDPointer(state.activeSessionID)
+			if session.pendingSecretValue != "" {
+				t.Fatalf("%s: an auto-answered prompt was also staged to be saved", test.name)
+			}
+		})
+	}
+}
+
+func TestACombinedFieldIsUnsavableWithoutAUsableTOTP(t *testing.T) {
+	type testCase struct {
+		name, seed string
+		usable     bool
+	}
+	for _, test := range []testCase{
+		{"no seed", "", false},
+		{"unreadable seed", "not a seed", false},
+		{"hotp seed", mustParseHOTPSeed(t), false},
+		{"usable totp", testOTPSeed, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, world := otpState(t)
+			enableOTPAppend(t, state)
+			if test.seed != "" {
+				if err := state.secrets.vault.Set(prodOTPName, test.seed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fake := connect(t, state, world)
+			askForQuestion(state, fake, 1, combinedQuestion)
+			if state.modal != modalPassword {
+				t.Fatalf("the combined round did not open its dialog (modal %d)", state.modal)
+			}
+			if state.secrets.canSave != test.usable {
+				t.Fatalf("can save = %v, want %v", state.secrets.canSave, test.usable)
+			}
+			state.Click(hitPasswordSave)
+			typed := testAppendPassword
+			if !test.usable {
+				typed = testAppendPassword + "123456" // a hand-typed combined answer
+			}
+			typeInto(state, hitPasswordField, typed)
+			state.Click(hitPasswordSubmit)
+			session, _ := state.sessionByIDPointer(state.activeSessionID)
+			if test.usable {
+				if session.pendingSecretValue != testAppendPassword {
+					t.Fatal("a combined field with a usable TOTP did not stage the raw password")
+				}
+			} else if session.pendingSecretValue != "" {
+				t.Fatal("a hand-typed combined answer was staged to be saved")
+			}
+		})
+	}
+}
+
+// mustParseHOTPSeed is the stored form of the counter-based test seed.
+func mustParseHOTPSeed(t *testing.T) string {
+	t.Helper()
+	return mustParse(t, testHOTPSeed).String()
+}
+
+func TestCanAutofillMatchesTheAppendSendPath(t *testing.T) {
+	plain := []sshconn.Question{{Secret: true}}
+	combined := []sshconn.Question{{Text: combinedQuestion, Secret: true}}
+	codeOnly := []sshconn.Question{{Text: "Verification code: ", Secret: true}}
+	mixed := []sshconn.Question{
+		{Text: "Password: ", Secret: true},
+		{Text: "Verification code: ", Secret: true},
+	}
+	for _, test := range []struct {
+		name          string
+		questions     []sshconn.Question
+		attempt       int
+		password, otp string
+		want          bool
+	}{
+		{"plain first attempt", plain, 1, testAppendPassword, "", true},
+		{"combined first attempt", combined, 1, testAppendPassword, testOTPSeed, true},
+		{"combined retry", combined, 2, testAppendPassword, testOTPSeed, false},
+		{"combined hotp seed", combined, 1, testAppendPassword, mustParseHOTPSeed(t), false},
+		{"combined no seed", combined, 1, testAppendPassword, "", false},
+		{"lone code at a retry", codeOnly, 2, "", testOTPSeed, true},
+		{"mixed round", mixed, 1, testAppendPassword, testOTPSeed, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, _ := otpState(t)
+			if err := state.secrets.vault.Prepare(); err != nil {
+				t.Fatal(err)
+			}
+			host := Host{CatalogID: "host_can_" + test.name, Protocol: protocolSSH, Address: "can.example.com", User: "deploy", Port: 22, OTPAppend: true}
+			if test.password != "" {
+				if err := state.secrets.vault.Set(hostSecretName(host.CatalogID, hostPasswordPart), test.password); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.otp != "" {
+				if err := state.secrets.vault.Set(hostSecretName(host.CatalogID, hostOTPPart), test.otp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			endpoint := sshconn.Endpoint{Host: host.Address, Port: host.Port, User: host.User}
+			fake := &fakeConn{}
+			session := &Session{
+				ID: 1, host: host, conn: fake, endpoint: endpoint,
+				phase: sshconn.PhasePasswordPrompt, attempt: test.attempt, questions: test.questions,
+			}
+			status := sshconn.Status{
+				Phase: sshconn.PhasePasswordPrompt, Attempt: test.attempt,
+				Questions: test.questions, Endpoint: endpoint,
+			}
+			if got := state.canAutofill(session, status); got != test.want {
+				t.Fatalf("canAutofill = %v, want %v", got, test.want)
+			}
+			sent := state.autofill(session)
+			if test.want && sent != autofillSent {
+				t.Fatal("the restore predicate allowed a prompt the send path cannot answer")
+			}
+			if !test.want && sent != autofillNone {
+				t.Fatal("the restore predicate refused a prompt the send path would answer")
+			}
+		})
+	}
+}
+
+func TestHostTestJumpPromptUsesTheJumpHostsOwnSettings(t *testing.T) {
+	for _, test := range []struct {
+		name                       string
+		jumpAppends, targetAppends bool
+		wantCode                   bool
+	}{
+		{"jump appends and the target does not", true, false, true},
+		{"target appends and the jump does not", false, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, _ := otpState(t)
+			if err := state.secrets.vault.Prepare(); err != nil {
+				t.Fatal(err)
+			}
+			jump := addStreamHost(state, Host{
+				Label: "Jump", Address: "jump.example.com", User: "gate", Port: 22, Protocol: protocolSSH, OTPAppend: test.jumpAppends,
+			})
+			if err := state.secrets.vault.Set(hostSecretName(jump.CatalogID, hostPasswordPart), testAppendPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.secrets.vault.Set(hostSecretName(jump.CatalogID, hostOTPPart), testOTPSeed); err != nil {
+				t.Fatal(err)
+			}
+			fake := &fakeConn{}
+			// The form drafts the target; its switch and seed must not leak to a
+			// jump host's prompt.
+			seed := ""
+			if test.targetAppends {
+				seed = testOTPSeedOther
+			}
+			state.hostTest = hostTest{conn: fake, appends: test.targetAppends, otpSeed: seed, password: testTargetPassword}
+			state.answerHostTestPassword(sshconn.Status{
+				Phase: sshconn.PhasePasswordPrompt, Attempt: 1, EndpointRole: sshconn.EndpointProxyJump,
+				Endpoint:  sshconn.Endpoint{Host: jump.Address, Port: jump.Port, User: jump.User},
+				Questions: []sshconn.Question{{Secret: true}},
+			})
+			want := testAppendPassword
+			if test.wantCode {
+				want += testOTPCode
+			}
+			expectAnswers(t, sentAnswers(fake), []string{want}, "jump prompt")
+
+			// A jump host nobody saved keeps the prompt for the user.
+			silent := &fakeConn{}
+			state.hostTest = hostTest{conn: silent, appends: test.targetAppends, otpSeed: seed, password: testTargetPassword}
+			state.answerHostTestPassword(sshconn.Status{
+				Phase: sshconn.PhasePasswordPrompt, Attempt: 1, EndpointRole: sshconn.EndpointProxyJump,
+				Endpoint:  sshconn.Endpoint{Host: "unknown.example.com", Port: 22, User: "gate"},
+				Questions: []sshconn.Question{{Secret: true}},
+			})
+			if len(sentAnswers(silent)) != 0 || state.hostTest.outcome != hostTestReachable {
+				t.Fatal("a jump host nobody saved was answered instead of left to the user")
+			}
+		})
+	}
+}
+
+func TestHostTestUsesTheSameSeedPriorityAsSaving(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		typeReplacement bool
+		wantCode        bool
+	}{
+		{"only delete", false, false},
+		{"delete then type a new seed", true, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			clock := &stepClock{unix: 59}
+			world, options := newWorld(t)
+			options.WallNow = clock.Now
+			state := newTestState(t, options)
+			enableOTPAppend(t, state)
+			if err := state.secrets.vault.Set(prodPasswordName, testAppendPassword); err != nil {
+				t.Fatal(err)
+			}
+			if err := state.secrets.vault.Set(prodOTPName, testOTPSeed); err != nil {
+				t.Fatal(err)
+			}
+			editProduction(t, state)
+			if !state.editor.otpSaved {
+				t.Fatal("the form does not report the saved seed")
+			}
+			state.Click(hitDialogOTPRemove)
+			if test.typeReplacement {
+				typeInto(state, hitDialogOTP, testOTPSeedOther)
+			}
+			state.Click(hitDialogTest)
+			conn := world.conns[0]
+			conn.set(passwordPrompt(1))
+			state.Wake()
+			want := testAppendPassword
+			if test.wantCode {
+				want += mustParse(t, testOTPSeedOther).Code(time.Unix(59, 0))
+			}
+			expectAnswers(t, sentAnswers(conn), []string{want}, "draft seed priority")
+		})
 	}
 }
