@@ -1144,6 +1144,7 @@ type ToolsMessages struct {
 	FilesDownloadCurrentFmt              string
 	FilesDownloadOrganizedFmt            string
 	FilesDownloadOrganizeUnavailableFmt  string
+	FilesDownloadOrganizeCanceledFmt     string
 	FilesOrganizeDownloads               string
 	FilesOrganizeDownloadsDescription    string
 	FilesResizeColumn                    string

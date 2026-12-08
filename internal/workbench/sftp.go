@@ -1869,11 +1869,14 @@ func (state *State) resolveSFTPDownloadConflict(view *sftpView, replace bool) {
 		state.closeSFTPDialog(view)
 		return
 	}
+	// The dialog's fields are cleared by closing it, so what the failure
+	// notice names is read before it closes.
+	serverFolder, organizeBase := view.downloadPending[0].serverFolder, view.downloadPending[0].organizeBase
 	batch, conflicts, first, err := state.resolvedDownloadBatch(view.downloadPending, replace)
 	if err != nil {
 		state.closeSFTPDialog(view)
 		state.fileOpenNotice(view.detached, state.messages.Tools.FilesDownloadDirectory,
-			fmt.Sprintf(state.messages.Tools.FilesDownloadOrganizeUnavailableFmt, view.downloadPending[0].serverFolder, view.downloadPending[0].organizeBase),
+			fmt.Sprintf(state.messages.Tools.FilesDownloadOrganizeCanceledFmt, serverFolder, organizeBase),
 			components.ToastWarning)
 		return
 	}

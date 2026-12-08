@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -27,6 +28,20 @@ func runPackedCommand(t *testing.T, workingDirectory, command string) ([]byte, e
 	}
 	run := exec.Command(sh, "-c", command)
 	run.Dir = workingDirectory
+	return run.CombinedOutput()
+}
+
+// runPackedCommandInput executes a generated command the way the server would,
+// with a member list on its standard input.
+func runPackedCommandInput(t *testing.T, workingDirectory, command string, input []byte) ([]byte, error) {
+	t.Helper()
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no shell to run the archive command")
+	}
+	run := exec.Command(sh, "-c", command)
+	run.Dir = workingDirectory
+	run.Stdin = bytes.NewReader(input)
 	return run.CombinedOutput()
 }
 
@@ -66,7 +81,8 @@ func packedMembers(t *testing.T, path string, kind archiveKind) []string {
 
 // The generated command must pack exactly the selection: awkward names stay
 // literal members (a lone dash, ZIP wildcard characters, spaces, quotes,
-// Chinese), and nothing else joins them.
+// Chinese), and nothing else joins them. Both delivery shapes run for real:
+// the member list quoted into the command, and the list on standard input.
 func TestCompressCommandPacksTheSelectedMembers(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "src")
@@ -74,50 +90,95 @@ func TestCompressCommandPacksTheSelectedMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := []string{"-", "a*b.txt", `中文 "q" 's'.txt`, "sp ace.txt"}
-	contents := map[string]string{}
 	for index, name := range names {
-		contents[name] = strings.Repeat(name, index+1)
-		if err := os.WriteFile(filepath.Join(source, name), []byte(contents[name]), 0o644); err != nil {
+		body := strings.Repeat(name, index+1)
+		if err := os.WriteFile(filepath.Join(source, name), []byte(body), 0o644); err != nil {
 			t.Skipf("this file system rejects %q: %v", name, err)
 		}
 	}
 	if _, err := exec.LookPath("tar"); err != nil {
 		t.Skip("no tar to verify the members")
 	}
+	var sources []string
+	for _, entry := range names {
+		sources = append(sources, filepath.Join(source, entry))
+	}
 	for _, kind := range []archiveKind{archiveTar, archiveZip} {
-		name := "bundle.tar.gz"
-		if kind == archiveZip {
-			name = "bundle.zip"
-			if _, err := exec.LookPath("zip"); err != nil {
-				t.Log("no zip to verify the zip members; the tar run stands for both command shapes")
-				continue
-			}
-		}
-		destination := filepath.Join(root, name)
-		var sources []string
-		for _, entry := range names {
-			sources = append(sources, filepath.Join(source, entry))
-		}
-		command := compressCommandFor(sources, destination)
-		if output, err := runPackedCommand(t, root, command); err != nil {
-			t.Fatalf("%s: %v\n%s", name, err, output)
-		}
-		members := packedMembers(t, destination, kind)
-		if len(members) != len(names) {
-			t.Fatalf("%s holds %d members (%v), want exactly the %d selected", name, len(members), members, len(names))
-		}
-		for _, entry := range names {
-			found := false
-			for _, member := range members {
-				if member == entry || member == "."+string(filepath.Separator)+entry {
-					found = true
+		for _, onInput := range []bool{false, true} {
+			name, suffix := "bundle.tar.gz", "inline"
+			if kind == archiveZip {
+				name, suffix = "bundle.zip", "inline"
+				if _, err := exec.LookPath("zip"); err != nil {
+					continue
 				}
 			}
-			if !found {
-				t.Fatalf("%s lost the member %q; holds %v", name, entry, members)
+			if onInput {
+				suffix = "on stdin"
 			}
+			destination := filepath.Join(root, name)
+			var output []byte
+			var err error
+			if onInput {
+				plan, planErr := compressArchivePlan(sources, destination, true)
+				if planErr != nil {
+					t.Fatalf("%s %s: %v", name, suffix, planErr)
+				}
+				output, err = runPackedCommandInput(t, root, plan.command, plan.input)
+			} else {
+				output, err = runPackedCommand(t, root, compressCommandFor(sources, destination))
+			}
+			if err != nil {
+				t.Fatalf("%s %s: %v\n%s", name, suffix, err, output)
+			}
+			members := packedMembers(t, destination, kind)
+			if len(members) != len(names) {
+				t.Fatalf("%s %s holds %d members (%v), want exactly the %d selected", name, suffix, len(members), members, len(names))
+			}
+			for _, entry := range names {
+				found := false
+				for _, member := range members {
+					if member == entry || member == "."+string(filepath.Separator)+entry {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatalf("%s %s lost the member %q; holds %v", name, suffix, entry, members)
+				}
+			}
+			os.Remove(destination)
 		}
-		os.Remove(destination)
+	}
+}
+
+// A name with a backslash cannot ride on tar's -T list (GNU tar un-escapes it
+// there), so it takes the quoted inline command and still packs as itself.
+func TestCompressCommandPacksABackslashNameInline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a backslash is a path separator on this platform")
+	}
+	root := t.TempDir()
+	source := filepath.Join(root, "src")
+	if err := os.Mkdir(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	name := `a\b.txt`
+	if err := os.WriteFile(filepath.Join(source, name), []byte("body"), 0o644); err != nil {
+		t.Skipf("this file system rejects %q: %v", name, err)
+	}
+	if _, err := exec.LookPath("tar"); err != nil {
+		t.Skip("no tar to verify the members")
+	}
+	destination := filepath.Join(root, "bundle.tar.gz")
+	command := compressCommandFor([]string{filepath.Join(source, name)}, destination)
+	if !strings.Contains(command, "--no-unquote") {
+		t.Fatalf("a backslash name was packed without --no-unquote: %s", command)
+	}
+	if output, err := runPackedCommand(t, root, command); err != nil {
+		t.Fatalf("a backslash name: %v\n%s", err, output)
+	}
+	members := packedMembers(t, destination, archiveTar)
+	if len(members) != 1 || members[0] != name {
+		t.Fatalf("packed members = %v, want just %q", members, name)
 	}
 }
 
@@ -135,27 +196,40 @@ func TestCompressCommandRejectsAMissingInputWithoutPublishing(t *testing.T) {
 	if _, err := exec.LookPath("tar"); err != nil {
 		t.Skip("no tar to run the archive command")
 	}
+	sources := []string{filepath.Join(source, "present.txt"), filepath.Join(source, "gone.txt")}
 	for _, name := range []string{"missing.tar.gz", "missing.zip"} {
 		if name == "missing.zip" {
 			if _, err := exec.LookPath("zip"); err != nil {
 				continue
 			}
 		}
-		destination := filepath.Join(root, name)
-		command := compressCommandFor([]string{filepath.Join(source, "present.txt"), filepath.Join(source, "gone.txt")}, destination)
-		if output, err := runPackedCommand(t, root, command); err == nil {
-			t.Fatalf("%s packed a missing input: %s", name, output)
-		}
-		if _, err := os.Lstat(destination); !os.IsNotExist(err) {
-			t.Fatalf("%s published a partial archive", name)
-		}
-		leftovers, err := os.ReadDir(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, leftover := range leftovers {
-			if strings.HasPrefix(leftover.Name(), ".pshell-compress.") {
-				t.Fatalf("%s left a staging directory behind: %s", name, leftover.Name())
+		for _, onInput := range []bool{false, true} {
+			destination := filepath.Join(root, name)
+			var output []byte
+			var err error
+			if onInput {
+				plan, planErr := compressArchivePlan(sources, destination, true)
+				if planErr != nil {
+					t.Fatal(planErr)
+				}
+				output, err = runPackedCommandInput(t, root, plan.command, plan.input)
+			} else {
+				output, err = runPackedCommand(t, root, compressCommandFor(sources, destination))
+			}
+			if err == nil {
+				t.Fatalf("%s (on stdin=%v) packed a missing input: %s", name, onInput, output)
+			}
+			if _, err := os.Lstat(destination); !os.IsNotExist(err) {
+				t.Fatalf("%s (on stdin=%v) published a partial archive", name, onInput)
+			}
+			leftovers, err := os.ReadDir(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, leftover := range leftovers {
+				if strings.HasPrefix(leftover.Name(), ".pshell-compress.") {
+					t.Fatalf("%s left a staging directory behind: %s", name, leftover.Name())
+				}
 			}
 		}
 	}

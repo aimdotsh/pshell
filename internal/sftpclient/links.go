@@ -213,7 +213,10 @@ func safeDownloadLinkTarget(target string) bool {
 }
 
 // putLocalLink is putRemoteLink for this computer.
-func putLocalLink(localPath, target string, policy ExistingPolicy) error {
+func putLocalLink(localPath, target, root string, policy ExistingPolicy) error {
+	if err := verifyLocalParent(localPath, root); err != nil {
+		return err
+	}
 	info, exists, err := localLstat(localPath)
 	if err != nil {
 		return err

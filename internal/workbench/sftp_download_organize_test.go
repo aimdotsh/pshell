@@ -474,3 +474,106 @@ func TestResolvedDownloadBatchCrossDayRefusesAnUnsafeFolder(t *testing.T) {
 		t.Fatalf("the batch reached outside the root: %v, %v", entries, err)
 	}
 }
+
+// When the day changes while the conflict dialog is open and the new day's
+// folders cannot be made safely, the batch stops: no panic, nothing queued,
+// nothing outside the root, and a notice that says nothing was downloaded.
+func TestSFTPDownloadOrganizationCrossDayFailureStopsWithAnHonestNotice(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	advance := advanceableDownloadClock(t)
+	base := t.TempDir()
+	outside := t.TempDir()
+	state.sftpDownloadDirectory = base
+	state.sftpOrganizeDownloads = true
+	server := sftpServerFolder(session.host)
+	day1 := filepath.Join(base, server, organizedTestDay)
+	if err := os.MkdirAll(day1, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(day1, "notes.txt"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clickSFTPRow(t, state, view, "notes.txt")
+	state.Click(hitSFTPDownload)
+	if view.dialog != sftpDialogDownloadConflict {
+		t.Fatalf("conflict dialog = %v, want the prompt", view.dialog)
+	}
+	// The day the confirmation crosses into cannot be made: its folder is a
+	// link out of the root.
+	if err := os.Symlink(outside, filepath.Join(base, server, organizedNextDay)); err != nil {
+		t.Skipf("this file system has no links: %v", err)
+	}
+	advance(time.Date(2026, 12, 8, 0, 0, 30, 0, time.Local))
+	state.Click(hitSFTPDialogSubmit)
+	if view.dialog != sftpDialogNone {
+		t.Fatalf("the dialog stayed open: %v", view.dialog)
+	}
+	if len(view.transfers) != 0 {
+		t.Fatalf("a batch that could not be organized was queued: %+v", view.transfers)
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("the batch reached outside the root: %v, %v", entries, err)
+	}
+	if len(state.fileNotices.items) != 1 {
+		t.Fatalf("notices = %d, want the one that explains the stop", len(state.fileNotices.items))
+	}
+	detail := state.fileNotices.items[0].detail
+	if !strings.Contains(detail, "nothing was downloaded") {
+		t.Fatalf("the notice claims a fallback that did not happen: %q", detail)
+	}
+	if !strings.Contains(detail, server) || !strings.Contains(detail, base) {
+		t.Fatalf("the notice does not name the server and the root: %q", detail)
+	}
+}
+
+// A resumed organized download keeps its root: a link planted while the
+// connection was gone does not let the resumed write escape.
+func TestOrganizedDownloadResumeKeepsItsRoot(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	if view.transferHost == nil {
+		t.Fatal("the test view has no transfer host")
+	}
+	base := t.TempDir()
+	outside := t.TempDir()
+	server := sftpServerFolder(session.host)
+	if err := os.MkdirAll(filepath.Join(outside, organizedTestDay), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(base, server)); err != nil {
+		t.Skipf("this file system has no links: %v", err)
+	}
+	destination := filepath.Join(base, server, organizedTestDay, "notes.txt")
+	state.transfers.entries = append(state.transfers.entries, transferEntry{
+		host: view.transferHost,
+		snapshot: sftpclient.TransferSnapshot{
+			Operation:   sftpclient.OperationDownload,
+			Source:      "/home/test/notes.txt",
+			Destination: destination,
+			LocalRoot:   base,
+			State:       sftpclient.TransferInterrupted,
+		},
+	})
+	state.transfers.interrupted = 1
+	state.resumeInterruptedTransfers(view)
+	waitSFTP(t, state, session, func(view *sftpView) bool {
+		for _, transfer := range view.transfers {
+			if transfer.State == sftpclient.TransferFailed || transfer.State == sftpclient.TransferCompleted {
+				return true
+			}
+		}
+		return false
+	})
+	for _, transfer := range view.transfers {
+		if transfer.State == sftpclient.TransferCompleted {
+			t.Fatal("the resumed download wrote through a link out of the root")
+		}
+		if transfer.LocalRoot != base {
+			t.Fatalf("the resumed transfer lost its root: %q", transfer.LocalRoot)
+		}
+	}
+	if entries, err := os.ReadDir(filepath.Join(outside, organizedTestDay)); err != nil || len(entries) != 0 {
+		t.Fatalf("the resumed download escaped the root: %v, %v", entries, err)
+	}
+}

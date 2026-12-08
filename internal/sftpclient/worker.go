@@ -124,12 +124,16 @@ type TransferSnapshot struct {
 	Operation   Operation
 	Source      string
 	Destination string
-	Recursive   bool
-	State       TransferState
-	FilesDone   int
-	FilesTotal  int
-	BytesDone   int64
-	BytesTotal  int64
+	// LocalRoot is the download root an organized download stays inside; a
+	// resumed download is queued with it so the boundary survives a lost
+	// connection. Empty for a download whose destination was chosen explicitly.
+	LocalRoot  string
+	Recursive  bool
+	State      TransferState
+	FilesDone  int
+	FilesTotal int
+	BytesDone  int64
+	BytesTotal int64
 	// SourceModTime is the local source's modification time when this attempt
 	// read it. A resume adopts the acknowledged prefix only while the source is
 	// still that file: the size alone cannot tell an in-place edit apart.
@@ -723,7 +727,7 @@ func (worker *Worker) enqueueTransfer(next request) (uint64, bool) {
 		request: next,
 		snapshot: TransferSnapshot{
 			ID: next.id, Operation: next.operation, Source: source,
-			Destination: destination, Recursive: next.recursive, State: TransferQueued,
+			Destination: destination, LocalRoot: next.localRoot, Recursive: next.recursive, State: TransferQueued,
 			QueuedAt: worker.clock(), QueueOrder: transferQueueOrder.Add(1),
 		},
 	})
@@ -3490,7 +3494,7 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 		if next.recursive || next.policy != ExistingReplace {
 			return 0, 0, 0, fmt.Errorf("sftp: safe download is not supported by the remote")
 		}
-		written, fallbackErr := worker.legacyDownload(client, next.remote, next.local, generation)
+		written, fallbackErr := worker.legacyDownload(client, next.remote, next.local, next.localRoot, generation)
 		return boolInt(fallbackErr == nil), written, 0, fallbackErr
 	}
 	plan, totalBytes, err := scanRemote(advanced, next.remote, next.recursive)
@@ -3532,7 +3536,7 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 			continue
 		}
 		if item.link != "" {
-			if err := putLocalLink(localPath, item.link, next.policy); err != nil {
+			if err := putLocalLink(localPath, item.link, next.localRoot, next.policy); err != nil {
 				return files, bytes, resumed, err
 			}
 			continue
@@ -3650,12 +3654,18 @@ func scanRemote(client transferRemote, remotePath string, recursive bool) ([]rem
 	return plan, bytes, err
 }
 
-func (worker *Worker) legacyDownload(client Remote, remotePath, localPath string, generation uint64) (written int64, err error) {
+func (worker *Worker) legacyDownload(client Remote, remotePath, localPath, root string, generation uint64) (written int64, err error) {
 	source, err := client.Open(remotePath)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, source.Close()) }()
+	if err := prepareLocalFolder(filepath.Dir(localPath), root, 0o755); err != nil {
+		return 0, err
+	}
+	if err := verifyLocalParent(localPath, root); err != nil {
+		return 0, err
+	}
 	temporary, err := os.CreateTemp(filepath.Dir(localPath), ".pshell-*")
 	if err != nil {
 		return 0, err
@@ -3682,6 +3692,9 @@ func (worker *Worker) legacyDownload(client Remote, remotePath, localPath string
 		return written, err
 	}
 	closed = true
+	if err := verifyLocalParent(localPath, root); err != nil {
+		return written, err
+	}
 	if err := replaceLocalFile(temporaryPath, localPath); err != nil {
 		return written, err
 	}
@@ -4626,6 +4639,11 @@ func ensureLocalRoot(localPath, root string, policy ExistingPolicy) error {
 		if !info.IsDir() || policy == ExistingFail {
 			return &ConflictError{Path: localPath}
 		}
+		// An existing folder is only usable when it still resolves inside the
+		// root: an ancestor swapped for a link would otherwise be followed.
+		if !PathWithinRoot(root, localPath) {
+			return fmt.Errorf("%w: %s", ErrPathTraversal, localPath)
+		}
 		return nil
 	}
 	return prepareLocalFolder(localPath, root, 0o755)
@@ -4642,6 +4660,9 @@ func ensureLocalDirectory(localPath, root string, mode os.FileMode) error {
 		}
 		if !info.IsDir() {
 			return &ConflictError{Path: localPath}
+		}
+		if !PathWithinRoot(root, localPath) {
+			return fmt.Errorf("%w: %s", ErrPathTraversal, localPath)
 		}
 		return nil
 	}

@@ -103,6 +103,19 @@ func compressMemberNames(sources []string) []string {
 	return names
 }
 
+// memberNamesHaveBackslash reports whether a member name carries a backslash.
+// GNU tar unquotes C-style escapes in names it reads, from the command line as
+// well as from -T lists, so such a name needs tar's --no-unquote to stay
+// literal.
+func memberNamesHaveBackslash(names []string) bool {
+	for _, name := range names {
+		if strings.ContainsRune(name, '\\') {
+			return true
+		}
+	}
+	return false
+}
+
 // compressCommandFor packs every source into one archive on the server. The
 // sources must share a parent directory, which is how a file panel's selection
 // is laid out; their base names become the archive's top-level members. The
@@ -127,7 +140,11 @@ func compressCommandFor(sources []string, destination string) string {
 		pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -- " + arguments
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		pack = "tar -czf \"$stage/" + payload + "\" -- " + arguments
+		verbatim := ""
+		if memberNamesHaveBackslash(names) {
+			verbatim = "--no-unquote "
+		}
+		pack = "tar -czf \"$stage/" + payload + "\" " + verbatim + "-- " + arguments
 	default:
 		return ""
 	}
@@ -160,7 +177,11 @@ func compressArchivePlan(sources []string, destination string, listOnInput bool)
 		if listOnInput {
 			pack = "tar -czf \"$stage/" + payload + "\" -T -"
 		} else {
-			pack = "tar -czf \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
+			verbatim := ""
+			if memberNamesHaveBackslash(names) {
+				verbatim = "--no-unquote "
+			}
+			pack = "tar -czf \"$stage/" + payload + "\" " + verbatim + "-- " + strings.Join(quotedMemberNames(names), " ")
 		}
 	default:
 		return sftpArchiveCommand{}, errors.New("the archive name must end in .tar.gz, .tgz or .zip")
@@ -204,7 +225,7 @@ func compressCommandWith(destination, directory, tools, payload, pack string) st
 // this command needs.
 func archiveToolRejectsOptions(output string) bool {
 	lower := strings.ToLower(output)
-	for _, phrase := range []string{"invalid option", "unrecognized option", "unknown option", "illegal option", "invalid argument"} {
+	for _, phrase := range []string{"invalid option", "unrecognized option", "unknown option", "illegal option", "no such option", "invalid command arguments"} {
 		if strings.Contains(lower, phrase) {
 			return true
 		}
@@ -301,7 +322,7 @@ func (state *State) submitSFTPCompress(view *sftpView) bool {
 		view.dialogError = state.messages.Tools.CompressErrorName
 		return false
 	}
-	plan, err := compressArchivePlan(sources, path.Join(directory, name), state.compressCarriesInput(session, entries))
+	plan, err := compressArchivePlan(sources, path.Join(directory, name), state.compressCarriesInput(view, session, entries))
 	if err != nil {
 		if errors.Is(err, errArchiveTooLarge) {
 			view.dialogError = state.messages.Tools.CompressErrorTooLarge
@@ -315,17 +336,17 @@ func (state *State) submitSFTPCompress(view *sftpView) bool {
 }
 
 // compressCarriesInput reports whether the member list may travel on the
-// command's standard input: the connection has to be able to carry it, and a
-// name with a newline in it would end a line of the list.
-func (state *State) compressCarriesInput(session *Session, entries []sftpclient.Entry) bool {
-	if session == nil || session.conn == nil {
-		return false
-	}
-	if _, ok := session.conn.(commandInputRunner); !ok {
+// command's standard input. The probe is the connection the command will run
+// on, not the session's own. A name with a newline would end a line of the
+// list, and a backslash would be un-escaped by GNU tar's -T, so those names
+// take the quoted inline path instead.
+func (state *State) compressCarriesInput(view *sftpView, session *Session, entries []sftpclient.Entry) bool {
+	connection := view.fileConnection(session)
+	if _, ok := connection.(commandInputRunner); !ok {
 		return false
 	}
 	for _, entry := range entries {
-		if strings.ContainsAny(entry.Name, "\n\r") {
+		if strings.ContainsAny(entry.Name, "\n\r\\") {
 			return false
 		}
 	}
@@ -398,7 +419,7 @@ func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence
 		}
 		reason := strings.TrimSpace(string(output))
 		switch {
-		case archiveToolRejectsOptions(reason):
+		case compress && archiveToolRejectsOptions(reason):
 			// An archive tool that does not know the options this command
 			// needs (an old Info-ZIP, say) never starts the archive. Name what
 			// it needs and offer the other format instead of its raw refusal.

@@ -58,6 +58,12 @@ func resolveExisting(path string) (string, bool) {
 			}
 			return filepath.Join(resolved, remaining), true
 		}
+		// A path that exists but cannot be resolved is a dangling link (or
+		// unreadable); either way it does not lead inside the root, and it
+		// must not be mistaken for a folder that is simply not there yet.
+		if _, lstatErr := os.Lstat(current); lstatErr == nil {
+			return "", false
+		}
 		parent := filepath.Dir(current)
 		if parent == current {
 			return "", false
