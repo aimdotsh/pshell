@@ -279,6 +279,36 @@ func TestACombinedPromptIsOnePasswordFieldForAHostThatAppends(t *testing.T) {
 	expectAnswers(t, sentAnswers(other), []string{testOTPCode}, "unchanged host")
 }
 
+func TestALinkPasswordFollowsTheSameAppendRule(t *testing.T) {
+	state, world := otpState(t)
+	enableOTPAppend(t, state)
+	// A seed but no saved account password: the link's own is the only one.
+	if err := state.secrets.vault.Set(prodOTPName, testOTPSeed); err != nil {
+		t.Fatal(err)
+	}
+	fake := connect(t, state, world)
+	// A connection link carried a password for this one login; the host it
+	// matched is the one that decides whether the code rides beside it.
+	session, _ := state.sessionByIDPointer(state.activeSessionID)
+	session.host.linkPassword = testAppendPassword
+	askForPassword(state, fake, 1)
+	if state.modal != modalNone {
+		t.Fatalf("a link password still opened the dialog (modal %d)", state.modal)
+	}
+	expectAnswers(t, sentAnswers(fake), []string{testAppendPassword + testOTPCode}, "link password")
+	if session.host.linkPassword != "" {
+		t.Fatal("the link password was kept for another try")
+	}
+	if session.pendingSecretValue != "" {
+		t.Fatal("the link password was staged to be saved")
+	}
+	fake.set(func(s *sshconn.Status) { s.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	if _, found, err := state.secrets.vault.Get(prodPasswordName); err != nil || found {
+		t.Fatalf("the link password was stored (found %v, err %v)", found, err)
+	}
+}
+
 func TestAppendModeRetryGeneratesANewCodeAndStoresTheRawPassword(t *testing.T) {
 	clock := &stepClock{unix: 59}
 	world, options := newWorld(t)
@@ -591,5 +621,46 @@ func TestRDPSeedInputIsMasked(t *testing.T) {
 				t.Fatal("the RDP seed field is not masked")
 			}
 		})
+	}
+}
+
+func TestHostTestAnswersWithTheDraftAppendSettings(t *testing.T) {
+	clock := &stepClock{unix: 59}
+	world, options := newWorld(t)
+	options.WallNow = clock.Now
+	state := newTestState(t, options)
+	state.Click(hitAddHost)
+	hosts := len(state.hosts)
+	typeInto(state, hitDialogAddress, "new.example.com")
+	typeInto(state, hitDialogUser, "ops")
+	typeInto(state, hitDialogPassword, testAppendPassword)
+	// The form drafts the switch and a seed that is not saved yet.
+	state.Click(hitDialogOTPAppend)
+	typeInto(state, hitDialogOTP, testOTPSeed)
+
+	state.Click(hitDialogTest)
+	conn := world.conns[0]
+	conn.set(passwordPrompt(1))
+	state.Wake()
+	expectAnswers(t, sentAnswers(conn), []string{testAppendPassword + codeAt(t, 59)}, "draft append test")
+	if len(state.hosts) != hosts {
+		t.Fatal("testing from the form saved the host")
+	}
+
+	// Accepted: the draft's own answer connected.
+	conn.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	if state.hostTest.outcome != hostTestConnected {
+		t.Fatalf("the draft test did not connect (outcome %v)", state.hostTest.outcome)
+	}
+	if _, texts := paintedTexts(state); !contains(texts, "Connected") {
+		t.Fatal("the draft test result was not painted")
+	}
+	state.Click(hitDialogOTPAppend)
+	if state.hostTest.signature == state.hostTestSignature() {
+		t.Fatal("the draft's inputs do not invalidate the previous result")
+	}
+	if _, texts := paintedTexts(state); contains(texts, "Connected") {
+		t.Fatal("a result for the old draft is still shown")
 	}
 }
