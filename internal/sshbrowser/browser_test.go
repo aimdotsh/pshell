@@ -3,6 +3,7 @@
 package sshbrowser
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -95,10 +96,12 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	callbackAddress = net.JoinHostPort("localhost", port)
 	server.Start()
 	destinations := make(chan string, 64)
+	guard := &clientGuard{}
 	forward, err := portforward.Start(portforward.Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          portforward.ModeSOCKS5,
 		Policy:        portforward.BrowserPolicy(),
+		VerifyPeer:    guard.verify,
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 			switch address {
 			case "authorize.invalid:80", callbackAddress:
@@ -114,14 +117,40 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	}
 	proxy := forward.Status().ListenAddress
 	defer forward.Close()
+	// A local process that is not the browser is closed before the handshake.
+	rejected := func(when string) {
+		t.Helper()
+		client, err := net.DialTimeout("tcp", proxy, time.Second)
+		if err != nil {
+			if when == "after close" {
+				return // the listener is gone: nothing to reject
+			}
+			t.Fatalf("%s: the listener was already gone: %v", when, err)
+		}
+		defer client.Close()
+		_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
+		var reply [16]byte
+		if _, err := client.Read(reply[:]); err == nil {
+			t.Fatalf("%s: a client outside the browser process was answered", when)
+		}
+	}
+	rejected("before the browser")
 	args := browserArgs(t.TempDir(), proxy)
 	args = append(args[:len(args)-1], "--headless", "--disable-gpu", "--dump-dom", "http://authorize.invalid/authorize")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, path, args...).CombinedOutput()
-	if err != nil || !strings.Contains(string(output), "<body>remote-oauth-callback</body>") {
-		t.Fatalf("browser=%q err=%v output=%s", path, err, output)
+	cmd := exec.CommandContext(ctx, path, args...)
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
+	guard.set(cmd.Process.Pid)
+	waitErr := cmd.Wait()
+	if waitErr != nil || !strings.Contains(output.String(), "<body>remote-oauth-callback</body>") {
+		t.Fatalf("browser=%q err=%v output=%s", path, waitErr, output.String())
+	}
+	rejected("after the browser")
 	forward.Close()
 	close(destinations)
 	var seen []string
@@ -131,11 +160,59 @@ func TestChromiumRoutesOAuthRedirectThroughSOCKS(t *testing.T) {
 	if !slices.Contains(seen, "authorize.invalid:80") || !slices.Contains(seen, callbackAddress) {
 		t.Fatalf("proxy destinations = %v", seen)
 	}
-	if client, err := net.DialTimeout("tcp", proxy, time.Second); err == nil {
-		client.Close()
-		t.Fatal("proxy still listening after close")
-	}
+	rejected("after close")
 	t.Logf("browser %s sent %v through the proxy", path, seen)
+}
+
+func TestBrowserPeerCheckRestrictsClientProcesses(t *testing.T) {
+	if !browserPeerCheckSupported() {
+		t.Skip("socket ownership cannot be read on this platform")
+	}
+	server, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	connected := make(chan net.Conn, 1)
+	go func() {
+		connection, err := server.Accept()
+		if err != nil {
+			return
+		}
+		connected <- connection
+	}()
+	client, err := net.Dial("tcp", server.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	connection, err := waitConn(t, connected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	// This test process owns both ends of the loopback connection, so it is the
+	// browser the guard knows; no other root can claim it.
+	if err := verifyBrowserPeer(connection, os.Getpid()); err != nil {
+		t.Fatalf("the browser process itself was refused: %v", err)
+	}
+	if err := verifyBrowserPeer(connection, 0x7ffffff); err == nil {
+		t.Fatal("a process outside the browser was accepted")
+	}
+}
+
+func waitConn(t testing.TB, connected <-chan net.Conn) (net.Conn, error) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case connection := <-connected:
+			return connection, nil
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+	return nil, errors.New("the loopback connection was not accepted")
 }
 
 func TestBrowserArgumentsCarryNoCredential(t *testing.T) {

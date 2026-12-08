@@ -93,9 +93,6 @@ func authenticateHTTPConnect(writer io.Writer, policy *proxyPolicy, authorizatio
 	if policy == nil {
 		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: no proxy policy"))
 	}
-	if policy.anonymous {
-		return nil
-	}
 	if !present {
 		return rejectHTTPConnect(writer, httpConnectReplyProxyAuthRequired, errors.New("HTTP CONNECT authentication: credentials required"))
 	}

@@ -452,6 +452,7 @@ func TestSOCKS5AnonymousPolicyNegotiatesNoAuthentication(t *testing.T) {
 		ListenAddress: "127.0.0.1:0",
 		Mode:          ModeSOCKS5,
 		Policy:        BrowserPolicy(),
+		VerifyPeer:    func(net.Conn) error { return nil },
 		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
 			dialed <- address
 			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
@@ -502,5 +503,61 @@ func TestSOCKS5DialsTheAbsoluteNameTheClientAskedFor(t *testing.T) {
 	readSOCKS5Response(t, client, socks5Reply(socks5ReplySucceeded))
 	if got := <-dialed; got != "service.example.:443" {
 		t.Fatalf("destination = %q, want the absolute name", got)
+	}
+}
+
+func TestAnonymousProxyRequiresAPeerCheck(t *testing.T) {
+	if _, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeSOCKS5,
+		Policy:        BrowserPolicy(),
+		Dial:          (&net.Dialer{}).DialContext,
+	}); err == nil {
+		t.Fatal("an anonymous proxy started without a client check")
+	}
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeSOCKS5,
+		Policy:        testProxyPolicy("example.com"),
+		VerifyPeer:    func(net.Conn) error { return nil },
+		Dial:          (&net.Dialer{}).DialContext,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward.Close()
+}
+
+func TestVerifyPeerRefusesAClientBeforeTheHandshake(t *testing.T) {
+	var dials atomic.Int64
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeSOCKS5,
+		Policy:        testProxyPolicy("example.com:22"),
+		VerifyPeer: func(net.Conn) error {
+			return errors.New("not the browser")
+		},
+		Dial: func(context.Context, string, string) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("unexpected dial")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	client, err := net.Dial("tcp", forward.Status().ListenAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = client.SetReadDeadline(time.Now().Add(time.Second))
+	var reply [16]byte
+	if _, err := client.Read(reply[:]); err == nil {
+		t.Fatal("a refused client was answered instead of closed")
+	}
+	_ = client.Close()
+	if got := dials.Load(); got != 0 {
+		t.Fatalf("a refused client reached the dialer %d times", got)
 	}
 }

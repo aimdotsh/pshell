@@ -1106,6 +1106,7 @@ type Messages struct {
 	ErrForwardProxyUserTooLongFmt   string
 	ErrForwardProxySecretTooLongFmt string
 	ErrForwardProxyUserColon        string
+	ErrForwardProxyHeaderFmt        string
 
 	// SSH jump-host routing.
 	ProxyTitle                       string

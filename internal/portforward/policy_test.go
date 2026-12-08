@@ -132,3 +132,19 @@ func TestPolicyDomainRulesDoNotMatchLiteralAddresses(t *testing.T) {
 		t.Fatal("an IP rule authorized a domain name it never resolved")
 	}
 }
+
+func TestHTTPConnectCredentialMustFitTheAuthenticationHeader(t *testing.T) {
+	limit := HTTPConnectCredentialLimit()
+	// "user:secret" encodes to 4*ceil((6+n)/3) Base64 bytes; the longest
+	// secret fills the header exactly.
+	atLimit := strings.Repeat("a", (limit/4)*3-6)
+	if err := ValidatePolicy(ModeHTTPConnect, &Policy{Username: "proxy", Password: atLimit, AllowTargets: []string{"example.com"}}); err != nil {
+		t.Fatalf("a credential that fits the header was refused: %v", err)
+	}
+	over := atLimit + "a" // one byte more encodes past the limit
+	if err := ValidatePolicy(ModeHTTPConnect, &Policy{Username: "proxy", Password: over, AllowTargets: []string{"example.com"}}); err == nil {
+		t.Fatal("a credential that cannot fit the header was accepted")
+	} else if !strings.Contains(err.Error(), "header") {
+		t.Fatalf("error = %v, want a header explanation", err)
+	}
+}

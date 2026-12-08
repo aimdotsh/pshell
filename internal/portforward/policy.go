@@ -1,6 +1,7 @@
 package portforward
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -20,10 +21,12 @@ import (
 //
 // A domain entry may end in a dot. That dot means the absolute name: the
 // resolver must not try the search domains of the machine that resolves it. A
-// target that asked for the absolute name only matches an absolute entry, and
-// the name handed to the dialer keeps the dot, so a request for
+// target that asked for the absolute name only matches an absolute entry, so
 // "service.example." is never answered by "service.example" plus a search
-// domain.
+// domain, and the other way round. Matching compares the normalized name —
+// case-folded, one trailing dot removed on both sides; dialing keeps the root
+// label the client asked for, so the name the policy checked is the name the
+// dialer receives.
 //
 // DNS semantics: a domain entry matches the host name the client asked for,
 // after case folding and trailing-dot removal. Resolution stays with the
@@ -78,6 +81,15 @@ type allowRule struct {
 
 const maxAllowTargets = 256
 
+// httpConnectCredentialLimit is the Base64 room the Proxy-Authorization line
+// leaves for "user:secret" inside one httpConnectBufferSize-sized request
+// header line.
+const httpConnectCredentialLimit = httpConnectBufferSize - 32
+
+// HTTPConnectCredentialLimit is the Base64 room one HTTP CONNECT
+// authentication header leaves for the encoded "user:secret".
+func HTTPConnectCredentialLimit() int { return httpConnectCredentialLimit }
+
 // socks5CredentialLimit is the longest user name or secret a SOCKS5 client can
 // carry: RFC 1929 counts them in one byte.
 const socks5CredentialLimit = 255
@@ -131,9 +143,10 @@ func compilePolicy(mode Mode, policy *Policy) (*proxyPolicy, error) {
 }
 
 // validateCredentials rejects the credentials the protocol cannot carry: a
-// SOCKS5 client counts them in one byte, and an HTTP Basic client sends the
-// user name before the first colon, so a name with a colon in it can never
-// match.
+// SOCKS5 client counts them in one byte, an HTTP Basic client sends the user
+// name before the first colon, and the Basic header has to fit in one
+// httpConnectBufferSize-sized request line, or every well-formed
+// authentication would be refused as an oversized header.
 func validateCredentials(mode Mode, username, credential string) error {
 	switch mode {
 	case ModeSOCKS5:
@@ -149,6 +162,10 @@ func validateCredentials(mode Mode, username, credential string) error {
 		}
 		if strings.ContainsAny(username, "\r\n") || strings.ContainsAny(credential, "\r\n") {
 			return errors.New("the proxy credentials must not contain a line break")
+		}
+		encoded := base64.StdEncoding.EncodedLen(len(username) + 1 + len(credential))
+		if encoded > httpConnectCredentialLimit {
+			return fmt.Errorf("the proxy credentials must fit in an HTTP CONNECT authentication header: at most %d bytes", httpConnectCredentialLimit)
 		}
 	}
 	return nil

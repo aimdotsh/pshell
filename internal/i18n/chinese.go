@@ -1104,6 +1104,7 @@ var ChineseMessages = Messages{
 	ErrForwardProxyPasswordRequired: "必须填写代理password",
 	ErrForwardProxyAllowRequired:    "请至少添加一个允许的目标",
 	ErrForwardProxyAllowFmt:         "允许的目标无效：%s",
+	ErrForwardProxyHeaderFmt:        "代理凭据必须能装进一条 HTTP CONNECT 认证头：最多 %d 字节",
 	ErrForwardProxyUserTooLongFmt:   "代理用户名最多 %d 字节",
 	ErrForwardProxySecretTooLongFmt: "代理password最多 %d 字节",
 	ErrForwardProxyUserColon:        "代理用户名不能包含冒号",

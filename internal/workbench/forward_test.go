@@ -2686,6 +2686,211 @@ func TestEditingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *tes
 		t.Fatalf("secret after a failed save: found=%t err=%v", found, err)
 	}
 	if value, found, err := state.secrets.vault.Get(secretName); err == nil && found && value != "s3cret" {
-		t.Fatalf("the credential was overwritten by a save that failed: %q", value)
+		t.Fatalf("the credential was overwritten by a save that failed (length %d)", len(value))
+	}
+}
+
+func TestARotatedCredentialStopsTheListenerOfAnotherWindow(t *testing.T) {
+	world, options := newWorld(t)
+	group := NewGroup()
+	options.Group = group
+	options.WindowID = 1
+	first := newTestState(t, options)
+	secondOptions := options
+	secondOptions.WindowID = 2
+	second := newTestState(t, secondOptions)
+	group.join(first)
+	group.join(second)
+
+	fake := connect(t, first, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	first.Wake()
+	addSOCKS5ForwardRule(t, first, "Proxy", freePort(t))
+	forwardID := first.forwards[0].ID
+	oldSecret := first.forwards[0].AuthSecret
+	first.Click(hitForwardRowToggleList.At(int(first.selectedForwardID)))
+	if first.forwards[0].runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	// The other window reads the shared record and rotates the credential.
+	if err := second.reloadSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if len(second.forwards) != 1 {
+		t.Fatalf("the second window's forwards = %+v", second.forwards)
+	}
+	second.openEditForwardID(second.forwards[0].ID)
+	replaceForwardField(second, hitForwardDialogAuthPassword, "rotated-secret")
+	second.Click(hitForwardDialogSubmit)
+	if second.modal != modalNone || second.forwardDialogError != "" {
+		t.Fatalf("rotation submit modal=%d error=%q", second.modal, second.forwardDialogError)
+	}
+
+	// The rotation changed the credential reference in the configuration, so
+	// this window hears the change and stops the listener that still holds the
+	// old secret. The list is rebuilt by the reload, so the record is read
+	// again rather than through the pointer taken before it.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if updated, _ := first.forwardByID(forwardID); updated.runner == nil {
+			break
+		}
+		first.Wake()
+		time.Sleep(time.Millisecond)
+	}
+	updated, ok := first.forwardByID(forwardID)
+	if !ok {
+		t.Fatalf("the forward is gone from the first window: %+v", first.forwards)
+	}
+	if updated.runner != nil {
+		t.Fatal("the listener kept running with the rotated-away credential")
+	}
+	if updated.AuthSecret == oldSecret {
+		t.Fatal("the credential reference did not change in the configuration")
+	}
+	if _, found, err := second.secrets.vault.Get(forwardProxySecretName(oldSecret)); err == nil && found {
+		t.Fatal("the rotated-away credential is still in the vault")
+	}
+	if value, found, err := second.secrets.vault.Get(forwardProxySecretName(updated.AuthSecret)); err != nil || !found || value != "rotated-secret" {
+		t.Fatalf("the rotated credential is not in the vault: found=%t err=%v", found, err)
+	}
+}
+
+func TestAProxyCommitThatLosesAConflictRollsItsCredentialBack(t *testing.T) {
+	_, options := newWorld(t)
+	group := NewGroup()
+	first := newTestState(t, options)
+	second := newTestState(t, options)
+	options.Group = group
+	group.join(first)
+	group.join(second)
+
+	addSOCKS5ForwardRule(t, first, "Proxy", freePort(t))
+	if err := second.reloadSettings(); err != nil {
+		t.Fatal(err)
+	}
+	// The first window advances the shared records again, so the second
+	// window's next write is built on a base the store no longer has.
+	addSOCKS5ForwardRule(t, first, "Proxy 2", freePort(t))
+
+	target := &second.forwards[0]
+	oldSecret := target.AuthSecret
+	second.openEditForwardID(target.ID)
+	replaceForwardField(second, hitForwardDialogAuthPassword, "rotated-secret")
+	second.Click(hitForwardDialogSubmit)
+	if second.modal == modalNone || second.forwardDialogError == "" {
+		t.Fatalf("a conflicting save was reported as modal=%d error=%q", second.modal, second.forwardDialogError)
+	}
+	if target.AuthSecret != oldSecret {
+		t.Fatal("the lost commit still changed the credential reference")
+	}
+	if value, found, err := second.secrets.vault.Get(forwardProxySecretName(oldSecret)); err != nil || !found || value != "s3cret" {
+		t.Fatalf("the committed credential changed: found=%t err=%v", found, err)
+	}
+	entries := 0
+	names, err := second.secrets.vault.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if isForwardProxySecret(name) {
+			entries++
+		}
+	}
+	if entries != 2 {
+		t.Fatalf("proxy secrets in the vault after a rolled-back commit = %d, want the 2 committed ones", entries)
+	}
+}
+
+func TestAFailedSaveKeepsARunningForwardRunning(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	addForwardRule(t, state, "Web", freePort(t), "web.internal", 8080)
+	state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+	forward := &state.forwards[0]
+	if forward.runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	state.saveBlocked = true
+	state.openEditForwardID(forward.ID)
+	replaceForwardField(state, hitForwardDialogLabel, "Renamed")
+	state.Click(hitForwardDialogSubmit)
+	if state.modal == modalNone || state.forwardDialogError == "" {
+		t.Fatalf("a failed save was reported as modal=%d error=%q", state.modal, state.forwardDialogError)
+	}
+	if forward.runner == nil || forward.runner.Status().Closed {
+		t.Fatalf("the running forward did not survive the failed save: %+v", *forward)
+	}
+	if forward.Label != "Web" {
+		t.Fatalf("the failed save changed the record: %+v", forward)
+	}
+}
+
+func TestAFailedRemovalKeepsARunningForwardRunning(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	addForwardRule(t, state, "Web", freePort(t), "web.internal", 8080)
+	state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+	forward := &state.forwards[0]
+	if forward.runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	state.saveBlocked = true
+	state.Click(hitForwardRowRemoveList.At(int(forward.ID)))
+	if len(state.forwards) != 1 {
+		t.Fatalf("forwards after a failed removal = %+v", state.forwards)
+	}
+	if forward.runner == nil || forward.runner.Status().Closed {
+		t.Fatalf("the running forward did not survive the failed removal: %+v", *forward)
+	}
+}
+
+func TestKeepingACredentialAcrossAProtocolSwitchChecksTheStoredValue(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	openForwardEditor(t, state)
+	clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+	replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 1000))
+	replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+	if result := windowKeyRoutes(state, gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitForwardDialogAllowTargets}); !result.Handled {
+		t.Fatal("Enter did not submit the HTTP CONNECT forward dialog")
+	}
+	if state.modal != modalNone || state.forwardDialogError != "" {
+		t.Fatalf("submit modal=%d error=%q", state.modal, state.forwardDialogError)
+	}
+
+	// Keeping the saved credential while switching to SOCKS5 has to check the
+	// value the vault holds against the new protocol's limit.
+	state.openEditForwardID(state.forwards[0].ID)
+	clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+	want := fmt.Sprintf(state.messages.ErrForwardProxySecretTooLongFmt, portforward.Socks5CredentialLimit())
+	if got := state.forwardEditor.validate(state); got != want {
+		t.Fatalf("validation = %q, want %q", got, want)
+	}
+}
+
+func TestTheDialogRefusesCredentialsThatCannotFitAnAuthenticationHeader(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	openForwardEditor(t, state)
+	clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+	replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 3200))
+	replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+	want := fmt.Sprintf(state.messages.ErrForwardProxyHeaderFmt, portforward.HTTPConnectCredentialLimit())
+	if got := state.forwardEditor.validate(state); got != want {
+		t.Fatalf("validation = %q, want %q", got, want)
 	}
 }
