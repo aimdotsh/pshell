@@ -2052,9 +2052,6 @@ func TestADropFailureLetsAnExplicitPasteRetryTheSameFiles(t *testing.T) {
 	x, y := dropPoint(t, state, session)
 	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: clipboard})
 	waitForOffer(t, remote)
-	t.Logf("DBG after drop: offered=%d busy=%v readyKey=%q dropped=%v sentKey=%q pending=%d",
-		len(remote.offered()), session.desk.files.busy(), session.desk.files.readyKey,
-		session.desk.files.dropped, session.desk.files.sentKey, session.desk.files.pendingPasteSeq)
 	waitUntil(t, state, "the drop offer to finish", func() bool { return !session.desk.files.busy() })
 	if session.desk.files.readyKey != "" || session.desk.files.dropped {
 		t.Fatalf("the failed drop claims success: ready %q dropped %v",
@@ -2072,11 +2069,7 @@ func TestADropFailureLetsAnExplicitPasteRetryTheSameFiles(t *testing.T) {
 	}
 	remote.err = nil
 	remote.hold, remote.release = true, make(chan struct{})
-	t.Logf("DBG before press: lastSupplyFailed=%v busy=%v sentKeySet=%v", session.desk.files.lastSupplyFailed, session.desk.files.busy(), session.desk.files.sentKey != "")
 	pressPhysicalPaste()
-	t.Logf("DBG after press: offered=%d busy=%v lastSupplyFailed=%v pending=%d running=%v",
-		len(remote.offered()), session.desk.files.busy(), session.desk.files.lastSupplyFailed,
-		session.desk.files.pendingPasteSeq, session.desk.files.runningForTest())
 	waitForOffer(t, remote)
 	if chords := pasteChords(remote.keys); chords != 0 {
 		t.Fatalf("the retry pasted before its supply succeeded: %+v", remote.keys)
