@@ -119,3 +119,111 @@ func TestParseRDMThroughParseWithOptions(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 }
+
+// rdmSSHPlainFixture is the login password the SSH cipher fixture decodes to.
+const rdmSSHPlainFixture = "rdm-ssh-pass-471"
+
+func TestParseRDMSkipsEntriesWithUnusablePortsAndKeepsTheRest(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "Bad Text", "Terminal": {"Host": "a.example.test", "HostPort": "22b", "Username": "ops"}},
+		{"ConnectionType": 1, "Name": "Bad Negative", "Url": "b.example.test", "RDP": {"Port": -1}},
+		{"ConnectionType": 77, "Name": "Bad Range", "Terminal": {"Host": "c.example.test", "HostPort": 70000}},
+		{"ConnectionType": 1, "Name": "Default Desk", "Url": "desk.example.test"},
+		{"ConnectionType": 77, "Name": "No Port", "Terminal": {"Host": "d.example.test", "Username": "ops"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "ports.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 2 {
+		t.Fatalf("entries = %+v", result.Entries)
+	}
+	if desk := result.Entries[0]; desk.Name != "Default Desk" || desk.Port != 3389 || desk.Protocol != RDP {
+		t.Fatalf("RDP entry = %+v", desk)
+	}
+	if nop := result.Entries[1]; nop.Name != "No Port" || nop.Port != 0 || nop.Protocol != SSH {
+		t.Fatalf("SSH entry = %+v", nop)
+	}
+	joined := strings.Join(result.Warnings, "\n")
+	if len(result.Warnings) != 3 || !strings.Contains(joined, "not usable") {
+		t.Fatalf("warnings = %v", result.Warnings)
+	}
+	for _, damaged := range []string{"22b", "-1", "70000"} {
+		if strings.Contains(joined, damaged) {
+			t.Fatalf("a warning echoes the damaged port %q: %v", damaged, result.Warnings)
+		}
+	}
+}
+
+func TestParseRDMKeepsUnreadablePasswordFieldsToTheirOwnEntries(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "Broken SSH", "Terminal": {"Host": "a.example.test", "Username": "ops", "SafePassword": {"what": "not text"}}},
+		{"ConnectionType": 1, "Name": "Broken RDP", "Url": "b.example.test", "RDP": {"UserName": "admin", "SafePassword": [1, 2]}},
+		{"ConnectionType": 77, "Name": "Good SSH", "Terminal": {"Host": "c.example.test", "Username": "ops", "SafePassword": "` + rdmSSHCipherFixture + `"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "broken.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 3 {
+		t.Fatalf("entries = %+v", result.Entries)
+	}
+	byName := map[string]Entry{}
+	for _, entry := range result.Entries {
+		byName[entry.Name] = entry
+	}
+	if broken := byName["Broken SSH"]; broken.Host != "a.example.test" || broken.Password != "" {
+		t.Fatalf("SSH entry = %+v", broken)
+	}
+	if broken := byName["Broken RDP"]; broken.Protocol != RDP || broken.User != "admin" || broken.Password != "" {
+		t.Fatalf("RDP entry = %+v", broken)
+	}
+	if good := byName["Good SSH"]; good.Password != rdmSSHPlainFixture {
+		t.Fatalf("SSH entry = %+v", good)
+	}
+	if result.PlainSecrets != 1 {
+		t.Fatalf("plain secrets = %d", result.PlainSecrets)
+	}
+	joined := strings.Join(result.Warnings, "\n")
+	if !strings.Contains(joined, "2 saved passwords") {
+		t.Fatalf("warnings = %v", result.Warnings)
+	}
+	for _, leaked := range []string{"what", "not text", "1, 2"} {
+		if strings.Contains(joined, leaked) {
+			t.Fatalf("a warning echoes a damaged password field: %v", result.Warnings)
+		}
+	}
+}
+
+func TestParseRDMHonorsPrivateKeyType(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "File Mode", "Terminal": {"Host": "a.example.test", "Username": "ops", "PrivateKeyType": 1, "PrivateKey": "C:\\keys\\id_rsa", "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": 77, "Name": "Numeric NoKey", "Terminal": {"Host": "b.example.test", "Username": "ops", "PrivateKeyType": 0, "PrivateKey": "C:\\keys\\leftover", "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": "SSHShell", "Name": "Named NoKey", "Terminal": {"Host": "c.example.test", "Username": "ops", "PrivateKeyType": "NoKey", "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": 77, "Name": "Link Mode", "Terminal": {"Host": "d.example.test", "Username": "ops", "PrivateKeyType": 3, "SafePassword": "` + rdmSSHCipherFixture + `"}, "PrivateKeyConnectionID": "10a46b93-52fb-471e-82d9-00baea99df03"},
+		{"ConnectionType": 77, "Name": "Data Mode", "Terminal": {"Host": "e.example.test", "Username": "ops", "PrivateKeyType": 2, "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": 77, "Name": "Unknown Mode", "Terminal": {"Host": "f.example.test", "Username": "ops", "PrivateKeyType": 42, "SafePassword": "` + rdmSSHCipherFixture + `"}},
+		{"ConnectionType": 77, "Name": "Unknown Name", "Terminal": {"Host": "g.example.test", "Username": "ops", "PrivateKeyType": "SomethingElse", "SafePassword": "` + rdmSSHCipherFixture + `"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "keys.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 7 || result.Keys != 5 {
+		t.Fatalf("entries %d keys %d warnings %v", len(result.Entries), result.Keys, result.Warnings)
+	}
+	byName := map[string]Entry{}
+	for _, entry := range result.Entries {
+		byName[entry.Name] = entry
+	}
+	for _, name := range []string{"File Mode", "Link Mode", "Data Mode", "Unknown Mode", "Unknown Name"} {
+		if keyed := byName[name]; keyed.Password != "" {
+			t.Fatalf("%s leaked a passphrase as a login password: %+v", name, keyed)
+		}
+	}
+	for _, name := range []string{"Numeric NoKey", "Named NoKey"} {
+		if plain := byName[name]; plain.Password != rdmSSHPlainFixture {
+			t.Fatalf("%s lost its login password: %+v", name, plain)
+		}
+	}
+}

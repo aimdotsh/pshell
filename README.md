@@ -45,7 +45,7 @@ See the [release guide](docs/release.md) for versioned packages and checksum ver
 
 ## Importing Sessions
 
-Click **Import** in the Hosts sidebar to migrate saved host profiles from OpenSSH (`~/.ssh/config`), Xshell, SecureCRT, FinalShell, Termius, Royal TSX, WindTerm, Tabby, MobaXterm, Devolutions Remote Desktop Manager (RDM), or standard `.rdp` files directly on your local machine—no cloud account is required.
+Click **Import** in the Hosts sidebar to migrate saved host profiles from OpenSSH (`~/.ssh/config`), Xshell, SecureCRT, FinalShell, Termius, Royal TSX, WindTerm, Tabby, MobaXterm, Devolutions Remote Desktop Manager JSON exports (SSH Shell and RDP sessions), or standard `.rdp` files directly on your local machine—no cloud account is required.
 
 ## Safety & Disclaimer
 

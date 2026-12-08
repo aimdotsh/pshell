@@ -263,10 +263,14 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
 	connectionsOnly := client == sessionimport.WinSCP
-	if connectionsOnly || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
+	// A Remote Desktop Manager export that carries no readable password still
+	// goes through the preview, so the user can cancel or import its
+	// connections alone before anything is saved.
+	previewWithoutPasswords := connectionsOnly || client == sessionimport.RDM && len(passwords) == 0
+	if previewWithoutPasswords || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
 		state.sessionImport = sessionImportPreview{
 			base: state.configBase, plan: plan, summary: summary, passwords: passwords, conflicts: conflicts,
-			connectionsOnly: connectionsOnly,
+			connectionsOnly: previewWithoutPasswords,
 		}
 		if client == sessionimport.Tabby {
 			state.sessionImport.tabby = result.Entries
@@ -546,8 +550,12 @@ func (state *State) sessionImportPasswords(result sessionimport.Result, plan hos
 		if entry.Protocol != sessionimport.SSH && entry.Protocol != sessionimport.RDP || entry.Password == "" {
 			continue
 		}
+		protocol := protocolSSH
+		if entry.Protocol == sessionimport.RDP {
+			protocol = protocolRDP
+		}
 		host, ok := hosts[sessionImportHostKeyFor(Host{
-			Label: entry.Name, Address: entry.Host, User: entry.User, Port: uint16(entry.Port),
+			Label: entry.Name, Address: entry.Host, User: entry.User, Port: uint16(entry.Port), Protocol: protocol,
 		})]
 		if !ok {
 			continue
@@ -570,20 +578,31 @@ func (state *State) sessionImportPasswords(result sessionimport.Result, plan hos
 	return passwords, len(conflicted)
 }
 
-// sessionImportHostKey is the identity of an imported SSH host as the user sees
-// it: its name and destination. Two sessions at one address with different
-// names are different hosts, and each keeps its own password.
+// sessionImportHostKey is the identity of an imported host that takes a
+// password as the user sees it: its protocol, name and destination. Two
+// sessions at one address with different names are different hosts, and an SSH
+// and an RDP host that even share a name and destination keep their own
+// passwords: neither may reach into the other's vault entry.
 type sessionImportHostKey struct {
 	label      string
+	protocol   hostProtocol
 	connection hostConnection
 	terminal   hostTerminal
 	viaSSH     bool
 }
 
+// sessionImportHostKeyFor reads a host's import identity. A port the file did
+// not name reads as the protocol's default here, the way the plan normalizes
+// the same entry, so an entry and the host it became still match.
 func sessionImportHostKeyFor(host Host) sessionImportHostKey {
+	port := host.Port
+	if port == 0 {
+		port = host.defaultPort()
+	}
 	return sessionImportHostKey{
 		label:      strings.ToLower(strings.TrimSpace(host.Label)),
-		connection: connectionKey(host.Address, host.User, host.Port),
+		protocol:   host.Protocol,
+		connection: hostConnection{address: host.Address, user: host.User, port: port},
 		terminal:   host.Terminal,
 		viaSSH:     host.ViaSSH,
 	}

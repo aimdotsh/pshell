@@ -77,27 +77,32 @@ type rdmEntry struct {
 	URL      string            `json:"Url"`
 	Terminal rdmTerminal       `json:"Terminal"`
 	RDP      rdmRDPSettings    `json:"RDP"`
+	// PrivateKeyConnectionID is the session's own reference to the private key
+	// entry a Link-mode key points at.
+	PrivateKeyConnectionID string `json:"PrivateKeyConnectionID"`
 }
 
 // rdmRDPSettings is the RDP part of an entry. The address is the entry's own
 // Url. RDM keeps the login's Windows domain apart from the account name, and
 // its port is 3389 unless the entry says otherwise.
 type rdmRDPSettings struct {
-	User         string     `json:"UserName"`
-	Domain       string     `json:"Domain"`
-	Port         lenientInt `json:"Port"`
-	SafePassword string     `json:"SafePassword"`
+	User         string      `json:"UserName"`
+	Domain       string      `json:"Domain"`
+	Port         rdmPort     `json:"Port"`
+	SafePassword rdmPassword `json:"SafePassword"`
 }
 
-// rdmTerminal is the SSH Shell part of an entry. Its private key settings are
-// read as loose fields because their names differ between RDM versions; any
-// non-empty one means a key is configured and SafePassword may be its
-// passphrase, not the login password.
+// rdmTerminal is the SSH Shell part of an entry. PrivateKeyType is
+// Devolutions' own enumeration of where the entry's private key lives; the
+// remaining private key settings are read as loose fields because their names
+// differ between RDM versions. SafePassword is the login password unless the
+// entry configures a key, when it may be that key's passphrase instead.
 type rdmTerminal struct {
-	Host         string     `json:"Host"`
-	Port         lenientInt `json:"HostPort"`
-	User         string     `json:"Username"`
-	SafePassword string     `json:"SafePassword"`
+	Host         string      `json:"Host"`
+	Port         rdmPort     `json:"HostPort"`
+	User         string      `json:"Username"`
+	SafePassword rdmPassword `json:"SafePassword"`
+	KeyType      *rdmKeyType `json:"PrivateKeyType"`
 	raw          map[string]json.RawMessage
 }
 
@@ -109,11 +114,124 @@ func (terminal *rdmTerminal) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &terminal.raw)
 }
 
-// usesKey reports whether the entry configures a private key or certificate.
-func (terminal rdmTerminal) usesKey() bool {
+// rdmPort is a port RDM writes as a number but that an edited or older export
+// may hold as text. A field that is absent or null reads as 0, "the file named
+// none", which keeps the protocol's default. A field that is present and is
+// not a port in range reads as invalid, which leaves the entry out rather than
+// aiming its host and password at a default endpoint the file never named.
+type rdmPort struct {
+	value   int
+	invalid bool
+}
+
+func (port *rdmPort) UnmarshalJSON(data []byte) error {
+	text := strings.Trim(strings.TrimSpace(string(data)), `"`)
+	if text == "null" || text == "" {
+		return nil
+	}
+	number, err := strconv.Atoi(text)
+	if err != nil || number < 0 || number > 65535 {
+		port.invalid = true
+		return nil
+	}
+	port.value = number
+	return nil
+}
+
+// rdmPassword is a SafePassword field: usually text, but a damaged or edited
+// export may hold an object, list, number or boolean there. An absent or null
+// field is no password; a malformed one is not decodable, which its own entry
+// reports rather than failing the whole file.
+type rdmPassword struct {
+	text      string
+	malformed bool
+}
+
+func (password *rdmPassword) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		if !bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+			password.malformed = true
+		}
+		return nil
+	}
+	password.text = text
+	return nil
+}
+
+// rdmKeyNoKey and the constants beside it are Terminal.PrivateKeyType,
+// Devolutions' enumeration of where an SSH entry's private key lives: none, a
+// file on disk, embedded data, a link to another entry, the user's default and
+// a private vault key. rdmKeyUnknown marks a value outside that enumeration.
+const (
+	rdmKeyUnknown      = -1
+	rdmKeyNoKey        = 0
+	rdmKeyFile         = 1
+	rdmKeyData         = 2
+	rdmKeyLink         = 3
+	rdmKeyMyDefault    = 4
+	rdmKeyPrivateVault = 5
+)
+
+// rdmKeyTypeNames maps the member names some RDM builds write in
+// PrivateKeyType to their numbers.
+var rdmKeyTypeNames = map[string]int{
+	"nokey": rdmKeyNoKey, "file": rdmKeyFile, "data": rdmKeyData,
+	"link": rdmKeyLink, "mydefault": rdmKeyMyDefault, "privatevault": rdmKeyPrivateVault,
+}
+
+// rdmKeyType is one PrivateKeyType value. A field that is present and names a
+// mode outside the enumeration reads as rdmKeyUnknown rather than as NoKey, so
+// an unknown key configuration never passes for one without a key.
+type rdmKeyType struct {
+	mode  int
+	known bool
+}
+
+func (kind *rdmKeyType) UnmarshalJSON(data []byte) error {
+	text := strings.Trim(strings.TrimSpace(string(data)), `"`)
+	if text == "null" || text == "" {
+		return nil
+	}
+	kind.known = true
+	if number, err := strconv.Atoi(text); err == nil {
+		kind.mode = number
+		return nil
+	}
+	if mode, named := rdmKeyTypeNames[strings.ToLower(text)]; named {
+		kind.mode = mode
+		return nil
+	}
+	kind.mode = rdmKeyUnknown
+	return nil
+}
+
+// rdmTerminalKeepsAKey reports whether an SSH entry configures a private key
+// or certificate, which makes its SafePassword a passphrase and not the login
+// password. An explicit PrivateKeyType decides: NoKey keeps the login password,
+// and every mode that names a key — a file, embedded data, a link, the user's
+// default or a private vault key — is one, as is a mode this reader does not
+// know. Without the field, the loose private-key settings of older exports and
+// the session's own key-entry reference decide: any non-empty one means a key
+// is configured.
+func rdmTerminalKeepsAKey(entry rdmEntry) bool {
+	if entry.Terminal.KeyType != nil {
+		if !entry.Terminal.KeyType.known {
+			return true
+		}
+		return entry.Terminal.KeyType.mode != rdmKeyNoKey
+	}
+	return entry.Terminal.usesLooseKeyFields() || entry.PrivateKeyConnectionID != ""
+}
+
+// usesLooseKeyFields reports whether the entry's loose private-key settings
+// name a key. The field that holds the key type itself is not one of them: its
+// value is an enumeration, and the string NoKey is not a key file.
+func (terminal rdmTerminal) usesLooseKeyFields() bool {
 	for name, value := range terminal.raw {
 		lower := strings.ToLower(name)
-		if strings.Contains(lower, "prompt") || !strings.Contains(lower, "privatekey") && !strings.Contains(lower, "keyfile") {
+		if strings.Contains(lower, "prompt") || lower == "privatekeytype" ||
+			!strings.Contains(lower, "privatekey") && !strings.Contains(lower, "keyfile") {
 			continue
 		}
 		var text string
@@ -126,7 +244,10 @@ func (terminal rdmTerminal) usesKey() bool {
 
 // ParseRDM reads a Remote Desktop Manager JSON export. SSH Shell and RDP
 // entries come out with their folders and, when the entry saves a login
-// password, that password; entries of other kinds are counted as skipped.
+// password, that password; entries of other kinds are counted as skipped. An
+// entry whose port is damaged, whose password cannot be read or whose private
+// key settings are unclear keeps its neighbours: only that entry is left out,
+// warned about, or imported without a password.
 func ParseRDM(path string) (Result, error) {
 	data, err := readFileBytes(path)
 	if err != nil {
@@ -169,29 +290,38 @@ func ParseRDM(path string) (Result, error) {
 		}
 		group, cut := netcattyGroup(strings.ReplaceAll(entry.Group, `\`, "/"))
 		shortened = shortened || cut
-		kind, host, user, port := SSH, entry.Terminal.Host, entry.Terminal.User, int(entry.Terminal.Port)
+		kind, host, user, port := SSH, entry.Terminal.Host, entry.Terminal.User, entry.Terminal.Port
 		key, secret := rdmSSHPasswordKey, entry.Terminal.SafePassword
 		if entry.Type == rdmRDP {
-			kind, host, user, port = RDP, entry.URL, rdmRDPUser(entry.RDP), int(entry.RDP.Port)
-			if port == 0 {
-				port = rdmDefaultRDPPort
-			}
+			kind, host, user = RDP, entry.URL, rdmRDPUser(entry.RDP)
+			port = entry.RDP.Port
 			key, secret = rdmRDPPasswordKey, entry.RDP.SafePassword
-		} else if entry.Terminal.usesKey() {
+		}
+		if port.invalid {
+			result.warn("%s: %q names a port that is not usable; it was not imported", source, entry.Name)
+			continue
+		}
+		if entry.Type == rdmRDP {
+			if port.value == 0 {
+				port.value = rdmDefaultRDPPort
+			}
+		} else if rdmTerminalKeepsAKey(entry) {
 			// A private key entry may keep its passphrase in SafePassword, not
 			// the login password.
 			result.Keys++
-			secret = ""
+			secret = rdmPassword{}
 		}
 		password := ""
-		if secret != "" {
-			if password = rdmDeobfuscate(secret, key); password == "" {
+		if secret.malformed {
+			unreadable++
+		} else if secret.text != "" {
+			if password = rdmDeobfuscate(secret.text, key); password == "" {
 				unreadable++
 			}
 		}
 		before := len(result.Entries)
 		result.add(Entry{
-			Name: entry.Name, Group: group, Protocol: kind, Host: host, Port: port,
+			Name: entry.Name, Group: group, Protocol: kind, Host: host, Port: port.value,
 			User: user, Password: password, Source: source,
 		})
 		if len(result.Entries) > before && password != "" {
