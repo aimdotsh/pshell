@@ -730,6 +730,8 @@ func (state *State) hostPassphraseHint() string {
 // file transfer mode and, on a protocol with a shell, the encoding.
 func (state *State) hostFormHeight() float32 {
 	height := float32(2+44+(3+state.hostEndpointRows())*hostFormRowHeight) + state.hostDialogExtra()
+	// The multi-line notes field sits under the proxy row for every protocol.
+	height += hostNotesAreaHeight
 	if state.editor.protocol != protocolSerial && state.editor.protocol != protocolWSL {
 		height += hostFormRowHeight
 	}
@@ -796,6 +798,10 @@ const advancedHeaderHeight = 48
 const advancedHeaderGap = 8
 
 const loginCommandAreaHeight = 104
+
+// hostNotesAreaHeight is the multi-line notes field's room: a remark of a few
+// lines, with longer ones reachable through the form's scroll.
+const hostNotesAreaHeight = 104
 
 // sshAdvancedRowsHeight is the room of the SSH-only part of an open Advanced
 // section: the algorithm choice (a third row for a custom list), the login

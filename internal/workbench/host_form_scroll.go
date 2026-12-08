@@ -25,8 +25,11 @@ type hostFormScroll struct {
 	dragging, clipped bool
 	lastFocus         gfx.ID
 	lastError         string
-	stops             [96]hostFormStop
-	count             int
+	// pendingEnd asks the body's next declaration to scroll to its end: a new
+	// error sits at the bottom of the form, and it must come into view.
+	pendingEnd bool
+	stops      [96]hostFormStop
+	count      int
 	// body is the slots the page laid out for the controls painted by hand.
 	body hostFormBody
 	// fieldLabel, fieldAddress, fieldUser, fieldPassphrase and fieldPort are the
@@ -34,6 +37,7 @@ type hostFormScroll struct {
 	// fieldIdleCustomInput are the probe's custom values.
 	fieldLabel, fieldAddress, fieldUser, fieldPassphrase, fieldPort dialogField
 	fieldIdleInterval, fieldIdleCustomInput                         dialogField
+	fieldNotes                                                      dialogField
 	fieldAlgoCustom, fieldLoginCommand, fieldOTP                    dialogField
 	fieldResolution                                                 dialogField
 	fieldSSHLogDir, fieldSSHLogName                                 dialogField
@@ -129,6 +133,7 @@ type hostFormChoiceIDs struct {
 // paints by hand and the Box each page Choice was declared in.
 type hostFormBody struct {
 	protocol, label, endpoint, group, tags, encoding       ui.Box
+	notes                                                  ui.Box
 	iconField, colorField, transfer, proxy, jump, advanced ui.Box
 	vncRows                                                ui.Box
 	flow, algo                                             ui.Box
@@ -144,7 +149,7 @@ type hostFormBody struct {
 	advancedHeader, advancedHeaderIcon ui.Box
 	// fields are the page's text fields of this frame, for the tab ring: a control
 	// outside the clipped viewport is still reachable from the keyboard.
-	fields     [12]hostFormFieldRef
+	fields     [24]hostFormFieldRef
 	fieldCount int
 }
 

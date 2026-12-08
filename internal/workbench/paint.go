@@ -2455,13 +2455,30 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 		statusLeast = float32(124) // the status in words, with the light before it
 		lightWidth  = float32(7)   // the size of the connection light
 		nameLeast   = float32(170)
+		// hostNameLeastReadable is the width the name keeps on the narrowest
+		// rows, where the address gives way to the notes: a name cut at four
+		// or five words still says which host the row is.
+		hostNameLeastReadable = float32(100)
+		// hostNotesLeastRoom is the compact notes entry a row keeps when the
+		// name's readable width and the notes' full share no longer fit
+		// together: a few characters with the hover tip over them.
+		hostNotesLeastRoom = float32(40)
 	)
 	leadWidth := float32(92) // the leading control, the system and the gaps before the name
 	indent := left
+	showAddress := state.hostColumns.enabled(hostColumnAddress)
+	showNotes := state.hostColumns.enabled(hostColumnNotes)
+	showProtocol := state.hostColumns.enabled(hostColumnProtocol)
+	showTags := state.hostColumns.enabled(hostColumnTags)
+	showStatus := state.hostColumns.enabled(hostColumnStatus)
 	// A row too narrow to hold the name beside the status in words shows the
-	// light alone: the name is what the row is for.
+	// light alone: the name is what the row is for. A switched-off status
+	// leaves the other columns room to the row's right edge.
 	statusWidth := statusLeast
-	if rowWidth-statusLeast-indent-leadWidth < nameLeast {
+	switch {
+	case !showStatus:
+		statusWidth = 0
+	case rowWidth-statusLeast-indent-leadWidth < nameLeast:
 		statusWidth = lightWidth
 	}
 	statusWords := statusWidth > lightWidth
@@ -2475,23 +2492,91 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	addressTarget := min(rowWidth*0.25, max(min(tagsStart, statusStart)-leadWidth-nameLeast-16, 0))
 	addressStart := max(leadWidth+nameLeast+8, min(addressShare, min(tagsStart, statusStart)-8-addressTarget))
 	nameWidth := min(max(rowWidth*0.34, nameLeast), max(addressStart-leadWidth-8, nameLeast))
-	addressWidth := max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
+	addressWidth := float32(0)
+	if showAddress {
+		addressWidth = max(min(rowWidth*0.25, min(tagsStart, statusStart)-addressStart-8), 0)
+	}
+	protocolLabel := state.hostProtocolTagLabel(host)
+	protocolWidth := canvas.TextWidthWeight(protocolLabel, metrics.FontSizeS, gfx.WeightMedium) + 14
+	// The badge columns reserve only the room they actually render: the
+	// protocol badge when it fits the badge area, and the first tag the tags
+	// column would show beside it. A switched-off badge, or one a too narrow
+	// badge area cannot paint, reserves nothing, so the notes keep the room.
+	badgeArea := statusStart - tagsStart - 8
+	badgeRender := state.hostBadgeRenderWidth(canvas, host, badgeArea, showProtocol, showTags, protocolWidth)
+	// The notes column sits between the address and the badges, when it is on.
+	// It takes what the badges leave over while the address keeps its share;
+	// a row too narrow for all three shrinks the address to a readable share,
+	// and a row narrower still gives the address's room to the notes and lets
+	// the name yield to its least readable width before the notes give way.
+	notesWidth := float32(0)
+	if showNotes {
+		desired := min(max(rowWidth*0.12, 100), 160)
+		// The badge area loses the notes' width and the gap before it, so the
+		// badges' rendered width stays clear only if the notes stop short of
+		// both.
+		room := statusStart - addressStart - 8
+		if badgeRender > 0 {
+			room -= badgeRender + 16
+		}
+		// The narrowest rows share the room between the lead controls and the
+		// status or badges among the name and the notes alone.
+		share := statusStart - leadWidth - 16 - badgeRender
+		switch {
+		case room-addressWidth >= 60:
+			notesWidth = min(desired, room-addressWidth)
+		case showAddress && room-60 >= 60:
+			// The address yields down to a readable share first.
+			notesWidth = min(desired, room-60)
+			addressWidth = room - notesWidth
+		case share-hostNameLeastReadable >= hostNotesLeastRoom:
+			// The address gives way altogether, and the notes keep at least a
+			// compact entry the hover tip can open, however little the row
+			// leaves beside the name.
+			showAddress = false
+			addressWidth = 0
+			notesWidth = min(desired, share-hostNameLeastReadable)
+			addressStart = leadWidth + 8 + share - notesWidth
+			nameWidth = share - notesWidth
+		}
+		if notesWidth > 0 {
+			tagsStart = addressStart + addressWidth + 8 + notesWidth + 8
+		}
+	}
+	// leadRoom is the width the leading block keeps: with the address shown it
+	// ends where the address begins; with the address off the name takes the
+	// room up to the next shown column, and the address row itself is not
+	// declared at all.
+	addressRoom := float32(0)
+	leadRoom := addressStart
+	if showAddress {
+		addressRoom = tagsStart - addressStart
+		if notesWidth > 0 {
+			// The notes take the room the address row used to keep beside the
+			// tags, so the address ends where it always did.
+			addressRoom = addressWidth
+		}
+	} else if !showNotes {
+		leadRoom = tagsStart
+		if !showTags && !showProtocol {
+			leadRoom = statusStart
+		}
+		nameWidth = leadRoom - leadWidth - 8
+	}
 	tagsWidth := min(rowWidth*0.18, statusStart-tagsStart-8)
 	status, _ := state.hostStatus(host)
 	checkMargin := 46 - 10 - components.CheckboxExtent(state.Theme())
-	protocolLabel := state.hostProtocolTagLabel(host)
-	protocolWidth := canvas.TextWidthWeight(protocolLabel, metrics.FontSizeS, gfx.WeightMedium) + 14
-	showProtocol := tagsWidth >= protocolWidth
+	showProtocolBadge := showProtocol && tagsWidth >= protocolWidth
 	tagCount, tagsRoom := 0, tagsWidth
 	var tagList [maxHostTags]string
-	if showProtocol {
+	if showProtocolBadge && showTags {
 		tagCount = state.fitHostTags(canvas, host, max(tagsWidth-protocolWidth-5, 0), &tagList)
-	} else if tagsWidth >= 60 {
+	} else if showTags && tagsWidth >= 60 {
 		tagCount = state.fitHostTags(canvas, host, tagsWidth, &tagList)
 	}
 	ui.Stack(c).Width(rowWidth).Height(hostRowHeight).Children(func() {
 		ui.Row(c).Fill().Items(ui.Center).Children(func() {
-			ui.Row(c).Width(addressStart).Shrink(0).Items(ui.Center).Children(func() {
+			ui.Row(c).Width(leadRoom).Shrink(0).Items(ui.Center).Children(func() {
 				checkWidth, checkHeight := components.CheckboxHitExtent(state.Theme())
 				if state.hostSort.enabled {
 					// Flex measures a checkbox by its full desktop interaction
@@ -2513,19 +2598,29 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 					}
 				})
 			})
-			ui.Row(c).Width(tagsStart - addressStart).Shrink(0).Children(func() {
-				if addressWidth < 60 { // a sliver of an address says less than nothing
-					return
-				}
-				if state.hostPrivacy.enabled {
-					d.address = ui.Slot(c).Height(22).Width(addressWidth).Shrink(0)
-				} else {
-					ui.Text(c, host.target).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(22).Width(addressWidth).Shrink(0).Ellipsis()
-				}
-			})
-			if showProtocol || tagCount > 0 {
+			if showAddress {
+				ui.Row(c).Width(addressRoom).Shrink(0).Children(func() {
+					if addressWidth < 60 { // a sliver of an address says less than nothing
+						return
+					}
+					if state.hostPrivacy.enabled {
+						d.address = ui.Slot(c).Height(22).Width(addressWidth).Shrink(0)
+					} else {
+						ui.Text(c, host.target).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(22).Width(addressWidth).Shrink(0).Ellipsis()
+					}
+				})
+			}
+			if notesWidth >= hostNotesLeastRoom {
+				// The whole remark, shown one line deep; the hover tip offers
+				// every line the column hides.
+				ui.Row(c).Width(notesWidth).Shrink(0).Children(func() {
+					ui.Text(c, host.Notes).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(22).
+						Width(notesWidth).Shrink(0).MaxLines(1).Ellipsis().EllipsisTooltip(true)
+				})
+			}
+			if showProtocolBadge || tagCount > 0 {
 				ui.Row(c).Width(tagsRoom).Shrink(0).Gap(5).Items(ui.Center).Children(func() {
-					if showProtocol {
+					if showProtocolBadge {
 						color := hostProtocolTagColor(pal, host.Protocol)
 						ui.Badge(c, protocolLabel).Height(24).PadX(7).PadY(0).Items(ui.Center).Radius(12).
 							Background(withAlpha(color, 0.14)).Children(func() {
@@ -2542,6 +2637,9 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 			}
 		})
 		ui.Row(c).Fill().Justify(ui.End).Items(ui.Center).Children(func() {
+			if !showStatus {
+				return
+			}
 			if !statusWords {
 				// The light alone, still inset from the row's right edge.
 				d.light = ui.Slot(c).Size(lightWidth, lightWidth).MarginSides(0, indent, 3, 0)
@@ -2732,8 +2830,12 @@ func (state *State) paintHostTreeRowControls(canvas *gfx.Canvas, row gfx.Rect, h
 	state.paintHostCatalogIcon(canvas, host, d.avatar.Rect(), background)
 	_, dot := state.hostStatus(host)
 	kind, _ := state.hostLight(host)
-	lightRect := d.light.Rect()
-	paintLight(canvas, lightRect.X+lightRect.Width/2, lightRect.Y+lightRect.Height/2, kind, dot, background)
+	// A switched-off status column declares no light: nothing glows at the
+	// row's corner where the slot would have been.
+	if d.light.Valid() {
+		lightRect := d.light.Rect()
+		paintLight(canvas, lightRect.X+lightRect.Width/2, lightRect.Y+lightRect.Height/2, kind, dot, background)
+	}
 }
 
 // fitHostTags picks the tags of a host whose pills fit whole in width, in order,
@@ -3136,7 +3238,7 @@ func (state *State) declareHostDialog(c ui.C) {
 	if form.lastError != state.dialogError {
 		form.lastError = state.dialogError
 		if state.dialogError != "" {
-			form.offset = state.hostFormHeight()
+			form.pendingEnd = true
 		}
 	}
 	// Not a menu: a press on the dimmed area beside the form does nothing, so a
@@ -3265,6 +3367,12 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 			ScrollbarLabels(state.chrome.hostDialogTitle, "")
 		form.pageScroll = scroller.ScrollState()
 		form.scroller = scroller
+		if form.pendingEnd {
+			// A new error waits at the form's end: bring it into view before
+			// the page lays the rows out.
+			form.pendingEnd = false
+			form.pageScroll.ScrollToEnd()
+		}
 		scroller.Draw(chrome.hostFormViewportDraw)
 		scroller.Children(func() {
 			content := ui.Column(c).FillWidth().MinHeight(state.hostFormHeight()).PadSides(2, 4, 0, 4)
@@ -3309,6 +3417,11 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 					// icon value and the proxy summary on VNC, RDP and Telnet.
 					b.proxy = state.declareHostProxyRow(c)
 				}
+				// The notes field is its own multi-line row: a remark may run
+				// several lines, and the form scrolls the rest.
+				b.notes = ui.Slot(c).Height(hostNotesAreaHeight)
+				state.declareHostTextAreaField(c, b.notes, &form.fieldNotes, hitDialogNotes, &editor.notes,
+					state.messages.FieldNotes, state.messages.FieldNotesPlaceholder, hostNotesAreaHeight)
 				if ssh || vncHost {
 					b.jump = state.declareHostJumpRow(c)
 				}
@@ -4062,4 +4175,33 @@ func (state *State) declareKeyPassphraseDialog(c ui.C) {
 			components.ButtonAction{ID: hitKeyPassphraseSubmit, Label: m.KeyUnlock},
 		)
 	})
+}
+
+// hostBadgeRenderWidth is the width the row's badge columns paint into the
+// badge area: the protocol badge when the area fits it, and every tag that
+// fits beside it. A badge column the switches turned off, or one a too narrow
+// area cannot paint, adds nothing.
+func (state *State) hostBadgeRenderWidth(canvas *gfx.Canvas, host Host, area float32, showProtocol, showTags bool, protocolWidth float32) float32 {
+	metrics := state.Theme().Metrics
+	render := float32(0)
+	if showProtocol && area >= protocolWidth {
+		render += protocolWidth + 5
+	}
+	if !showTags {
+		return render
+	}
+	remaining := host.Tags
+	for remaining != "" {
+		tag, tail, found := strings.Cut(remaining, ", ")
+		pill := canvas.TextWidthWeight(tag, metrics.FontSizeS, gfx.WeightMedium) + 14
+		if render+pill > area {
+			break
+		}
+		render += pill + 5
+		if !found {
+			break
+		}
+		remaining = tail
+	}
+	return render
 }

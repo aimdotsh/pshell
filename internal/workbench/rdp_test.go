@@ -174,12 +174,12 @@ func TestRDPStandardSecurityIsAnRDPOnlySwitch(t *testing.T) {
 	state := newTestState(t, testOptions(t))
 	state.openHostDialog()
 	state.editor.setProtocol(protocolVNC)
-	canvas, _ := paintAt(state, gfx.Size{Width: 1200, Height: 1000})
+	canvas, _ := paintAt(state, gfx.Size{Width: 1200, Height: 1104})
 	if _, ok := hitByID(canvas, hitDialogStandardSecurity); ok {
 		t.Fatal("a VNC host was offered standard RDP security")
 	}
 	state.editor.setProtocol(protocolRDP)
-	canvas, _ = paintAt(state, gfx.Size{Width: 1200, Height: 1000})
+	canvas, _ = paintAt(state, gfx.Size{Width: 1200, Height: 1104})
 	if _, ok := hitByID(canvas, hitDialogStandardSecurity); !ok {
 		t.Fatal("an RDP host was not offered standard RDP security")
 	}

@@ -53,6 +53,11 @@ func TestTheHostDialogSavesTheAgentIdentityRestriction(t *testing.T) {
 	state.editor.advancedOpen = true
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 1600})
+	// The notes row made the form taller than the window: the switch sits at
+	// the form's scrolled end, like the other advanced rows.
+	state.editor.form.scrollTo(100000)
+	canvas = gfx.Canvas{}
+	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 1600})
 	if _, ok := hitByID(&canvas, hitDialogIdentitiesOnly); !ok {
 		t.Fatal("the agent identity switch was not painted for automatic authentication")
 	}
@@ -60,6 +65,8 @@ func TestTheHostDialogSavesTheAgentIdentityRestriction(t *testing.T) {
 	if !state.editor.identitiesOnly {
 		t.Fatal("the switch did not turn on")
 	}
+	// Back to the top: the next dialog opens without the form's scroll.
+	state.editor.form.scrollTo(0)
 	state.Click(hitDialogSubmit)
 	if state.modal != modalNone {
 		t.Fatalf("the host was refused: %q", state.dialogError)

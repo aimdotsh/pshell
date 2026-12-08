@@ -293,6 +293,7 @@ var syncedSettings = map[string]bool{
 	"sftp_open_mode":               true,
 	"sftp_directory_tree":          true,
 	"sftp_columns":                 true,
+	"host_columns":                 true,
 	"command_history":              true,
 	"command_completion_mode":      true,
 	"command_suggest_off":          true,

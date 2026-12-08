@@ -252,7 +252,7 @@ func (state *State) exportedHosts() []Host {
 func savedHostFromHost(host Host) savedHost {
 	return savedHost{
 		ID: host.CatalogID, Label: host.Label, Group: host.Group,
-		Tags: splitHostTags(host), Icon: host.Icon.String(), Color: host.Color,
+		Tags: splitHostTags(host), Notes: host.Notes, Icon: host.Icon.String(), Color: host.Color,
 		Address: host.Address, User: host.User, Port: host.Port, System: host.System.String(),
 		savedTransport: host.transport(),
 	}

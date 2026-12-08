@@ -622,6 +622,7 @@ func decodeHosts(saved []savedHost, known map[string]uint32, next uint32) (hosts
 		if tags, ok := normalizeHostTags(entry.Tags); ok {
 			setHostTags(&host, tags)
 		}
+		host.Notes = entry.Notes
 		host.normalizeEndpoint()
 		host.finish()
 		host.CatalogID = uniqueCatalogID(host.CatalogID, host, usedIDs)

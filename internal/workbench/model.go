@@ -22,12 +22,15 @@ type Host struct {
 	Label     string
 	Group     string
 	Tags      string
-	Icon      hostIcon
-	Color     string // optional #RRGGBB connection accent
-	Address   string
-	User      string
-	Port      uint16
-	System    sshconn.RemoteSystem
+	// Notes is the host's free-form remark: one or more lines the user writes,
+	// shown in the list's notes column and its hover tip. Empty for none.
+	Notes   string
+	Icon    hostIcon
+	Color   string // optional #RRGGBB connection accent
+	Address string
+	User    string
+	Port    uint16
+	System  sshconn.RemoteSystem
 	// Protocol says how the host is reached. A serial host keeps its device in
 	// Address and its line settings in Line; it has no user or port.
 	Protocol hostProtocol

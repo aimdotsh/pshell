@@ -46,6 +46,8 @@ type hostEditor struct {
 	groupPicker  hostGroupPicker
 	tags         text.Editor
 	tagPicker    hostTagPicker
+	// notes is the host's free-form remark, possibly several lines.
+	notes text.Editor
 	// encoding is the remote charset the host's shells use: empty is UTF-8.
 	encoding string
 	icon     hostIcon
@@ -174,6 +176,7 @@ const (
 	fieldGroup
 	fieldPort
 	fieldTags
+	fieldNotes
 	fieldColor
 	fieldAlgorithms
 	fieldOTP
@@ -202,6 +205,8 @@ func (editor *hostEditor) field(field hostField) *text.Editor {
 		return &editor.group
 	case fieldTags:
 		return &editor.tags
+	case fieldNotes:
+		return &editor.notes
 	case fieldColor:
 		return &editor.color
 	case fieldAlgorithms:
@@ -397,6 +402,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.keyLostError = ""
 	editor.group = text.Editor{}
 	editor.tags = text.Editor{}
+	editor.notes = text.Editor{}
 	editor.tagPicker = hostTagPicker{}
 	editor.groupPicker = hostGroupPicker{}
 	editor.encoding = host.Encoding
@@ -441,6 +447,7 @@ func (editor *hostEditor) load(host Host) {
 	}
 	editor.group.Insert(host.Group)
 	editor.tags.Insert(formatHostTags(host))
+	editor.notes.Insert(host.Notes)
 	editor.icon, editor.iconChosen, editor.system = host.Icon, true, host.System
 	editor.protocol, editor.flow = host.Protocol, host.Line.Flow
 	editor.backspace = backspaceDEL
@@ -499,6 +506,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		ID:       id,
 		Label:    editor.value(fieldLabel),
 		Group:    editor.value(fieldGroup),
+		Notes:    editor.value(fieldNotes),
 		Icon:     editor.icon,
 		Address:  editor.value(fieldAddress),
 		User:     editor.value(fieldUser),
@@ -604,6 +612,7 @@ func (editor *hostEditor) reset() {
 	editor.keyLostError = ""
 	editor.group = text.Editor{}
 	editor.tags = text.Editor{}
+	editor.notes = text.Editor{}
 	editor.tagPicker = hostTagPicker{}
 	editor.groupPicker = hostGroupPicker{}
 	editor.encoding = ""
