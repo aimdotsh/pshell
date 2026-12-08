@@ -222,12 +222,10 @@ func (state *State) dropDesktopFiles(view *desktopView, paths []string) {
 // reports false when the paste is a paste of text.
 func (state *State) pasteFiles(view *desktopView) bool {
 	files := &view.files
-	println("DBG pasteFiles: remote nil =", files.remote == nil, "clipboard =", view.clipboard, "ended =", view.ended)
 	if files.remote == nil || !view.clipboard || view.ended {
 		return false
 	}
 	if paths, err := state.options.ClipboardFiles(); err == nil && len(paths) > 0 {
-		println("DBG pasteFiles: offering clipboard files")
 		return state.requestFilePaste(view, paths)
 	}
 	if files.dropped {
@@ -272,11 +270,13 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 	}
 	if files.lastSupplyFailed {
 		// The newest supply for these files failed: an explicit paste retries it
-		// (the automatic sync keeps suppressing the seen key). The key is
+		// (the automatic sync keeps suppressing the seen key). The retry is
+		// marked as paste-triggered, so its own NotReady failure keeps the seen
+		// key instead of re-listing the files for the automatic sync; the key is
 		// pressed only once the retry succeeded.
 		files.pasteSeq++
 		retry := files.pasteSeq
-		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: retry}) {
+		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: retry, explicit: true}) {
 			files.bindPaste(retry, view.clipboardVersion)
 		}
 		return true

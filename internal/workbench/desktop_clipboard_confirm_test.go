@@ -2144,3 +2144,66 @@ func TestAnOldDropSuccessDoesNotSurviveANewerSupplyFailure(t *testing.T) {
 		t.Fatalf("the retry pressed %d chords, want one: %+v", chords, remote.keys)
 	}
 }
+
+// TestARetryFailureKeepsTheSeenKeySoTheSyncStaysQuiet: an explicit paste retry
+// of the same files that also fails keeps the seen key, so the automatic sync
+// neither questions nor offers the files again — while a further explicit
+// paste still retries them, pressing the chord only after that supply
+// succeeds.
+func TestARetryFailureKeepsTheSeenKeySoTheSyncStaysQuiet(t *testing.T) {
+	remote := newFileDesktop()
+	remote.err = desktop.ErrClipboardNotReady // every supply fails until cleared
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+
+	// The drop entry records the files as seen, and the drop's supply fails.
+	x, y := dropPoint(t, state, session)
+	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: clipboard})
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the drop offer to finish", func() bool { return !session.desk.files.busy() })
+
+	// The first explicit paste retries the files; the retry also fails.
+	hit := state.activeTerminalFocusHit()
+	pressPhysicalPaste := func() {
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	}
+	pressPhysicalPaste()
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the first retry to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("a failed retry pasted: %+v", remote.keys)
+	}
+
+	// The seen key survives the failed retry: the automatic sync neither
+	// questions nor offers the files again.
+	syncs := len(remote.offered())
+	state.syncClipboard(session.desk)
+	if len(remote.offered()) != syncs {
+		t.Fatalf("the automatic sync offered the failed files again: %+v", remote.offered())
+	}
+	if state.modal != modalNone {
+		t.Fatalf("the automatic sync raised the confirmation dialog: modal %d", state.modal)
+	}
+
+	// A further explicit paste retries again; only its own success presses the
+	// chord, exactly once.
+	remote.err = nil
+	remote.hold, remote.release = true, make(chan struct{})
+	pressPhysicalPaste()
+	waitForOffer(t, remote)
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the second retry pasted before its supply succeeded: %+v", remote.keys)
+	}
+	close(remote.release)
+	waitUntil(t, state, "the second retry to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the second retry pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}
