@@ -220,14 +220,21 @@ func (state *State) otpScanErrorText(err error) string {
 	return fmt.Sprintf(m.ErrOTPScanReadFmt, err)
 }
 
-// appendOwnerHost is the saved host the open prompt belongs to: the host that
-// was opened, or the saved jump host a jump prompt is about. A jump host
-// nobody saved has no one-time code settings of its own.
-func (state *State) appendOwnerHost(session *Session) (Host, bool) {
-	if session.role == sshconn.EndpointTarget {
-		return session.host, true
+// appendOwnerHost is the saved host the prompt belongs to: the host that was
+// opened, or the saved jump host a jump prompt is about. A jump host nobody
+// saved has no one-time code settings of its own.
+func (state *State) appendOwnerHost(target Host, endpoint sshconn.Endpoint, role sshconn.EndpointRole) (Host, bool) {
+	if role == sshconn.EndpointTarget {
+		return target, true
 	}
-	return state.hostByConnection(session.endpoint.Host, session.endpoint.User, session.endpoint.Port)
+	return state.hostByConnection(endpoint.Host, endpoint.User, endpoint.Port)
+}
+
+// sessionAppends reports whether the host that owns the open prompt appends the
+// one-time code to its password.
+func (state *State) sessionAppends(session *Session) bool {
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
+	return ok && host.OTPAppend && otpProtocol(host.Protocol)
 }
 
 // otpAppendCode is the code to append to the account password when the host that
@@ -253,14 +260,18 @@ func (state *State) otpAppendCode(host Host, secretName string) (string, bool) {
 }
 
 // appendOTPToPassword returns the account password with the current code
-// appended, when the host opted in and the prompt is the plain password question.
-// A round that still asks for the code separately is left alone, so the
-// independent verification-code behavior is untouched.
+// appended, when the host opted in and the round asks for them together: the
+// plain password question, or a single field that names both. A round that
+// asks for the code separately is left alone, so the independent
+// verification-code behavior is untouched.
 func (state *State) appendOTPToPassword(session *Session, password string) (string, bool) {
-	if password == "" || !isPasswordQuestion(session.questions) {
+	if password == "" || !state.sessionAppends(session) {
 		return password, false
 	}
-	host, ok := state.appendOwnerHost(session)
+	if !passwordAnswerable(session.questions, true) {
+		return password, false
+	}
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
 	if !ok {
 		return password, false
 	}

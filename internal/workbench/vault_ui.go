@@ -186,12 +186,119 @@ func isOTPQuestion(questions []sshconn.Question) bool {
 	return len(questions) == 1 && questions[0].Text != "" && otp.LooksLikeQuestion(questions[0].Text)
 }
 
+// roundKind says what a round of questions asks the user for.
+type roundKind uint8
+
+const (
+	// roundPassword is the account password alone.
+	roundPassword roundKind = iota
+	// roundOneTimeCode is a one-time code alone.
+	roundOneTimeCode
+	// roundCombined is the password and the code in one field.
+	roundCombined
+	// roundSeparate is the password and a code, asked separately.
+	roundSeparate
+)
+
+// combinedPassword reports whether a question asks for the account password
+// and a one-time code in the same field.
+func combinedPassword(text string) bool {
+	return otp.LooksLikeQuestion(text) && looksLikePasswordPrompt(text)
+}
+
+// classifyRound says what a round of questions asks for. appends says the host
+// answers with the code after its password: only such a host reads a single
+// field that names both as the password and the code together, so for every
+// other host it stays a code of its own, as it always was. Every path that
+// answers or saves a prompt — autofill, the dialog's own submit and the save
+// box — classifies the round through these three helpers.
+func classifyRound(questions []sshconn.Question, appends bool) roundKind {
+	password, code := -1, -1
+	for index, question := range questions {
+		if !question.Secret {
+			continue
+		}
+		if otp.LooksLikeQuestion(question.Text) {
+			if code < 0 {
+				code = index
+			}
+			continue
+		}
+		if password < 0 {
+			password = index
+		}
+	}
+	switch {
+	case password >= 0 && code >= 0:
+		return roundSeparate
+	case code >= 0:
+		if appends && combinedPassword(questions[code].Text) {
+			return roundCombined
+		}
+		return roundOneTimeCode
+	default:
+		return roundPassword
+	}
+}
+
+// passwordFieldIndex is the question whose answer is the account password, or
+// -1 when the round has none. For a host that appends, a single field that asks
+// for the password and the code together is that field.
+func passwordFieldIndex(questions []sshconn.Question, appends bool) int {
+	switch classifyRound(questions, appends) {
+	case roundPassword, roundCombined:
+		for index, question := range questions {
+			if question.Secret {
+				return index
+			}
+		}
+	case roundSeparate:
+		for index, question := range questions {
+			if question.Secret && !otp.LooksLikeQuestion(question.Text) {
+				return index
+			}
+		}
+	}
+	return -1
+}
+
+// codeFieldIndex is the question asking for a one-time code of its own, or -1.
+func codeFieldIndex(questions []sshconn.Question, appends bool) int {
+	switch classifyRound(questions, appends) {
+	case roundOneTimeCode, roundSeparate:
+		for index, question := range questions {
+			if question.Secret && otp.LooksLikeQuestion(question.Text) {
+				return index
+			}
+		}
+	}
+	return -1
+}
+
+// passwordAnswerable says whether a round's single secret question is one the
+// account password answers: the plain method (no wording), a prompt that names
+// the password, or, for a host that appends, one field that asks for the
+// password and its code together. A prompt that reads as anything else (a PIN)
+// keeps the password to the user — guessing would be refused and the refusal
+// would forget the saved one — and a round that asks for the factors separately
+// is answered in the dialog, field by field.
+func passwordAnswerable(questions []sshconn.Question, appends bool) bool {
+	if len(questions) != 1 || !questions[0].Secret {
+		return false
+	}
+	if appends && classifyRound(questions, true) == roundCombined {
+		return true
+	}
+	return isPasswordQuestion(questions)
+}
+
 // promptSecret is the secret an open question could be answered with: its name,
 // and what kind. A question that is not a plain password or passphrase, or that
 // is asked again because the first answer was refused, has none.
 func (state *State) promptSecret(session *Session) (string, secretKind) {
 	switch {
-	case session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 && isPasswordQuestion(session.questions):
+	case session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 &&
+		passwordAnswerable(session.questions, state.sessionAppends(session)):
 		return state.passwordName(session), secretPassword
 	case session.phase == sshconn.PhaseKeyPassphrasePrompt && session.attempt == 1 && session.identity != "":
 		return passphraseSecretName(session.identity), secretPassphrase
@@ -211,13 +318,20 @@ const (
 // connection and is dropped at once, so it is neither saved nor tried again
 // after the server refuses it.
 func (state *State) autofill(session *Session) autofillResult {
-	if session.phase == sshconn.PhasePasswordPrompt && isOTPQuestion(session.questions) {
+	appends := state.sessionAppends(session)
+	if session.phase == sshconn.PhasePasswordPrompt && classifyRound(session.questions, appends) == roundOneTimeCode {
 		return state.autofillOTP(session)
 	}
 	if session.phase == sshconn.PhasePasswordPrompt && session.attempt == 1 && session.role == sshconn.EndpointTarget &&
-		session.host.linkPassword != "" && isPasswordQuestion(session.questions) {
+		session.host.linkPassword != "" && passwordAnswerable(session.questions, appends) {
+		// The link's password answers one connection and is dropped at once;
+		// it is never saved, with or without the code a host that appends asks
+		// to be sent beside it.
 		password := session.host.linkPassword
 		session.host.linkPassword = ""
+		if combined, ok := state.appendOTPToPassword(session, password); ok {
+			password = combined
+		}
 		session.conn.SubmitPassword(password)
 		session.answered = promptKey(session.phase, session.attempt, session.identity, session.endpoint, session.role)
 		return autofillSent
@@ -260,6 +374,15 @@ func (state *State) canAutofill(session *Session, status sshconn.Status) bool {
 	if vaultFile != nil && vaultFile.Len() > 0 && status.Phase == sshconn.PhasePasswordPrompt &&
 		isOTPQuestion(status.Questions) {
 		_, found, err := vaultFile.Get(hostSecretName(owner, hostOTPPart))
+		if err != nil || !found {
+			return false
+		}
+		host, ok := state.appendOwnerHost(session.host, status.Endpoint, status.EndpointRole)
+		if !ok || classifyRound(status.Questions, host.OTPAppend && otpProtocol(host.Protocol)) == roundOneTimeCode {
+			return true
+		}
+		// A combined field needs the account password beside the seed.
+		_, found, err = vaultFile.Get(state.passwordSecret(session.host, status.Endpoint, status.EndpointRole))
 		return err == nil && found
 	}
 	if vaultFile == nil || vaultFile.Len() == 0 || status.Attempt > 1 {

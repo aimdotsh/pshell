@@ -1108,6 +1108,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 			// An RDP server that wants the code appended to the account
 			// password keeps its secret here, like an SSH host does. A seed
 			// without the switch, or the switch without a seed, changes nothing.
+			// The seed is a secret: it is shown masked until the eye asks.
 			tools := state.messages.Tools
 			ui.Row(c).Height(otpFieldHeight).Gap(8).Children(func() {
 				b.otp = ui.Slot(c).Grow(1)
@@ -1118,7 +1119,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 						placeholder = tools.OTPRemovingPlaceholder
 					}
 				}
-				state.declareHostTextField(c, b.otp, &editor.form.fieldOTP, hitDialogOTP, &editor.otp, tools.OTPField, placeholder, false, otpFieldHeight)
+				state.declareHostTextField(c, b.otp, &editor.form.fieldOTP, hitDialogOTP, &editor.otp, tools.OTPField, placeholder, true, otpFieldHeight)
 			})
 			ui.Row(c).Height(otpButtonsRow).Gap(8).Children(func() {
 				b.scan = ui.Button(c, tools.OTPScan).Small().Outline().Hit(hitDialogOTPScan, tools.OTPScan).Size(algoScanWidth, 30).Self(ui.Start)

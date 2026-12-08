@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/vivaui/viva/gfx"
+	"pshell/internal/otp"
 	"pshell/internal/sshconn"
 )
 
@@ -48,6 +49,11 @@ type hostTest struct {
 	skipped int
 	// The form's own secrets, held only while the test runs.
 	password, passphrase string
+	// appends and otpSeed are the form's draft one-time-code decision, held only
+	// while the test runs: the test answers with what saving the form would
+	// save, not with whatever the vault still held when the dial began.
+	appends bool
+	otpSeed string
 	// signature digests what the test was run against, so a result is shown only
 	// while the form still says the same thing.
 	signature [sha256.Size]byte
@@ -80,6 +86,7 @@ func (state *State) hostTestSignature() [sha256.Size]byte {
 	return sha256.Sum256([]byte(fmt.Sprint(
 		editor.value(fieldAddress), "\x00", editor.value(fieldPort), "\x00", editor.value(fieldUser), "\x00",
 		editor.auth, editor.identity, "\x00", editor.password.String(), "\x00", editor.passphrase.String(), "\x00",
+		editor.otpAppend, editor.otp.String(), editor.otpRemove, "\x00",
 		proxy, editor.proxyProfile, editor.proxyBypass, editor.proxyPassword)))
 }
 
@@ -149,6 +156,8 @@ func (state *State) startHostTest() {
 		return
 	}
 	test.password, test.passphrase = state.editor.password.String(), state.editor.passphrase.String()
+	test.appends = draft.OTPAppend && otpProtocol(draft.Protocol)
+	test.otpSeed = state.draftOTPSeed(catalogID)
 	test.conn = state.options.Dial(config)
 	test.outcome = hostTestRunning
 	test.message = m.HostTestRunning
@@ -213,7 +222,7 @@ func (state *State) finishFailedHostTest(status sshconn.Status) {
 
 func (state *State) answerHostTestPassword(status sshconn.Status) {
 	test, m := &state.hostTest, state.messages
-	if !isPasswordQuestion(status.Questions) {
+	if !passwordAnswerable(status.Questions, test.appends) {
 		test.finish(hostTestReachable, m.HostTestNeedsInput)
 		return
 	}
@@ -234,7 +243,46 @@ func (state *State) answerHostTestPassword(status sshconn.Status) {
 		test.finish(hostTestReachable, m.HostTestNoPassword)
 		return
 	}
-	test.conn.SubmitPassword(password)
+	test.conn.SubmitPassword(state.appendDraftOTP(test, password))
+}
+
+// appendDraftOTP adds the current code of the form's own seed to the answer when
+// the host asked for it. Only a TOTP seed is used: an HOTP counter belongs to
+// another application.
+func (state *State) appendDraftOTP(test *hostTest, password string) string {
+	if password == "" || !test.appends || test.otpSeed == "" {
+		return password
+	}
+	secret, err := otp.Parse(test.otpSeed)
+	if err != nil || secret.Kind != otp.TOTP {
+		return password
+	}
+	return password + secret.Code(state.options.WallNow())
+}
+
+// draftOTPSeed is the one-time-code secret the open form would save, ahead of
+// the vault's own: a typed one replaces it, and a removal takes it away. A seed
+// that cannot be parsed is refused at save, so the test has none to use.
+func (state *State) draftOTPSeed(catalogID string) string {
+	editor := &state.editor
+	if editor.otpRemove {
+		return ""
+	}
+	if typed := editor.value(fieldOTP); typed != "" {
+		secret, err := otp.Parse(typed)
+		if err != nil {
+			return ""
+		}
+		return secret.String()
+	}
+	if catalogID == "" || state.secrets.vault == nil || state.secrets.vault.Len() == 0 || state.secrets.vault.NeedsConversion() {
+		return ""
+	}
+	value, found, err := state.secrets.vault.Get(hostSecretName(catalogID, hostOTPPart))
+	if err != nil || !found {
+		return ""
+	}
+	return value
 }
 
 func (state *State) answerHostTestPassphrase(status sshconn.Status) {
