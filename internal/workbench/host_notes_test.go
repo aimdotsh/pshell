@@ -266,3 +266,36 @@ func TestHostListKeepsTheNotesColumnBesideTheWidestGroupTree(t *testing.T) {
 		t.Fatalf("hovering the notes line gives %q, want the whole remark", hint.Text)
 	}
 }
+
+// The notes entry survives the narrowest row a three-level group indents: the
+// address gives way, the name keeps its least readable width, and the notes
+// keep a compact entry whose hover tip still opens the whole remark.
+func TestHostListKeepsACompactNotesEntryUnderNestedGroups(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.hosts[0].Group = "Team/Prod/EU"
+	state.hosts[0].Notes = testNotesFull
+	state.hostDataChanged()
+	state.hostSide.open = true
+	state.hostSide.width = hostSideMaxWidth
+	canvas, texts := paintAt(state, gfx.Size{Width: MinimumWindowWidth, Height: 900})
+	if !state.hostSide.visible {
+		t.Fatal("the group tree pane is not shown")
+	}
+	// The compact entry is ellipsized, so its painted text is a prefix of the
+	// remark's first line.
+	var line gfx.Text
+	found := false
+	for _, text := range canvas.Texts() {
+		trimmed := strings.TrimSuffix(text.Value, "…")
+		if trimmed != "" && strings.HasPrefix(testNotesFull, trimmed) && strings.HasPrefix(trimmed, "rack") {
+			line, found = text, true
+		}
+	}
+	if !found {
+		t.Fatalf("the nested group's row lost the notes entry: %v", texts)
+	}
+	hint := canvas.HoverHintAt(Tree().Feature(shellPageRoot), line.Bounds.X+line.Bounds.Width/2, line.Bounds.Y+line.Bounds.Height/2)
+	if hint.Text != testNotesFull {
+		t.Fatalf("hovering the compact notes entry gives %q, want the whole remark", hint.Text)
+	}
+}

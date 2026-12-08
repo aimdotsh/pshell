@@ -2459,6 +2459,10 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 		// rows, where the address gives way to the notes: a name cut at four
 		// or five words still says which host the row is.
 		hostNameLeastReadable = float32(100)
+		// hostNotesLeastRoom is the compact notes entry a row keeps when the
+		// name's readable width and the notes' full share no longer fit
+		// together: a few characters with the hover tip over them.
+		hostNotesLeastRoom = float32(40)
 	)
 	leadWidth := float32(92) // the leading control, the system and the gaps before the name
 	indent := left
@@ -2525,8 +2529,10 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 			// The address yields down to a readable share first.
 			notesWidth = min(desired, room-60)
 			addressWidth = room - notesWidth
-		case share-hostNameLeastReadable >= 60:
-			// The address gives way altogether.
+		case share-hostNameLeastReadable >= hostNotesLeastRoom:
+			// The address gives way altogether, and the notes keep at least a
+			// compact entry the hover tip can open, however little the row
+			// leaves beside the name.
 			showAddress = false
 			addressWidth = 0
 			notesWidth = min(desired, share-hostNameLeastReadable)
@@ -2604,7 +2610,7 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 					}
 				})
 			}
-			if notesWidth >= 60 {
+			if notesWidth >= hostNotesLeastRoom {
 				// The whole remark, shown one line deep; the hover tip offers
 				// every line the column hides.
 				ui.Row(c).Width(notesWidth).Shrink(0).Children(func() {
