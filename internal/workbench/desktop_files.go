@@ -57,6 +57,10 @@ type desktopFiles struct {
 	pasteSeq          uint64
 	pendingPasteSeq   uint64
 	pendingPasteShare uint64
+	// lastSupplyFailed says the newest supply ended in failure, so an explicit
+	// paste retries it even though the seen key (sentKey) still names it —
+	// while the automatic sync keeps suppressing the seen key.
+	lastSupplyFailed bool
 	// runningSeq/runningKey and queuedSeq/queuedKey (runningDrop/queuedDrop for
 	// a drop) are the supplies the offer goroutine is working through, so a
 	// paste pressed while they run can name the one of its own files.
@@ -218,10 +222,12 @@ func (state *State) dropDesktopFiles(view *desktopView, paths []string) {
 // reports false when the paste is a paste of text.
 func (state *State) pasteFiles(view *desktopView) bool {
 	files := &view.files
+	println("DBG pasteFiles: remote nil =", files.remote == nil, "clipboard =", view.clipboard, "ended =", view.ended)
 	if files.remote == nil || !view.clipboard || view.ended {
 		return false
 	}
 	if paths, err := state.options.ClipboardFiles(); err == nil && len(paths) > 0 {
+		println("DBG pasteFiles: offering clipboard files")
 		return state.requestFilePaste(view, paths)
 	}
 	if files.dropped {
@@ -262,6 +268,18 @@ func (state *State) requestFilePaste(view *desktopView, paths []string) bool {
 		// that supply, so an earlier or a different one presses nothing. The
 		// target is selected and bound in one locked step.
 		files.bindPasteForKey(key, view.clipboardVersion)
+		return true
+	}
+	if files.lastSupplyFailed {
+		// The newest supply for these files failed: an explicit paste retries it
+		// (the automatic sync keeps suppressing the seen key). The key is
+		// pressed only once the retry succeeded.
+		files.pasteSeq++
+		retry := files.pasteSeq
+		if state.offerDesktopFiles(view, fileOfferRequest{paths: paths, key: key, seq: retry}) {
+			files.bindPaste(retry, view.clipboardVersion)
+		}
+		return true
 	}
 	// The offer for this list did not reach the remote; do not paste old content.
 	return true
@@ -572,13 +590,22 @@ func (state *State) finishFileOffers(view *desktopView) {
 			// Only the newest supply speaks for the remote clipboard: an older
 			// success consumed after a newer supply was queued or started must
 			// not re-arm readiness or drop reuse for content that supply has
-			// replaced.
+			// replaced, and must not clear the retry flag the newer supply's
+			// failure set.
 			if result.request.seq >= files.latestSeq {
 				files.dropped = result.request.dropped
 				files.readyKey = result.request.key
 				files.publishedSeq = result.request.seq
+				files.lastSupplyFailed = false
 			}
-		} else if result.request.dropped {
+		} else if result.request.seq >= files.latestSeq {
+			// The newest supply failed: an explicit paste may retry it, while
+			// readiness and drop reuse stay invalid.
+			files.lastSupplyFailed = true
+		}
+		if result.request.dropped && (result.err != nil || result.request.seq < files.latestSeq) {
+			// A drop that failed, or whose success was superseded by a newer
+			// supply, no longer describes the remote clipboard.
 			files.dropped = false
 		}
 		if files.pendingPasteSeq != 0 && result.request.seq == files.pendingPasteSeq {

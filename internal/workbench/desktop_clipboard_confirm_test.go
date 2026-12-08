@@ -2032,3 +2032,115 @@ func TestAKeyedSuccessConsumedAfterADropStartsDoesNotReArm(t *testing.T) {
 			session.desk.files.readyKey, session.desk.files.dropped)
 	}
 }
+
+// TestADropFailureLetsAnExplicitPasteRetryTheSameFiles: a drop whose supply
+// fails leaves the seen key in place, so the automatic sync stays quiet — but
+// an explicit paste of the same files offers them again, and the chord is
+// pressed exactly once, after the retry succeeded.
+func TestADropFailureLetsAnExplicitPasteRetryTheSameFiles(t *testing.T) {
+	remote := newFileDesktop()
+	remote.err = desktop.ErrClipboardNotReady // the drop's supply will fail
+	var clipboard []string
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return clipboard, nil },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	clipboard = copiedFiles(t, "a.txt")
+
+	// The user drops the files the clipboard holds: the drop entry records them
+	// as seen, and the drop's supply fails.
+	x, y := dropPoint(t, state, session)
+	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: clipboard})
+	waitForOffer(t, remote)
+	t.Logf("DBG after drop: offered=%d busy=%v readyKey=%q dropped=%v sentKey=%q pending=%d",
+		len(remote.offered()), session.desk.files.busy(), session.desk.files.readyKey,
+		session.desk.files.dropped, session.desk.files.sentKey, session.desk.files.pendingPasteSeq)
+	waitUntil(t, state, "the drop offer to finish", func() bool { return !session.desk.files.busy() })
+	if session.desk.files.readyKey != "" || session.desk.files.dropped {
+		t.Fatalf("the failed drop claims success: ready %q dropped %v",
+			session.desk.files.readyKey, session.desk.files.dropped)
+	}
+
+	// An explicit paste of the same files retries them: the offer goes out
+	// again, and no chord is pressed while the retry is in flight.
+	pressPhysicalPaste := func() {
+		hit := state.activeTerminalFocusHit()
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Modifiers: gfx.ModifierControl, Target: hit})
+		state.Key(gfx.KeyEvent{Text: "v", Release: true, Target: hit})
+		state.Key(gfx.KeyEvent{Key: gfx.KeyControlLeft, Release: true, Target: hit})
+	}
+	remote.err = nil
+	remote.hold, remote.release = true, make(chan struct{})
+	t.Logf("DBG before press: lastSupplyFailed=%v busy=%v sentKeySet=%v", session.desk.files.lastSupplyFailed, session.desk.files.busy(), session.desk.files.sentKey != "")
+	pressPhysicalPaste()
+	t.Logf("DBG after press: offered=%d busy=%v lastSupplyFailed=%v pending=%d running=%v",
+		len(remote.offered()), session.desk.files.busy(), session.desk.files.lastSupplyFailed,
+		session.desk.files.pendingPasteSeq, session.desk.files.runningForTest())
+	waitForOffer(t, remote)
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the retry pasted before its supply succeeded: %+v", remote.keys)
+	}
+	// The retry succeeds: the chord is pressed exactly once.
+	close(remote.release)
+	waitUntil(t, state, "the retry to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the retry pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+	// The automatic sync does not offer the same files again.
+	offered := len(remote.offered())
+	state.Wake()
+	if len(remote.offered()) != offered {
+		t.Fatalf("the automatic sync offered the files again after the retry")
+	}
+}
+
+// TestAnOldDropSuccessDoesNotSurviveANewerSupplyFailure: an old drop's success
+// consumed after a keyed supply started does not restore the drop reuse; when
+// the keyed supply fails, pasting the dropped files sends nothing for the keyed
+// supply's content.
+func TestAnOldDropSuccessDoesNotSurviveANewerSupplyFailure(t *testing.T) {
+	remote := newFileDesktop()
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardFiles: func() ([]string, error) { return nil, app.ErrNoFiles },
+		ClipboardText:  func() (string, error) { return "", nil },
+	})
+	remote.offer = desktop.FileOffer{Files: 1}
+
+	// The user drops files: the drop succeeds while its result is unconsumed.
+	dropped := copiedFiles(t, "dropped.txt")
+	x, y := dropPoint(t, state, session)
+	state.FileDrop(gfx.FileDropEvent{Phase: gfx.FileDropDrop, X: x, Y: y, Paths: dropped})
+	waitForOffer(t, remote)
+
+	// A keyed supply B starts before the drop's success is consumed, and fails.
+	remote.err = desktop.ErrClipboardNotReady
+	keyed := copiedFiles(t, "b.txt")
+	if !state.requestFilePaste(session.desk, keyed) {
+		t.Fatal("the paste was not handled")
+	}
+	waitForOffer(t, remote)
+
+	// The old drop's success is consumed after B started: the drop reuse is not
+	// restored, and B's failure does not resurrect it either.
+	state.Wake()
+	waitUntil(t, state, "B to finish", func() bool { return !session.desk.files.busy() })
+	if session.desk.files.dropped {
+		t.Fatal("the old drop's success restored the drop reuse after B started")
+	}
+
+	// Pasting the dropped files re-offers them (never B's content); the chord
+	// follows their own retry success.
+	remote.err = nil
+	if !state.requestFilePaste(session.desk, dropped) {
+		t.Fatal("the paste was not handled")
+	}
+	if chords := pasteChords(remote.keys); chords != 0 {
+		t.Fatalf("the key went out for B's content under the old drop: %+v", remote.keys)
+	}
+	waitForOffer(t, remote)
+	waitUntil(t, state, "the re-offer to finish", func() bool { return !session.desk.files.busy() })
+	if chords := pasteChords(remote.keys); chords != 1 {
+		t.Fatalf("the retry pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}
