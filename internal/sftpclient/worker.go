@@ -269,8 +269,13 @@ type request struct {
 	// force makes a removal keep going after an entry fails and treat an
 	// entry that was already gone as removed. It is the panel's forced
 	// delete, not a permission bypass: the server still decides every unlink.
-	force       bool
-	local       string
+	force bool
+	local string
+	// localRoot bounds where an organized download may write: the folders the
+	// caller owns below the download root are created inside it, and a link
+	// that would lead out of it is refused. Empty leaves the download free to
+	// write where it was told to.
+	localRoot   string
 	destination string
 	mode        os.FileMode
 	owner       string
@@ -513,9 +518,17 @@ func (worker *Worker) Upload(localPath, remotePath string) bool {
 }
 
 func (worker *Worker) QueueDownload(remotePath, localPath string, recursive bool, policy ExistingPolicy) (uint64, bool) {
+	return worker.QueueDownloadWithin(remotePath, localPath, "", recursive, policy)
+}
+
+// QueueDownloadWithin queues a download that stays inside root. The folders
+// it creates below the root are made without following links, and a link
+// planted in one of them is refused instead of taking the write out of the
+// root. An empty root leaves the download unconstrained.
+func (worker *Worker) QueueDownloadWithin(remotePath, localPath, root string, recursive bool, policy ExistingPolicy) (uint64, bool) {
 	return worker.enqueueTransfer(request{
 		operation: OperationDownload, remote: remotePath, local: localPath,
-		recursive: recursive, policy: policy,
+		localRoot: root, recursive: recursive, policy: policy,
 	})
 }
 
@@ -3497,7 +3510,7 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 	worker.setTotals(next.id, totalFiles, totalBytes)
 	rootIsDirectory := len(plan) > 0 && plan[0].directory
 	if rootIsDirectory {
-		if err := ensureLocalRoot(next.local, next.policy); err != nil {
+		if err := ensureLocalRoot(next.local, next.localRoot, next.policy); err != nil {
 			return 0, 0, 0, err
 		}
 	}
@@ -3513,7 +3526,7 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 			}
 		}
 		if item.directory {
-			if err := ensureLocalDirectory(localPath, item.mode); err != nil {
+			if err := ensureLocalDirectory(localPath, next.localRoot, item.mode); err != nil {
 				return files, bytes, resumed, err
 			}
 			continue
@@ -3525,11 +3538,11 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 			continue
 		}
 		bytesBefore, resumedBefore := bytes, resumed
-		written, continued, err := worker.downloadFile(advanced, item.remote, localPath, item.mode, item.modTime, item.size, next.policy, generation, next.id, files, bytes)
+		written, continued, err := worker.downloadFile(advanced, item.remote, localPath, next.localRoot, item.mode, item.modTime, item.size, next.policy, generation, next.id, files, bytes)
 		err = worker.retryOverlapped(generation, next.id, err, func() {
 			worker.setProgress(next.id, files, bytesBefore, resumedBefore)
 		}, func() error {
-			written, continued, err = worker.downloadFile(advanced, item.remote, localPath, item.mode, item.modTime, item.size, next.policy, generation, next.id, files, bytesBefore)
+			written, continued, err = worker.downloadFile(advanced, item.remote, localPath, next.localRoot, item.mode, item.modTime, item.size, next.policy, generation, next.id, files, bytesBefore)
 			return err
 		})
 		bytes += written
@@ -3676,7 +3689,7 @@ func (worker *Worker) legacyDownload(client Remote, remotePath, localPath string
 	return written, nil
 }
 
-func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath string, mode os.FileMode, modTime time.Time, size int64, policy ExistingPolicy, generation, transferID uint64, filesDone int, bytesBefore int64) (written, resumed int64, err error) {
+func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath, root string, mode os.FileMode, modTime time.Time, size int64, policy ExistingPolicy, generation, transferID uint64, filesDone int, bytesBefore int64) (written, resumed int64, err error) {
 	finalInfo, finalExists, err := localLstat(localPath)
 	if err != nil {
 		return 0, 0, err
@@ -3693,7 +3706,12 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath 
 			return size, size, nil
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err != nil {
+	if err := prepareLocalFolder(filepath.Dir(localPath), root, 0o755); err != nil {
+		return 0, 0, err
+	}
+	// The folder the file goes into may have been swapped for a link since it
+	// was made; the write must not follow it out of the root.
+	if err := verifyLocalParent(localPath, root); err != nil {
 		return 0, 0, err
 	}
 	partial := localPartialPath(localPath)
@@ -3772,6 +3790,12 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath 
 		return written, resumed, err
 	}
 	closed = true
+	// The commit moves the finished file within the folder it was written in;
+	// the folder is checked once more so a swap cannot carry the rename out of
+	// the root.
+	if err := verifyLocalParent(localPath, root); err != nil {
+		return written, resumed, err
+	}
 	if err := replaceLocalFile(partial, localPath); err != nil {
 		return written, resumed, err
 	}
@@ -4590,7 +4614,7 @@ func ensureRemoteDirectory(client transferRemote, remotePath string) error {
 	return client.Mkdir(remotePath)
 }
 
-func ensureLocalRoot(localPath string, policy ExistingPolicy) error {
+func ensureLocalRoot(localPath, root string, policy ExistingPolicy) error {
 	info, exists, err := localLstat(localPath)
 	if err != nil {
 		return err
@@ -4604,10 +4628,10 @@ func ensureLocalRoot(localPath string, policy ExistingPolicy) error {
 		}
 		return nil
 	}
-	return os.MkdirAll(localPath, 0o755)
+	return prepareLocalFolder(localPath, root, 0o755)
 }
 
-func ensureLocalDirectory(localPath string, mode os.FileMode) error {
+func ensureLocalDirectory(localPath, root string, mode os.FileMode) error {
 	info, exists, err := localLstat(localPath)
 	if err != nil {
 		return err
@@ -4621,7 +4645,7 @@ func ensureLocalDirectory(localPath string, mode os.FileMode) error {
 		}
 		return nil
 	}
-	return os.MkdirAll(localPath, mode.Perm())
+	return prepareLocalFolder(localPath, root, mode.Perm())
 }
 
 // commitRemote moves a finished upload's partial file onto its final name.

@@ -282,7 +282,7 @@ func (state *State) submitSFTPExtract(view *sftpView) bool {
 	if command == "" {
 		return false
 	}
-	state.startSFTPArchive(session, view, directory, entry.Name, folder, entry.Name, command, false)
+	state.startSFTPArchive(session, view, directory, entry.Name, folder, entry.Name, sftpArchiveCommand{command: command}, false)
 	return true
 }
 

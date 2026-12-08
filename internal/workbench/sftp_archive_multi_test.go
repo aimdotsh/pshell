@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,9 +36,10 @@ func TestSFTPMultiSelectionCompressesIntoOneArchive(t *testing.T) {
 	app.TextEvent{Kind: app.TextCommandEvent, Command: app.TextSelectAll}.Apply(editor)
 	app.TextEvent{Kind: app.TextInsert, Text: "bundle.zip"}.Apply(editor)
 	var command string
+	var input []byte
 	fake.mu.Lock()
-	fake.runCommand = func(_ context.Context, cmd string, _ int) ([]byte, error) {
-		command = cmd
+	fake.runCommandInput = func(_ context.Context, cmd string, list []byte, _ int) ([]byte, error) {
+		command, input = cmd, append([]byte(nil), list...)
 		remote.mu.Lock()
 		remote.entries["/home/test"] = append(remote.entries["/home/test"], workbenchFileInfo{name: "bundle.zip", size: 100, mode: 0o644, when: time.Now()})
 		remote.mu.Unlock()
@@ -46,13 +48,63 @@ func TestSFTPMultiSelectionCompressesIntoOneArchive(t *testing.T) {
 	fake.mu.Unlock()
 	state.Click(hitSFTPDialogSubmit)
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && !view.extracting && len(view.rows) == 3 })
-	if !strings.Contains(command, "zip -q -r -nw -MM") || !strings.Contains(command, "'./notes.txt'") || !strings.Contains(command, "'./docs'") {
-		t.Fatalf("remote command did not pack both items: %s", command)
+	if !strings.Contains(command, "zip -q -r -nw -MM") || !strings.Contains(command, "-@") {
+		t.Fatalf("remote command did not ask to read its list: %s", command)
 	}
 	if !strings.Contains(command, "'/home/test/bundle.zip'") {
 		t.Fatalf("remote command did not target the chosen archive: %s", command)
 	}
+	if strings.Contains(command, "./notes.txt") || strings.Contains(command, "./docs") {
+		t.Fatalf("member names stayed in the command instead of its input: %s", command)
+	}
+	if string(input) != "./docs\n./notes.txt\n" {
+		t.Fatalf("member list = %q, want both items on standard input", input)
+	}
 }
+
+// A selection that cannot travel in one command is refused before anything is
+// sent, with a message the user can act on.
+func TestSFTPCompressRefusesASelectionTooLargeForOneCommand(t *testing.T) {
+	state, session, fake, remote := openTestSFTP(t)
+	view := session.files
+	remote.mu.Lock()
+	folder := remote.entries["/home/test"]
+	for index := 0; index < 6000; index++ {
+		folder = append(folder, workbenchFileInfo{name: "very-long-file-name-" + strings.Repeat("x", 20) + strconv.Itoa(index), size: 1, mode: 0o644})
+	}
+	remote.entries["/home/test"] = folder
+	remote.mu.Unlock()
+	state.listSFTP(view, view.path)
+	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && len(view.rows) == 6002 })
+	for index := range view.rows {
+		view.rows[index].selected = true
+	}
+	// This connection can only run a plain command, so the list has to travel
+	// inside it.
+	session.conn = noInputConnection{session.conn}
+	state.Click(hitSFTPCompress)
+	if view.dialog != sftpDialogCompress {
+		t.Fatalf("compression dialog = %v", view.dialog)
+	}
+	replaceSFTPDialogText(t, state, "too-big.tar.gz")
+	fake.mu.Lock()
+	calls := len(fake.commandCalls)
+	fake.mu.Unlock()
+	state.Click(hitSFTPDialogSubmit)
+	if view.dialog != sftpDialogCompress || view.dialogError != state.messages.Tools.CompressErrorTooLarge {
+		t.Fatalf("oversized selection = dialog %v, error %q", view.dialog, view.dialogError)
+	}
+	fake.mu.Lock()
+	if len(fake.commandCalls) != calls {
+		fake.mu.Unlock()
+		t.Fatal("an archive command was sent for a selection that cannot fit")
+	}
+	fake.mu.Unlock()
+}
+
+// noInputConnection hides a connection's input support, standing for one that
+// can only run a plain command.
+type noInputConnection struct{ Connection }
 
 func TestSFTPCompressIsOfferedForASingleFile(t *testing.T) {
 	state, session, _, _ := openTestSFTP(t)

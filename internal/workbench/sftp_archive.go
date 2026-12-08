@@ -60,26 +60,36 @@ func archiveUTF8Locale() string {
 		"UTF-8|UTF8) export LC_ALL=\"$archive_locale\"; break;; esac; done; fi; "
 }
 
+// maxArchiveCommandBytes bounds the command that carries a selection to the
+// server. The command travels as one argument of the remote shell, and Linux
+// caps a single argument at 128 KiB; the bound here leaves room for the rest
+// of the command. A selection that does not fit is refused with a message
+// instead of being sent and lost.
+const maxArchiveCommandBytes = 64 * 1024
+
+// sftpArchiveCommand is how an archive reaches the server: the command, and
+// the member list it reads from its standard input when the connection can
+// carry one.
+type sftpArchiveCommand struct {
+	command string
+	input   []byte
+}
+
+// errArchiveTooLarge reports a selection that cannot travel in one command.
+var errArchiveTooLarge = errors.New("the selection is too large to archive in one command")
+
 // compressCommand packs one source into destination. It keeps the single-item
 // form for callers that compress one file or folder.
 func compressCommand(source, destination string) string {
 	return compressCommandFor([]string{source}, destination)
 }
 
-// compressCommandFor packs every source into one archive on the server. The
-// sources must share a parent directory, which is how a file panel's selection
-// is laid out; their base names become the archive's top-level members. The
-// staging directory beside the final archive publishes the result atomically
-// without replacing an existing file, directory or dangling symlink.
-//
-// Every member is passed as an explicit relative literal path (`./name`): a
-// bare name could collide with an archive tool's argument syntax (Info-ZIP
-// reads a lone dash from standard input), and ZIP is told not to expand
-// wildcards itself, so a member named `a*b` is packed as the file it is. ZIP's
-// must-match mode turns a missing or unreadable selection into a failure
-// before anything is published; tar fails on its own and the staging trap
-// keeps a partial archive from ever being linked into place.
-func compressCommandFor(sources []string, destination string) string {
+// compressMemberNames are the archive members a selection packs: the base
+// names of its sources, each an explicit relative literal path (`./name`).
+// A bare name could collide with an archive tool's argument syntax (Info-ZIP
+// reads a lone dash from standard input), so the path prefix keeps every
+// member a path and never an option.
+func compressMemberNames(sources []string) []string {
 	names := make([]string, 0, len(sources))
 	seen := make(map[string]bool, len(sources))
 	for _, source := range sources {
@@ -88,12 +98,27 @@ func compressCommandFor(sources []string, destination string) string {
 			continue
 		}
 		seen[name] = true
-		names = append(names, shellQuote("./"+name))
+		names = append(names, "./"+name)
 	}
+	return names
+}
+
+// compressCommandFor packs every source into one archive on the server. The
+// sources must share a parent directory, which is how a file panel's selection
+// is laid out; their base names become the archive's top-level members. The
+// staging directory beside the final archive publishes the result atomically
+// without replacing an existing file, directory or dangling symlink.
+//
+// ZIP is told not to expand wildcards itself, so a member named `a*b` is
+// packed as the file it is, and to fail when an input is missing or
+// unreadable, so a partial archive is never published; tar fails on its own
+// and the staging trap keeps a partial archive from being linked into place.
+func compressCommandFor(sources []string, destination string) string {
+	names := compressMemberNames(sources)
 	if len(names) == 0 {
 		return ""
 	}
-	arguments := strings.Join(names, " ")
+	arguments := strings.Join(quotedMemberNames(names), " ")
 	lower := strings.ToLower(destination)
 	var tools, pack, payload string
 	switch {
@@ -106,14 +131,85 @@ func compressCommandFor(sources []string, destination string) string {
 	default:
 		return ""
 	}
+	return compressCommandWith(destination, path.Dir(sources[0]), tools, payload, pack)
+}
+
+// compressArchivePlan is how a selection reaches the server. When the
+// connection can carry input, the member list travels on the command's
+// standard input (tar's -T -, ZIP's -@), so the command stays the same size
+// however many items were selected and no name has to be escaped for the
+// shell. Otherwise the list is quoted into the command, which is then
+// bounded: a selection that does not fit is refused before anything is sent.
+func compressArchivePlan(sources []string, destination string, listOnInput bool) (sftpArchiveCommand, error) {
+	names := compressMemberNames(sources)
+	if len(names) == 0 {
+		return sftpArchiveCommand{}, errors.New("the selection has nothing to archive")
+	}
+	lower := strings.ToLower(destination)
+	var tools, pack, payload string
+	switch {
+	case strings.HasSuffix(lower, ".zip"):
+		tools, payload = archiveToolCheck("zip")+archiveUTF8Locale(), "archive.zip"
+		if listOnInput {
+			pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -@"
+		} else {
+			pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
+		}
+	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
+		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
+		if listOnInput {
+			pack = "tar -czf \"$stage/" + payload + "\" -T -"
+		} else {
+			pack = "tar -czf \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
+		}
+	default:
+		return sftpArchiveCommand{}, errors.New("the archive name must end in .tar.gz, .tgz or .zip")
+	}
+	command := compressCommandWith(destination, path.Dir(sources[0]), tools, payload, pack)
+	plan := sftpArchiveCommand{command: command}
+	if listOnInput {
+		plan.input = []byte(strings.Join(names, "\n") + "\n")
+		return plan, nil
+	}
+	if len(command) > maxArchiveCommandBytes {
+		return sftpArchiveCommand{}, fmt.Errorf("%w: %d bytes", errArchiveTooLarge, len(command))
+	}
+	return plan, nil
+}
+
+// quotedMemberNames are the member names a shell-safe command carries.
+func quotedMemberNames(names []string) []string {
+	quoted := make([]string, 0, len(names))
+	for _, name := range names {
+		quoted = append(quoted, shellQuote(name))
+	}
+	return quoted
+}
+
+// compressCommandWith is the whole server-side command: the tool checks, the
+// staging directory, the pack, and the atomic publish.
+func compressCommandWith(destination, directory, tools, payload, pack string) string {
 	parent := path.Dir(destination)
 	return "( " + tools + archiveToolCheck("mktemp") + archiveToolCheck("ln") +
 		archiveDestinationCheck(destination) + "stage=$(mktemp -d -- " +
 		shellQuote(path.Join(parent, ".pshell-compress.XXXXXXXX")) + ") || exit; " +
 		"trap 'rm -rf -- \"$stage\"' 0; " +
-		"cd -- " + shellQuote(path.Dir(sources[0])) + " || exit; " + pack + " || exit; " +
+		"cd -- " + shellQuote(directory) + " || exit; " + pack + " || exit; " +
 		"if ! ln -- \"$stage/" + payload + "\" " + shellQuote(destination) + "; then " +
 		archiveDestinationCheck(destination) + "exit 1; fi ) 2>&1"
+}
+
+// archiveToolRejectsOptions reports whether a failed archive tool said it did
+// not understand an option, which is how an older Info-ZIP refuses the flags
+// this command needs.
+func archiveToolRejectsOptions(output string) bool {
+	lower := strings.ToLower(output)
+	for _, phrase := range []string{"invalid option", "unrecognized option", "unknown option", "illegal option", "invalid argument"} {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 // compressibleSFTPEntries reports whether the selected server entries can be
@@ -201,16 +297,42 @@ func (state *State) submitSFTPCompress(view *sftpView) bool {
 	for index := range entries {
 		sources[index] = path.Join(directory, entries[index].Name)
 	}
-	command := compressCommandFor(sources, path.Join(directory, name))
-	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") || command == "" {
+	if name == "" || strings.ContainsAny(name, "/\\\x00\r\n") {
 		view.dialogError = state.messages.Tools.CompressErrorName
 		return false
 	}
-	state.startSFTPArchive(session, view, directory, entries[0].Name, name, compressSelectionLabel(entries), command, true)
+	plan, err := compressArchivePlan(sources, path.Join(directory, name), state.compressCarriesInput(session, entries))
+	if err != nil {
+		if errors.Is(err, errArchiveTooLarge) {
+			view.dialogError = state.messages.Tools.CompressErrorTooLarge
+			return false
+		}
+		view.dialogError = state.messages.Tools.CompressErrorName
+		return false
+	}
+	state.startSFTPArchive(session, view, directory, entries[0].Name, name, compressSelectionLabel(entries), plan, true)
 	return true
 }
 
-func (state *State) startSFTPArchive(session *Session, view *sftpView, directory, source, target, label, command string, compress bool) {
+// compressCarriesInput reports whether the member list may travel on the
+// command's standard input: the connection has to be able to carry it, and a
+// name with a newline in it would end a line of the list.
+func (state *State) compressCarriesInput(session *Session, entries []sftpclient.Entry) bool {
+	if session == nil || session.conn == nil {
+		return false
+	}
+	if _, ok := session.conn.(commandInputRunner); !ok {
+		return false
+	}
+	for _, entry := range entries {
+		if strings.ContainsAny(entry.Name, "\n\r") {
+			return false
+		}
+	}
+	return true
+}
+
+func (state *State) startSFTPArchive(session *Session, view *sftpView, directory, source, target, label string, plan sftpArchiveCommand, compress bool) {
 	state.closeSFTPDialog(view)
 	view.busy, view.extracting = true, true
 	view.operation = sftpclient.OperationList
@@ -227,10 +349,27 @@ func (state *State) startSFTPArchive(session *Session, view *sftpView, directory
 	view.cancelExtract = cancel
 	go func() {
 		defer cancel()
-		output, err := connection.RunCommand(ctx, command, maxExtractOutput)
+		output, err := runArchiveCommand(ctx, connection, plan)
 		results <- archiveResult{sequence: sequence, directory: directory, source: source, label: label, target: target, compress: compress, output: output, err: err}
 		notify()
 	}()
+}
+
+// commandInputRunner is a connection that can carry a command's input.
+type commandInputRunner interface {
+	RunCommandInput(context.Context, string, []byte, int) ([]byte, error)
+}
+
+// runArchiveCommand runs the archive command. A member list travels on the
+// command's standard input when the connection can carry one; otherwise the
+// list is already part of the command.
+func runArchiveCommand(ctx context.Context, connection Connection, plan sftpArchiveCommand) ([]byte, error) {
+	if len(plan.input) > 0 {
+		if runner, ok := connection.(commandInputRunner); ok {
+			return runner.RunCommandInput(ctx, plan.command, plan.input, maxExtractOutput)
+		}
+	}
+	return connection.RunCommand(ctx, plan.command, maxExtractOutput)
 }
 
 func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence uint64, directory, source, label, target string, compress bool, output []byte, err error) {
@@ -259,6 +398,15 @@ func (state *State) finishSFTPArchive(sessionID uint32, view *sftpView, sequence
 		}
 		reason := strings.TrimSpace(string(output))
 		switch {
+		case archiveToolRejectsOptions(reason):
+			// An archive tool that does not know the options this command
+			// needs (an old Info-ZIP, say) never starts the archive. Name what
+			// it needs and offer the other format instead of its raw refusal.
+			tool, alternative := "tar", ".zip"
+			if strings.HasSuffix(strings.ToLower(target), ".zip") {
+				tool, alternative = "zip", ".tar.gz"
+			}
+			reason = fmt.Sprintf(m.ArchiveToolCapabilityFmt, tool, alternative)
 		case strings.Contains(reason, archiveMissingTool):
 			_, tool, _ := strings.Cut(reason, archiveMissingTool)
 			tool, _, _ = strings.Cut(tool, "\n")

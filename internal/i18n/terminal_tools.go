@@ -641,6 +641,8 @@ type ToolsMessages struct {
 	CompressName                    string
 	CompressConfirm                 string
 	CompressErrorName               string
+	CompressErrorTooLarge           string
+	ArchiveToolCapabilityFmt        string
 	CompressRunningFmt              string
 	CompressDoneFmt                 string
 	CompressFailedTitle             string
@@ -1141,6 +1143,7 @@ type ToolsMessages struct {
 	FilesDownloadDirectory               string
 	FilesDownloadCurrentFmt              string
 	FilesDownloadOrganizedFmt            string
+	FilesDownloadOrganizeUnavailableFmt  string
 	FilesOrganizeDownloads               string
 	FilesOrganizeDownloadsDescription    string
 	FilesResizeColumn                    string

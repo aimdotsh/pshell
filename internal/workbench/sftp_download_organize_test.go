@@ -100,15 +100,19 @@ func TestSFTPDownloadOrganizationCleansServerName(t *testing.T) {
 	}
 }
 
-func TestSafeLocalComponentRejectsSuperscriptDeviceNames(t *testing.T) {
-	for _, name := range []string{"COM¹", "LPT²", "com³.txt", "COM9", "NUL"} {
+func TestSafeLocalComponentRejectsDeviceNames(t *testing.T) {
+	// Windows takes these for devices: the console names, COM/LPT 1-9, and
+	// the three superscript digits it counts as numbers.
+	for _, name := range []string{"COM¹", "LPT²", "com³.txt", "COM9", "NUL", "CONIN$", "CONOUT$", "con.txt"} {
 		if got := sftpclient.SafeLocalComponent(name); !strings.HasPrefix(got, "_") {
 			t.Errorf("SafeLocalComponent(%q) = %q, want the reserved-name underscore", name, got)
 		}
 	}
-	for _, name := range []string{"com1x", "COM12", "Com 1"} {
-		if got := sftpclient.SafeLocalComponent(name); strings.HasPrefix(got, "_") {
-			t.Errorf("SafeLocalComponent(%q) = %q, want it kept", name, got)
+	// Superscripts 4-9 are not device names, and neither are longer stems:
+	// ordinary downloads keep these names.
+	for _, name := range []string{"COM⁴", "LPT⁵", "com⁶.log", "COM12", "com1x", "Com 1"} {
+		if got := sftpclient.SafeLocalComponent(name); got != name {
+			t.Errorf("SafeLocalComponent(%q) = %q, want it kept as it was", name, got)
 		}
 	}
 }
@@ -167,12 +171,12 @@ func TestSFTPDownloadOrganizationQueuesBatchIntoDay(t *testing.T) {
 // download outside the root, for a single file or a whole folder.
 func TestSFTPDownloadOrganizationStaysInsideTheDownloadRoot(t *testing.T) {
 	for _, test := range []struct{ level, entry, landed string }{
-		{"server folder", "notes.txt", "notes.txt"},
-		{"server folder", "docs", filepath.Join("docs", "guide.md")},
-		{"day folder", "notes.txt", "notes.txt"},
-		{"day folder", "docs", filepath.Join("docs", "guide.md")},
+		{"server", "notes.txt", "notes.txt"},
+		{"server", "docs", filepath.Join("docs", "guide.md")},
+		{"day", "notes.txt", "notes.txt"},
+		{"day", "docs", filepath.Join("docs", "guide.md")},
 	} {
-		t.Run(test.level+" "+test.entry, func(t *testing.T) {
+		t.Run(test.level+" folder "+test.entry, func(t *testing.T) {
 			state, session, _, _ := openTestSFTP(t)
 			view := session.files
 			pinDownloadClock(t)
@@ -200,6 +204,102 @@ func TestSFTPDownloadOrganizationStaysInsideTheDownloadRoot(t *testing.T) {
 				t.Fatalf("the organized download escaped the download root: %v, %v", entries, err)
 			}
 		})
+	}
+}
+
+// A folder that cannot be made is told to the user: the download keeps to the
+// root, and the notice says why the server and day folders are missing.
+func TestSFTPDownloadOrganizationSaysWhyItFallsBack(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	pinDownloadClock(t)
+	directory := t.TempDir()
+	outside := t.TempDir()
+	state.sftpDownloadDirectory = directory
+	state.sftpOrganizeDownloads = true
+	if err := os.Symlink(outside, filepath.Join(directory, sftpServerFolder(session.host))); err != nil {
+		t.Skipf("this file system has no links: %v", err)
+	}
+	clickSFTPRow(t, state, view, "notes.txt")
+	state.Click(hitSFTPDownload)
+	waitDownloadCompleted(t, state, session, 1)
+	if len(state.fileNotices.items) == 0 {
+		t.Fatal("the fallback to the flat folder was not reported")
+	}
+	detail := state.fileNotices.items[0].detail
+	if !strings.Contains(detail, sftpServerFolder(session.host)) || !strings.Contains(detail, directory) {
+		t.Fatalf("the notice does not name the folder and the root: %q", detail)
+	}
+	if content, err := os.ReadFile(filepath.Join(directory, "notes.txt")); err != nil || string(content) != "hello world" {
+		t.Fatalf("the download did not land in the root: %q, %v", content, err)
+	}
+}
+
+// A download root that ends in a separator is still a root: its folders are
+// made inside it and the download keeps its server and day.
+func TestSFTPDownloadOrganizationKeepsARootWithASeparator(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	pinDownloadClock(t)
+	directory := t.TempDir() + string(filepath.Separator)
+	state.sftpDownloadDirectory = directory
+	state.sftpOrganizeDownloads = true
+	clickSFTPRow(t, state, view, "notes.txt")
+	state.Click(hitSFTPDownload)
+	waitDownloadCompleted(t, state, session, 1)
+	want := filepath.Join(directory, sftpServerFolder(session.host), organizedTestDay, "notes.txt")
+	if content, err := os.ReadFile(want); err != nil || string(content) != "hello world" {
+		t.Fatalf("organized download = %q, %v; want it under %s", content, err, want)
+	}
+}
+
+// The boundary holds when the folders are swapped for links after the batch
+// was queued: the write is refused instead of landing outside the root.
+func TestSFTPDownloadOrganizationRefusesALinkPlantedAfterQueueing(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	view := session.files
+	pinDownloadClock(t)
+	directory := t.TempDir()
+	outside := t.TempDir()
+	state.sftpDownloadDirectory = directory
+	state.sftpOrganizeDownloads = true
+	server := sftpServerFolder(session.host)
+	day := filepath.Join(directory, server, organizedTestDay)
+	if err := os.MkdirAll(day, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(day, "notes.txt"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	clickSFTPRow(t, state, view, "notes.txt")
+	state.Click(hitSFTPDownload)
+	if view.dialog != sftpDialogDownloadConflict {
+		t.Fatalf("conflict dialog = %v, want the prompt", view.dialog)
+	}
+	// The server's folder becomes a link out of the root while the prompt is
+	// open; the write that follows must not follow it.
+	if err := os.RemoveAll(filepath.Join(directory, server)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(directory, server)); err != nil {
+		t.Fatal(err)
+	}
+	state.Click(hitSFTPDialogSubmit)
+	waitSFTP(t, state, session, func(view *sftpView) bool {
+		for _, transfer := range view.transfers {
+			if transfer.State == sftpclient.TransferCompleted || transfer.State == sftpclient.TransferFailed {
+				return true
+			}
+		}
+		return false
+	})
+	for _, transfer := range view.transfers {
+		if transfer.State == sftpclient.TransferCompleted {
+			t.Fatal("the transfer wrote through a link out of the root")
+		}
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("the download followed a link out of the root: %v, %v", entries, err)
 	}
 }
 
@@ -287,5 +387,90 @@ func TestSFTPDownloadOrganizationLeavesExplicitDestinationsAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(directory, sftpServerFolder(session.host))); !os.IsNotExist(err) {
 		t.Fatalf("the save dialog organized itself: %v", err)
+	}
+}
+
+// A batch confirmed after midnight is rebuilt under the same constrained
+// policy, and an overwrite granted for yesterday's files does not carry over:
+// with nothing in the new day, the default no-overwrite policy applies.
+func TestResolvedDownloadBatchCrossDayUsesTheDefaultPolicy(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	advance := advanceableDownloadClock(t)
+	base := t.TempDir()
+	server := sftpServerFolder(session.host)
+	requests := []sftpDownloadRequest{{
+		view: session.files, remoteDir: "/home/test", entry: sftpclient.Entry{Name: "notes.txt", Mode: 0o644},
+		localPath:    filepath.Join(base, server, organizedTestDay, "notes.txt"),
+		policy:       sftpclient.ExistingReplace,
+		organizeBase: base, serverFolder: server, day: organizedTestDay, downloadRoot: base,
+	}}
+	advance(time.Date(2026, 12, 8, 0, 0, 30, 0, time.Local))
+	batch, conflicts, _, err := state.resolvedDownloadBatch(requests, true)
+	if err != nil || conflicts != 0 {
+		t.Fatalf("cross-day batch = %d conflicts, %v", conflicts, err)
+	}
+	if batch[0].policy != sftpclient.ExistingFail {
+		t.Fatalf("cross-day replacement policy = %v, want the default no-overwrite", batch[0].policy)
+	}
+	want := filepath.Join(base, server, organizedNextDay, "notes.txt")
+	if batch[0].localPath != want {
+		t.Fatalf("cross-day destination = %q, want %s", batch[0].localPath, want)
+	}
+}
+
+// The new day's destinations are judged again: a file waiting there is a
+// conflict the user has to answer for.
+func TestResolvedDownloadBatchCrossDayRejudgesConflicts(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	advance := advanceableDownloadClock(t)
+	base := t.TempDir()
+	server := sftpServerFolder(session.host)
+	nextDay := filepath.Join(base, server, organizedNextDay)
+	if err := os.MkdirAll(nextDay, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nextDay, "notes.txt"), []byte("theirs"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requests := []sftpDownloadRequest{{
+		view: session.files, remoteDir: "/home/test", entry: sftpclient.Entry{Name: "notes.txt", Mode: 0o644},
+		localPath:    filepath.Join(base, server, organizedTestDay, "notes.txt"),
+		organizeBase: base, serverFolder: server, day: organizedTestDay, downloadRoot: base,
+	}}
+	advance(time.Date(2026, 12, 8, 0, 0, 30, 0, time.Local))
+	batch, conflicts, first, err := state.resolvedDownloadBatch(requests, true)
+	if err != nil || conflicts != 1 || first != "notes.txt" {
+		t.Fatalf("cross-day conflicts = %d %q, %v; want one for notes.txt", conflicts, first, err)
+	}
+	if batch[0].localPath != filepath.Join(nextDay, "notes.txt") {
+		t.Fatalf("re-asked destination = %q", batch[0].localPath)
+	}
+}
+
+// A new day whose folders cannot be made safely stops the batch rather than
+// writing somewhere the user did not ask for.
+func TestResolvedDownloadBatchCrossDayRefusesAnUnsafeFolder(t *testing.T) {
+	state, session, _, _ := openTestSFTP(t)
+	advance := advanceableDownloadClock(t)
+	base := t.TempDir()
+	outside := t.TempDir()
+	server := sftpServerFolder(session.host)
+	if err := os.MkdirAll(filepath.Join(base, server), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(base, server, organizedNextDay)); err != nil {
+		t.Skipf("this file system has no links: %v", err)
+	}
+	requests := []sftpDownloadRequest{{
+		view: session.files, remoteDir: "/home/test", entry: sftpclient.Entry{Name: "notes.txt", Mode: 0o644},
+		localPath:    filepath.Join(base, server, organizedTestDay, "notes.txt"),
+		organizeBase: base, serverFolder: server, day: organizedTestDay, downloadRoot: base,
+	}}
+	advance(time.Date(2026, 12, 8, 0, 0, 30, 0, time.Local))
+	if _, _, _, err := state.resolvedDownloadBatch(requests, false); err == nil {
+		t.Fatal("a batch crossing into a linked day folder was accepted")
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatalf("the batch reached outside the root: %v, %v", entries, err)
 	}
 }

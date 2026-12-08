@@ -19,7 +19,7 @@ import (
 
 // runArchiveCommand executes a generated compress command the way the server
 // would: through a shell, in the folder whose children are the selection.
-func runArchiveCommand(t *testing.T, workingDirectory, command string) ([]byte, error) {
+func runPackedCommand(t *testing.T, workingDirectory, command string) ([]byte, error) {
 	t.Helper()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -99,7 +99,7 @@ func TestCompressCommandPacksTheSelectedMembers(t *testing.T) {
 			sources = append(sources, filepath.Join(source, entry))
 		}
 		command := compressCommandFor(sources, destination)
-		if output, err := runArchiveCommand(t, root, command); err != nil {
+		if output, err := runPackedCommand(t, root, command); err != nil {
 			t.Fatalf("%s: %v\n%s", name, err, output)
 		}
 		members := packedMembers(t, destination, kind)
@@ -143,7 +143,7 @@ func TestCompressCommandRejectsAMissingInputWithoutPublishing(t *testing.T) {
 		}
 		destination := filepath.Join(root, name)
 		command := compressCommandFor([]string{filepath.Join(source, "present.txt"), filepath.Join(source, "gone.txt")}, destination)
-		if output, err := runArchiveCommand(t, root, command); err == nil {
+		if output, err := runPackedCommand(t, root, command); err == nil {
 			t.Fatalf("%s packed a missing input: %s", name, output)
 		}
 		if _, err := os.Lstat(destination); !os.IsNotExist(err) {

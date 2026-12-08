@@ -84,16 +84,16 @@ func safeLocalName(name string) string {
 
 // reservedLocalName reports whether Windows would treat the name as a device
 // rather than a file; the check is case-insensitive and ignores an extension,
-// because CON.txt is reserved too. The digit may be an ASCII one or the
-// superscript form Windows recognizes (COM¹, LPT²).
+// because CON.txt is reserved too. The digit may be an ASCII one or the three
+// superscripts Windows counts as digits (COM¹, LPT²); the console devices
+// CONIN$ and CONOUT$ open a console handle instead of a file.
 func reservedLocalName(name string) bool {
 	stem, _, _ := strings.Cut(name, ".")
 	switch strings.ToUpper(stem) {
 	case "CON", "PRN", "AUX", "NUL":
 		return true
-	}
-	if len(stem) < 4 {
-		return false
+	case "CONIN$", "CONOUT$":
+		return true
 	}
 	runes := []rune(stem)
 	if len(runes) != 4 {
@@ -105,7 +105,7 @@ func reservedLocalName(name string) bool {
 	}
 	switch runes[3] {
 	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-		'¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹':
+		'¹', '²', '³':
 		return true
 	}
 	return false

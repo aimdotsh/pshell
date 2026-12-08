@@ -72,13 +72,13 @@ func (d *scpDownloader) Dir(relative string, mode fs.FileMode, _ time.Time) erro
 	}
 	if relative == "." {
 		d.root = true
-		return ensureLocalRoot(d.next.local, d.next.policy)
+		return ensureLocalRoot(d.next.local, d.next.localRoot, d.next.policy)
 	}
 	local, err := joinLocalWithin(d.next.local, relative)
 	if err != nil {
 		return err
 	}
-	return ensureLocalDirectory(local, mode)
+	return ensureLocalDirectory(local, d.next.localRoot, mode)
 }
 
 func (d *scpDownloader) File(relative string, mode fs.FileMode, modTime time.Time, size int64) (scpclient.FileWriter, error) {

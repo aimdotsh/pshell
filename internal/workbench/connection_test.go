@@ -53,9 +53,13 @@ type fakeConn struct {
 	listen         func(string, string) (net.Listener, error)
 	listenCalls    []fakeListenCall
 	runCommand     func(context.Context, string, int) ([]byte, error)
-	exec           func(context.Context, string, int) (sshconn.ExecResult, error)
-	streamCommand  func(context.Context, string, int, func([]byte) bool) error
-	commandCalls   []string
+	// runCommandInput answers a command that carries its input, and
+	// commandInputs keeps what each command was given.
+	runCommandInput func(context.Context, string, []byte, int) ([]byte, error)
+	commandInputs   [][]byte
+	exec            func(context.Context, string, int) (sshconn.ExecResult, error)
+	streamCommand   func(context.Context, string, int, func([]byte) bool) error
+	commandCalls    []string
 	// verifies counts link checks, and verifyErr is what they answer. A link
 	// change asks every established connection; the fake lets a test see that.
 	verifies  int
@@ -191,6 +195,24 @@ func (fake *fakeConn) RunCommand(ctx context.Context, command string, limit int)
 		return nil, errors.New("test command runner is not configured")
 	}
 	return run(ctx, command, limit)
+}
+
+// RunCommandInput answers a command that carries its member list on standard
+// input, the way a real SSH connection does.
+func (fake *fakeConn) RunCommandInput(ctx context.Context, command string, input []byte, limit int) ([]byte, error) {
+	fake.mu.Lock()
+	fake.commandCalls = append(fake.commandCalls, command)
+	fake.commandInputs = append(fake.commandInputs, input)
+	run := fake.runCommandInput
+	plain := fake.runCommand
+	fake.mu.Unlock()
+	if run != nil {
+		return run(ctx, command, input, limit)
+	}
+	if plain == nil {
+		return nil, errors.New("test command runner is not configured")
+	}
+	return plain(ctx, command, limit)
 }
 
 func (fake *fakeConn) Exec(ctx context.Context, command string, limit int) (sshconn.ExecResult, error) {

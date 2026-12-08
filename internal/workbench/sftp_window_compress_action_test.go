@@ -27,7 +27,7 @@ func TestSFTPWindowActionBarCompressServesACachedSelection(t *testing.T) {
 	dualWait(t, state, w, host.windows[0].view, func() bool { return !w.view.busy && len(w.view.rows) == 402 })
 
 	view.selectRow(sftpRowIndex(t, view, "notes.txt"), 0)
-	view.selectRow(sftpRowIndex(t, view, "file-0"), gfx.ModifierControl)
+	view.selectRow(sftpRowIndex(t, view, "docs"), gfx.ModifierControl)
 	w.selectionChanged(false)
 	var canvas gfx.Canvas
 	size := gfx.Size{Width: 1000, Height: 760}
