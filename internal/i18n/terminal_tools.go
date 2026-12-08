@@ -1139,11 +1139,12 @@ type ToolsMessages struct {
 	FilesColumnsReset                    string
 	FilesColumnsClose                    string
 	FilesDownloadDirectory               string
+	FilesDownloadCurrentFmt              string
+	FilesDownloadOrganizedFmt            string
 	FilesOrganizeDownloads               string
 	FilesOrganizeDownloadsDescription    string
 	FilesResizeColumn                    string
 	FilesDownloadAskDescription          string
-	FilesDownloadCurrentFmt              string
 	FilesDownloadChoose                  string
 	FilesDownloadAsk                     string
 	FilesDownloadChooseFailed            string

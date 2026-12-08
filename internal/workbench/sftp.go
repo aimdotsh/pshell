@@ -1530,15 +1530,7 @@ func (state *State) downloadSFTP(view *sftpView) {
 	session, _ := state.sftpSession(view)
 	configuredDirectory := state.sftpDownloadDirectory
 	if directory, ok := state.ensureSFTPDownloadDirectory(view); ok {
-		directory = state.organizeDownloadDirectory(session, directory)
-		requests := make([]sftpDownloadRequest, 0, len(selected))
-		for index := range selected {
-			requests = append(requests, sftpDownloadRequest{
-				view: view, remoteDir: view.path, entry: selected[index].entry,
-				localPath: filepath.Join(directory, safeLocalName(selected[index].entry.Name)),
-			})
-		}
-		state.queueSFTPDownloads(view, requests)
+		state.queueSFTPDownloads(view, state.downloadRequests(view, session, directory, selected))
 		return
 	}
 	if len(selected) == 1 && !selected[0].entry.IsDir() {
@@ -1563,15 +1555,37 @@ func (state *State) downloadSFTP(view *sftpView) {
 	if configuredDirectory != "" {
 		state.rememberSFTPDownloadDirectory(localDirectory)
 	}
-	localDirectory = state.organizeDownloadDirectory(session, localDirectory)
+	state.queueSFTPDownloads(view, state.downloadRequests(view, session, localDirectory, selected))
+}
+
+// downloadRequests names where each selected entry lands under base, applying
+// the server/date organization this machine asked for. The organization is a
+// pure local path policy: it is applied when the batch is queued, and the
+// request carries enough of it for a conflict confirmed after midnight to be
+// re-judged under the new day.
+func (state *State) downloadRequests(view *sftpView, session *Session, base string, selected []sftpRow) []sftpDownloadRequest {
+	day := sftpDownloadClock().Format("2006-01-02")
+	folder, server := base, ""
+	if session != nil {
+		server = sftpServerFolder(session.host)
+		if organized, ok := state.organizedDownloadFolder(session, base, server, day); ok {
+			folder = organized
+		} else {
+			server = "" // flat again: each request keeps its explicit destination
+		}
+	}
 	requests := make([]sftpDownloadRequest, 0, len(selected))
 	for index := range selected {
-		requests = append(requests, sftpDownloadRequest{
+		request := sftpDownloadRequest{
 			view: view, remoteDir: view.path, entry: selected[index].entry,
-			localPath: filepath.Join(localDirectory, safeLocalName(selected[index].entry.Name)),
-		})
+			localPath: filepath.Join(folder, safeLocalName(selected[index].entry.Name)),
+		}
+		if server != "" {
+			request.organizeBase, request.serverFolder, request.day = base, server, day
+		}
+		requests = append(requests, request)
 	}
-	state.queueSFTPDownloads(view, requests)
+	return requests
 }
 
 func (state *State) ensureSFTPDownloadDirectory(view *sftpView) (string, bool) {
@@ -1604,30 +1618,79 @@ func (state *State) rememberSFTPDownloadDirectory(directory string) {
 // folder is predictable.
 var sftpDownloadClock = time.Now
 
-// organizeDownloadDirectory puts a download under <base>/<server>/<date> when
-// the Files settings ask for it. The chosen or configured folder stays the
-// base; only the local path changes, so the setting travels with the download
-// queue and never touches the server.
-func (state *State) organizeDownloadDirectory(session *Session, base string) string {
-	if !state.sftpOrganizeDownloads || base == "" || session == nil {
-		return base
+// organizedDownloadFolder puts a download under <base>/<server>/<day> when the
+// Files settings ask for it. The chosen or configured folder stays the base;
+// only the local path changes, so the setting travels with the download queue
+// and never touches the server. The second result reports whether the batch is
+// organized: a download root that cannot take the new levels (say, a symlink
+// already sits where the server's folder belongs) keeps the flat folder rather
+// than escaping the root.
+func (state *State) organizedDownloadFolder(session *Session, base, server, day string) (string, bool) {
+	if !state.sftpOrganizeDownloads || base == "" || session == nil || server == "" || day == "" {
+		return base, false
 	}
-	return filepath.Join(base, sftpServerFolder(session.host), sftpDownloadClock().Format("2006-01-02"))
+	serverFolder, ok := containedDownloadFolder(base, server)
+	if !ok {
+		return base, false
+	}
+	dayFolder, ok := containedDownloadFolder(serverFolder, day)
+	if !ok {
+		return base, false
+	}
+	return dayFolder, true
+}
+
+// containedDownloadFolder makes name a real directory under root and returns
+// its path. A symlink, a file, or anything that resolves outside root at that
+// name keeps the download inside the root instead: the new levels are created
+// here, by this check, not left to a later mkdir that would follow links.
+func containedDownloadFolder(root, name string) (string, bool) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\"+string(filepath.Separator)) {
+		return "", false
+	}
+	if prepareDownloadDirectory(root) != nil {
+		return "", false
+	}
+	path := filepath.Join(root, name)
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		if err := os.Mkdir(path, 0o755); err != nil {
+			return "", false
+		}
+		info, err = os.Lstat(path)
+	}
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", false
+	}
+	// Whatever a race did between the checks, what the name resolves to now
+	// decides whether the download may go under it.
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", false
+	}
+	if resolved != resolvedRoot && !strings.HasPrefix(resolved, resolvedRoot+string(filepath.Separator)) {
+		return "", false
+	}
+	return path, true
 }
 
 // sftpServerFolder names a server in the local download tree: its label, else
-// its address, cleaned of path separators and of the characters the local file
-// system rejects.
+// its address, else a neutral name. Each candidate is cleaned on its own from
+// its original text, so a label made only of dots falls through to the address,
+// and two labels that clean to the same component keep different folders
+// (the cleaner digests the original it was given).
 func sftpServerFolder(host Host) string {
-	name := strings.TrimSpace(host.Label)
-	if name == "" {
-		name = strings.TrimSpace(host.Address)
+	for _, candidate := range []string{strings.TrimSpace(host.Label), strings.TrimSpace(host.Address), "server"} {
+		if candidate == "" || strings.TrimRight(candidate, ". ") == "" {
+			continue
+		}
+		return sftpclient.SafeLocalComponent(candidate)
 	}
-	name = strings.NewReplacer("/", "_", "\\", "_").Replace(name)
-	if name == "" || name == "." || name == ".." {
-		name = "server"
-	}
-	return safeLocalName(name)
+	return "server"
 }
 
 func (state *State) handleSFTPPickerError(view *sftpView, err error, canceled string) bool {
@@ -1654,6 +1717,26 @@ type sftpDownloadRequest struct {
 	entry     sftpclient.Entry
 	localPath string
 	policy    sftpclient.ExistingPolicy
+	// organizeBase, serverFolder and day remember the local path policy that
+	// named localPath: the download root, the server's folder in it, and the
+	// local day the batch was queued on. Empty when the destination was chosen
+	// explicitly (a save dialog or Download Here), or organization was off.
+	organizeBase, serverFolder, day string
+}
+
+// sftpDownloadConflicts counts the destinations that are already on disk, and
+// names the first one for the dialog.
+func sftpDownloadConflicts(requests []sftpDownloadRequest) (int, string) {
+	conflicts, first := 0, ""
+	for _, request := range requests {
+		if _, err := os.Lstat(request.localPath); err == nil {
+			conflicts++
+			if first == "" {
+				first = filepath.Base(request.localPath)
+			}
+		}
+	}
+	return conflicts, first
 }
 
 // queueSFTPDownloads asks about every destination already on disk before it
@@ -1673,16 +1756,7 @@ func (state *State) queueSFTPDownloads(view *sftpView, requests []sftpDownloadRe
 	if view.dialog != sftpDialogNone {
 		return 0
 	}
-	conflicts := 0
-	first := ""
-	for _, request := range requests {
-		if _, err := os.Lstat(request.localPath); err == nil {
-			conflicts++
-			if first == "" {
-				first = filepath.Base(request.localPath)
-			}
-		}
-	}
+	conflicts, first := sftpDownloadConflicts(requests)
 	if conflicts > 0 {
 		view.downloadPending = requests
 		view.downloadConflictName = first
@@ -1728,12 +1802,37 @@ func (state *State) startSFTPDownloads(view *sftpView, requests []sftpDownloadRe
 
 // resolveSFTPDownloadConflict applies the user's choice to the pending
 // download. Keeping both numbers the copies that are taken; replacing hands
-// every destination to the worker's overwrite policy.
+// every destination to the worker's overwrite policy. An organized batch keeps
+// the day it was queued on; if the local date changed while the dialog was
+// open, the paths are rebuilt under the new day and the new destinations are
+// asked about again before anything is queued.
 func (state *State) resolveSFTPDownloadConflict(view *sftpView, replace bool) {
 	requests := slices.Clone(view.downloadPending)
 	if len(requests) == 0 {
 		state.closeSFTPDialog(view)
 		return
+	}
+	if day := sftpDownloadClock().Format("2006-01-02"); day != requests[0].day {
+		moved := false
+		for index := range requests {
+			request := &requests[index]
+			if request.organizeBase == "" || request.day == day {
+				continue
+			}
+			request.day = day
+			request.localPath = filepath.Join(request.organizeBase, request.serverFolder, day, safeLocalName(request.entry.Name))
+			moved = true
+		}
+		if moved {
+			if conflicts, first := sftpDownloadConflicts(requests); conflicts > 0 {
+				view.downloadPending = requests
+				view.downloadConflictName = first
+				view.downloadConflictCount = conflicts
+				view.dialogError = ""
+				view.dialog = sftpDialogDownloadConflict
+				return
+			}
+		}
 	}
 	state.closeSFTPDialog(view)
 	taken := make(map[string]bool, len(requests))

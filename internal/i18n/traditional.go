@@ -2434,6 +2434,7 @@ var traditionalTools = ToolsMessages{
 	FilesResizeColumn:                    "調整欄寬",
 	FilesDownloadAskDescription:          "每次下載前詢問儲存位置。",
 	FilesDownloadCurrentFmt:              "下載檔案將直接儲存到 %s。",
+	FilesDownloadOrganizedFmt:            "下載檔案將儲存到 %s，其中依伺服器與當天日期分子資料夾。",
 	FilesDownloadChoose:                  "選擇資料夾",
 	FilesDownloadAsk:                     "每次詢問",
 	FilesDownloadChooseFailed:            "無法開啟資料夾選擇器，請稍後重試。",

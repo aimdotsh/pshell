@@ -71,6 +71,14 @@ func compressCommand(source, destination string) string {
 // is laid out; their base names become the archive's top-level members. The
 // staging directory beside the final archive publishes the result atomically
 // without replacing an existing file, directory or dangling symlink.
+//
+// Every member is passed as an explicit relative literal path (`./name`): a
+// bare name could collide with an archive tool's argument syntax (Info-ZIP
+// reads a lone dash from standard input), and ZIP is told not to expand
+// wildcards itself, so a member named `a*b` is packed as the file it is. ZIP's
+// must-match mode turns a missing or unreadable selection into a failure
+// before anything is published; tar fails on its own and the staging trap
+// keeps a partial archive from ever being linked into place.
 func compressCommandFor(sources []string, destination string) string {
 	names := make([]string, 0, len(sources))
 	seen := make(map[string]bool, len(sources))
@@ -80,7 +88,7 @@ func compressCommandFor(sources []string, destination string) string {
 			continue
 		}
 		seen[name] = true
-		names = append(names, shellQuote(name))
+		names = append(names, shellQuote("./"+name))
 	}
 	if len(names) == 0 {
 		return ""
@@ -91,7 +99,7 @@ func compressCommandFor(sources []string, destination string) string {
 	switch {
 	case strings.HasSuffix(lower, ".zip"):
 		tools, payload = archiveToolCheck("zip")+archiveUTF8Locale(), "archive.zip"
-		pack = "zip -qr \"$stage/" + payload + "\" -- " + arguments
+		pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -- " + arguments
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
 		pack = "tar -czf \"$stage/" + payload + "\" -- " + arguments
@@ -121,25 +129,6 @@ func compressibleSFTPEntries(system sshconn.RemoteSystem, entries []sftpclient.E
 		}
 	}
 	return true
-}
-
-// compressibleSFTPRows is compressibleSFTPEntries over a folder's rows without
-// building a selection slice, so the action bar's paint stays allocation-free.
-func compressibleSFTPRows(system sshconn.RemoteSystem, rows []sftpRow) bool {
-	if system == sshconn.SystemWindows {
-		return false
-	}
-	found := false
-	for index := range rows {
-		if !rows[index].selected {
-			continue
-		}
-		if rows[index].entry.IsLink() {
-			return false
-		}
-		found = true
-	}
-	return found
 }
 
 func (state *State) canCompressSFTP(session *Session, view *sftpView) bool {

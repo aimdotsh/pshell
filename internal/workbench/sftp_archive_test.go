@@ -58,7 +58,7 @@ func TestRemoteFolderContextMenuCompressesOnTheServerAndRefreshes(t *testing.T) 
 	app.TextEvent{Kind: app.TextInsert, Text: "docs.zip"}.Apply(editor)
 	state.Click(hitSFTPDialogSubmit)
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && !view.extracting && len(view.rows) == 3 })
-	if !strings.Contains(command, "zip -qr") || !strings.Contains(command, "'/home/test/docs.zip'") || !strings.Contains(command, "-- 'docs'") {
+	if !strings.Contains(command, "zip -q -r -nw -MM") || !strings.Contains(command, "'/home/test/docs.zip'") || !strings.Contains(command, "-- './docs'") {
 		t.Fatalf("remote command = %s", command)
 	}
 	if len(view.transfers) != 0 || view.errorText != "" || !strings.Contains(view.status, "docs.zip") {

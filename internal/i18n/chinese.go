@@ -2435,6 +2435,7 @@ var chineseTools = ToolsMessages{
 	FilesResizeColumn:                    "调整列宽",
 	FilesDownloadAskDescription:          "每次下载前询问保存位置。",
 	FilesDownloadCurrentFmt:              "下载文件将直接保存到 %s。",
+	FilesDownloadOrganizedFmt:            "下载文件将保存到 %s，其中按服务器和当天日期分子文件夹。",
 	FilesDownloadChoose:                  "选择文件夹",
 	FilesDownloadAsk:                     "每次询问",
 	FilesDownloadChooseFailed:            "无法打开文件夹选择器，请稍后重试。",

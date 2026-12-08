@@ -193,18 +193,20 @@ func restoreSFTPColumnPreferences(value string) sftpColumnPreferences {
 // settings repaints. The settings page has a zero-allocation contract once its
 // slices and text caches are warm.
 type sftpFilesSettingsCache struct {
-	columnsFormat       string
-	columnsVisible      int
-	columnsTotal        int
-	columnsSummary      string
-	downloadDirectory   string
-	downloadCurrentFmt  string
-	downloadAskDesc     string
-	downloadChooseLabel string
-	downloadAskLabel    string
-	downloadDescription string
-	downloadActions     [2]components.ButtonAction
-	downloadActionCount int
+	columnsFormat        string
+	columnsVisible       int
+	columnsTotal         int
+	columnsSummary       string
+	downloadDirectory    string
+	downloadOrganized    bool
+	downloadCurrentFmt   string
+	downloadOrganizedFmt string
+	downloadAskDesc      string
+	downloadChooseLabel  string
+	downloadAskLabel     string
+	downloadDescription  string
+	downloadActions      [2]components.ButtonAction
+	downloadActionCount  int
 }
 
 func (state *State) sftpFilesColumnsSummary() string {
@@ -220,14 +222,17 @@ func (state *State) sftpFilesColumnsSummary() string {
 
 func (state *State) sftpFilesDownloadSetting() (string, []components.ButtonAction) {
 	cache, m := &state.sftpFilesSettings, state.messages.Tools
-	directory := state.sftpDownloadDirectory
-	if cache.downloadDirectory != directory ||
+	directory, organized := state.sftpDownloadDirectory, state.sftpOrganizeDownloads
+	if cache.downloadDirectory != directory || cache.downloadOrganized != organized ||
 		cache.downloadCurrentFmt != m.FilesDownloadCurrentFmt ||
+		cache.downloadOrganizedFmt != m.FilesDownloadOrganizedFmt ||
 		cache.downloadAskDesc != m.FilesDownloadAskDescription ||
 		cache.downloadChooseLabel != m.FilesDownloadChoose ||
 		cache.downloadAskLabel != m.FilesDownloadAsk {
 		cache.downloadDirectory = directory
+		cache.downloadOrganized = organized
 		cache.downloadCurrentFmt = m.FilesDownloadCurrentFmt
+		cache.downloadOrganizedFmt = m.FilesDownloadOrganizedFmt
 		cache.downloadAskDesc = m.FilesDownloadAskDescription
 		cache.downloadChooseLabel = m.FilesDownloadChoose
 		cache.downloadAskLabel = m.FilesDownloadAsk
@@ -238,6 +243,9 @@ func (state *State) sftpFilesDownloadSetting() (string, []components.ButtonActio
 		cache.downloadActionCount = 1
 		if directory != "" {
 			cache.downloadDescription = fmt.Sprintf(m.FilesDownloadCurrentFmt, directory)
+			if organized {
+				cache.downloadDescription = fmt.Sprintf(m.FilesDownloadOrganizedFmt, directory)
+			}
 			cache.downloadActions[1] = components.ButtonAction{
 				ID: hitSettingsDownloadAsk, Label: m.FilesDownloadAsk, Variant: components.ButtonGhost,
 			}

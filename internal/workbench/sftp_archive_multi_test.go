@@ -46,7 +46,7 @@ func TestSFTPMultiSelectionCompressesIntoOneArchive(t *testing.T) {
 	fake.mu.Unlock()
 	state.Click(hitSFTPDialogSubmit)
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && !view.extracting && len(view.rows) == 3 })
-	if !strings.Contains(command, "zip -qr") || !strings.Contains(command, "'notes.txt'") || !strings.Contains(command, "'docs'") {
+	if !strings.Contains(command, "zip -q -r -nw -MM") || !strings.Contains(command, "'./notes.txt'") || !strings.Contains(command, "'./docs'") {
 		t.Fatalf("remote command did not pack both items: %s", command)
 	}
 	if !strings.Contains(command, "'/home/test/bundle.zip'") {
@@ -68,13 +68,20 @@ func TestSFTPCompressIsOfferedForASingleFile(t *testing.T) {
 
 func TestCompressCommandPacksEverySourceOnce(t *testing.T) {
 	command := compressCommandFor([]string{"/srv/docs", "/srv/docs", "/srv/notes it's.txt"}, "/srv/bundle.tar.gz")
-	if strings.Count(command, "'docs'") != 1 {
+	if strings.Count(command, "'./docs'") != 1 {
 		t.Fatalf("duplicate source was not collapsed: %s", command)
 	}
 	if !strings.Contains(command, "tar -czf") || !strings.Contains(command, "cd -- '/srv' || exit") {
 		t.Fatalf("command did not pack from the shared folder: %s", command)
 	}
-	if !strings.Contains(command, "'notes it'\\''s.txt'") {
-		t.Fatalf("an awkward base name was not quoted: %s", command)
+	if !strings.Contains(command, "'./notes it'\\''s.txt'") {
+		t.Fatalf("an awkward base name was not a quoted literal path: %s", command)
+	}
+	zip := compressCommandFor([]string{"/srv/-", "/srv/a*b.txt"}, "/srv/bundle.zip")
+	if !strings.Contains(zip, "zip -q -r -nw -MM") {
+		t.Fatalf("zip command lost its literal, must-match flags: %s", zip)
+	}
+	if !strings.Contains(zip, "'./-'") || !strings.Contains(zip, "'./a*b.txt'") {
+		t.Fatalf("zip command did not take literal relative paths: %s", zip)
 	}
 }

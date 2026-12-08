@@ -2435,6 +2435,7 @@ var englishTools = ToolsMessages{
 	FilesResizeColumn:                    "Resize column",
 	FilesDownloadAskDescription:          "Ask where to save each download.",
 	FilesDownloadCurrentFmt:              "Downloads are saved directly to %s.",
+	FilesDownloadOrganizedFmt:            "Downloads are saved to %s, in a folder per server and per day.",
 	FilesDownloadChoose:                  "Choose folder",
 	FilesDownloadAsk:                     "Ask every time",
 	FilesDownloadChooseFailed:            "Could not open the folder picker. Try again.",

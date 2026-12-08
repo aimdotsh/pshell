@@ -66,8 +66,11 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		"workspace_layouts":       true,
 		"sftp_local_bookmarks":    true,
 		"sftp_download_directory": true, "default_editor": true, "custom_editor_path": true,
-		"sftp_transfer_filter":   true,
-		"forward_bind_addresses": true,
+		// Whether downloads organize themselves under this machine's download
+		// folder is that folder's own layout: another device keeps its own.
+		"sftp_organize_downloads": true,
+		"sftp_transfer_filter":    true,
+		"forward_bind_addresses":  true,
 		// Whether the new-tab picker lists its shells expanded is this
 		// computer's own picker layout, like the hidden shells below.
 		"local_shells_expanded": true,
@@ -115,6 +118,61 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		}
 		if classes != 1 {
 			t.Errorf("saved state field %q is in %d of: this device, a list of records, a shared setting, a version; it must be in exactly one", name, classes)
+		}
+	}
+}
+
+// The organize switch decides where this machine's downloads land, so it
+// travels with the download folder: device-local, never a shared setting.
+func TestSFTPDownloadOrganizationIsKeptOnThisDevice(t *testing.T) {
+	// A configuration written before the switch existed has no key for it; the
+	// machine stays off and keeps the download folder it already had.
+	path := filepath.Join(t.TempDir(), "config.db")
+	legacy := richState()
+	legacy.SFTPDownloadDirectory = "/tmp/downloads"
+	legacy.SFTPOrganizeDownloads = false
+	if err := saveState(path, legacy); err != nil {
+		t.Fatal(err)
+	}
+	got, report, err := loadState(path)
+	if err != nil || report.outcome != loadOK {
+		t.Fatalf("legacy load: %+v, %v", report, err)
+	}
+	if got.SFTPOrganizeDownloads {
+		t.Fatal("a configuration without the key turned organizing on")
+	}
+	if got.SFTPDownloadDirectory != "/tmp/downloads" {
+		t.Fatalf("legacy download folder = %q", got.SFTPDownloadDirectory)
+	}
+
+	// Turning it on writes it on this device and survives a restart here.
+	options := freshOptions(t)
+	options.StatePath = path
+	state := newTestState(t, options)
+	if state.sftpOrganizeDownloads {
+		t.Fatal("a fresh state must start with the switch off")
+	}
+	state.sftpOrganizeDownloads = true
+	state.save()
+	restarted, _, err := loadState(options.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !restarted.SFTPOrganizeDownloads {
+		t.Fatal("the switch did not survive the restart on this device")
+	}
+
+	// Device-local means the switch never becomes a shared setting record:
+	// another device's choice stays its own.
+	store, err := configstore.Open(options.StatePath, configFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	records, _ := store.Records()
+	for _, record := range records {
+		if record.Kind == kindSetting && record.ID == "sftp_organize_downloads" {
+			t.Fatalf("the organize switch was shared as a setting: %+v", record)
 		}
 	}
 }
