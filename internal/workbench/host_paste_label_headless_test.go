@@ -39,6 +39,9 @@ func TestSmartHostPasteNameFieldFillsTheForm(t *testing.T) {
 		{"scheme", "ssh://user@host:2222", connectionSSH, "host", "user", "2222", "user@host"},
 		{"user", "user@192.168.1.10", connectionSSH, "192.168.1.10", "user", "22", "user@192.168.1.10"},
 		{"rdp", "rdp://host:3389", connectionRDP, "host", "", "3389", "host"},
+		{"hostport", "host:2222", connectionSSH, "host", "", "2222", "host"},
+		{"ipv4", "192.168.1.10", connectionSSH, "192.168.1.10", "", "22", "192.168.1.10"},
+		{"ipv6", "[::1]", connectionSSH, "::1", "", "22", "::1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := newTestState(t, testOptions(t))
@@ -63,7 +66,10 @@ func TestSmartHostPasteNameFieldFillsTheForm(t *testing.T) {
 // A plain name pasted into the name field stays a name: it changes no other
 // field, whatever it is spelled in.
 func TestSmartHostPasteNameFieldKeepsPlainNames(t *testing.T) {
-	for _, name := range []string{"生产服务器", "myserver", "prod-web-01", "example.com", "My connection"} {
+	for _, name := range []string{
+		"生产服务器", "myserver", "prod-web-01", "example.com", "My connection",
+		"生产:主库", "prod:web", "host:bad", "host:0", "host:65536", "server:",
+	} {
 		t.Run(name, func(t *testing.T) {
 			state := newTestState(t, testOptions(t))
 			state.openHostDialog()

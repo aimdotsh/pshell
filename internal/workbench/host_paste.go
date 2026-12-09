@@ -76,10 +76,11 @@ func hostPasteIPv6(value string) bool {
 // hostPasteNamesEndpoint reports whether the pasted endpoint is one the name
 // field should fill the form from. A name field holds a display name, so a
 // plain word there is a name unless the text names an endpoint outright: a
-// protocol, a user, a port, or an IP address. A plain name such as 生产服务器
+// protocol, an account, a legal port, or an IP address. A plain name such as
+// 生产服务器 — and a name carrying a port that is not one, such as 生产:主库 —
 // stays a name.
 func hostPasteNamesEndpoint(endpoint hostPaste) bool {
-	if endpoint.scheme != "" || endpoint.user != "" || endpoint.hasPort {
+	if endpoint.scheme != "" || endpoint.user != "" || endpoint.port != 0 {
 		return true
 	}
 	_, err := netip.ParseAddr(endpoint.address)
