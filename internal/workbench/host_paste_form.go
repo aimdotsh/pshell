@@ -26,6 +26,19 @@ func (state *State) smartHostAddressInput(native *app.TextInput) *app.TextInput 
 	return input
 }
 
+func (state *State) smartHostLabelInput(native *app.TextInput) *app.TextInput {
+	input := &state.hostLabelInput
+	onEvent := input.OnEvent
+	if onEvent == nil {
+		onEvent = state.hostLabelTextEvent
+	}
+	*input = *native
+	input.Editor = nil // Viva calls OnEvent for application-owned text input.
+	input.OnEvent = onEvent
+	input.State = app.TextStateOf(&state.editor.label)
+	return input
+}
+
 // Both the keyboard and native edit menu deliver TextPaste to the address field.
 func (state *State) hostAddressTextEvent(event app.TextEvent) (app.TextState, error) {
 	address := &state.editor.address
@@ -39,6 +52,23 @@ func (state *State) hostAddressTextEvent(event app.TextEvent) (app.TextState, er
 	}
 	event.Apply(address)
 	return app.TextStateOf(address), nil
+}
+
+// Both the keyboard and native edit menu deliver TextPaste to the name field.
+// A pasted endpoint fills the form instead of landing in the name as text; a
+// pasted name stays a name.
+func (state *State) hostLabelTextEvent(event app.TextEvent) (app.TextState, error) {
+	label := &state.editor.label
+	if event.Kind == app.TextPaste && state.smartHostPasteEnabled() {
+		if endpoint, ok := parseHostPaste(event.Text); ok && hostPasteNamesEndpoint(endpoint) && !isPartialBareHostPaste(endpoint, label) {
+			state.applyHostPaste(endpoint)
+			next := app.TextStateOf(label)
+			next.Redraw = true
+			return next, nil
+		}
+	}
+	event.Apply(label)
+	return app.TextStateOf(label), nil
 }
 
 // A bare address can be a fragment when the user selected only part of the field.
