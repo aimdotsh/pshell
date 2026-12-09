@@ -548,6 +548,7 @@ var TraditionalMessages = Messages{
 	RecordingTruncated:                     "已達大小上限，後面的內容未記錄",
 
 	NewHost:         "新增主機",
+	NewHostFromFmt:  "新增主機：%s",
 	NewGroup:        "新增群組",
 	EditHost:        "編輯",
 	CopyHost:        "複製",

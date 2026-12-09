@@ -548,6 +548,7 @@ var EnglishMessages = Messages{
 	RecordingTruncated:                     "Cut short at the size limit",
 
 	NewHost:         "New Host",
+	NewHostFromFmt:  "New Host: %s",
 	NewGroup:        "New Group",
 	EditHost:        "Edit",
 	CopyHost:        "Copy",
