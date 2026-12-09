@@ -625,6 +625,36 @@ func TestCommandPalettePlainCommandSearchStaysCommands(t *testing.T) {
 	}
 }
 
+// TestCommandPaletteCommandBeatsAHostWithTheSameWords keeps the plain command
+// ahead of a host that shares its words: Enter still opens the command.
+func TestCommandPaletteCommandBeatsAHostWithTheSameWords(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Settings Server", Group: "Servers", Address: "settings.example.com", User: "deploy", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "settings"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) < 2 {
+		t.Fatalf("the colliding query matched %d rows, want the command and the host", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitSettings {
+		t.Fatalf("the first match target = %d, want the settings command", first.target)
+	}
+	commandPaletteRow(t, state, hitConnectPickList.At(int(state.hosts[3].ID)))
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.modal != modalNone || state.activeSection != sectionSettings {
+		t.Fatalf("Enter modal=%d section=%d, want settings", state.modal, state.activeSection)
+	}
+	if len(world.configs) != 0 {
+		t.Fatalf("Enter dialed %d connections, want none", len(world.configs))
+	}
+}
+
 // TestCommandPaletteImportCommandBeatsAHostWithTheSameWords is the repro the
 // review asked for: a host whose label shares the words of a command joins
 // after that command, so Enter keeps opening the command and the host stays a
@@ -829,6 +859,134 @@ func TestCommandPaletteKeepsEveryHostOfTheSameEndpoint(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatalf("hosts %v of the destination are missing", want)
+	}
+}
+
+// TestCommandPaletteSavedNameBeatsTheNewHostOffer covers a typed name that is a
+// saved host's label: the named host comes before the form that would save the
+// name as a new address, so Enter connects it.
+func TestCommandPaletteSavedNameBeatsTheNewHostOffer(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	host := state.hosts[0]
+	app.TextEvent{Kind: app.TextInsert, Text: host.Label}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) == 0 {
+		t.Fatal("typing a saved host's name found nothing")
+	}
+	if first := palette.entries[palette.visible[0]]; first.target != hitConnectPickList.At(int(host.ID)) {
+		t.Fatalf("the first row target = %d, want the saved host", first.target)
+	}
+	for row, index := range palette.visible {
+		if palette.entries[index].target == hitCommandPaletteNewHost && row < 1 {
+			t.Fatalf("the new-host offer is ahead of the saved host at row %d", row)
+		}
+	}
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	if state.modal != modalNone {
+		t.Fatalf("Enter left modal=%d, want the saved host to connect", state.modal)
+	}
+	if len(world.configs) != 1 || world.configs[0].Host != host.Address {
+		t.Fatalf("Enter dialed %+v, want %s", world.configs, host.Address)
+	}
+}
+
+// TestCommandPaletteBareAddressKeepsEveryAccountAtTheDestination covers the
+// bare-address wildcard: only the address was named, so every saved account at
+// it is a match and each keeps its catalog place.
+func TestCommandPaletteBareAddressKeepsEveryAccountAtTheDestination(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Prod root", Address: "prod.example.com", User: "", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 2 {
+		t.Fatalf("the bare address matched %d rows, want both accounts", len(palette.visible))
+	}
+	if first := palette.entries[palette.visible[0]].target; first != hitConnectPickList.At(int(state.hosts[0].ID)) {
+		t.Fatalf("the first match = %d, want the catalog's first account", first)
+	}
+	if second := palette.entries[palette.visible[1]].target; second != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the second match = %d, want the catalog's second account", second)
+	}
+	for _, index := range palette.visible {
+		if palette.entries[index].target == hitCommandPaletteNewHost {
+			t.Fatal("a saved address was offered as a new host")
+		}
+	}
+}
+
+// TestCommandPaletteExplicitPortURIKeepsTheDefaultAccount covers the strict end
+// of the rule: a URI that names a scheme and a port names the whole
+// destination, so only the saved account it writes is a match, not every
+// account at that address.
+func TestCommandPaletteExplicitPortURIKeepsTheDefaultAccount(t *testing.T) {
+	world, options := newWorld(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	hosts = append(hosts, savedHost{Label: "Prod root", Address: "prod.example.com", User: "", Port: 22})
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://prod.example.com:22"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	if len(palette.visible) != 1 || palette.entries[palette.visible[0]].target != hitConnectPickList.At(int(state.hosts[3].ID)) {
+		t.Fatalf("the explicit-port URI matched %+v, want only the default account", palette.visible)
+	}
+	state.Key(gfx.KeyEvent{Target: hitCommandPaletteSearch, Key: gfx.KeyEnter})
+	session, ok := state.sessionByIDPointer(state.activeSessionID)
+	if len(world.configs) != 1 || !ok || session.HostID != state.hosts[3].ID {
+		t.Fatalf("Enter dialed %+v for session %+v, want the default-account host", world.configs, session)
+	}
+}
+
+// TestCommandPaletteListsEverySameEndpointHostInCatalogOrder covers the
+// grouping's shape: many configurations of one destination each keep a row, in
+// the catalog's order, while one pass over the catalog groups them.
+func TestCommandPaletteListsEverySameEndpointHostInCatalogOrder(t *testing.T) {
+	options := testOptions(t)
+	hosts := append([]savedHost{}, sampleHosts...)
+	for index := 0; index < 5; index++ {
+		hosts = append(hosts, savedHost{Label: fmt.Sprintf("Prod alias %d", index), Address: "prod.example.com", User: "deploy", Port: 22})
+	}
+	if err := saveState(options.StatePath, savedState{Hosts: hosts}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	state.Click(hitCommandPalette)
+	app.TextEvent{Kind: app.TextInsert, Text: "ssh://deploy@prod.example.com"}.Apply(state.EditorFor(hitCommandPaletteSearch))
+	state.refreshCommandPalette()
+	palette := &state.commandPalette
+	var got []string
+	for _, index := range palette.visible {
+		id, ok := palette.entries[index].target.In(hitConnectPickList)
+		if !ok {
+			t.Fatalf("row %d is not a host", index)
+		}
+		host, ok := state.hostByID(uint32(id))
+		if !ok {
+			t.Fatalf("row %d names no host", index)
+		}
+		got = append(got, host.Label)
+	}
+	want := []string{"Production", "Prod alias 0", "Prod alias 1", "Prod alias 2", "Prod alias 3", "Prod alias 4"}
+	if len(got) != len(want) {
+		t.Fatalf("rows = %v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("rows = %v, want the catalog order %v", got, want)
+		}
 	}
 }
 

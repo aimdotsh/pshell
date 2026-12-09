@@ -110,18 +110,26 @@ func (paste hostPaste) endpointHost(current hostConnectionType) Host {
 
 // samePasteEndpoint reports whether the paste names the saved host, through the
 // same destination rule the rest of the workbench applies (sameEndpoint) and
-// the same target inference the form offer applies. A paste that named no
-// account answers a host at the destination under any account: the address is
-// taken either way, and its row is the one the search shows.
+// the same target inference the form offer applies. A truly bare address — no
+// scheme, no account and no explicit port — answers a host at the destination
+// under any account: only the address itself was named, so any saved account
+// there is a connection to it. A scheme, an account or a port names the whole
+// destination, so those compare strictly.
 func samePasteEndpoint(paste hostPaste, host Host) bool {
 	candidate := paste.endpointHost(connectionSSH)
-	if candidate.User == "" {
+	if paste.bareAddress() {
 		candidate.User = host.User
 	}
 	candidate.Address = canonicalEndpointAddress(candidate.Address)
 	saved := host
 	saved.Address = canonicalEndpointAddress(saved.Address)
 	return sameEndpoint(candidate, saved)
+}
+
+// bareAddress reports whether the paste names an address alone, with no scheme,
+// account or explicit port to narrow the destination.
+func (paste hostPaste) bareAddress() bool {
+	return paste.scheme == "" && paste.user == "" && !paste.hasPort
 }
 
 // canonicalEndpointAddress folds an address into the form comparisons see as

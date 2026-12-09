@@ -343,19 +343,26 @@ func (state *State) refreshCommandPalette() {
 	}
 }
 
-// arrangeCommandPaletteEndpoint reads a typed endpoint into the results. The
-// commands the search kept stay first and keep their Enter. Then the hosts the
-// endpoint names exactly — a writing the substring search cannot see, and every
-// saved configuration of that one destination — then the hosts its text alone
-// happened to match, and last, when the endpoint is saved nowhere and no
-// command the query fits has answered it, the row that opens the prefilled
-// New Host form.
+// arrangeCommandPaletteEndpoint reads a typed endpoint or a typed host name
+// into the results. The commands the search kept stay first and keep their
+// Enter. Then the hosts the query names exactly — a saved host whose label is
+// the query, or every saved configuration whose destination the endpoint names
+// (a writing the substring search cannot see) — then the row that opens the
+// prefilled New Host form when the endpoint is saved nowhere and no command
+// answered the query, and last the hosts its text alone happened to match. One
+// index of the host rows and one pass over the catalog group these, so the cost
+// grows with the rows rather than with the matches.
 func (state *State) arrangeCommandPaletteEndpoint(palette *commandPalette, rawQuery string) {
 	endpoint, ok := commandPaletteNewHostEndpoint(rawQuery)
 	if !ok {
 		return
 	}
-	matches := state.savedEndpointHosts(endpoint)
+	hostRow := make(map[gfx.ID]int, len(state.hosts))
+	for index := range palette.entries {
+		if target := palette.entries[index].target; target.Scope() == hitConnectPickList {
+			hostRow[target] = index
+		}
+	}
 	commandRows, textRows := make([]int, 0, len(palette.visible)), make([]int, 0, len(palette.visible))
 	for _, index := range palette.visible {
 		if palette.entries[index].target.Scope() == hitConnectPickList {
@@ -364,43 +371,48 @@ func (state *State) arrangeCommandPaletteEndpoint(palette *commandPalette, rawQu
 			commandRows = append(commandRows, index)
 		}
 	}
-	if len(matches) == 0 && len(commandRows) != 0 {
-		// A command the query fits keeps its Enter: the form waits for a query
-		// nothing else answers.
+	exactRows := make([]int, 0, len(state.hosts))
+	exactRow := make(map[int]struct{}, len(state.hosts))
+	exactEndpoint := false
+	for index := range state.hosts {
+		host := state.hosts[index]
+		byEndpoint := samePasteEndpoint(endpoint, host)
+		if !byEndpoint && !strings.EqualFold(strings.TrimSpace(host.Label), rawQuery) {
+			continue
+		}
+		exactEndpoint = exactEndpoint || byEndpoint
+		row, listed := hostRow[hitConnectPickList.At(int(host.ID))]
+		if !listed {
+			continue
+		}
+		exactRows = append(exactRows, row)
+		exactRow[row] = struct{}{}
+	}
+	if len(commandRows) != 0 && !exactEndpoint {
+		// A command the query fits keeps its Enter: the host rows already
+		// follow it, and no form is offered beside it.
 		return
 	}
-	exactRows := make([]int, 0, len(matches))
-	for _, host := range matches {
-		target := hitConnectPickList.At(int(host.ID))
-		for index := range palette.entries {
-			if palette.entries[index].target == target {
-				exactRows = append(exactRows, index)
-				break
-			}
-		}
-	}
-	if len(matches) == 0 {
-		// The endpoint is saved nowhere. Its form is the answer, above the hosts
-		// the query's text alone happened to match.
+	prefill := -1
+	if !exactEndpoint && len(commandRows) == 0 {
+		// The endpoint is saved nowhere. Its form is the answer: below the hosts
+		// the query names exactly, and above the hosts the text alone matched.
 		palette.entries = append(palette.entries, commandPaletteEntry{
 			label:  fmt.Sprintf(state.messages.NewHostFromFmt, endpoint.displayText()),
 			target: hitCommandPaletteNewHost,
 		})
-		exactRows = append(exactRows, len(palette.entries)-1)
+		prefill = len(palette.entries) - 1
 	}
 	palette.visible = append(palette.visible[:0], commandRows...)
 	palette.visible = append(palette.visible, exactRows...)
+	if prefill >= 0 {
+		palette.visible = append(palette.visible, prefill)
+	}
 	for _, index := range textRows {
-		listed := false
-		for _, exact := range exactRows {
-			if exact == index {
-				listed = true
-				break
-			}
+		if _, exact := exactRow[index]; exact {
+			continue
 		}
-		if !listed {
-			palette.visible = append(palette.visible, index)
-		}
+		palette.visible = append(palette.visible, index)
 	}
 }
 
@@ -414,19 +426,6 @@ func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
 		return hostPaste{}, false
 	}
 	return endpoint, true
-}
-
-// savedEndpointHosts is every saved host the paste names, in the catalog's
-// order: one destination can be saved more than once, with different accounts
-// for it or different names for it, and each is a connection of its own.
-func (state *State) savedEndpointHosts(paste hostPaste) []Host {
-	var hosts []Host
-	for index := range state.hosts {
-		if samePasteEndpoint(paste, state.hosts[index]) {
-			hosts = append(hosts, state.hosts[index])
-		}
-	}
-	return hosts
 }
 
 // choiceAt returns the first choice from index and in direction, stepping over
