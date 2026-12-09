@@ -47,3 +47,45 @@ func TestParseHostPaste(t *testing.T) {
 		})
 	}
 }
+
+// The name field fills the form only when the paste names an endpoint: a
+// protocol, an account, a legal port, or an IP address. A plain name — and a
+// name carrying a port that is not one — stays a name.
+func TestHostPasteNamesEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  bool
+	}{
+		{"ssh://user@host:2222", true},
+		{"user@192.168.1.10", true},
+		{"rdp://host:3389", true},
+		{"host:2222", true},
+		{"192.168.1.10", true},
+		{"[::1]", true},
+		{"::1", true},
+		{"生产服务器", false},
+		{"myserver", false},
+		{"prod-web-01", false},
+		{"example.com", false},
+		{"My connection", false},
+		{"生产:主库", false},
+		{"prod:web", false},
+		{"host:bad", false},
+		{"host:0", false},
+		{"host:65536", false},
+		{"server:", false},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			endpoint, ok := parseHostPaste(tc.input)
+			if !ok {
+				if tc.want {
+					t.Fatalf("parseHostPaste(%q) did not parse an endpoint", tc.input)
+				}
+				return
+			}
+			if got := hostPasteNamesEndpoint(endpoint); got != tc.want {
+				t.Fatalf("hostPasteNamesEndpoint(%q) = %t, want %t", tc.input, got, tc.want)
+			}
+		})
+	}
+}

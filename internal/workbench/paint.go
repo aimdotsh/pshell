@@ -593,8 +593,13 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 			return nil
 		}
 		native := input(context)
-		if context.ID == hitDialogAddress && native != nil && state.smartHostPasteEnabled() {
-			return state.smartHostAddressInput(native)
+		if native != nil && state.smartHostPasteEnabled() {
+			switch context.ID {
+			case hitDialogAddress:
+				return state.smartHostAddressInput(native)
+			case hitDialogLabel:
+				return state.smartHostLabelInput(native)
+			}
 		}
 		return native
 	}
