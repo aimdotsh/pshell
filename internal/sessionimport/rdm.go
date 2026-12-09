@@ -137,9 +137,10 @@ func (terminal *rdmTerminal) UnmarshalJSON(data []byte) error {
 
 // rdmPort is a port RDM writes as a number but that an edited or older export
 // may hold as text. A field that is absent or null reads as 0, "the file named
-// none", which keeps the protocol's default. A field that is present and is
-// not a port in range reads as invalid, which leaves the entry out rather than
-// aiming its host and password at a default endpoint the file never named.
+// none", which keeps the protocol's default. A field that is present must name
+// a port in 1–65535; anything else, including an explicit 0, is invalid and
+// leaves the entry out rather than aiming its host and password at a default
+// endpoint the file never named.
 type rdmPort struct {
 	value   int
 	invalid bool
@@ -162,7 +163,7 @@ func (port *rdmPort) UnmarshalJSON(data []byte) error {
 		text = quoted
 	}
 	number, err := strconv.Atoi(text)
-	if err != nil || number < 0 || number > 65535 {
+	if err != nil || number < 1 || number > 65535 {
 		port.invalid = true
 		return nil
 	}

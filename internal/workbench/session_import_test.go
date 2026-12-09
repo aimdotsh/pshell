@@ -1092,15 +1092,33 @@ func TestImportingRDMSessionsAddsSSHAndRDPHostsWithGroups(t *testing.T) {
 
 // An SSH and an RDP session that share a name and a destination are two hosts,
 // and each keeps its own password: one may already be saved, the other is new,
-// and neither candidate may reach into the other protocol's vault entry. The
-// entries name no port, so the candidates must be matched through each
-// protocol's default port, the way the plan normalizes the same entries.
-func TestImportingRDMSameEndpointHostsKeepTheirPasswordsApart(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "rdm-dup.json")
-	content := `{"Connections": [
+// and neither candidate may reach into the other protocol's vault entry.
+func TestImportingRDMSameEndpointHostsWithExplicitPortKeepTheirPasswordsApart(t *testing.T) {
+	// The same explicit port on both entries is the collision the protocol has
+	// to break: without it the two candidates look like one vault owner.
+	state := importRDMDuplicateWithPasswords(t, `{"Connections": [
+		{"ConnectionType": 77, "Name": "Dup", "Terminal": {"Host": "dup.example.test", "HostPort": 22, "Username": "ops", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Dup", "Url": "dup.example.test", "RDP": {"UserName": "ops", "Port": 22, "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}}
+	]}`)
+	assertRDMProtocolPasswordsOwned(t, state)
+}
+
+// The same hosts with no port named are matched through each protocol's own
+// default port, the way the plan normalizes the same entries.
+func TestImportingRDMSameEndpointHostsWithDefaultPortsKeepTheirPasswordsApart(t *testing.T) {
+	state := importRDMDuplicateWithPasswords(t, `{"Connections": [
 		{"ConnectionType": 77, "Name": "Dup", "Terminal": {"Host": "dup.example.test", "Username": "ops", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
 		{"ConnectionType": 1, "Name": "Dup", "Url": "dup.example.test", "RDP": {"UserName": "ops", "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}}
-	]}`
+	]}`)
+	assertRDMProtocolPasswordsOwned(t, state)
+}
+
+// importRDMDuplicateWithPasswords imports content next to a saved SSH host of
+// the same name and destination, confirms the offered passwords, and returns
+// the state: both protocols keep a host.
+func importRDMDuplicateWithPasswords(t *testing.T, content string) *State {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "rdm-dup.json")
 	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -1121,6 +1139,11 @@ func TestImportingRDMSameEndpointHostsKeepTheirPasswordsApart(t *testing.T) {
 	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
 		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
 	}
+	return state
+}
+
+func assertRDMProtocolPasswordsOwned(t *testing.T, state *State) {
+	t.Helper()
 	var sshSaved, rdpSaved Host
 	for _, host := range state.hosts {
 		if host.Protocol == protocolRDP {

@@ -329,3 +329,35 @@ func TestParseRDMDistinguishesNullAndInvalidStringPorts(t *testing.T) {
 		}
 	}
 }
+
+// An explicit zero is not a port: only a missing field or a native JSON null
+// stands for "the file named none". Both the number 0 and the string "0" are
+// damaged, and cost only their own entry.
+func TestParseRDMSkipsExplicitZeroPorts(t *testing.T) {
+	export := `[
+		{"ConnectionType": 77, "Name": "Zero Number", "Terminal": {"Host": "a.example.test", "HostPort": 0, "Username": "ops"}},
+		{"ConnectionType": 1, "Name": "Zero Text", "Url": "b.example.test", "RDP": {"Port": "0"}},
+		{"ConnectionType": 1, "Name": "Healthy Desk", "Url": "desk.example.test"},
+		{"ConnectionType": 77, "Name": "Healthy SSH", "Terminal": {"Host": "c.example.test", "HostPort": 2222, "Username": "ops"}}
+	]`
+	result, err := ParseRDM(write(t, t.TempDir(), "zero.json", []byte(export)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Entries) != 2 {
+		t.Fatalf("entries = %+v", result.Entries)
+	}
+	if desk := result.Entries[0]; desk.Name != "Healthy Desk" || desk.Protocol != RDP || desk.Port != 3389 {
+		t.Fatalf("entry = %+v", desk)
+	}
+	if sshEntry := result.Entries[1]; sshEntry.Name != "Healthy SSH" || sshEntry.Protocol != SSH || sshEntry.Port != 2222 {
+		t.Fatalf("entry = %+v", sshEntry)
+	}
+	joined := strings.Join(result.Warnings, "\n")
+	if len(result.Warnings) != 2 || strings.Count(joined, "not usable") != 2 {
+		t.Fatalf("warnings = %v", result.Warnings)
+	}
+	if strings.Contains(joined, "0") {
+		t.Fatalf("a warning echoes the damaged port: %v", result.Warnings)
+	}
+}
