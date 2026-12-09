@@ -1011,3 +1011,268 @@ func TestImportingXPipeConnectionsAddsSSHAndRDPHosts(t *testing.T) {
 		t.Fatalf("desktop = %+v", desk)
 	}
 }
+
+func TestImportingRDMSessionsAddsSSHAndRDPHostsWithGroups(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rdm-export.json")
+	content := `{"Connections": [
+		{"ConnectionType": 25, "Name": "Clients"},
+		{"ConnectionType": 77, "Name": "Web", "Group": "Clients\\Acme",
+		 "Terminal": {"Host": "web.example.test", "HostPort": 2222, "Username": "deploy", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Windows", "Group": "Clients\\Acme", "Url": "win.example.test",
+		 "RDP": {"UserName": "alice", "Domain": "CORP", "Port": 3390, "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}},
+		{"ConnectionType": 2, "Name": "FTP", "Url": "ftp.example.test"}
+	]}`
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	var request app.OpenFileOptions
+	options.OpenFiles = func(asked app.OpenFileOptions) ([]string, error) {
+		request = asked
+		return []string{file}, nil
+	}
+	state := newTestState(t, options)
+	state.Click(hitImportSessions)
+	if _, texts := paintedTexts(state); !contains(texts, "Remote Desktop Manager") {
+		t.Fatal("the import chooser has no Remote Desktop Manager button")
+	}
+	state.Click(hitImportRDM)
+	if !request.AllowMultiple || !strings.Contains(request.Title, "Remote Desktop Manager") {
+		t.Fatalf("OpenFiles request = %+v", request)
+	}
+	if state.modal != modalSessionImportPreview || len(state.hosts) != 0 {
+		t.Fatalf("import applied before password consent: modal=%d hosts=%d", state.modal, len(state.hosts))
+	}
+	if state.sessionImport.eligible != 2 || state.sessionImport.conflicts != 0 {
+		t.Fatalf("eligible=%d conflicts=%d", state.sessionImport.eligible, state.sessionImport.conflicts)
+	}
+	if secrets, err := state.secrets.vault.Export(); err != nil || len(secrets) != 0 {
+		t.Fatal("the preview wrote to the vault before confirmation")
+	}
+	state.Click(hitImportSavePasswords)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
+		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+	byLabel := map[string]Host{}
+	for _, host := range state.hosts {
+		byLabel[host.Label] = host
+	}
+	web := byLabel["Web"]
+	if web.Protocol != protocolSSH || web.Group != "Clients/Acme" || web.Address != "web.example.test" || web.User != "deploy" || web.Port != 2222 {
+		t.Fatalf("SSH host = %+v", web)
+	}
+	desk := byLabel["Windows"]
+	if desk.Protocol != protocolRDP || desk.Group != "Clients/Acme" || desk.Address != "win.example.test" || desk.User != `CORP\alice` || desk.Port != 3390 {
+		t.Fatalf("RDP host = %+v", desk)
+	}
+	webName, ok := hostPasswordSecretName(web)
+	if !ok {
+		t.Fatal("the imported SSH host takes no password")
+	}
+	if value, found := vaultValue(t, state, webName); !found || value != "rdm-ssh-pass-471" {
+		t.Fatal("the RDM SSH password was not saved")
+	}
+	deskName, ok := hostPasswordSecretName(desk)
+	if !ok {
+		t.Fatal("the imported RDP host takes no password")
+	}
+	if value, found := vaultValue(t, state, deskName); !found || value != "rdm-rdp-pass-471" {
+		t.Fatal("the RDM RDP password was not saved")
+	}
+	result := state.hostImportResult
+	if !strings.Contains(result.summary, "Remote Desktop Manager") {
+		t.Fatalf("summary = %q", result.summary)
+	}
+	warnings := strings.Join(result.warnings[:result.visible], "\n")
+	if !strings.Contains(warnings, "readable passwords") {
+		t.Fatalf("warnings = %q", warnings)
+	}
+}
+
+// An SSH and an RDP session that share a name and a destination are two hosts,
+// and each keeps its own password: one may already be saved, the other is new,
+// and neither candidate may reach into the other protocol's vault entry.
+func TestImportingRDMSameEndpointHostsWithExplicitPortKeepTheirPasswordsApart(t *testing.T) {
+	// The same explicit port on both entries is the collision the protocol has
+	// to break: without it the two candidates look like one vault owner.
+	state := importRDMDuplicateWithPasswords(t, `{"Connections": [
+		{"ConnectionType": 77, "Name": "Dup", "Terminal": {"Host": "dup.example.test", "HostPort": 22, "Username": "ops", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Dup", "Url": "dup.example.test", "RDP": {"UserName": "ops", "Port": 22, "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}}
+	]}`)
+	assertRDMProtocolPasswordsOwned(t, state)
+}
+
+// The same hosts with no port named are matched through each protocol's own
+// default port, the way the plan normalizes the same entries.
+func TestImportingRDMSameEndpointHostsWithDefaultPortsKeepTheirPasswordsApart(t *testing.T) {
+	state := importRDMDuplicateWithPasswords(t, `{"Connections": [
+		{"ConnectionType": 77, "Name": "Dup", "Terminal": {"Host": "dup.example.test", "Username": "ops", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Dup", "Url": "dup.example.test", "RDP": {"UserName": "ops", "SafePassword": "ufWDIxu2RE0DCk2Z+mUi7c59DNt0JJz+"}}
+	]}`)
+	assertRDMProtocolPasswordsOwned(t, state)
+}
+
+// importRDMDuplicateWithPasswords imports content next to a saved SSH host of
+// the same name and destination, confirms the offered passwords, and returns
+// the state: both protocols keep a host.
+func importRDMDuplicateWithPasswords(t *testing.T, content string) *State {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "rdm-dup.json")
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return []string{file}, nil }
+	state := newTestState(t, options)
+	existing := Host{ID: 1, Label: "Dup", Address: "dup.example.test", User: "ops", Port: 22}
+	existing.finish()
+	state.hosts = append(state.hosts, existing)
+	state.nextHostID = 2
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	if state.modal != modalSessionImportPreview || state.sessionImport.eligible != 2 || state.sessionImport.conflicts != 0 {
+		t.Fatalf("preview modal=%d eligible=%d conflicts=%d", state.modal, state.sessionImport.eligible, state.sessionImport.conflicts)
+	}
+	state.Click(hitImportSavePasswords)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
+		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+	return state
+}
+
+func assertRDMProtocolPasswordsOwned(t *testing.T, state *State) {
+	t.Helper()
+	var sshSaved, rdpSaved Host
+	for _, host := range state.hosts {
+		if host.Protocol == protocolRDP {
+			rdpSaved = host
+		} else {
+			sshSaved = host
+		}
+	}
+	if sshName, ok := hostPasswordSecretName(sshSaved); !ok {
+		t.Fatal("the SSH host takes no password")
+	} else if value, found := vaultValue(t, state, sshName); !found || value != "rdm-ssh-pass-471" {
+		t.Fatal("the SSH host did not keep its own password")
+	}
+	if rdpName, ok := hostPasswordSecretName(rdpSaved); !ok {
+		t.Fatal("the RDP host takes no password")
+	} else if value, found := vaultValue(t, state, rdpName); !found || value != "rdm-rdp-pass-471" {
+		t.Fatal("the RDP host did not keep its own password")
+	}
+}
+
+// A Remote Desktop Manager export whose passwords cannot be read still waits at
+// the preview: the user can cancel it or import its connections alone, and
+// nothing reaches the vault unless the save-passwords choice is made.
+func TestImportingRDMSessionsWithoutReadablePasswordsShowsThePreview(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rdm-locked.json")
+	content := `{"Connections": [
+		{"ConnectionType": 77, "Name": "Legacy", "Terminal": {"Host": "legacy.example.test", "Username": "ops", "SafePassword": "!!not-base64!!"}},
+		{"ConnectionType": 1, "Name": "Desk", "Url": "desk.example.test", "RDP": {"UserName": "admin"}}
+	]}`
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return []string{file}, nil }
+	state := newTestState(t, options)
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	if state.modal != modalSessionImportPreview || len(state.hosts) != 0 {
+		t.Fatalf("an import without readable password skipped the preview: modal=%d hosts=%d", state.modal, len(state.hosts))
+	}
+	state.Click(hitImportPreviewCancel)
+	if state.modal != modalNone || len(state.hosts) != 0 {
+		t.Fatal("cancel imported hosts or secrets")
+	}
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	state.Click(hitImportConnectionsOnly)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
+		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+	result := state.hostImportResult
+	warnings := strings.Join(result.warnings[:result.visible], "\n")
+	if !strings.Contains(warnings, "cannot be read") {
+		t.Fatalf("warnings = %q", warnings)
+	}
+	for _, host := range state.hosts {
+		if name, ok := hostPasswordSecretName(host); ok {
+			if _, found := vaultValue(t, state, name); found {
+				t.Fatal("a connections-only import saved a password")
+			}
+		}
+	}
+}
+
+// Even when an import does offer readable passwords, taking the
+// connections-only choice must leave the vault untouched: only the explicit
+// save-passwords choice writes there.
+func TestImportingRDMConnectionsOnlyKeepsReadablePasswordsOutOfTheVault(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rdm-mixed.json")
+	content := `{"Connections": [
+		{"ConnectionType": 77, "Name": "Web", "Terminal": {"Host": "web.example.test", "Username": "deploy", "SafePassword": "GH5qLF8zn8TY5BesREyzAZEdad42+ERn"}},
+		{"ConnectionType": 1, "Name": "Desk", "Url": "desk.example.test", "RDP": {"UserName": "admin"}}
+	]}`
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return []string{file}, nil }
+	state := newTestState(t, options)
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	if state.modal != modalSessionImportPreview || len(state.sessionImport.passwords) != 1 {
+		t.Fatalf("modal=%d candidates=%d", state.modal, len(state.sessionImport.passwords))
+	}
+	state.Click(hitImportConnectionsOnly)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 {
+		t.Fatalf("modal=%d hosts=%d error=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+	for _, host := range state.hosts {
+		if name, ok := hostPasswordSecretName(host); ok {
+			if _, found := vaultValue(t, state, name); found {
+				t.Fatal("the connections-only choice saved an offered password")
+			}
+		}
+	}
+}
+
+// A vault that cannot answer is not the fault of an import that asks it for
+// nothing: a preview without password candidates shows no save error, can be
+// canceled, and can still import its connections alone.
+func TestImportingRDMSessionsWithoutPasswordsDoesNotBlameTheVault(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "rdm-plain.json")
+	content := `{"Connections": [
+		{"ConnectionType": 77, "Name": "Pi", "Terminal": {"Host": "pi.example.test", "Username": "ops"}},
+		{"ConnectionType": 1, "Name": "Desk", "Url": "desk.example.test", "RDP": {"UserName": "admin"}}
+	]}`
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.Keystore = &memKeys{}
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) { return []string{file}, nil }
+	state := newTestState(t, options)
+	state.secrets.vault = nil
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	if state.modal != modalSessionImportPreview || state.dialogError != "" {
+		t.Fatalf("modal=%d dialogError=%q", state.modal, state.dialogError)
+	}
+	state.Click(hitImportPreviewCancel)
+	if state.modal != modalNone || len(state.hosts) != 0 {
+		t.Fatal("cancel imported hosts or secrets")
+	}
+	state.Click(hitImportSessions)
+	state.Click(hitImportRDM)
+	state.Click(hitImportConnectionsOnly)
+	if state.modal != modalHostImportResult || len(state.hosts) != 2 || state.dialogError != "" {
+		t.Fatalf("modal=%d hosts=%d dialogError=%q", state.modal, len(state.hosts), state.dialogError)
+	}
+}

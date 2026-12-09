@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"net"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -66,6 +67,79 @@ func parseHostPaste(value string) (hostPaste, bool) {
 		result.port = uint16(number)
 	}
 	return result, true
+}
+
+// displayText is the endpoint as a person reads it: user@host:port, with the
+// port only when the endpoint named one.
+func (paste hostPaste) displayText() string {
+	address := paste.address
+	if paste.hasPort && paste.port != 0 {
+		address = net.JoinHostPort(address, strconv.Itoa(int(paste.port)))
+	}
+	if paste.user != "" {
+		address = paste.user + "@" + address
+	}
+	return address
+}
+
+// isCompleteEndpoint reports whether the paste is something a host can be made
+// from: an explicit port must be a legal one, not the placeholder a malformed
+// number leaves behind.
+func (paste hostPaste) isCompleteEndpoint() bool {
+	return !paste.hasPort || paste.port != 0
+}
+
+// endpointHost is the destination the paste names, inferred the way the host
+// form infers one from a paste (hostPasteConnection, from the fresh dialog's
+// SSH): the scheme names the protocol, a bare port names one by its number,
+// and a port left out keeps the inferred protocol's default. The account is
+// left out for Telnet, whose form does not take one from a paste.
+func (paste hostPaste) endpointHost(current hostConnectionType) Host {
+	connection := hostPasteConnection(paste, current)
+	protocol, terminal := connection.protocol(), connection.terminal()
+	port := paste.port
+	if !paste.hasPort || port == 0 {
+		port = Host{Protocol: protocol}.defaultPort()
+	}
+	user := paste.user
+	if protocol == protocolTelnet {
+		user = ""
+	}
+	return Host{Protocol: protocol, Terminal: terminal, Address: paste.address, User: user, Port: port}
+}
+
+// samePasteEndpoint reports whether the paste names the saved host, through the
+// same destination rule the rest of the workbench applies (sameEndpoint) and
+// the same target inference the form offer applies. A truly bare address — no
+// scheme, no account and no explicit port — answers a host at the destination
+// under any account: only the address itself was named, so any saved account
+// there is a connection to it. A scheme, an account or a port names the whole
+// destination, so those compare strictly.
+func samePasteEndpoint(paste hostPaste, host Host) bool {
+	candidate := paste.endpointHost(connectionSSH)
+	if paste.bareAddress() {
+		candidate.User = host.User
+	}
+	candidate.Address = canonicalEndpointAddress(candidate.Address)
+	saved := host
+	saved.Address = canonicalEndpointAddress(saved.Address)
+	return sameEndpoint(candidate, saved)
+}
+
+// bareAddress reports whether the paste names an address alone, with no scheme,
+// account or explicit port to narrow the destination.
+func (paste hostPaste) bareAddress() bool {
+	return paste.scheme == "" && paste.user == "" && !paste.hasPort
+}
+
+// canonicalEndpointAddress folds an address into the form comparisons see as
+// equal: an IPv6 address whatever of its writings it was typed in, a host name
+// case-insensitively.
+func canonicalEndpointAddress(address string) string {
+	if parsed, err := netip.ParseAddr(strings.Trim(address, "[]")); err == nil {
+		return parsed.String()
+	}
+	return strings.ToLower(address)
 }
 
 func hostPasteIPv6(value string) bool {

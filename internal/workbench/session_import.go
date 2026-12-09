@@ -19,9 +19,10 @@ import (
 )
 
 // Importing the saved sessions of PuTTY, Xshell, MobaXterm, WindTerm, Electerm,
-// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe and Tabby. The files are read by
-// internal/sessionimport; this file picks them, turns their sessions into hosts
-// and shows what came of it in the same result dialog as an OpenSSH config.
+// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby and Remote Desktop
+// Manager. The files are read by internal/sessionimport; this file picks them,
+// turns their sessions into hosts and shows what came of it in the same result
+// dialog as an OpenSSH config.
 // SecureCRT keeps its sessions as a tree of .ini files, and FinalShell,
 // Xterminal and XPipe keep their data in a folder, so they ask for a folder
 // instead of files.
@@ -50,6 +51,7 @@ var (
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
+	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
 	hitImportPreviewCancel   = tree.ID(sessionImportHits, "import-preview-cancel")
 	hitImportPreviewClose    = tree.ID(sessionImportHits, "import-preview-close")
@@ -104,6 +106,8 @@ func importClientName(client sessionimport.Client) string {
 		return "Tabby"
 	case sessionimport.WinSCP:
 		return "WinSCP"
+	case sessionimport.RDM:
+		return "Remote Desktop Manager"
 	}
 	return "MobaXterm"
 }
@@ -134,6 +138,8 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importTabby()
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
+	case hitImportRDM:
+		state.importSessions(sessionimport.RDM)
 	case hitImportGuide:
 		state.openExternal(state.messages.Tools.ImportGuideURL)
 	case hitImportSessionsCancel, hitImportSessionsClose, hitImportSessionsDismiss:
@@ -257,20 +263,29 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
 	connectionsOnly := client == sessionimport.WinSCP
-	if connectionsOnly || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
+	// A Remote Desktop Manager export that carries no readable password still
+	// goes through the preview, so the user can cancel or import its
+	// connections alone before anything is saved.
+	previewWithoutPasswords := connectionsOnly || client == sessionimport.RDM && len(passwords) == 0
+	if previewWithoutPasswords || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
 		state.sessionImport = sessionImportPreview{
 			base: state.configBase, plan: plan, summary: summary, passwords: passwords, conflicts: conflicts,
-			connectionsOnly: connectionsOnly,
+			connectionsOnly: previewWithoutPasswords,
 		}
 		if client == sessionimport.Tabby {
 			state.sessionImport.tabby = result.Entries
 			state.sessionImport.tabbyVault = tabbyVault
 		}
 		state.dialogError = ""
-		if changes, err := state.sessionImportPasswordChanges(); err != nil {
-			state.dialogError = state.hostPasswordSaveError(err)
-		} else {
-			state.sessionImport.eligible = len(changes)
+		// Only an import that has password candidates to confirm asks the vault
+		// anything here. A connections-only preview has none, and a vault that
+		// cannot answer must not be blamed for it.
+		if len(passwords) > 0 {
+			if changes, err := state.sessionImportPasswordChanges(); err != nil {
+				state.dialogError = state.hostPasswordSaveError(err)
+			} else {
+				state.sessionImport.eligible = len(changes)
+			}
 		}
 		state.modal = modalSessionImportPreview
 		return
@@ -379,6 +394,7 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportXPipe, "XPipe"},
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
+		{hitImportRDM, "Remote Desktop Manager"},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -524,23 +540,27 @@ func (state *State) declareSessionImportPreview(c ui.C) {
 func (state *State) sessionImportPasswords(result sessionimport.Result, plan hostImportPlan) ([]sessionImportPassword, int) {
 	hosts := make(map[sessionImportHostKey]Host, len(state.hosts)+len(plan.hosts))
 	for _, host := range state.hosts {
-		if host.isSSH() {
+		if host.isSSH() || host.Protocol == protocolRDP {
 			hosts[sessionImportHostKeyFor(host)] = host
 		}
 	}
 	for _, host := range plan.hosts {
-		if host.isSSH() {
+		if host.isSSH() || host.Protocol == protocolRDP {
 			hosts[sessionImportHostKeyFor(host)] = host
 		}
 	}
 	byName := make(map[string]sessionImportPassword)
 	conflicted := make(map[string]bool)
 	for _, entry := range result.Entries {
-		if entry.Protocol != sessionimport.SSH || entry.Password == "" {
+		if entry.Protocol != sessionimport.SSH && entry.Protocol != sessionimport.RDP || entry.Password == "" {
 			continue
 		}
+		protocol := protocolSSH
+		if entry.Protocol == sessionimport.RDP {
+			protocol = protocolRDP
+		}
 		host, ok := hosts[sessionImportHostKeyFor(Host{
-			Label: entry.Name, Address: entry.Host, User: entry.User, Port: uint16(entry.Port),
+			Label: entry.Name, Address: entry.Host, User: entry.User, Port: uint16(entry.Port), Protocol: protocol,
 		})]
 		if !ok {
 			continue
@@ -563,20 +583,31 @@ func (state *State) sessionImportPasswords(result sessionimport.Result, plan hos
 	return passwords, len(conflicted)
 }
 
-// sessionImportHostKey is the identity of an imported SSH host as the user sees
-// it: its name and destination. Two sessions at one address with different
-// names are different hosts, and each keeps its own password.
+// sessionImportHostKey is the identity of an imported host that takes a
+// password as the user sees it: its protocol, name and destination. Two
+// sessions at one address with different names are different hosts, and an SSH
+// and an RDP host that even share a name and destination keep their own
+// passwords: neither may reach into the other's vault entry.
 type sessionImportHostKey struct {
 	label      string
+	protocol   hostProtocol
 	connection hostConnection
 	terminal   hostTerminal
 	viaSSH     bool
 }
 
+// sessionImportHostKeyFor reads a host's import identity. A port the file did
+// not name reads as the protocol's default here, the way the plan normalizes
+// the same entry, so an entry and the host it became still match.
 func sessionImportHostKeyFor(host Host) sessionImportHostKey {
+	port := host.Port
+	if port == 0 {
+		port = host.defaultPort()
+	}
 	return sessionImportHostKey{
 		label:      strings.ToLower(strings.TrimSpace(host.Label)),
-		connection: connectionKey(host.Address, host.User, host.Port),
+		protocol:   host.Protocol,
+		connection: hostConnection{address: host.Address, user: host.User, port: port},
 		terminal:   host.Terminal,
 		viaSSH:     host.ViaSSH,
 	}

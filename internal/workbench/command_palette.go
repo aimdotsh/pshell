@@ -18,6 +18,9 @@ var (
 	hitCommandPaletteDismiss = tree.ID(commandPaletteHits, "command-palette-dismiss")
 	hitCommandPaletteClose   = tree.ID(commandPaletteHits, "command-palette-close")
 	hitCommandPaletteSearch  = tree.ID(commandPaletteHits, "command-palette-search")
+	// hitCommandPaletteNewHost is the entry a typed endpoint that is not saved
+	// stands for: it opens the New Host form with the endpoint filled in.
+	hitCommandPaletteNewHost = tree.ID(commandPaletteHits, "command-palette-new-host")
 	hitCommandPaletteItems   = tree.Sub(commandPaletteHits, tree.Name("command-palette-items"))
 	// The group headings of the new-tab picker are places too: the pointer over
 	// one shows no choice lit, and a press on one chooses nothing.
@@ -68,6 +71,10 @@ type commandPalette struct {
 	// long as the saved snippets or hosts costs nothing once it is closed.
 	entries []commandPaletteEntry
 	visible []int
+	// baseEntries is how many entries the last rebuild laid out. A search may
+	// append a row of its own (the New Host row a typed endpoint offers); the
+	// next search drops it again before filtering, so the list never grows.
+	baseEntries int
 	// selected is a logical row in visible; scroll is the pixel offset the
 	// rows are shown at, and scrollState the page scroll area that holds it.
 	selected    int
@@ -227,6 +234,17 @@ func (state *State) rebuildCommandPalette() {
 		session := &state.sessions[index]
 		palette.add(fmt.Sprintf(messages.CommandSwitchSessionFmt, session.Title), hitCommandSessionList.At(int(session.ID)))
 	}
+	// A saved host is reachable from the palette by the same search that finds
+	// it in the new-tab picker, and choosing it connects a tab. The rows follow
+	// every command — the pane and tool commands above, and the session
+	// switching just above this loop — and stay out of the unfiltered list, so
+	// a host whose name shares words with a command never takes that command's
+	// Enter away.
+	for index := range state.hosts {
+		host := &state.hosts[index]
+		palette.addSearchOnly(host.Label, state.sessionAddress(*host), hitConnectPickList.At(int(host.ID)))
+	}
+	palette.baseEntries = len(palette.entries)
 	palette.rawQuery = ""
 	palette.query = ""
 	palette.filtered = false
@@ -240,6 +258,14 @@ func (palette *commandPalette) add(label string, target gfx.ID) {
 func (palette *commandPalette) addDetailed(label, detail string, target gfx.ID) {
 	palette.entries = append(palette.entries, commandPaletteEntry{
 		label: label, detail: detail, search: strings.ToLower(label + " " + detail), target: target,
+	})
+}
+
+// addSearchOnly adds a row that a search finds but the unfiltered list leaves
+// out, as a saved host is: a result of a search, not a command.
+func (palette *commandPalette) addSearchOnly(label, detail string, target gfx.ID) {
+	palette.entries = append(palette.entries, commandPaletteEntry{
+		label: label, detail: detail, search: strings.ToLower(label + " " + detail), target: target, searchOnly: true,
 	})
 }
 
@@ -272,6 +298,12 @@ func (state *State) refreshCommandPalette() {
 	if palette.connect {
 		keywords = strings.Fields(query)
 	}
+	general := !palette.connect && !palette.snippets
+	if general && palette.baseEntries > 0 && palette.baseEntries <= len(palette.entries) {
+		// Drop the row a previous search appended, so filtering never sees it
+		// and the list does not grow with every keystroke.
+		palette.entries = palette.entries[:palette.baseEntries]
+	}
 	palette.rawQuery = rawQuery
 	palette.query = query
 	palette.filtered = true
@@ -301,11 +333,99 @@ func (state *State) refreshCommandPalette() {
 		}
 		palette.visible = append(palette.visible, index)
 	}
+	if general {
+		state.arrangeCommandPaletteEndpoint(palette, rawQuery)
+	}
 	palette.selected = max(palette.choiceAt(0, 1), 0)
 	palette.scroll = 0
 	if palette.scrollState != nil {
 		palette.scrollState.ScrollTo(0)
 	}
+}
+
+// arrangeCommandPaletteEndpoint reads a typed endpoint or a typed host name
+// into the results. The commands the search kept stay first and keep their
+// Enter. Then the hosts the query names exactly — a saved host whose label is
+// the query, or every saved configuration whose destination the endpoint names
+// (a writing the substring search cannot see) — then the row that opens the
+// prefilled New Host form when the endpoint is saved nowhere and no command
+// answered the query, and last the hosts its text alone happened to match. One
+// index of the host rows and one pass over the catalog group these, so the cost
+// grows with the rows rather than with the matches.
+func (state *State) arrangeCommandPaletteEndpoint(palette *commandPalette, rawQuery string) {
+	endpoint, ok := commandPaletteNewHostEndpoint(rawQuery)
+	if !ok {
+		return
+	}
+	hostRow := make(map[gfx.ID]int, len(state.hosts))
+	for index := range palette.entries {
+		if target := palette.entries[index].target; target.Scope() == hitConnectPickList {
+			hostRow[target] = index
+		}
+	}
+	commandRows, textRows := make([]int, 0, len(palette.visible)), make([]int, 0, len(palette.visible))
+	for _, index := range palette.visible {
+		if palette.entries[index].target.Scope() == hitConnectPickList {
+			textRows = append(textRows, index)
+		} else {
+			commandRows = append(commandRows, index)
+		}
+	}
+	exactRows := make([]int, 0, len(state.hosts))
+	exactRow := make(map[int]struct{}, len(state.hosts))
+	exactEndpoint := false
+	for index := range state.hosts {
+		host := state.hosts[index]
+		byEndpoint := samePasteEndpoint(endpoint, host)
+		if !byEndpoint && !strings.EqualFold(strings.TrimSpace(host.Label), rawQuery) {
+			continue
+		}
+		exactEndpoint = exactEndpoint || byEndpoint
+		row, listed := hostRow[hitConnectPickList.At(int(host.ID))]
+		if !listed {
+			continue
+		}
+		exactRows = append(exactRows, row)
+		exactRow[row] = struct{}{}
+	}
+	if len(commandRows) != 0 && !exactEndpoint {
+		// A command the query fits keeps its Enter: the host rows already
+		// follow it, and no form is offered beside it.
+		return
+	}
+	prefill := -1
+	if !exactEndpoint && len(commandRows) == 0 {
+		// The endpoint is saved nowhere. Its form is the answer: below the hosts
+		// the query names exactly, and above the hosts the text alone matched.
+		palette.entries = append(palette.entries, commandPaletteEntry{
+			label:  fmt.Sprintf(state.messages.NewHostFromFmt, endpoint.displayText()),
+			target: hitCommandPaletteNewHost,
+		})
+		prefill = len(palette.entries) - 1
+	}
+	palette.visible = append(palette.visible[:0], commandRows...)
+	palette.visible = append(palette.visible, exactRows...)
+	if prefill >= 0 {
+		palette.visible = append(palette.visible, prefill)
+	}
+	for _, index := range textRows {
+		if _, exact := exactRow[index]; exact {
+			continue
+		}
+		palette.visible = append(palette.visible, index)
+	}
+}
+
+// commandPaletteNewHostEndpoint reads the search as an endpoint a host could be
+// made from. A command word can also be a legal single-label hostname; that
+// ambiguity is settled by the results, not here: a query a command answers
+// never gains a New Host row.
+func commandPaletteNewHostEndpoint(rawQuery string) (hostPaste, bool) {
+	endpoint, ok := parseHostPaste(rawQuery)
+	if !ok || !endpoint.isCompleteEndpoint() {
+		return hostPaste{}, false
+	}
+	return endpoint, true
 }
 
 // choiceAt returns the first choice from index and in direction, stepping over
@@ -415,6 +535,10 @@ func (state *State) executeCommandPalette(visible int) {
 		return
 	}
 	target := palette.entries[palette.visible[visible]].target
+	if target == hitCommandPaletteNewHost {
+		state.openNewHostFromCommandPalette(palette.rawQuery)
+		return
+	}
 	if target.IsZero() {
 		return
 	}
@@ -425,6 +549,19 @@ func (state *State) executeCommandPalette(visible int) {
 	if state.modal == modalNone && state.terminalPage() && state.pendingFocus.IsZero() {
 		state.returnKeyboardToTerminal()
 	}
+}
+
+// openNewHostFromCommandPalette closes the palette and shows the New Host form
+// filled with the endpoint that was typed. The user reviews and saves it; the
+// palette never dials an unsaved address by itself.
+func (state *State) openNewHostFromCommandPalette(rawQuery string) {
+	endpoint, ok := commandPaletteNewHostEndpoint(rawQuery)
+	if !ok {
+		return
+	}
+	state.closeCommandPalette()
+	state.openHostDialog()
+	state.applyHostPaste(endpoint)
 }
 
 func (state *State) commandPalettePointer(event gfx.PointerEvent) (gfx.EventResult, bool) {

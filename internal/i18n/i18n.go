@@ -517,6 +517,7 @@ type Messages struct {
 
 	// Toolbar and host table.
 	NewHost          string
+	NewHostFromFmt   string
 	NewGroup         string
 	EditHost         string
 	CopyHost         string

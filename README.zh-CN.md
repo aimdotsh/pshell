@@ -45,7 +45,7 @@ viva package --format app,dmg
 
 ## 导入会话
 
-在左侧「主机」栏点击 **导入**，即可在纯本地离线环境下直接解析并迁移来自 OpenSSH (`~/.ssh/config`)、Xshell、SecureCRT、FinalShell、Termius、Royal TSX、WindTerm、Tabby、MobaXterm 或标准 `.rdp` 配置文件的主机连接配置。
+在左侧「主机」栏点击 **导入**，即可在纯本地离线环境下直接解析并迁移来自 OpenSSH (`~/.ssh/config`)、Xshell、SecureCRT、FinalShell、Termius、Royal TSX、WindTerm、Tabby、MobaXterm、Devolutions Remote Desktop Manager JSON 导出（仅 SSH Shell 与 RDP 会话）或标准 `.rdp` 配置文件的主机连接配置。
 
 ## 免责声明
 
