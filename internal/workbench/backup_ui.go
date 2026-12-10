@@ -37,13 +37,15 @@ const (
 	legacyBackupSecret  = "backup:password"
 )
 
-// excludedFromBackup says whether a saved secret stays out of backups: credentials used by older versions to connect to backup services.
+// excludedFromBackup says whether a saved secret stays out of backups:
+// credentials used by older versions to connect to backup services, and the
+// client credential of a local proxy, which is private to this computer.
 func excludedFromBackup(name string) bool {
 	switch name {
 	case legacyWebDAVSecret, "s3:secret", "gist:token", "gitee:token", legacyBackupSecret:
 		return true
 	}
-	return false
+	return isForwardProxySecret(name)
 }
 
 // backupDocument gathers what a file backup holds: shared records, device-local

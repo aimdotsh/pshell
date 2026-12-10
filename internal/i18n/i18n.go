@@ -1108,6 +1108,22 @@ type Messages struct {
 	ErrForwardEditMissing         string
 	ErrForwardHostMissing         string
 
+	// Local proxy authentication and destination allowlist.
+	ForwardFieldProxyUser           string
+	ForwardFieldProxyPassword       string
+	ForwardFieldProxyAllow          string
+	ForwardProxyAllowPlaceholder    string
+	ForwardProxyPolicyMissing       string
+	ErrForwardProxyUserRequired     string
+	ErrForwardProxyPasswordRequired string
+	ErrForwardProxyAllowRequired    string
+	ErrForwardProxyAllowFmt         string
+	ErrForwardProxyVaultFmt         string
+	ErrForwardProxyUserTooLongFmt   string
+	ErrForwardProxySecretTooLongFmt string
+	ErrForwardProxyUserColon        string
+	ErrForwardProxyHeaderFmt        string
+
 	// SSH jump-host routing.
 	ProxyTitle                       string
 	ProxyDescription                 string

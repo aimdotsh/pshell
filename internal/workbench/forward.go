@@ -4,6 +4,10 @@ package workbench
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -16,6 +20,7 @@ import (
 	"pshell/internal/i18n"
 	"pshell/internal/portforward"
 	"pshell/internal/sshconn"
+	"pshell/internal/vault"
 )
 
 // defaultForwardBindAddress keeps a newly created forward private to this
@@ -49,6 +54,12 @@ type forwardRecord struct {
 	// empty means defaultRelayCommand.
 	ViaShell bool
 	Relay    string
+	// AuthUser, AuthSecret and AllowTargets are the dynamic proxy's client
+	// login and destination allowlist. The secret itself is never here:
+	// AuthSecret names its vault entry. They are empty for every other mode.
+	AuthUser     string
+	AuthSecret   string
+	AllowTargets []string
 
 	runner        *portforward.Forward
 	runnerVersion uint64
@@ -342,8 +353,16 @@ type forwardEditor struct {
 	autoStart bool
 	viaShell  bool
 	relay     text.Editor
-	editing   bool
-	forwardID uint32
+	// authUser, authPassword and allowTargets configure a dynamic proxy. The
+	// saved secret is not shown: authSecret is its vault name, and an empty
+	// secret field on an edit keeps whatever that entry holds.
+	authUser        text.Editor
+	authPassword    text.Editor
+	allowTargets    text.Editor
+	authSecret      string
+	authSecretSaved bool
+	editing         bool
+	forwardID       uint32
 	// dialogBody is where the dialog body laid out the controls painted by hand.
 	dialogBody forwardDialogBody
 	// The dialog's text fields are page fields, indexed by forwardField: a labelled row and a
@@ -370,6 +389,9 @@ const (
 	forwardFieldDestinationHost
 	forwardFieldDestinationPort
 	forwardFieldRelay
+	forwardFieldAuthUser
+	forwardFieldAuthPassword
+	forwardFieldAllowTargets
 	forwardFieldCount
 )
 
@@ -385,6 +407,12 @@ func (editor *forwardEditor) field(field forwardField) *text.Editor {
 		return &editor.destinationHost
 	case forwardFieldRelay:
 		return &editor.relay
+	case forwardFieldAuthUser:
+		return &editor.authUser
+	case forwardFieldAuthPassword:
+		return &editor.authPassword
+	case forwardFieldAllowTargets:
+		return &editor.allowTargets
 	default:
 		return &editor.destinationPort
 	}
@@ -413,6 +441,7 @@ func (editor *forwardEditor) load(forward forwardRecord, hostID uint32) {
 		resume:     forward.Resume,
 		autoStart:  forward.AutoStart,
 		viaShell:   forward.ViaShell,
+		authSecret: forward.AuthSecret,
 		editing:    true,
 		forwardID:  forward.ID,
 	}
@@ -429,6 +458,8 @@ func (editor *forwardEditor) load(forward forwardRecord, hostID uint32) {
 		editor.destinationPort.Insert(strconv.Itoa(int(forward.DestinationPort)))
 	}
 	editor.relay.Insert(forward.relayCommand())
+	editor.authUser.Insert(forward.AuthUser)
+	editor.allowTargets.Insert(strings.Join(forward.AllowTargets, ", "))
 }
 
 func (editor *forwardEditor) usesClientDestination() bool {
@@ -482,6 +513,88 @@ func (editor *forwardEditor) bindExposed() bool {
 	return ip != nil && !ip.IsLoopback()
 }
 
+// splitForwardAllowTargets turns the dialog's comma- or line-separated targets
+// into the entries a proxy policy takes.
+func splitForwardAllowTargets(value string) []string {
+	fields := strings.FieldsFunc(value, func(character rune) bool {
+		return character == ',' || character == '\n' || character == '\r'
+	})
+	targets := make([]string, 0, len(fields))
+	for _, field := range fields {
+		if target := strings.TrimSpace(field); target != "" {
+			targets = append(targets, target)
+		}
+	}
+	return targets
+}
+
+// forwardProxyCredentialError says which field holds a credential the mode's
+// protocol cannot carry: a SOCKS5 client counts the user name and the secret in
+// one byte, and an HTTP Basic client sends the user name before the first
+// colon, so a name with a colon in it can never match.
+func (state *State) forwardProxyCredentialError(mode portforward.Mode, user, credential string) string {
+	switch mode {
+	case portforward.ModeSOCKS5:
+		limit := portforward.Socks5CredentialLimit()
+		if len(user) > limit {
+			return fmt.Sprintf(state.messages.ErrForwardProxyUserTooLongFmt, limit)
+		}
+		if len(credential) > limit {
+			return fmt.Sprintf(state.messages.ErrForwardProxySecretTooLongFmt, limit)
+		}
+	case portforward.ModeHTTPConnect:
+		if strings.Contains(user, ":") {
+			return state.messages.ErrForwardProxyUserColon
+		}
+		encoded := base64.StdEncoding.EncodedLen(len(user) + 1 + len(credential))
+		if limit := portforward.HTTPConnectCredentialLimit(); encoded > limit {
+			return fmt.Sprintf(state.messages.ErrForwardProxyHeaderFmt, limit)
+		}
+	}
+	return ""
+}
+
+// proxyPolicyError checks the dynamic proxy's login and allowlist with the same
+// parser that Start uses, so the dialog cannot save a rule that cannot start.
+// A blank secret field stands for the saved credential, so the saved value is
+// what gets checked: a rule kept across a switch of protocol has to survive the
+// new protocol's limits too.
+func (editor *forwardEditor) proxyPolicyError(state *State) string {
+	user := strings.TrimSpace(editor.authUser.String())
+	if user == "" {
+		return state.messages.ErrForwardProxyUserRequired
+	}
+	targets := splitForwardAllowTargets(editor.allowTargets.String())
+	if len(targets) == 0 {
+		return state.messages.ErrForwardProxyAllowRequired
+	}
+	credential := editor.authPassword.String()
+	if credential == "" {
+		if !(editor.authSecret != "" && editor.authSecretSaved) {
+			return state.messages.ErrForwardProxyPasswordRequired
+		}
+		vaultFile := state.secrets.vault
+		if vaultFile == nil {
+			return fmt.Sprintf(state.messages.ErrForwardProxyVaultFmt, state.messages.VaultUnavailable)
+		}
+		value, found, err := vaultFile.Get(forwardProxySecretName(editor.authSecret))
+		if err != nil {
+			return fmt.Sprintf(state.messages.ErrForwardProxyVaultFmt, state.vaultErrorText(err))
+		}
+		if !found {
+			return state.messages.ErrForwardProxyPasswordRequired
+		}
+		credential = value
+	}
+	if message := state.forwardProxyCredentialError(editor.mode, user, credential); message != "" {
+		return message
+	}
+	if err := portforward.ValidatePolicy(editor.mode, &portforward.Policy{Username: user, Password: credential, AllowTargets: targets}); err != nil {
+		return fmt.Sprintf(state.messages.ErrForwardProxyAllowFmt, err.Error())
+	}
+	return ""
+}
+
 func (editor *forwardEditor) validate(state *State) string {
 	if editor.value(forwardFieldLabel) == "" {
 		return state.messages.ErrForwardNameRequired
@@ -497,6 +610,11 @@ func (editor *forwardEditor) validate(state *State) string {
 	}
 	if editor.usesClientDestination() && editor.bindExposed() {
 		return state.messages.ErrForwardProxyBind
+	}
+	if editor.usesClientDestination() {
+		if message := editor.proxyPolicyError(state); message != "" {
+			return message
+		}
 	}
 	if _, ok := editor.port(forwardFieldLocalPort); !ok {
 		return state.messages.ErrForwardPortInvalid
@@ -539,7 +657,11 @@ func (editor *forwardEditor) record(id uint32, host Host) forwardRecord {
 	if editor.viaShell && modeUsesServerDestination(editor.mode) {
 		forward.ViaShell, forward.Relay = true, editor.relayCommand()
 	}
-	if !editor.usesClientDestination() {
+	if editor.usesClientDestination() {
+		forward.AuthUser = strings.TrimSpace(editor.authUser.String())
+		forward.AuthSecret = editor.authSecret
+		forward.AllowTargets = splitForwardAllowTargets(editor.allowTargets.String())
+	} else {
 		forward.DestinationHost = editor.value(forwardFieldDestinationHost)
 		forward.DestinationPort, _ = editor.port(forwardFieldDestinationPort)
 	}
@@ -606,6 +728,9 @@ func (state *State) openEditForwardID(id uint32) {
 		hostID = host.ID
 	}
 	state.forwardEditor.load(forward, hostID)
+	if forward.AuthSecret != "" {
+		state.forwardEditor.authSecretSaved = state.forwardProxySecretExists(forward.AuthSecret)
+	}
 	state.forwardDialogError = ""
 	state.modal = modalNewForward
 }
@@ -626,64 +751,235 @@ func (state *State) clickForwardDialog(id gfx.ID) {
 	}
 }
 
+// forwardProxySecretName is where a dynamic proxy's client secret is kept in
+// the vault. The id is random and travels with the record, so the secret is
+// never written to the settings file or an export.
+func forwardProxySecretName(secretID string) string { return "forward:" + secretID + ":proxy" }
+
+// isForwardProxySecret reports whether a vault name holds a local proxy's
+// client credential. Such a secret stays out of a whole-machine backup.
+func isForwardProxySecret(name string) bool {
+	return strings.HasPrefix(name, "forward:") && strings.HasSuffix(name, ":proxy")
+}
+
+func freshForwardSecretID() string {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		panic("workbench: no randomness for a forward secret id: " + err.Error())
+	}
+	return "fwd_" + hex.EncodeToString(random[:])
+}
+
+func (state *State) forwardProxySecretExists(secretID string) bool {
+	if secretID == "" || state.secrets.vault == nil {
+		return false
+	}
+	_, found, err := state.secrets.vault.Get(forwardProxySecretName(secretID))
+	return err == nil && found
+}
+
+// forwardProxyPolicy reads a dynamic forward's saved credentials and builds the
+// policy Start requires. A rule saved before this hardening has none, so its
+// message tells the user what to edit rather than starting an unauthenticated
+// listener.
+func (state *State) forwardProxyPolicy(forward forwardRecord) (*portforward.Policy, error) {
+	if forward.AuthUser == "" || forward.AuthSecret == "" || len(forward.AllowTargets) == 0 {
+		return nil, errors.New(state.messages.ForwardProxyPolicyMissing)
+	}
+	vaultFile := state.secrets.vault
+	if vaultFile == nil {
+		return nil, fmt.Errorf(state.messages.ErrForwardProxyVaultFmt, state.messages.VaultUnavailable)
+	}
+	value, found, err := vaultFile.Get(forwardProxySecretName(forward.AuthSecret))
+	if err != nil {
+		return nil, fmt.Errorf(state.messages.ErrForwardProxyVaultFmt, state.vaultErrorText(err))
+	}
+	if !found {
+		return nil, errors.New(state.messages.ForwardProxyPolicyMissing)
+	}
+	if message := state.forwardProxyCredentialError(forward.Mode, forward.AuthUser, value); message != "" {
+		return nil, errors.New(message)
+	}
+	return &portforward.Policy{Username: forward.AuthUser, Password: value, AllowTargets: forward.AllowTargets}, nil
+}
+
+// applyForwardVaultChanges commits secret changes and the configuration write
+// as one unit. A failed configuration write rolls the vault back, so a rule
+// whose record stayed behind still has the credential it refers to.
+func (state *State) applyForwardVaultChanges(changes []vault.Change, commit func() error) error {
+	if len(changes) == 0 {
+		return commit()
+	}
+	vaultFile := state.secrets.vault
+	if vaultFile == nil {
+		return errors.New(state.messages.VaultUnavailable)
+	}
+	if err := vaultFile.Prepare(); err != nil {
+		return err
+	}
+	return vaultFile.ApplyWithCommit(changes, commit)
+}
+
+// persistForwardChange writes a forward change to the store and refuses to
+// swallow a conflict. The ordinary save lets another window's records win and
+// reports success; that would leave a vault entry beside records it was not
+// committed with, so a forward commit wants the conflict back.
+func (state *State) persistForwardChange() error {
+	return state.persistSnapshot(false)
+}
+
+// notifyForwardChange tells the other windows that a forward record changed, so
+// each of them stops a listener the change no longer describes. It runs after
+// the vault transaction has closed: the windows it wakes read the shared vault
+// too, and reading it while the transaction still holds it would deadlock.
+func (state *State) notifyForwardChange() {
+	if state.options.Group != nil && state.configBase.stored {
+		state.options.Group.settingsChanged(state)
+	}
+}
+
+// forwardCommitError is what the dialog reports when the vault and the
+// configuration could not agree: the write's own words, and — when the vault
+// could not roll back — the vault's diagnosis beside them, never one hiding
+// the other.
+func (state *State) forwardCommitError(commitErr string, err error) string {
+	vaultText := fmt.Sprintf(state.messages.ErrForwardProxyVaultFmt, state.vaultErrorText(err))
+	if commitErr == "" {
+		return vaultText
+	}
+	return errors.Join(errors.New(commitErr), errors.New(vaultText)).Error()
+}
+
 func (state *State) submitForwardDialog() {
-	if state.forwardDialogError = state.forwardEditor.validate(state); state.forwardDialogError != "" {
+	editor := &state.forwardEditor
+	if state.forwardDialogError = editor.validate(state); state.forwardDialogError != "" {
 		return
 	}
-	host, _ := state.hostByID(state.forwardEditor.hostID)
-	if state.forwardEditor.editing {
-		for index := range state.forwards {
-			if state.forwards[index].ID != state.forwardEditor.forwardID {
-				continue
-			}
-			f := &state.forwards[index]
-			tunnelID := f.sessionID
-			f.stop()
-			localPort, _ := state.forwardEditor.port(forwardFieldLocalPort)
-			f.Label = state.forwardEditor.value(forwardFieldLabel)
-			f.Mode = state.forwardEditor.mode
-			f.HostLabel = host.Label
-			f.HostAddress = host.Address
-			f.HostUser = host.User
-			f.HostPort = host.Port
-			f.BindAddress = bindAddressForSave(state.forwardEditor.bindHost())
-			f.LocalPort = localPort
-			f.Resume = state.forwardEditor.resume
-			f.AutoStart = state.forwardEditor.autoStart
-			f.ViaShell, f.Relay = false, ""
-			if state.forwardEditor.viaShell && modeUsesServerDestination(state.forwardEditor.mode) {
-				f.ViaShell, f.Relay = true, state.forwardEditor.relayCommand()
-			}
-			f.lastError = ""
-			if !state.forwardEditor.usesClientDestination() {
-				f.DestinationHost = state.forwardEditor.value(forwardFieldDestinationHost)
-				f.DestinationPort, _ = state.forwardEditor.port(forwardFieldDestinationPort)
-			} else {
-				f.DestinationHost = ""
-				f.DestinationPort = 0
-			}
-			f.refresh(state.messages, state.forwardHostAvailable(*f))
-			state.releaseForwardTunnel(tunnelID)
-			state.syncLinkWatch()
-			state.status = state.messages.ForwardUpdated + f.Label
-			state.closeForwardDialog()
-			state.save()
+	host, _ := state.hostByID(editor.hostID)
+	dynamic := editor.usesClientDestination()
+	typedSecret := ""
+	if dynamic {
+		typedSecret = editor.authPassword.String()
+	}
+	if editor.editing {
+		index := slices.IndexFunc(state.forwards, func(forward forwardRecord) bool {
+			return forward.ID == editor.forwardID
+		})
+		if index < 0 {
+			// The forward this dialog was opened on is gone: saving must not
+			// quietly become a second copy of it under a new number.
+			state.forwardDialogError = state.messages.ErrForwardEditMissing
 			return
 		}
-		// The forward this dialog was opened on is gone: saving must not quietly
-		// become a second copy of it under a new number.
-		state.forwardDialogError = state.messages.ErrForwardEditMissing
+		previous := state.forwards[index]
+		updated := previous
+		updated.Label = editor.value(forwardFieldLabel)
+		updated.Mode = editor.mode
+		updated.HostLabel = host.Label
+		updated.HostAddress = host.Address
+		updated.HostUser = host.User
+		updated.HostPort = host.Port
+		updated.BindAddress = bindAddressForSave(editor.bindHost())
+		updated.LocalPort, _ = editor.port(forwardFieldLocalPort)
+		updated.Resume = editor.resume
+		updated.AutoStart = editor.autoStart
+		updated.ViaShell, updated.Relay = false, ""
+		if editor.viaShell && modeUsesServerDestination(editor.mode) {
+			updated.ViaShell, updated.Relay = true, editor.relayCommand()
+		}
+		updated.lastError = ""
+		if dynamic {
+			updated.AuthUser = strings.TrimSpace(editor.authUser.String())
+			updated.AllowTargets = splitForwardAllowTargets(editor.allowTargets.String())
+			updated.DestinationHost, updated.DestinationPort = "", 0
+			switch {
+			case typedSecret != "":
+				// A rotated credential takes a fresh name. The configuration
+				// change is what tells every window to stop the listener still
+				// running with the old secret compiled into its policy; reusing
+				// the name would leave no difference to broadcast.
+				updated.AuthSecret = freshForwardSecretID()
+				editor.authSecret = updated.AuthSecret
+			case updated.AuthSecret != "" && editor.authSecretSaved:
+				// Keep the saved secret the blank field stands for.
+			default:
+				state.forwardDialogError = state.messages.ErrForwardProxyPasswordRequired
+				return
+			}
+		} else {
+			updated.AuthUser, updated.AuthSecret, updated.AllowTargets = "", "", nil
+			updated.DestinationHost = editor.value(forwardFieldDestinationHost)
+			updated.DestinationPort, _ = editor.port(forwardFieldDestinationPort)
+		}
+		var changes []vault.Change
+		if dynamic && typedSecret != "" {
+			changes = append(changes, vault.Change{Name: forwardProxySecretName(updated.AuthSecret), Value: typedSecret})
+		}
+		if previous.AuthSecret != "" && previous.AuthSecret != updated.AuthSecret {
+			changes = append(changes, vault.Change{Name: forwardProxySecretName(previous.AuthSecret), Delete: true})
+		}
+		commitErr := ""
+		commit := func() error {
+			state.forwards[index] = updated
+			if err := state.persistForwardChange(); err != nil {
+				// The rule, its credential and its running listener stay as
+				// they were.
+				state.forwards[index] = previous
+				commitErr = fmt.Sprintf(state.messages.StatusSaveFailedFmt, err)
+				return err
+			}
+			// The configuration is committed: now the running state follows it.
+			state.forwards[index].stop()
+			state.releaseForwardTunnel(previous.sessionID)
+			state.syncLinkWatch()
+			state.status = state.messages.ForwardUpdated + state.forwards[index].Label
+			return nil
+		}
+		if err := state.applyForwardVaultChanges(changes, commit); err != nil {
+			state.forwardDialogError = state.forwardCommitError(commitErr, err)
+			return
+		}
+		state.notifyForwardChange()
+		state.closeForwardDialog()
 		return
 	}
-	forward := state.forwardEditor.record(state.nextForwardID, host)
+	forward := editor.record(state.nextForwardID, host)
+	var changes []vault.Change
+	if dynamic {
+		if typedSecret == "" {
+			state.forwardDialogError = state.messages.ErrForwardProxyPasswordRequired
+			return
+		}
+		if forward.AuthSecret == "" {
+			forward.AuthSecret = freshForwardSecretID()
+			editor.authSecret = forward.AuthSecret
+		}
+		changes = append(changes, vault.Change{Name: forwardProxySecretName(forward.AuthSecret), Value: typedSecret})
+	}
 	forward.refresh(state.messages, true)
-	state.forwards = append(state.forwards, forward)
-	state.selectedForwardID = forward.ID
-	state.nextForwardID++
-	state.refreshForwardCount()
-	state.status = state.messages.ForwardAdded + forward.Label
+	previousSelected, previousNext := state.selectedForwardID, state.nextForwardID
+	commitErr := ""
+	commit := func() error {
+		state.forwards = append(state.forwards, forward)
+		state.selectedForwardID = forward.ID
+		state.nextForwardID++
+		state.refreshForwardCount()
+		state.status = state.messages.ForwardAdded + forward.Label
+		if err := state.persistForwardChange(); err != nil {
+			state.forwards = state.forwards[:len(state.forwards)-1]
+			state.selectedForwardID, state.nextForwardID = previousSelected, previousNext
+			state.refreshForwardCount()
+			commitErr = fmt.Sprintf(state.messages.StatusSaveFailedFmt, err)
+			return err
+		}
+		return nil
+	}
+	if err := state.applyForwardVaultChanges(changes, commit); err != nil {
+		state.forwardDialogError = state.forwardCommitError(commitErr, err)
+		return
+	}
+	state.notifyForwardChange()
 	state.closeForwardDialog()
-	state.save()
 }
 
 func (state *State) closeForwardDialog() {
@@ -730,14 +1026,27 @@ func (state *State) selectForward(id uint32) {
 // removeForwardByID removes a forward from the list. A forward that is not the
 // selected one leaves the selection where it is.
 func (state *State) removeForwardByID(id uint32) {
-	for index := range state.forwards {
-		if state.forwards[index].ID != id {
-			continue
-		}
-		removed := state.forwards[index]
-		state.forwards[index].stop()
+	index := slices.IndexFunc(state.forwards, func(forward forwardRecord) bool { return forward.ID == id })
+	if index < 0 {
+		return
+	}
+	removed := state.forwards[index]
+	var changes []vault.Change
+	if removed.AuthSecret != "" {
+		changes = append(changes, vault.Change{Name: forwardProxySecretName(removed.AuthSecret), Delete: true})
+	}
+	tunnelID := removed.sessionID
+	commit := func() error {
+		// The list loses the record before it is written: a snapshot that still
+		// holds it would have nothing to commit. The listener and its tunnel
+		// keep running until the write is in.
 		state.forwards = slices.Delete(state.forwards, index, index+1)
-		state.releaseForwardTunnel(removed.sessionID)
+		if err := state.persistForwardChange(); err != nil {
+			state.forwards = slices.Insert(state.forwards, index, removed)
+			return err
+		}
+		removed.stop()
+		state.releaseForwardTunnel(tunnelID)
 		state.syncLinkWatch()
 		if state.selectedForwardID == removed.ID {
 			state.selectedForwardID = 0
@@ -747,9 +1056,14 @@ func (state *State) removeForwardByID(id uint32) {
 		}
 		state.refreshForwardCount()
 		state.status = state.messages.ForwardRemoved + removed.Label
-		state.save()
+		return nil
+	}
+	if err := state.applyForwardVaultChanges(changes, commit); err != nil {
+		// The credential stays in the vault while the rule stays in the list.
+		state.status = fmt.Sprintf(state.messages.StatusSaveFailedFmt, err)
 		return
 	}
+	state.notifyForwardChange()
 }
 
 // toggleForwardByID starts the forward if it is stopped, and stops it if it
@@ -886,14 +1200,23 @@ func (state *State) startForward(forward *forwardRecord, session *Session) {
 			return session.conn.DialShellContext(ctx, command, address)
 		}
 	}
-	runner, err := portforward.Start(portforward.Config{
+	config := portforward.Config{
 		ListenAddress:    forward.listenAddress(),
 		Destination:      forward.destination(),
 		Mode:             forward.Mode,
 		AllowNonLoopback: forward.Mode == portforward.ModeLocal,
 		Dial:             dial,
 		Notify:           state.options.Invalidate,
-	})
+	}
+	if forward.Mode == portforward.ModeSOCKS5 || forward.Mode == portforward.ModeHTTPConnect {
+		policy, policyErr := state.forwardProxyPolicy(*forward)
+		if policyErr != nil {
+			state.failForward(forward, policyErr.Error())
+			return
+		}
+		config.Policy = policy
+	}
+	runner, err := portforward.Start(config)
 	if err != nil {
 		state.failForward(forward, err.Error())
 		return
@@ -1175,9 +1498,13 @@ func (state *State) restoreForwardsWithBindAddresses(saved []savedForward, addre
 			ID: numbers[index], Label: entry.Label, Mode: mode,
 			HostLabel: entry.HostLabel, HostAddress: entry.HostAddress, HostUser: entry.HostUser, HostPort: entry.HostPort,
 			LocalPort: entry.LocalPort, Resume: entry.Resume, AutoStart: entry.AutoStart, ViaShell: entry.ViaShell, Relay: entry.Relay,
+			AuthUser: entry.AuthUser, AuthSecret: entry.AuthSecret, AllowTargets: slices.Clone(entry.AllowTargets),
 		}
 		if !modeUsesServerDestination(mode) {
 			forward.ViaShell, forward.Relay = false, ""
+		}
+		if !modeUsesClientDestination(mode) {
+			forward.AuthUser, forward.AuthSecret, forward.AllowTargets = "", "", nil
 		}
 		if mode == portforward.ModeLocal || mode == portforward.ModeRemote {
 			forward.DestinationHost = entry.DestinationHost
@@ -1236,7 +1563,9 @@ func (forward forwardRecord) sameAs(other forwardRecord) bool {
 	return forward.Mode == other.Mode && forward.HostAddress == other.HostAddress && forward.HostUser == other.HostUser &&
 		forward.HostPort == other.HostPort && forward.listenHost() == other.listenHost() && forward.LocalPort == other.LocalPort &&
 		forward.DestinationHost == other.DestinationHost && forward.DestinationPort == other.DestinationPort &&
-		forward.ViaShell == other.ViaShell && forward.relayCommand() == other.relayCommand()
+		forward.ViaShell == other.ViaShell && forward.relayCommand() == other.relayCommand() &&
+		forward.AuthUser == other.AuthUser && forward.AuthSecret == other.AuthSecret &&
+		slices.Equal(forward.AllowTargets, other.AllowTargets)
 }
 
 func restoreForwardMode(saved string) (portforward.Mode, bool) {
@@ -1324,6 +1653,12 @@ func forwardDialogField(id gfx.ID) forwardField {
 		return forwardFieldDestinationPort
 	case hitForwardDialogRelay:
 		return forwardFieldRelay
+	case hitForwardDialogAuthUser:
+		return forwardFieldAuthUser
+	case hitForwardDialogAuthPassword:
+		return forwardFieldAuthPassword
+	case hitForwardDialogAllowTargets:
+		return forwardFieldAllowTargets
 	default:
 		return forwardFieldLabel
 	}

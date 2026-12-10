@@ -220,6 +220,9 @@ var (
 	hitForwardDialogViaShell        = tree.ID(forwardsHits, "forward-dialog-via-shell")
 	hitForwardDialogViaShellHelp    = tree.ID(forwardsHits, "forward-dialog-via-shell-help")
 	hitForwardDialogRelay           = tree.ID(forwardsHits, "forward-dialog-relay")
+	hitForwardDialogAuthUser        = tree.ID(forwardsHits, "forward-dialog-auth-user")
+	hitForwardDialogAuthPassword    = tree.ID(forwardsHits, "forward-dialog-proxy-credential")
+	hitForwardDialogAllowTargets    = tree.ID(forwardsHits, "forward-dialog-allow-targets")
 	hitForwardScrollThumb           = tree.ID(forwardsHits, "forward-scroll-thumb")
 	hitForwardRowList               = tree.Sub(forwardsHits, tree.Name("forward-row"))
 )
@@ -1694,7 +1697,8 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
 		}
 	case modalNewForward:
 		if hit == hitForwardDialogLabel || hit == hitForwardDialogBindAddress || hit == hitForwardDialogLocalPort ||
-			hit == hitForwardDialogDestination || hit == hitForwardDialogDestinationPort {
+			hit == hitForwardDialogDestination || hit == hitForwardDialogDestinationPort ||
+			hit == hitForwardDialogAuthUser || hit == hitForwardDialogAuthPassword || hit == hitForwardDialogAllowTargets {
 			return state.forwardEditor.field(forwardDialogField(hit))
 		}
 		if hit == hitForwardDialogRelay && state.forwardEditor.viaShell {

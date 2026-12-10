@@ -41,9 +41,17 @@ type Config struct {
 	// never for an address that only arrived from another machine's
 	// configuration. SOCKS5 and HTTP CONNECT always require a loopback address.
 	AllowNonLoopback bool
-	Listen           ListenFunc
-	Dial             DialFunc
-	Notify           func()
+	// Policy authenticates clients and limits destinations for a dynamic proxy.
+	// ModeSOCKS5 and ModeHTTPConnect require it; every other mode ignores it.
+	Policy *Policy
+	// VerifyPeer runs on every connection a dynamic proxy accepts, before the
+	// protocol handshake. A refusal closes the connection without a dial: it is
+	// how the browser's private listener restricts clients to the browser
+	// process, whose protocol cannot authenticate. Other modes ignore it.
+	VerifyPeer func(net.Conn) error
+	Listen     ListenFunc
+	Dial       DialFunc
+	Notify     func()
 }
 
 // Status is a consistent snapshot of a running forward.
@@ -63,6 +71,8 @@ type Forward struct {
 	listener    net.Listener
 	destination string
 	mode        Mode
+	policy      *proxyPolicy
+	verifyPeer  func(net.Conn) error
 	dial        DialFunc
 	notify      func()
 	ctx         context.Context
@@ -105,6 +115,7 @@ func Start(config Config) (*Forward, error) {
 	if err := validateListenAddress(config.ListenAddress, config.AllowNonLoopback && !dynamic); err != nil {
 		return nil, fmt.Errorf("portforward: listen address: %w", err)
 	}
+	var proxyPolicy *proxyPolicy
 	switch config.Mode {
 	case ModeLocal, ModeRemote:
 		if err := validateDestination(config.Destination); err != nil {
@@ -116,6 +127,16 @@ func Start(config Config) (*Forward, error) {
 	case ModeSOCKS5, ModeHTTPConnect:
 		if config.Destination != "" {
 			return nil, errors.New("portforward: proxy destination must be selected by the client")
+		}
+		var err error
+		proxyPolicy, err = compilePolicy(config.Mode, config.Policy)
+		if err != nil {
+			return nil, fmt.Errorf("portforward: proxy policy: %w", err)
+		}
+		// An anonymous listener has no credential to check, so it may only run
+		// behind a client check: without one it would answer any local process.
+		if proxyPolicy.anonymous && config.VerifyPeer == nil {
+			return nil, errors.New("portforward: an anonymous proxy requires a peer check")
 		}
 		if config.MaxStreams <= 0 {
 			config.MaxStreams = 64
@@ -137,7 +158,7 @@ func Start(config Config) (*Forward, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	forward := &Forward{
-		listener: listener, destination: config.Destination, mode: config.Mode, dial: config.Dial, notify: config.Notify,
+		listener: listener, destination: config.Destination, mode: config.Mode, policy: proxyPolicy, verifyPeer: config.VerifyPeer, dial: config.Dial, notify: config.Notify,
 		ctx: ctx, cancel: cancel, done: make(chan struct{}), peers: make(map[*peer]struct{}), streams: streams,
 	}
 	forward.status = Status{Version: 1, ListenAddress: listener.Addr().String()}
@@ -252,10 +273,17 @@ func (forward *Forward) serve(connection *peer) {
 	}
 	destination := forward.destination
 	localReader := io.Reader(connection.local)
+	if forward.verifyPeer != nil {
+		if err := forward.verifyPeer(connection.local); err != nil {
+			_ = connection.local.Close()
+			forward.finish(connection, 0, 0, err)
+			return
+		}
+	}
 	switch forward.mode {
 	case ModeSOCKS5:
 		var err error
-		destination, err = readSOCKS5Request(connection.local, connection.local)
+		destination, err = readSOCKS5Request(connection.local, connection.local, forward.policy)
 		if err != nil {
 			_ = connection.local.Close()
 			forward.finish(connection, 0, 0, err)
@@ -264,7 +292,7 @@ func (forward *Forward) serve(connection *peer) {
 	case ModeHTTPConnect:
 		reader := bufio.NewReaderSize(connection.local, httpConnectBufferSize)
 		var err error
-		destination, err = readHTTPConnectRequest(reader, connection.local)
+		destination, err = readHTTPConnectRequest(reader, connection.local, forward.policy)
 		if err != nil {
 			_ = connection.local.Close()
 			forward.finish(connection, 0, 0, err)

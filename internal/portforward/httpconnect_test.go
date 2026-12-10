@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +32,7 @@ func TestHTTPConnectTunnelsTargetsAndPreservesBufferedPayload(t *testing.T) {
 			forward, err := Start(Config{
 				ListenAddress: "127.0.0.1:0",
 				Mode:          ModeHTTPConnect,
+				Policy:        testProxyPolicy(test.target),
 				Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 					if network != "tcp" {
 						t.Errorf("network = %q", network)
@@ -49,7 +51,7 @@ func TestHTTPConnectTunnelsTargetsAndPreservesBufferedPayload(t *testing.T) {
 				t.Fatal(err)
 			}
 			payload := []byte("payload after headers")
-			request := []byte("CONNECT " + test.target + " HTTP/1.1\r\nHost: " + test.target + "\r\nUser-Agent: motty-test\r\n\r\n")
+			request := []byte("CONNECT " + test.target + " HTTP/1.1\r\nHost: " + test.target + "\r\nProxy-Authorization: Basic " + httpBasic("proxy", "s3cret") + "\r\nUser-Agent: motty-test\r\n\r\n")
 			request = append(request, payload...)
 			if _, err := client.Write(request); err != nil {
 				t.Fatal(err)
@@ -79,6 +81,7 @@ func TestHTTPConnectAcceptsFragmentedRequest(t *testing.T) {
 	forward, err := Start(Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("fragmented.internal:22"),
 		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
 		},
@@ -92,11 +95,80 @@ func TestHTTPConnectAcceptsFragmentedRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	writeOneByteAtATime(t, client, []byte("CONNECT fragmented.internal:22 HTTP/1.0\r\n\r\n"))
+	writeOneByteAtATime(t, client, []byte("CONNECT fragmented.internal:22 HTTP/1.0\r\nProxy-Authorization: Basic "+httpBasic("proxy", "s3cret")+"\r\n\r\n"))
 	readHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 200 Connection Established")
 }
 
+func TestHTTPConnectRequiresCredentialsBeforeDialing(t *testing.T) {
+	var dials atomic.Int64
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("allowed.internal:443"),
+		Dial: func(context.Context, string, string) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("unexpected dial")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	for _, test := range []struct {
+		name          string
+		authorization string
+	}{
+		{name: "missing credentials", authorization: ""},
+		{name: "wrong credentials", authorization: "Proxy-Authorization: Basic " + httpBasic("proxy", "wrong") + "\r\n"},
+		{name: "wrong scheme", authorization: "Proxy-Authorization: Bearer token\r\n"},
+		{name: "malformed base64", authorization: "Proxy-Authorization: Basic not-base64!\r\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := connectHTTPProxyRaw(t, forward.Status().ListenAddress, "CONNECT allowed.internal:443 HTTP/1.1\r\nHost: allowed.internal:443\r\n"+test.authorization+"\r\n")
+			readHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 407 Proxy Authentication Required")
+			_ = client.Close()
+		})
+	}
+	if got := dials.Load(); got != 0 {
+		t.Fatalf("rejected clients dialed %d destinations", got)
+	}
+}
+
+func TestHTTPConnectRejectsTargetsOutsideTheAllowlistBeforeDialing(t *testing.T) {
+	var dials atomic.Int64
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("allowed.internal:443", "10.0.0.0/8:8443"),
+		Dial: func(context.Context, string, string) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("unexpected dial")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	for _, destination := range []string{
+		"blocked.internal:443",
+		"allowed.internal:8443",
+		"192.168.1.1:8443",
+	} {
+		t.Run(destination, func(t *testing.T) {
+			client := connectHTTPProxy(t, forward.Status().ListenAddress, destination)
+			readHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 403 Forbidden")
+			_ = client.Close()
+		})
+	}
+	if got := dials.Load(); got != 0 {
+		t.Fatalf("rejected targets dialed %d times", got)
+	}
+}
+
 func TestReadHTTPConnectRequestRejectsInvalidFrames(t *testing.T) {
+	policy := testCompiledPolicy(t, ModeHTTPConnect, "host:22")
 	tests := []struct {
 		name       string
 		frame      []byte
@@ -128,7 +200,7 @@ func TestReadHTTPConnectRequestRejectsInvalidFrames(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
+			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply, policy)
 			if err == nil || !strings.Contains(err.Error(), test.wantError) {
 				t.Fatalf("error = %v, want containing %q", err, test.wantError)
 			}
@@ -150,7 +222,7 @@ func TestHTTPConnectRejectsOversizedHeader(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
+			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, ModeHTTPConnect, "host:22"))
 			if !errors.Is(err, errHTTPConnectHeaderTooLarge) {
 				t.Fatalf("error = %v", err)
 			}
@@ -167,6 +239,7 @@ func TestHTTPConnectReportsDialFailureAndKeepsListening(t *testing.T) {
 	forward, err := Start(Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("failed.internal:443", "working.internal:443"),
 		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			if attempts.Add(1) == 1 {
 				return nil, errors.New("remote refused")
@@ -199,6 +272,7 @@ func TestHTTPConnectListenerSurvivesRejectedClient(t *testing.T) {
 	forward, err := Start(Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("working.internal:443"),
 		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
 		},
@@ -228,6 +302,7 @@ func TestCloseInterruptsHTTPConnectRequest(t *testing.T) {
 	forward, err := Start(Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("host:22"),
 		Dial: func(context.Context, string, string) (net.Conn, error) {
 			t.Fatal("dial called before request completed")
 			return nil, errors.New("unexpected dial")
@@ -285,26 +360,30 @@ func TestWriteHTTPConnectReplyHandlesShortWrites(t *testing.T) {
 	if string(writer.data) != "HTTP/1.1 200 Connection Established\r\n\r\n" {
 		t.Fatalf("reply = %q", writer.data)
 	}
+	if err := writeHTTPConnectReply(writer, httpConnectReplyProxyAuthRequired); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func FuzzReadHTTPConnectRequest(f *testing.F) {
-	f.Add([]byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\n\r\n"))
-	f.Add([]byte("CONNECT [2001:db8::1]:443 HTTP/1.0\r\n\r\n"))
+	authorization := "Proxy-Authorization: Basic " + httpBasic("proxy", "s3cret") + "\r\n"
+	f.Add([]byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\n" + authorization + "\r\n"))
+	f.Add([]byte("CONNECT [2001:db8::1]:443 HTTP/1.0\r\n" + authorization + "\r\n"))
 	f.Add([]byte("GET / HTTP/1.1\r\n\r\n"))
 	f.Fuzz(func(t *testing.T, frame []byte) {
 		var reply bytes.Buffer
-		_, _ = readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply)
-		if reply.Len() > 128 {
+		_, _ = readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply, testCompiledPolicy(t, ModeHTTPConnect, "ssh.internal:22", "[2001:db8::1]:443"))
+		if reply.Len() > 256 {
 			t.Fatalf("reply length = %d", reply.Len())
 		}
 	})
 }
 
 func BenchmarkHTTPConnectHandshakeDomain(b *testing.B) {
-	frame := []byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\n\r\n")
+	frame := []byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\nProxy-Authorization: Basic " + httpBasic("proxy", "s3cret") + "\r\n\r\n")
 	b.ReportAllocs()
 	for b.Loop() {
-		if destination, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard); err != nil || destination != "ssh.internal:22" {
+		if destination, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard, testCompiledPolicy(b, ModeHTTPConnect, "ssh.internal:22")); err != nil || destination != "ssh.internal:22" {
 			b.Fatalf("destination=%q error=%v", destination, err)
 		}
 	}
@@ -316,13 +395,22 @@ func (timeoutError) Error() string   { return "timeout" }
 func (timeoutError) Timeout() bool   { return true }
 func (timeoutError) Temporary() bool { return true }
 
+func httpBasic(user, credential string) string {
+	return base64.StdEncoding.EncodeToString([]byte(user + ":" + credential))
+}
+
 func connectHTTPProxy(t testing.TB, address, destination string) net.Conn {
+	t.Helper()
+	return connectHTTPProxyRaw(t, address, "CONNECT "+destination+" HTTP/1.1\r\nHost: "+destination+"\r\nProxy-Authorization: Basic "+httpBasic("proxy", "s3cret")+"\r\n\r\n")
+}
+
+func connectHTTPProxyRaw(t testing.TB, address, request string) net.Conn {
 	t.Helper()
 	connection, err := net.Dial("tcp", address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeOneByteAtATime(t, connection, []byte("CONNECT "+destination+" HTTP/1.1\r\nHost: "+destination+"\r\n\r\n"))
+	writeOneByteAtATime(t, connection, []byte(request))
 	return connection
 }
 
@@ -343,5 +431,30 @@ func readHTTPConnectResponse(t testing.TB, reader *bufio.Reader, wantStatus stri
 		if line == "\r\n" {
 			return
 		}
+	}
+}
+
+func TestHTTPConnectDialsTheAbsoluteNameTheClientAskedFor(t *testing.T) {
+	target := echoServer(t)
+	dialed := make(chan string, 1)
+	forward, err := Start(Config{
+		ListenAddress: "127.0.0.1:0",
+		Mode:          ModeHTTPConnect,
+		Policy:        testProxyPolicy("service.example"),
+		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+			dialed <- address
+			return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer forward.Close()
+
+	client := connectHTTPProxy(t, forward.Status().ListenAddress, "service.example.:443")
+	defer client.Close()
+	readHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 200 Connection Established")
+	if got := <-dialed; got != "service.example.:443" {
+		t.Fatalf("destination = %q, want the absolute name", got)
 	}
 }

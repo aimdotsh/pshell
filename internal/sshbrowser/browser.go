@@ -7,12 +7,14 @@ package sshbrowser
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"pshell/internal/portforward"
 )
@@ -62,6 +64,9 @@ type Browser struct {
 // uses its own profile and proxy, so other browser windows are unaffected.
 // FamilyAuto takes the first browser installed in the usual order.
 func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
+	if !browserPeerCheckSupported() {
+		return nil, errors.New("the browser's proxy cannot tell the browser from another local process on this platform, so it refuses to open")
+	}
 	path, err := findBrowser(family)
 	if err != nil {
 		return nil, err
@@ -70,11 +75,23 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create browser profile: %w", err)
 	}
+	guard := &clientGuard{}
 	forward, err := portforward.Start(portforward.Config{
 		ListenAddress: "127.0.0.1:0",
 		Mode:          portforward.ModeSOCKS5,
 		Dial:          dial,
 		MaxStreams:    256,
+		// This proxy exists only for the browser this call launches: a random
+		// loopback port that lives exactly as long as the browser, on the
+		// address only this computer has. Chromium speaks SOCKS5 without
+		// credentials and refuses a proxy that asks for them, so the client
+		// side is restricted instead by the socket's owner: only the browser
+		// process and its children may connect, and every other local client is
+		// closed before the proxy reads a byte. It must reach whatever the SSH
+		// host can, so it has no target allowlist. Nothing else in the program
+		// may set these flags.
+		Policy:     browserPolicy(),
+		VerifyPeer: guard.verify,
 	})
 	if err != nil {
 		_ = os.RemoveAll(profile)
@@ -86,6 +103,7 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 		_ = os.RemoveAll(profile)
 		return nil, fmt.Errorf("launch browser: %w", err)
 	}
+	guard.set(cmd.Process.Pid)
 	browser := &Browser{process: cmd.Process, forward: forward, stopped: make(chan struct{})}
 	go func() {
 		_ = cmd.Wait()
@@ -95,6 +113,29 @@ func Start(dial portforward.DialFunc, family Family) (*Browser, error) {
 	return browser, nil
 }
 
+// clientGuard carries the browser process the socket check attributes clients
+// to. The proxy starts before the browser does, so the process is filled in the
+// moment it exists; nothing can connect before that.
+type clientGuard struct {
+	pid atomic.Int64
+}
+
+func (guard *clientGuard) set(pid int) { guard.pid.Store(int64(pid)) }
+
+func (guard *clientGuard) verify(conn net.Conn) error {
+	return verifyBrowserPeer(conn, int(guard.pid.Load()))
+}
+
+// browserPolicy is the policy the browser's private listener runs with:
+// unrestricted targets, because the browser browses what the SSH host can
+// reach, and no credential, because Chromium speaks SOCKS5 without one.
+func browserPolicy() *portforward.Policy {
+	return portforward.BrowserPolicy()
+}
+
+// browserArgs returns the Chromium arguments for the isolated profile and the
+// loopback SOCKS5 proxy. Nothing secret is among them: the proxy needs no
+// credential, and its address is a random port on this computer.
 func browserArgs(profile, proxy string) []string {
 	return []string{
 		"--user-data-dir=" + profile,
