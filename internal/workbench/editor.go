@@ -124,6 +124,10 @@ type hostEditor struct {
 	// never shown again; otpSaved only says there is one.
 	otp                 text.Editor
 	otpSaved, otpRemove bool
+	// otpAppend is the "append the code to the password" switch: it sends the
+	// one-time code in the same answer as the account password instead of
+	// waiting for a separate code question.
+	otpAppend bool
 	// advancedOpen is the SSH form's Advanced section being open: the algorithm
 	// choice, the one-time code secret and the two switches. It opens by itself
 	// for a host that sets any of them and for a value that fails validation.
@@ -311,7 +315,7 @@ func (editor *hostEditor) validate(hosts []Host, ignoreID uint32, messages i18n.
 			return messages.Desktop.ErrResolution
 		}
 	}
-	if editor.protocol == protocolSSH && editor.value(fieldOTP) != "" {
+	if otpProtocol(editor.protocol) && editor.value(fieldOTP) != "" {
 		if _, err := otp.Parse(editor.value(fieldOTP)); err != nil {
 			editor.advancedOpen = true
 			return messages.Tools.ErrOTPInvalid
@@ -415,6 +419,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.loadIdleKeepAlive(host)
 	editor.remoteLogPaths = host.RemoteLogPaths
 	editor.otp, editor.otpSaved, editor.otpRemove = text.Editor{}, false, false
+	editor.otpAppend = host.OTPAppend
 	editor.algoMode = host.algoMode()
 	editor.auth, editor.identity, editor.credential = host.Auth, host.Identity, host.Credential
 	editor.sshOptions = host.SSHOptions.Clone()
@@ -432,7 +437,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.proxyPassword = ""
 	editor.transfer = host.Transfer
 	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.AutoSSHLog ||
-		host.SSHLogDir != "" || host.SSHLogName != "" || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
+		host.SSHLogDir != "" || host.SSHLogName != "" || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop || host.OTPAppend)
 	if idleKeepAliveProtocol(host.Protocol) && (host.IdleKeepAlive > 0 || host.IdleInput != idleInputProtocolDefault) {
 		editor.advancedOpen = true
 	}
@@ -538,6 +543,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.StandardSecurity = editor.standardSecurity
 		host.LegacyTLS = editor.legacyTLS
 		host.AllowTLSOnly = editor.allowTLSOnly
+		host.OTPAppend = editor.otpAppend
 		host.ColorDepth = rdpColorDepth(editor.colorDepth)
 		if size, ok := editor.resolutionSize(); ok {
 			host.DesktopWidth, host.DesktopHeight = savedDesktopSize(size.width, size.height)
@@ -561,6 +567,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.ForwardX11 = editor.forwardX11
 		host.AgentForward = editor.agentForward
 		host.InteractiveOnly = editor.interactiveOnly
+		host.OTPAppend = editor.otpAppend
 		host.NoHistory = editor.noHistory
 		if !editor.moshTerminal() {
 			host.AutoSSHLog = editor.autoSSHLog
@@ -624,6 +631,7 @@ func (editor *hostEditor) reset() {
 	editor.resetIdleKeepAlive()
 	editor.remoteLogPaths = nil
 	editor.otp, editor.otpSaved, editor.otpRemove = text.Editor{}, false, false
+	editor.otpAppend = false
 	editor.algoMode, editor.auth, editor.identity, editor.credential = algoDefault, authAutomatic, "", ""
 	editor.sshOptions = nil
 	editor.identitiesOnly = false

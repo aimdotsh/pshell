@@ -56,15 +56,19 @@ func (state *State) preparePassword(session *Session) {
 	state.passwordInputs = nil
 	state.passwordError = ""
 	state.offerToSave()
-	passwordIndex := passwordQuestionIndex(questions)
-	if passwordIndex < 0 || state.passwordShared(session) {
+	appends := state.sessionAppends(session)
+	passwordIndex := passwordFieldIndex(questions, appends)
+	codeIndex := codeFieldIndex(questions, appends)
+	if passwordIndex < 0 || state.passwordShared(session) || !state.combinedAnswerPure(session) {
 		// Nothing here is the account password, so there is nothing worth
 		// saving under the password's name; and a saved password is changed in
-		// Settings, not by whatever one host was last answered with.
+		// Settings, not by whatever one host was last answered with. A combined
+		// field with no usable TOTP is the user's own combined answer: it must not
+		// be saved as the password, because it may carry the code.
 		state.secrets.canSave = false
 	}
 	switch {
-	case session.attempt > 1 && passwordIndex >= 0 && otpQuestionIndex(questions) < 0:
+	case session.attempt > 1 && passwordIndex >= 0 && codeIndex < 0:
 		// Only a round that asks for the password alone can blame it. A round
 		// that still carries a one-time code may have refused either factor.
 		state.passwordError = state.messages.PasswordRetry
@@ -130,26 +134,12 @@ func isVNCCredentialsQuestion(session *Session) bool {
 		len(session.questions) == 2 && !session.questions[0].Secret && session.questions[1].Secret
 }
 
-// passwordQuestionIndex is the question whose answer is the account password:
-// the first secret prompt that is not asking for a one-time code. -1 means no
-// answer here is worth saving as the password.
+// passwordQuestionIndex is the question whose answer is the account password,
+// for a host that does not append the code to it: the first secret prompt that
+// is not asking for a one-time code. -1 means no answer here is worth saving as
+// the password.
 func passwordQuestionIndex(questions []sshconn.Question) int {
-	for index, question := range questions {
-		if question.Secret && !otp.LooksLikeQuestion(question.Text) {
-			return index
-		}
-	}
-	return -1
-}
-
-// otpQuestionIndex is the question asking for a one-time code, if one does.
-func otpQuestionIndex(questions []sshconn.Question) int {
-	for index, question := range questions {
-		if question.Secret && otp.LooksLikeQuestion(question.Text) {
-			return index
-		}
-	}
-	return -1
+	return passwordFieldIndex(questions, false)
 }
 
 // prefillPasswordAnswers fills what the vault can answer without sending it:
@@ -164,12 +154,13 @@ func (state *State) prefillPasswordAnswers(session *Session, passwordName string
 	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() {
 		return
 	}
-	if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && passwordName != "" {
+	appends := state.sessionAppends(session)
+	if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && passwordName != "" {
 		if value, found, err := vaultFile.Get(passwordName); err == nil && found {
 			state.passwordFields[index].Insert(value)
 		}
 	}
-	if index := otpQuestionIndex(state.passwordQuestions); index >= 0 && !session.otpSent {
+	if index := codeFieldIndex(state.passwordQuestions, appends); index >= 0 && !session.otpSent {
 		value, found, err := vaultFile.Get(state.otpSecretName(session))
 		if err != nil || !found {
 			return
@@ -195,8 +186,9 @@ func (state *State) submitPassword() {
 	for index := range state.passwordFields {
 		answers[index] = state.passwordFields[index].String()
 	}
+	appends := state.sessionAppends(session)
 	if session.host.Protocol == protocolVNC && (session.endpoint.User == vncAccount || strings.HasPrefix(session.endpoint.User, vncAccountPrefix)) {
-		if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && index < len(answers) && answers[index] == "" {
+		if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && index < len(answers) && answers[index] == "" {
 			state.passwordError = state.messages.Desktop.ErrVNCPassword
 			return
 		}
@@ -206,11 +198,22 @@ func (state *State) submitPassword() {
 		// before publishing the answers to the connection goroutine.
 		session.endpoint.User = vncAccountPrefix + answers[0]
 	}
-	session.conn.SubmitAnswers(answers)
-	if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && index < len(answers) {
+	submitted := answers
+	if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && index < len(answers) {
+		if combined, ok := state.appendOTPToPassword(session, answers[index]); ok {
+			// The saved secret is the password alone: the code is added to
+			// what is sent, never to what is kept.
+			submitted = append([]string(nil), answers...)
+			submitted[index] = combined
+		}
+	}
+	session.conn.SubmitAnswers(submitted)
+	if index := passwordFieldIndex(state.passwordQuestions, appends); index >= 0 && index < len(answers) && state.combinedAnswerPure(session) {
+		// Only a known raw password is saved. With no usable TOTP a combined
+		// field may already carry the code, and it must never reach the vault.
 		state.stageSecret(session, state.passwordName(session), answers[index])
 	}
-	if otpQuestionIndex(state.passwordQuestions) >= 0 {
+	if codeFieldIndex(state.passwordQuestions, appends) >= 0 {
 		// A refused code is the user's to retype, not one to refill.
 		session.otpSent = true
 	}

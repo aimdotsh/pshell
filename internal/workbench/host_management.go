@@ -230,7 +230,7 @@ func (state *State) openEditHostID(id uint32) {
 	}
 	state.editor.agentAccess = host.isSSH() && state.agentHosts[host.CatalogID]
 	state.prepareOTPState(host)
-	state.editor.advancedOpen = state.editor.advancedOpen || state.editor.otpSaved || state.editor.agentAccess
+	state.editor.advancedOpen = state.editor.advancedOpen || state.editor.otpSaved || state.editor.otpAppend || state.editor.agentAccess
 	state.hostDialogMode = hostDialogEdit
 	state.hostDialogID = host.ID
 	state.dialogError = ""

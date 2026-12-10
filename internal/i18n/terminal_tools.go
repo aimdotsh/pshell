@@ -1043,6 +1043,7 @@ type ToolsMessages struct {
 	OTPRemove                         string
 	OTPScan                           string
 	OTPPaste                          string
+	OTPAppend                         string
 	ErrOTPPasteNoImage                string
 	OTPScanTitle                      string
 	OTPScanFilter                     string

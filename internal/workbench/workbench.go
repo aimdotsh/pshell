@@ -1650,7 +1650,7 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
 		if hit == hitDialogLoginCommand && state.editor.protocol == protocolSSH {
 			return &state.editor.loginCommand
 		}
-		if hit == hitDialogOTP && state.editor.protocol == protocolSSH {
+		if hit == hitDialogOTP && otpProtocol(state.editor.protocol) {
 			return &state.editor.otp
 		}
 		if state.editor.protocol == protocolWSL {

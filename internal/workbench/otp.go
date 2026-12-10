@@ -12,6 +12,7 @@ import (
 	"github.com/vivaui/viva/text"
 
 	"pshell/internal/otp"
+	"pshell/internal/sshconn"
 	"pshell/internal/vault"
 )
 
@@ -23,12 +24,19 @@ import (
 // so that it follows the host wherever its address or login is edited.
 func otpName(host Host) string { return hostSecretName(host.CatalogID, hostOTPPart) }
 
+// otpProtocol reports whether a protocol's hosts can keep a one-time code
+// secret. SSH asks for the code as its own question, and both SSH and RDP can
+// append it to the account password when the host opts in.
+func otpProtocol(protocol hostProtocol) bool {
+	return protocol == protocolSSH || protocol == protocolRDP
+}
+
 // prepareOTPState tells the host dialog whether the host being edited has a
 // secret saved. The secret itself is never read into the form.
 func (state *State) prepareOTPState(host Host) {
 	editor, vaultFile := &state.editor, state.secrets.vault
 	editor.otpSaved, editor.otpRemove = false, false
-	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() || !host.isSSH() {
+	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() || !otpProtocol(host.Protocol) {
 		return
 	}
 	_, editor.otpSaved, _ = vaultFile.Get(otpName(host))
@@ -38,7 +46,7 @@ func (state *State) prepareOTPState(host Host) {
 // host is not stored with its secret silently dropped.
 func (state *State) otpPrecheck() string {
 	editor := &state.editor
-	if editor.protocol != protocolSSH || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
+	if !otpProtocol(editor.protocol) || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
 		return ""
 	}
 	vaultFile := state.secrets.vault
@@ -59,7 +67,7 @@ func (state *State) otpPrecheck() string {
 // by otpPrecheck before this is called.
 func (state *State) hostDialogOTPChanges(host Host) (changes []vault.Change, failure string) {
 	editor := &state.editor
-	if host.Protocol != protocolSSH || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
+	if !otpProtocol(host.Protocol) || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
 		return nil, ""
 	}
 	if state.secrets.vault == nil {
@@ -82,7 +90,7 @@ func (state *State) hostDialogOTPChanges(host Host) (changes []vault.Change, fai
 // noteOTPCommit records that the secret was stored or removed, after the vault
 // transaction has released its lock. It does not touch the vault.
 func (state *State) noteOTPCommit(host Host) {
-	if host.Protocol != protocolSSH {
+	if !otpProtocol(host.Protocol) {
 		return
 	}
 	label := state.login(host) + "@" + host.Address
@@ -210,4 +218,91 @@ func (state *State) otpScanErrorText(err error) string {
 		return m.ErrOTPInvalid
 	}
 	return fmt.Sprintf(m.ErrOTPScanReadFmt, err)
+}
+
+// appendOwnerHost is the saved host the prompt belongs to: the host that was
+// opened, or the saved jump host a jump prompt is about. A jump host nobody
+// saved has no one-time code settings of its own.
+func (state *State) appendOwnerHost(target Host, endpoint sshconn.Endpoint, role sshconn.EndpointRole) (Host, bool) {
+	if role == sshconn.EndpointTarget {
+		return target, true
+	}
+	return state.hostByConnection(endpoint.Host, endpoint.User, endpoint.Port)
+}
+
+// sessionAppends reports whether the host that owns the open prompt appends the
+// one-time code to its password.
+func (state *State) sessionAppends(session *Session) bool {
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
+	return ok && host.OTPAppend && otpProtocol(host.Protocol)
+}
+
+// appendCodeAvailable reports whether the host that owns the open prompt has a
+// usable TOTP seed to append to its password.
+func (state *State) appendCodeAvailable(session *Session) bool {
+	if !state.sessionAppends(session) {
+		return false
+	}
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
+	if !ok {
+		return false
+	}
+	_, ok = state.otpAppendCode(host, state.otpSecretName(session))
+	return ok
+}
+
+// combinedAnswerPure reports whether the text in a combined field is still the
+// account password alone. Only a host that can append the code itself knows
+// that: with no usable TOTP seed the user's text may already carry the code, and
+// saving it would put the one-time code in the vault.
+func (state *State) combinedAnswerPure(session *Session) bool {
+	if classifyRound(session.questions, state.sessionAppends(session)) != roundCombined {
+		return true
+	}
+	return state.appendCodeAvailable(session)
+}
+
+// otpAppendCode is the code to append to the account password when the host that
+// owns the prompt asked for it. A TOTP seed is required: an HOTP counter used by
+// another application must not be advanced behind its back.
+func (state *State) otpAppendCode(host Host, secretName string) (string, bool) {
+	if !host.OTPAppend || !otpProtocol(host.Protocol) {
+		return "", false
+	}
+	vaultFile := state.secrets.vault
+	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() {
+		return "", false
+	}
+	value, found, err := vaultFile.Get(secretName)
+	if err != nil || !found {
+		return "", false
+	}
+	secret, err := otp.Parse(value)
+	if err != nil || secret.Kind != otp.TOTP {
+		return "", false
+	}
+	return secret.Code(state.options.WallNow()), true
+}
+
+// appendOTPToPassword returns the account password with the current code
+// appended, when the host opted in and the round asks for them together: the
+// plain password question, or a single field that names both. A round that
+// asks for the code separately is left alone, so the independent
+// verification-code behavior is untouched.
+func (state *State) appendOTPToPassword(session *Session, password string) (string, bool) {
+	if password == "" || !state.sessionAppends(session) {
+		return password, false
+	}
+	if !passwordAnswerable(session.questions, true) {
+		return password, false
+	}
+	host, ok := state.appendOwnerHost(session.host, session.endpoint, session.role)
+	if !ok {
+		return password, false
+	}
+	code, ok := state.otpAppendCode(host, state.otpSecretName(session))
+	if !ok {
+		return password, false
+	}
+	return password + code, true
 }

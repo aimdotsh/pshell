@@ -2966,6 +2966,7 @@ var englishTools = ToolsMessages{
 	OTPRemove:                         "Remove",
 	OTPScan:                           "Scan QR image",
 	OTPPaste:                          "Paste image",
+	OTPAppend:                         "Append the one-time code to the password",
 	ErrOTPPasteNoImage:                "No image on the clipboard. Copy the QR code picture first",
 	OTPScanTitle:                      "Choose an image of the QR code",
 	OTPScanFilter:                     "Images (PNG, JPEG, GIF)",

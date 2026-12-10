@@ -68,6 +68,7 @@ var (
 	hitDialogOTPRemove            = tree.ID(hostProtocolUiHits, "dialog-otp-remove")
 	hitDialogOTPScan              = tree.ID(hostProtocolUiHits, "dialog-otp-scan")
 	hitDialogOTPPaste             = tree.ID(hostProtocolUiHits, "dialog-otp-paste")
+	hitDialogOTPAppend            = tree.ID(hostProtocolUiHits, "dialog-otp-append")
 )
 
 // maxListedPorts bounds the picker: a machine with more serial devices than
@@ -644,6 +645,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 	case state.clickHostColor(id):
 	case id == hitDialogOTPRemove:
 		editor.otpRemove = !editor.otpRemove
+	case id == hitDialogOTPAppend:
+		editor.otpAppend = !editor.otpAppend
 	case id == hitDialogOTPScan:
 		state.scanOTPImage()
 		return true // it sets the dialog's error itself
@@ -818,7 +821,7 @@ func (state *State) sshAdvancedRowsHeight() float32 {
 	if !state.editor.moshTerminal() {
 		rows++
 	}
-	return rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow + state.sshSwitchRowsHeight()
+	return rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow + (12 + dialogCheckHeight) + state.sshSwitchRowsHeight()
 }
 
 // idleAdvancedRowsHeight is the room of the idle keepalive rows: a heading, the
@@ -913,6 +916,9 @@ const (
 // hostVNCRowsBody is where the desktop switches' body put each checkbox row.
 type hostVNCRowsBody struct {
 	viaSSHHelp, standardSecurityHelp, legacyTLSHelp, allowTLSOnlyHelp ui.Box
+	// otp, scan, paste and remove are the RDP one-time code rows, which the
+	// host dialog paints hit regions into.
+	otp, scan, paste, remove ui.Box
 }
 
 // hostAlgoRowsBody is where the SSH algorithm rows put each control.
@@ -988,6 +994,7 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 				b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
 			}
 		})
+		state.declareDialogCheck(c, hitDialogOTPAppend, m.OTPAppend, editor.otpAppend, 12, 0)
 		heading := func(title string) {
 			ui.Column(c).Height(groupHeadingHeight).Children(func() {
 				ui.Column(c).Height(1).MarginSides(12, 0, 0, 0).Background(withAlpha(pal.line, 0.7))
@@ -1032,9 +1039,10 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 // vncRowsHeight is the room of the three switches every remote desktop host has.
 const vncRowsHeight = 4 + 20 + (12 + 20) + (12 + 20) + 16
 
-// rdpRowsHeight adds the four switches only an RDP host has: the console
-// session, remote audio, Standard RDP Security and legacy TLS.
-const rdpRowsHeight = vncRowsHeight + 4*(12+20)
+// rdpRowsHeight adds the four switches only an RDP host has (the console
+// session, remote audio, Standard RDP Security and legacy TLS) and the one-time
+// code rows: the secret field, its buttons, and the append switch.
+const rdpRowsHeight = vncRowsHeight + 4*(12+20) + otpFieldHeight + otpButtonsRow + (12 + dialogCheckHeight)
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {
@@ -1066,6 +1074,11 @@ func (state *State) paintVNCRows(canvas *gfx.Canvas) {
 		state.paintHelpIcon(canvas, hitDialogLegacyTLSHelp, m.LegacyTLSNote, b.legacyTLSHelp.Rect())
 		state.paintHelpIcon(canvas, hitDialogAllowTLSOnlyHelp, m.AllowTLSOnlyNote, b.allowTLSOnlyHelp.Rect())
 		state.paintHelpIcon(canvas, hitDialogStandardSecurityHelp, m.StandardSecurityNote, b.standardSecurityHelp.Rect())
+		state.rememberHostControl(hitDialogOTPScan, b.scan.Rect())
+		state.rememberHostControl(hitDialogOTPPaste, b.paste.Rect())
+		if editor.otpSaved {
+			state.rememberHostControl(hitDialogOTPRemove, b.remove.Rect())
+		}
 	}
 }
 
@@ -1098,6 +1111,34 @@ func (state *State) declareHostVNCRows(c ui.C) {
 			_, b.legacyTLSHelp = state.declareDialogCheckHelp(c, hitDialogLegacyTLS, m.LegacyTLS, editor.legacyTLS, 12, 0)
 			_, b.allowTLSOnlyHelp = state.declareDialogCheckHelp(c, hitDialogAllowTLSOnly, m.AllowTLSOnly, editor.allowTLSOnly, 12, 0)
 			_, b.standardSecurityHelp = state.declareDialogCheckHelp(c, hitDialogStandardSecurity, m.StandardSecurity, editor.standardSecurity, 12, 0)
+			// An RDP server that wants the code appended to the account
+			// password keeps its secret here, like an SSH host does. A seed
+			// without the switch, or the switch without a seed, changes nothing.
+			// The seed is a secret: it is shown masked until the eye asks.
+			tools := state.messages.Tools
+			ui.Row(c).Height(otpFieldHeight).Gap(8).Children(func() {
+				b.otp = ui.Slot(c).Grow(1)
+				placeholder := tools.OTPPlaceholder
+				if editor.otpSaved {
+					placeholder = tools.OTPSavedPlaceholder
+					if editor.otpRemove {
+						placeholder = tools.OTPRemovingPlaceholder
+					}
+				}
+				state.declareHostTextField(c, b.otp, &editor.form.fieldOTP, hitDialogOTP, &editor.otp, tools.OTPField, placeholder, true, otpFieldHeight)
+			})
+			ui.Row(c).Height(otpButtonsRow).Gap(8).Children(func() {
+				b.scan = ui.Button(c, tools.OTPScan).Small().Outline().Hit(hitDialogOTPScan, tools.OTPScan).Size(algoScanWidth, 30).Self(ui.Start)
+				b.paste = ui.Button(c, tools.OTPPaste).Small().Outline().Hit(hitDialogOTPPaste, tools.OTPPaste).Size(algoPasteWidth, 30).Self(ui.Start)
+				if editor.otpSaved {
+					label := tools.OTPRemove
+					if editor.otpRemove {
+						label = tools.OTPKeep
+					}
+					b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
+				}
+			})
+			state.declareDialogCheck(c, hitDialogOTPAppend, tools.OTPAppend, editor.otpAppend, 12, 0)
 		}
 		ui.Slot(c).Height(16)
 		state.declareDesktopQualityRows(c)

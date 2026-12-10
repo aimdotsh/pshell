@@ -317,6 +317,7 @@ func sameSavedHost(left, right savedHost) bool {
 		left.ViaSSH == right.ViaSSH && left.Clipboard == right.Clipboard && left.Console == right.Console &&
 		left.NoAudio == right.NoAudio &&
 		left.StandardSecurity == right.StandardSecurity && left.LegacyTLS == right.LegacyTLS && left.AllowTLSOnly == right.AllowTLSOnly &&
+		left.OTPAppend == right.OTPAppend &&
 		left.Chromeless == right.Chromeless &&
 		left.ColorDepth == right.ColorDepth && left.DesktopEncoding == right.DesktopEncoding &&
 		left.DisplayLevels == right.DisplayLevels &&

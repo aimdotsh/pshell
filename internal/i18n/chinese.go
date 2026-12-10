@@ -2966,6 +2966,7 @@ var chineseTools = ToolsMessages{
 	OTPRemove:                         "删除",
 	OTPScan:                           "扫描二维码图片",
 	OTPPaste:                          "粘贴图片",
+	OTPAppend:                         "将动态码追加到密码后面",
 	ErrOTPPasteNoImage:                "剪贴板里没有图片,请先复制二维码图片",
 	OTPScanTitle:                      "选择二维码图片",
 	OTPScanFilter:                     "图片 (PNG, JPEG, GIF)",
