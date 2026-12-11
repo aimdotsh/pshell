@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/text"
@@ -23,12 +24,19 @@ import (
 // so that it follows the host wherever its address or login is edited.
 func otpName(host Host) string { return hostSecretName(host.CatalogID, hostOTPPart) }
 
+// otpProtocol reports whether a protocol's hosts can keep a one-time code
+// secret. SSH asks for the code as its own question; an RDP server may want it
+// at its own login screen, which pshell cannot fill but can show and copy.
+func otpProtocol(protocol hostProtocol) bool {
+	return protocol == protocolSSH || protocol == protocolRDP
+}
+
 // prepareOTPState tells the host dialog whether the host being edited has a
 // secret saved. The secret itself is never read into the form.
 func (state *State) prepareOTPState(host Host) {
 	editor, vaultFile := &state.editor, state.secrets.vault
 	editor.otpSaved, editor.otpRemove = false, false
-	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() || !host.isSSH() {
+	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() || !otpProtocol(host.Protocol) {
 		return
 	}
 	_, editor.otpSaved, _ = vaultFile.Get(otpName(host))
@@ -38,7 +46,7 @@ func (state *State) prepareOTPState(host Host) {
 // host is not stored with its secret silently dropped.
 func (state *State) otpPrecheck() string {
 	editor := &state.editor
-	if editor.protocol != protocolSSH || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
+	if !otpProtocol(editor.protocol) || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
 		return ""
 	}
 	vaultFile := state.secrets.vault
@@ -59,7 +67,7 @@ func (state *State) otpPrecheck() string {
 // by otpPrecheck before this is called.
 func (state *State) hostDialogOTPChanges(host Host) (changes []vault.Change, failure string) {
 	editor := &state.editor
-	if host.Protocol != protocolSSH || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
+	if !otpProtocol(host.Protocol) || (editor.value(fieldOTP) == "" && !editor.otpRemove) {
 		return nil, ""
 	}
 	if state.secrets.vault == nil {
@@ -82,7 +90,7 @@ func (state *State) hostDialogOTPChanges(host Host) (changes []vault.Change, fai
 // noteOTPCommit records that the secret was stored or removed, after the vault
 // transaction has released its lock. It does not touch the vault.
 func (state *State) noteOTPCommit(host Host) {
-	if host.Protocol != protocolSSH {
+	if !otpProtocol(host.Protocol) {
 		return
 	}
 	label := state.login(host) + "@" + host.Address
@@ -210,4 +218,202 @@ func (state *State) otpScanErrorText(err error) string {
 		return m.ErrOTPInvalid
 	}
 	return fmt.Sprintf(m.ErrOTPScanReadFmt, err)
+}
+
+// hostDialogOTPHost is the saved host the open host dialog edits. A host being
+// added or copied has no secret of its own to show.
+func (state *State) hostDialogOTPHost() (Host, bool) {
+	if state.hostDialogMode != hostDialogEdit || state.hostDialogID == 0 {
+		return Host{}, false
+	}
+	return state.hostByID(state.hostDialogID)
+}
+
+// currentOTPCode reads a host's saved secret and gives the code for now with the
+// seconds it stays valid, and whether it follows the clock at all. It is a pure
+// read: it never advances an HOTP counter and never writes the vault. Viewing a
+// code must not use it up.
+func (state *State) currentOTPCode(host Host, now time.Time) (code string, remaining int, ticking bool, failure string) {
+	m := state.messages.Tools
+	vaultFile := state.secrets.vault
+	switch {
+	case vaultFile == nil || vaultFile.Len() == 0:
+		return "", 0, false, m.ErrOTPNoVault
+	case vaultFile.NeedsConversion():
+		return "", 0, false, m.ErrOTPLocked
+	}
+	value, found, err := vaultFile.Get(otpName(host))
+	switch {
+	case errors.Is(err, vault.ErrNeedsConversion):
+		return "", 0, false, m.ErrOTPLocked
+	case err != nil || !found:
+		return "", 0, false, m.ErrOTPNoVault
+	}
+	secret, err := otp.Parse(value)
+	if err != nil {
+		return "", 0, false, m.ErrOTPInvalid
+	}
+	// An HOTP code has no period: it stands until it is used, and the clock has
+	// nothing to count down.
+	if secret.Kind != otp.TOTP {
+		return secret.Code(now), 0, false, ""
+	}
+	left := secret.Remaining(now)
+	if left > 0 {
+		remaining = int((left + time.Second - 1) / time.Second)
+	}
+	return secret.Code(now), remaining, true, ""
+}
+
+// hostHasOTPSeed reports whether a saved host of a protocol that keeps one-time
+// code secrets has one. It is read once when a host menu opens, never per frame.
+func (state *State) hostHasOTPSeed(host Host) bool {
+	if !otpProtocol(host.Protocol) {
+		return false
+	}
+	vaultFile := state.secrets.vault
+	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() {
+		return false
+	}
+	_, found, err := vaultFile.Get(otpName(host))
+	return err == nil && found
+}
+
+// copyOTPCode puts a host's current code on the clipboard, through the same
+// policy the terminal's own copy obeys, and says why when the vault cannot give
+// one. Only the digits leave: the secret itself is never copied or drawn.
+func (state *State) copyOTPCode(host Host) {
+	code, _, _, failure := state.currentOTPCode(host, state.options.WallNow())
+	if failure != "" {
+		state.status = failure
+		return
+	}
+	if code == "" || state.options.SetClipboardText == nil {
+		return
+	}
+	if err := state.options.SetClipboardText(code); err != nil {
+		state.status = err.Error()
+		return
+	}
+	state.status = state.messages.Tools.OTPCodeCopied
+}
+
+// toggleHostDialogOTPCode opens or closes the view of the current code in the
+// host dialog. The code is made only on this press; nothing is shown before it.
+func (state *State) toggleHostDialogOTPCode() {
+	editor := &state.editor
+	if editor.otpShown {
+		state.hideHostDialogOTPCode()
+		return
+	}
+	host, ok := state.hostDialogOTPHost()
+	if !ok || !editor.otpSaved {
+		return
+	}
+	now := state.options.WallNow()
+	code, remaining, ticking, failure := state.currentOTPCode(host, now)
+	if failure != "" {
+		state.dialogError = failure
+		return
+	}
+	editor.otpShown, editor.otpCode, editor.otpRemaining = true, code, remaining
+	editor.otpTicking, editor.otpSecond = ticking, now.Unix()
+	state.dialogError = ""
+	// Only a code that follows the clock has a count-down to keep moving.
+	if ticking {
+		state.startOTPRefresh()
+	}
+}
+
+// hideHostDialogOTPCode closes the view and stops the repaint loop that keeps
+// its count-down moving.
+func (state *State) hideHostDialogOTPCode() {
+	editor := &state.editor
+	editor.otpShown, editor.otpCode, editor.otpRemaining = false, "", 0
+	editor.otpTicking, editor.otpSecond = false, 0
+	state.stopOTPRefresh()
+}
+
+// refreshShownOTPCode makes the shown code afresh for the present moment, so a
+// period that ended while it was shown gives the next code. It stays a pure
+// read, and does nothing for an HOTP code, whose value the clock cannot change.
+func (state *State) refreshShownOTPCode() {
+	editor := &state.editor
+	if !editor.otpShown || !editor.otpTicking {
+		return
+	}
+	now := state.options.WallNow()
+	if now.Unix() == editor.otpSecond {
+		// The code and its whole seconds cannot change inside one second: keep
+		// the last read rather than decrypting the vault on every repaint.
+		return
+	}
+	host, ok := state.hostDialogOTPHost()
+	if !ok {
+		state.hideHostDialogOTPCode()
+		return
+	}
+	code, remaining, ticking, failure := state.currentOTPCode(host, now)
+	if failure != "" {
+		editor.otpShown, editor.otpCode, editor.otpRemaining = false, "", 0
+		editor.otpTicking, editor.otpSecond = false, 0
+		state.stopOTPRefresh()
+		state.dialogError = failure
+		return
+	}
+	editor.otpCode, editor.otpRemaining, editor.otpTicking = code, remaining, ticking
+	editor.otpSecond = now.Unix()
+}
+
+// otpRefreshInterval is how often a shown code is repainted: often enough that
+// the count-down ticks a second at a time, without any timer per frame.
+const otpRefreshInterval = time.Second
+
+// startOTPRefresh runs one repaint loop for the shown code. The loop reads no
+// UI-thread state: it only asks for a paint, which recomputes the code on the
+// window's thread. It ends when the view is hidden, its dialog closes, or the
+// window is closing.
+func (state *State) startOTPRefresh() {
+	state.stopOTPRefresh()
+	done := make(chan struct{})
+	state.otpRefreshMu.Lock()
+	if state.callbacksClosed.Load() {
+		// The window is already closing: no loop may start for it.
+		state.otpRefreshMu.Unlock()
+		return
+	}
+	state.editor.otpRefresh = done
+	state.otpRefreshMu.Unlock()
+	go func() {
+		ticker := time.NewTicker(otpRefreshInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				// callbacksClosed is atomic, so a closing window can end the
+				// loop without the goroutine reading the UI thread's state.
+				if state.callbacksClosed.Load() {
+					return
+				}
+				if state.options.Invalidate != nil {
+					state.options.Invalidate()
+				}
+			}
+		}
+	}()
+}
+
+// stopOTPRefresh ends the repaint loop, if one is running. It is idempotent and
+// safe to call from more than one path: only the call that takes the channel
+// closes it, so a second close cannot panic.
+func (state *State) stopOTPRefresh() {
+	state.otpRefreshMu.Lock()
+	done := state.editor.otpRefresh
+	state.editor.otpRefresh = nil
+	state.otpRefreshMu.Unlock()
+	if done != nil {
+		close(done)
+	}
 }

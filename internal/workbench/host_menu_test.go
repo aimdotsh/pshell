@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/vivaui/viva/gfx"
@@ -228,4 +229,40 @@ func TestMoveGroupFromAHostsMenuOpensThePickerWhereTheMenuWas(t *testing.T) {
 	if !ok || first.Bounds.X != connect.Bounds.X || first.Bounds.Y != connect.Bounds.Y {
 		t.Fatalf("the group picker first row opened at %+v, want where the menu's first row was %+v", first.Bounds, connect.Bounds)
 	}
+}
+
+// The current code is offered only for a host that has a secret, and it is read
+// from the vault when the menu opens, not when each row is painted.
+func TestHostMenuCopiesTheCurrentCodeOnlyWhenTheHostHasASeed(t *testing.T) {
+	t.Run("without a seed", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		rightClickHost(state, state.hosts[1].ID)
+		canvas, _ := paintedTexts(state)
+		if _, ok := hitByID(canvas, hitHostMenuOTP); ok {
+			t.Fatal("a host without a secret offered to copy a code")
+		}
+	})
+	t.Run("with a seed", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		var copied string
+		state.options.SetClipboardText = func(value string) error {
+			copied = value
+			return nil
+		}
+		target := state.hosts[1]
+		if err := state.secrets.vault.Set(otpName(target), "otpauth://totp/Staging:deploy?secret="+testOTPSeed); err != nil {
+			t.Fatal(err)
+		}
+		rightClickHost(state, target.ID)
+		if !state.hostMenu.otp {
+			t.Fatal("the menu did not notice the saved secret")
+		}
+		chooseMenu(t, state, hitHostMenuOTP)
+		if len(copied) < 6 || strings.Trim(copied, "0123456789") != "" {
+			t.Fatalf("clipboard = %q, want only the digits of the code", copied)
+		}
+		if state.status != state.messages.Tools.OTPCodeCopied {
+			t.Fatalf("status = %q, want %q", state.status, state.messages.Tools.OTPCodeCopied)
+		}
+	})
 }

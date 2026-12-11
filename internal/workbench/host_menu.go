@@ -19,6 +19,7 @@ var (
 	hitHostMenuSFTP     = tree.ID(hostMenuHits, "host-menu-sftp")
 	hitHostMenuAddress  = tree.ID(hostMenuHits, "host-menu-copy-address")
 	hitHostMenuName     = tree.ID(hostMenuHits, "host-menu-copy-name")
+	hitHostMenuOTP      = tree.ID(hostMenuHits, "host-menu-copy-otp")
 	hitHostMenuEdit     = tree.ID(hostMenuHits, "host-menu-edit")
 	hitHostMenuCopy     = tree.ID(hostMenuHits, "host-menu-copy")
 	hitHostMenuCopyTo   = tree.ID(hostMenuHits, "host-menu-copy-to")
@@ -36,7 +37,10 @@ type hostMenu struct {
 	host    uint32
 	checked bool
 	newTab  bool
-	at      gfx.Point
+	// otp says the host has a one-time code secret to copy. It is read once
+	// when the menu opens, never on the paints that redraw it.
+	otp bool
+	at  gfx.Point
 }
 
 // groupMenuAnchor is where the Move group picker opens: under the button of the
@@ -73,7 +77,7 @@ func (state *State) openHostMenuOn(canvas *gfx.Canvas, id gfx.ID, host Host) {
 	}
 	state.selectedHostID = host.ID
 	state.hostBlankMenu.open = false
-	state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), newTab: id.Scope() == hitNewTabHostList, at: gfx.Point{X: event.X, Y: event.Y}}
+	state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), newTab: id.Scope() == hitNewTabHostList, otp: state.hostHasOTPSeed(host), at: gfx.Point{X: event.X, Y: event.Y}}
 	canvas.Consume()
 }
 
@@ -108,6 +112,9 @@ func (state *State) declareHostMenu(c ui.C) {
 	address := connectionAddressAndPort(host)
 	rows.add(components.ContextMenuItem{ID: hitHostMenuAddress, Label: messages.CopyAddressAndPort, Icon: icon(iconCopy), Disabled: several || address == ""})
 	rows.add(components.ContextMenuItem{ID: hitHostMenuName, Label: messages.CopyConnectionName, Icon: icon(iconCopy), Disabled: several || host.Label == ""})
+	if state.hostMenu.otp {
+		rows.add(components.ContextMenuItem{ID: hitHostMenuOTP, Label: messages.Tools.OTPCopyMenuItem, Icon: icon(iconCopy), Disabled: several})
+	}
 	rows.add(components.ContextMenuItem{ID: hitHostMenuCopy, Label: messages.CopyHost, Icon: icon(iconCopy)})
 	rows.add(components.ContextMenuItem{ID: hitHostMenuPaste, Label: messages.PasteHost, Icon: icon(iconPaste), Disabled: len(state.hostClipboard) == 0})
 	rows.add(components.ContextMenuItem{ID: hitHostMenuCopyTo, Label: messages.CopyHostTo, Icon: icon(iconFolderOpen)})
@@ -142,6 +149,8 @@ func (state *State) chooseHostMenu(id gfx.ID) {
 		state.copyConnectionText(connectionAddressAndPort(host))
 	case hitHostMenuName:
 		state.copyConnectionText(host.Label)
+	case hitHostMenuOTP:
+		state.copyOTPCode(host)
 	case hitHostMenuEdit:
 		state.openEditHostID(host.ID)
 	case hitHostMenuCopy:

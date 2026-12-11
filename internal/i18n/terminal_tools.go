@@ -1043,6 +1043,12 @@ type ToolsMessages struct {
 	OTPRemove                         string
 	OTPScan                           string
 	OTPPaste                          string
+	OTPShowCode                       string
+	OTPHideCode                       string
+	OTPCopyCode                       string
+	OTPCopyMenuItem                   string
+	OTPRemainingFmt                   string
+	OTPCodeCopied                     string
 	ErrOTPPasteNoImage                string
 	OTPScanTitle                      string
 	OTPScanFilter                     string

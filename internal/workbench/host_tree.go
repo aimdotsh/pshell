@@ -387,7 +387,7 @@ func (state *State) hostListPointer(event gfx.PointerEvent) (gfx.EventResult, bo
 		}
 		state.selectedHostID = host.ID
 		state.hostBlankMenu.open = false
-		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), at: gfx.Point{X: event.X, Y: event.Y}}
+		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), otp: state.hostHasOTPSeed(host), at: gfx.Point{X: event.X, Y: event.Y}}
 		return gfx.EventResult{Handled: true, Repaint: true}, true
 	}
 	switch entry.Kind {
@@ -397,7 +397,7 @@ func (state *State) hostListPointer(event gfx.PointerEvent) (gfx.EventResult, bo
 		host := state.hosts[entry.HostIndex]
 		state.selectedHostID = host.ID
 		state.hostBlankMenu.open = false
-		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), at: gfx.Point{X: event.X, Y: event.Y}}
+		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), otp: state.hostHasOTPSeed(host), at: gfx.Point{X: event.X, Y: event.Y}}
 	}
 	return gfx.EventResult{Handled: true, Repaint: true}, true
 }

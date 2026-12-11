@@ -224,6 +224,7 @@ func (state *State) openEditHostID(id uint32) {
 	}
 	state.selectedHostID = host.ID
 	state.cancelHostTest()
+	state.stopOTPRefresh()
 	state.editor.load(host)
 	if host.isWSL() {
 		state.listWSLDistros()
@@ -253,6 +254,7 @@ func (state *State) openCopyHostID(id uint32) {
 	}
 	state.selectedHostID = host.ID
 	state.cancelHostTest()
+	state.stopOTPRefresh()
 	state.editor.load(host)
 	if host.isWSL() {
 		state.listWSLDistros()

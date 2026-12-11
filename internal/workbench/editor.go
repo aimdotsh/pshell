@@ -124,6 +124,23 @@ type hostEditor struct {
 	// never shown again; otpSaved only says there is one.
 	otp                 text.Editor
 	otpSaved, otpRemove bool
+	// otpShown is the current code being shown in the dialog. otpCode and
+	// otpRemaining are its digits and the seconds they stay valid, recomputed
+	// from the vault each paint while it is open. The secret itself is never
+	// put in these, nor in otp, which is only the new-secret field.
+	otpShown     bool
+	otpCode      string
+	otpRemaining int
+	// otpTicking says the shown code follows the clock (TOTP): only then is
+	// there a count-down to paint and a repaint loop to keep it moving. An HOTP
+	// code stands until it is used, so it is shown without either.
+	otpTicking bool
+	// otpSecond is the Unix second the shown code was last made for, so a paint
+	// within the same second reuses it instead of reading the vault again.
+	otpSecond int64
+	// otpRefresh ends the repaint loop that keeps a shown code's count-down
+	// moving; nil when nothing is shown.
+	otpRefresh chan struct{}
 	// advancedOpen is the SSH form's Advanced section being open: the algorithm
 	// choice, the one-time code secret and the two switches. It opens by itself
 	// for a host that sets any of them and for a value that fails validation.
@@ -311,7 +328,7 @@ func (editor *hostEditor) validate(hosts []Host, ignoreID uint32, messages i18n.
 			return messages.Desktop.ErrResolution
 		}
 	}
-	if editor.protocol == protocolSSH && editor.value(fieldOTP) != "" {
+	if otpProtocol(editor.protocol) && editor.value(fieldOTP) != "" {
 		if _, err := otp.Parse(editor.value(fieldOTP)); err != nil {
 			editor.advancedOpen = true
 			return messages.Tools.ErrOTPInvalid
@@ -415,6 +432,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.loadIdleKeepAlive(host)
 	editor.remoteLogPaths = host.RemoteLogPaths
 	editor.otp, editor.otpSaved, editor.otpRemove = text.Editor{}, false, false
+	editor.otpShown, editor.otpCode, editor.otpRemaining, editor.otpTicking, editor.otpSecond = false, "", 0, false, 0
 	editor.algoMode = host.algoMode()
 	editor.auth, editor.identity, editor.credential = host.Auth, host.Identity, host.Credential
 	editor.sshOptions = host.SSHOptions.Clone()
@@ -624,6 +642,7 @@ func (editor *hostEditor) reset() {
 	editor.resetIdleKeepAlive()
 	editor.remoteLogPaths = nil
 	editor.otp, editor.otpSaved, editor.otpRemove = text.Editor{}, false, false
+	editor.otpShown, editor.otpCode, editor.otpRemaining, editor.otpTicking, editor.otpSecond = false, "", 0, false, 0
 	editor.algoMode, editor.auth, editor.identity, editor.credential = algoDefault, authAutomatic, "", ""
 	editor.sshOptions = nil
 	editor.identitiesOnly = false
