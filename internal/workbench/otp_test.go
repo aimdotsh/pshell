@@ -3,10 +3,12 @@
 package workbench
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
 	"pshell/internal/otp"
 	"pshell/internal/sshconn"
@@ -246,5 +248,202 @@ func TestEditingAHostWithASavedPasswordCanRemoveItsOTPSecret(t *testing.T) {
 	}
 	if password, found, err := state.secrets.vault.Get(prodPasswordName); err != nil || !found || password != "already-saved" {
 		t.Fatalf("password was not kept: %q, %v, %v", password, found, err)
+	}
+}
+
+// mutableOTPState is a state whose clock a test moves by hand, to see the shown
+// code cross from one period to the next.
+func mutableOTPState(t *testing.T, now *time.Time) *State {
+	t.Helper()
+	_, options := newWorld(t)
+	options.WallNow = func() time.Time { return *now }
+	return newTestState(t, options)
+}
+
+func saveProdTOTP(t *testing.T, state *State) {
+	t.Helper()
+	if err := state.secrets.vault.Set(prodOTPName, "otpauth://totp/Prod:deploy?secret="+testOTPSeed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestShowingTheCurrentCodeGivesTheCodeAndItsSeconds(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	if !state.editor.otpSaved {
+		t.Fatal("the dialog does not say the host has a secret")
+	}
+	state.Click(hitDialogOTPShow)
+	if !state.editor.otpShown {
+		t.Fatal("pressing Show did not open the current code")
+	}
+	secret, _ := otp.Parse("otpauth://totp/Prod:deploy?secret=" + testOTPSeed)
+	now := time.Unix(59, 0)
+	wantCode := secret.Code(now)
+	wantLeft := int((secret.Remaining(now) + time.Second - 1) / time.Second)
+	if state.editor.otpCode != wantCode || state.editor.otpCode != testOTPCode {
+		t.Fatalf("shown code = %q, want %q", state.editor.otpCode, wantCode)
+	}
+	if state.editor.otpRemaining != wantLeft {
+		t.Fatalf("remaining = %d, want %d", state.editor.otpRemaining, wantLeft)
+	}
+	_, texts := paintedTexts(state)
+	if !contains(texts, wantCode) {
+		t.Fatalf("the code is not painted: %q", texts)
+	}
+	if !contains(texts, fmt.Sprintf(state.messages.Tools.OTPRemainingFmt, wantLeft)) {
+		t.Fatalf("the seconds left are not painted: %q", texts)
+	}
+	// Pressing the same button again hides the code and stops its repaint loop.
+	state.Click(hitDialogOTPShow)
+	if state.editor.otpShown || state.editor.otpRefresh != nil {
+		t.Fatalf("pressing Hide left shown=%v, refresh=%v", state.editor.otpShown, state.editor.otpRefresh != nil)
+	}
+}
+
+func TestWithoutASeedTheShowCodeEntryIsNotPainted(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	editProduction(t, state)
+	state.editor.advancedOpen = true
+	canvas, texts := paintedTexts(state)
+	if !state.editor.otpSaved {
+		if _, ok := hitByID(canvas, hitDialogOTPShow); ok {
+			t.Fatal("a host without a secret offered to show a code")
+		}
+	}
+	if contains(texts, state.messages.Tools.OTPShowCode) {
+		t.Fatalf("a host without a secret painted the show-code button: %q", texts)
+	}
+}
+
+func TestViewingACodeDoesNotAdvanceAnHOTPCounter(t *testing.T) {
+	state, _ := otpState(t)
+	if err := state.secrets.vault.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := otp.Parse("otpauth://hotp/Prod:deploy?secret=" + testOTPSeed + "&counter=1")
+	if err := state.secrets.vault.Set(prodOTPName, secret.String()); err != nil {
+		t.Fatal(err)
+	}
+	editProduction(t, state)
+	before, _, _ := state.secrets.vault.Get(prodOTPName)
+	state.Click(hitDialogOTPShow)
+	if state.editor.otpCode != secret.Code(time.Unix(59, 0)) {
+		t.Fatalf("shown HOTP code = %q, want %q", state.editor.otpCode, secret.Code(time.Unix(59, 0)))
+	}
+	after, _, _ := state.secrets.vault.Get(prodOTPName)
+	if before != after {
+		t.Fatalf("viewing a code changed the vault: %q -> %q", before, after)
+	}
+	state.hideHostDialogOTPCode()
+}
+
+func TestCopyingTheCodePutsOnlyTheDigitsOnTheClipboard(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	var copied string
+	state.options.SetClipboardText = func(value string) error {
+		copied = value
+		return nil
+	}
+	editProduction(t, state)
+	state.Click(hitDialogOTPCopy)
+	if copied != testOTPCode {
+		t.Fatalf("clipboard = %q, want %q", copied, testOTPCode)
+	}
+	if strings.Trim(copied, "0123456789") != "" {
+		t.Fatalf("clipboard holds more than the digits: %q", copied)
+	}
+	if state.status != state.messages.Tools.OTPCodeCopied {
+		t.Fatalf("status = %q, want %q", state.status, state.messages.Tools.OTPCodeCopied)
+	}
+	if state.editor.value(fieldOTP) != "" {
+		t.Fatalf("the shown code leaked into the new-secret field: %q", state.editor.value(fieldOTP))
+	}
+}
+
+func TestTheShownCodeMovesOnWhenItsPeriodEnds(t *testing.T) {
+	now := time.Unix(59, 0)
+	state := mutableOTPState(t, &now)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	state.Click(hitDialogOTPShow)
+	first := state.editor.otpCode
+	if first != testOTPCode {
+		t.Fatalf("first code = %q, want %q", first, testOTPCode)
+	}
+	now = time.Unix(60, 0)
+	paintedTexts(state)
+	secret, _ := otp.Parse("otpauth://totp/Prod:deploy?secret=" + testOTPSeed)
+	if want := secret.Code(now); state.editor.otpCode != want {
+		t.Fatalf("after the period ended the code = %q, want %q", state.editor.otpCode, want)
+	}
+	if state.editor.otpCode == first {
+		t.Fatal("the code did not move on after its period ended")
+	}
+	state.hideHostDialogOTPCode()
+}
+
+func TestClosingTheDialogClearsTheShownCodeAndStopsItsRefresh(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	state.Click(hitDialogOTPShow)
+	if state.editor.otpRefresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	state.Click(hitDialogCancel)
+	if state.modal != modalNone {
+		t.Fatalf("cancel left modal %d open", state.modal)
+	}
+	if state.editor.otpShown || state.editor.otpCode != "" || state.editor.otpRefresh != nil {
+		t.Fatalf("closing left shown=%v code=%q refresh=%v", state.editor.otpShown, state.editor.otpCode, state.editor.otpRefresh != nil)
+	}
+}
+
+func TestAnRDPHostKeepsAndRemovesItsOneTimeCodeSecret(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.Click(hitAddHost)
+	state.editor.setProtocol(protocolRDP)
+	typeInto(state, hitDialogLabel, "Windows")
+	typeInto(state, hitDialogAddress, "win.example.com")
+	typeInto(state, hitDialogUser, "Administrator")
+	typeInto(state, hitDialogOTP, testOTPSeed)
+	typeInto(state, hitDialogPassword, "secret")
+	state.Click(hitDialogSubmit)
+	if state.modal != modalNone {
+		t.Fatalf("RDP host was refused: %q", state.dialogError)
+	}
+	var saved Host
+	for _, host := range state.hosts {
+		if host.Label == "Windows" {
+			saved = host
+		}
+	}
+	if saved.ID == 0 {
+		t.Fatal("the RDP host was not saved")
+	}
+	name := hostSecretName(saved.CatalogID, hostOTPPart)
+	if stored, found, err := state.secrets.vault.Get(name); err != nil || !found || !strings.Contains(stored, testOTPSeed) {
+		t.Fatalf("RDP secret = %q found=%v err=%v", stored, found, err)
+	}
+	state.selectedHostID = saved.ID
+	state.openEditHost()
+	if state.modal != modalNewHost || !state.editor.otpSaved {
+		t.Fatalf("editing the RDP host: modal %d saved %v", state.modal, state.editor.otpSaved)
+	}
+	canvas, _ := paintAt(state, gfx.Size{Width: 1400, Height: 2600})
+	otpField, ok := hitByID(canvas, hitDialogOTP)
+	if !ok || !otpField.Secure {
+		t.Fatalf("the RDP secret field is not masked: found=%v hit=%+v", ok, otpField)
+	}
+	state.Click(hitDialogOTPRemove)
+	state.Click(hitDialogSubmit)
+	if state.modal != modalNone {
+		t.Fatalf("removing the RDP secret failed: %q", state.dialogError)
+	}
+	if _, found, _ := state.secrets.vault.Get(name); found {
+		t.Fatal("the RDP secret was not removed")
 	}
 }

@@ -1650,7 +1650,7 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
 		if hit == hitDialogLoginCommand && state.editor.protocol == protocolSSH {
 			return &state.editor.loginCommand
 		}
-		if hit == hitDialogOTP && state.editor.protocol == protocolSSH {
+		if hit == hitDialogOTP && otpProtocol(state.editor.protocol) {
 			return &state.editor.otp
 		}
 		if state.editor.protocol == protocolWSL {
@@ -2642,6 +2642,7 @@ func (state *State) clickHostDialog(id gfx.ID) {
 // openHostDialog resets the form and shows the modal.
 func (state *State) openHostDialog() {
 	state.cancelHostTest()
+	state.stopOTPRefresh()
 	state.editor.reset()
 	state.editor.agentAccess = state.effectiveAgentHostMode() == agentHostModeAll
 	state.hostDialogMode = hostDialogAdd

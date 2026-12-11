@@ -631,7 +631,7 @@ func (state *State) hostsPanelPointer(event gfx.PointerEvent) (gfx.EventResult, 
 			panel.selected = host.ID
 			state.selectedHostID = host.ID
 			state.hostBlankMenu.open = false
-			state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), at: at}
+			state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), otp: state.hostHasOTPSeed(host), at: at}
 			return gfx.EventResult{Handled: true, Repaint: true}, true
 		}
 		return gfx.EventResult{}, false

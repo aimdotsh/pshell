@@ -3329,6 +3329,16 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 	if editor.autoPasteLabel != "" && editor.label.String() != editor.autoPasteLabel {
 		editor.autoPasteLabel = ""
 	}
+	// A shown code is made afresh for this paint, so a period that ended while
+	// it was open gives the next code. Changing the form to a protocol that has
+	// no one-time code puts it away and stops its repaint loop.
+	if editor.otpShown {
+		if !otpProtocol(editor.protocol) {
+			state.hideHostDialogOTPCode()
+		} else {
+			state.refreshShownOTPCode()
+		}
+	}
 	form := &editor.form
 	b := &editor.form.body
 	ssh := editor.protocol == protocolSSH

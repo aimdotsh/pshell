@@ -647,7 +647,7 @@ func (state *State) hostSidePointer(event gfx.PointerEvent) (gfx.EventResult, bo
 		host := state.hosts[row.HostIndex]
 		state.selectedHostID = host.ID
 		state.hostBlankMenu.open = false
-		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), at: at}
+		state.hostMenu = hostMenu{open: true, host: host.ID, checked: state.hostSelected(host.ID), otp: state.hostHasOTPSeed(host), at: at}
 	case hostSideRowAll:
 		return gfx.EventResult{}, false
 	}

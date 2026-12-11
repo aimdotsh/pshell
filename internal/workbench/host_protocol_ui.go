@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -68,6 +69,8 @@ var (
 	hitDialogOTPRemove            = tree.ID(hostProtocolUiHits, "dialog-otp-remove")
 	hitDialogOTPScan              = tree.ID(hostProtocolUiHits, "dialog-otp-scan")
 	hitDialogOTPPaste             = tree.ID(hostProtocolUiHits, "dialog-otp-paste")
+	hitDialogOTPShow              = tree.ID(hostProtocolUiHits, "dialog-otp-show")
+	hitDialogOTPCopy              = tree.ID(hostProtocolUiHits, "dialog-otp-copy")
 )
 
 // maxListedPorts bounds the picker: a machine with more serial devices than
@@ -644,6 +647,14 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 	case state.clickHostColor(id):
 	case id == hitDialogOTPRemove:
 		editor.otpRemove = !editor.otpRemove
+	case id == hitDialogOTPShow:
+		state.toggleHostDialogOTPCode()
+		return true // it sets the dialog's error itself
+	case id == hitDialogOTPCopy:
+		if host, ok := state.hostDialogOTPHost(); ok {
+			state.copyOTPCode(host)
+		}
+		return true
 	case id == hitDialogOTPScan:
 		state.scanOTPImage()
 		return true // it sets the dialog's error itself
@@ -818,7 +829,11 @@ func (state *State) sshAdvancedRowsHeight() float32 {
 	if !state.editor.moshTerminal() {
 		rows++
 	}
-	return rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow + state.sshSwitchRowsHeight()
+	height := rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow
+	if state.editor.otpSaved {
+		height += otpCodeRow
+	}
+	return height + state.sshSwitchRowsHeight()
 }
 
 // idleAdvancedRowsHeight is the room of the idle keepalive rows: a heading, the
@@ -869,6 +884,31 @@ func (state *State) hostDialogExtra() float32 {
 // left with too little width for its own placeholder.
 const otpButtonsRow = 38
 
+// otpCodeRow is the room of the row that shows the current code and copies it,
+// present only for a host that has a secret saved.
+const otpCodeRow = 38
+
+// declareHostDialogOTPCodeRow lays out the row under a saved secret: the button
+// that reveals the current code, and, once it is pressed, the code itself, the
+// seconds it stays valid and a button that copies only the digits. The secret is
+// never drawn: the code is made afresh from the vault on the paint that shows it.
+func (state *State) declareHostDialogOTPCodeRow(c ui.C) {
+	editor, m, pal := &state.editor, state.messages.Tools, state.pal
+	if !editor.otpSaved {
+		return
+	}
+	ui.Row(c).Height(otpCodeRow).Gap(8).Items(ui.Center).Children(func() {
+		if !editor.otpShown {
+			ui.Button(c, m.OTPShowCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPShowCode).Size(algoRemoveWidth+60, 30).Self(ui.Start)
+			return
+		}
+		ui.Button(c, m.OTPHideCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPHideCode).Height(30).Self(ui.Start)
+		ui.Text(c, editor.otpCode).FontSize(metrics.FontSizeM + 2).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(20)
+		ui.Text(c, fmt.Sprintf(m.OTPRemainingFmt, editor.otpRemaining)).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(20)
+		ui.Button(c, m.OTPCopyCode).Small().Outline().Hit(hitDialogOTPCopy, m.OTPCopyCode).Height(30).Self(ui.Start)
+	})
+}
+
 // declareHostAdvancedHeader declares the row that opens or closes an SSH host's
 // less-used settings, and the chevron it paints, in the form's page.
 func (state *State) declareHostAdvancedHeader(c ui.C) (header, icon ui.Box) {
@@ -913,6 +953,9 @@ const (
 // hostVNCRowsBody is where the desktop switches' body put each checkbox row.
 type hostVNCRowsBody struct {
 	viaSSHHelp, standardSecurityHelp, legacyTLSHelp, allowTLSOnlyHelp ui.Box
+	// otp, scan, paste and remove are the RDP one-time code rows, which the host
+	// dialog paints hit regions into.
+	otp, scan, paste, remove ui.Box
 }
 
 // hostAlgoRowsBody is where the SSH algorithm rows put each control.
@@ -988,6 +1031,7 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 				b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
 			}
 		})
+		state.declareHostDialogOTPCodeRow(c)
 		heading := func(title string) {
 			ui.Column(c).Height(groupHeadingHeight).Children(func() {
 				ui.Column(c).Height(1).MarginSides(12, 0, 0, 0).Background(withAlpha(pal.line, 0.7))
@@ -1032,14 +1076,19 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 // vncRowsHeight is the room of the three switches every remote desktop host has.
 const vncRowsHeight = 4 + 20 + (12 + 20) + (12 + 20) + 16
 
-// rdpRowsHeight adds the four switches only an RDP host has: the console
-// session, remote audio, Standard RDP Security and legacy TLS.
-const rdpRowsHeight = vncRowsHeight + 4*(12+20)
+// rdpRowsHeight adds the four switches only an RDP host has (the console
+// session, remote audio, Standard RDP Security and legacy TLS) and the one-time
+// code secret with its buttons.
+const rdpRowsHeight = vncRowsHeight + 4*(12+20) + otpFieldHeight + otpButtonsRow
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {
 	if state.editor.protocol == protocolRDP {
-		return rdpRowsHeight + desktopQualityRowsHeight(protocolRDP, state.editor.resolution == customDesktopSize)
+		height := rdpRowsHeight + desktopQualityRowsHeight(protocolRDP, state.editor.resolution == customDesktopSize)
+		if state.editor.otpSaved {
+			height += otpCodeRow
+		}
+		return height
 	}
 	return vncRowsHeight + desktopQualityRowsHeight(protocolVNC, false)
 }
@@ -1066,6 +1115,11 @@ func (state *State) paintVNCRows(canvas *gfx.Canvas) {
 		state.paintHelpIcon(canvas, hitDialogLegacyTLSHelp, m.LegacyTLSNote, b.legacyTLSHelp.Rect())
 		state.paintHelpIcon(canvas, hitDialogAllowTLSOnlyHelp, m.AllowTLSOnlyNote, b.allowTLSOnlyHelp.Rect())
 		state.paintHelpIcon(canvas, hitDialogStandardSecurityHelp, m.StandardSecurityNote, b.standardSecurityHelp.Rect())
+		state.rememberHostControl(hitDialogOTPScan, b.scan.Rect())
+		state.rememberHostControl(hitDialogOTPPaste, b.paste.Rect())
+		if editor.otpSaved {
+			state.rememberHostControl(hitDialogOTPRemove, b.remove.Rect())
+		}
 	}
 }
 
@@ -1098,6 +1152,33 @@ func (state *State) declareHostVNCRows(c ui.C) {
 			_, b.legacyTLSHelp = state.declareDialogCheckHelp(c, hitDialogLegacyTLS, m.LegacyTLS, editor.legacyTLS, 12, 0)
 			_, b.allowTLSOnlyHelp = state.declareDialogCheckHelp(c, hitDialogAllowTLSOnly, m.AllowTLSOnly, editor.allowTLSOnly, 12, 0)
 			_, b.standardSecurityHelp = state.declareDialogCheckHelp(c, hitDialogStandardSecurity, m.StandardSecurity, editor.standardSecurity, 12, 0)
+			// An RDP server may ask for a one-time code at its own login screen.
+			// The secret is kept here, like an SSH host's, and is shown masked:
+			// only the eye may reveal it, never the form by default.
+			tools := state.messages.Tools
+			ui.Row(c).Height(otpFieldHeight).Gap(8).Children(func() {
+				b.otp = ui.Slot(c).Grow(1)
+				placeholder := tools.OTPPlaceholder
+				if editor.otpSaved {
+					placeholder = tools.OTPSavedPlaceholder
+					if editor.otpRemove {
+						placeholder = tools.OTPRemovingPlaceholder
+					}
+				}
+				state.declareHostTextField(c, b.otp, &editor.form.fieldOTP, hitDialogOTP, &editor.otp, tools.OTPField, placeholder, true, otpFieldHeight)
+			})
+			ui.Row(c).Height(otpButtonsRow).Gap(8).Children(func() {
+				b.scan = ui.Button(c, tools.OTPScan).Small().Outline().Hit(hitDialogOTPScan, tools.OTPScan).Size(algoScanWidth, 30).Self(ui.Start)
+				b.paste = ui.Button(c, tools.OTPPaste).Small().Outline().Hit(hitDialogOTPPaste, tools.OTPPaste).Size(algoPasteWidth, 30).Self(ui.Start)
+				if editor.otpSaved {
+					label := tools.OTPRemove
+					if editor.otpRemove {
+						label = tools.OTPKeep
+					}
+					b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
+				}
+			})
+			state.declareHostDialogOTPCodeRow(c)
 		}
 		ui.Slot(c).Height(16)
 		state.declareDesktopQualityRows(c)
