@@ -279,7 +279,9 @@ func (state *State) hostSideDeclareRow(i int) {
 	if from, _, ok := side.tree.DragSource(); ok && from == i {
 		dragging = true
 	}
-	textColor, countColor := pal.text, pal.faint
+	// A selected group or the selected All row paints its background surfaceHot,
+	// where faint cannot reach 4.5:1. muted is the secondary ink that clears it.
+	textColor, countColor := pal.text, pal.muted
 	if dragging {
 		// The row stays where it is while the ghost carries its name.
 		textColor.Alpha *= 0.5
