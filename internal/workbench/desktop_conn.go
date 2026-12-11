@@ -117,6 +117,10 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 		effects := host.desktopEffects()
 		options.Effects = &effects
 		options.Width, options.Height, options.Scale = request.Width, request.Height, request.Scale
+		// An idle RDP host is kept alive with a protocol Refresh Rect PDU, never
+		// with input; the same interval a terminal host saves in its Advanced
+		// section. Zero leaves the timer off.
+		options.IdleKeepAlive = host.IdleKeepAlive
 		if request.Verify != nil {
 			typedAddress := net.JoinHostPort(host.Address, strconv.Itoa(int(host.Port)))
 			options.VerifyCertificate = func(target string, der []byte) error {

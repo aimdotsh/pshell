@@ -755,6 +755,9 @@ func (c *Client) connect() error {
 	if c.opts.HeartbeatTimeout > 0 {
 		go c.heartbeatLoop(done)
 	}
+	if c.opts.IdleKeepAlive > 0 {
+		go c.idleKeepAliveLoop(done)
+	}
 
 	return nil
 }
@@ -2653,6 +2656,31 @@ func (c *Client) heartbeatLoop(done <-chan struct{}) {
 				c.disconnectOnTransport(ErrHeartbeatTimeout, done)
 				return
 			}
+		}
+	}
+}
+
+// idleKeepAliveLoop writes a Refresh Rect PDU every interval so an idle
+// connection keeps producing traffic. The PDU asks the server to redraw one
+// pixel: it is a client-to-server protocol request, never an input event, so
+// the remote session sees no keystroke, text or pointer movement. It is written
+// to the session's own transport (the Dial stream), so a connection carried by
+// a VPN or SSH tunnel keeps that tunnel busy too. It cannot save a VPN that
+// disconnects on an absolute timer or rekeys regardless of traffic.
+func (c *Client) idleKeepAliveLoop(done <-chan struct{}) {
+	if c.opts.IdleKeepAlive <= 0 {
+		return
+	}
+	ticker := time.NewTicker(c.opts.IdleKeepAlive)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			// A reconnect or an ended connection refuses the write; the next
+			// tick, or the new connection's own loop, tries again.
+			_ = c.RefreshRect(0, 0, 1, 1)
 		}
 	}
 }

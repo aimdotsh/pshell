@@ -3477,6 +3477,21 @@ func (state *State) declareHostFormBody(c ui.C, title string) {
 					b.vncRows = ui.Slot(c).Height(state.desktopRowsHeight())
 					b.vncRows.Children(func() { state.declareHostVNCRows(c) })
 				}
+				if editor.protocol == protocolRDP {
+					// An RDP host's less-used settings are the idle keepalive
+					// interval alone: its probe is a protocol PDU, so it has no
+					// send content. The section sits under the desktop switches.
+					b.advanced = ui.Slot(c).Height(state.advancedSectionHeight())
+					advanced := b.advanced
+					advanced.Children(func() {
+						b.advancedHeader, b.advancedHeaderIcon = state.declareHostAdvancedHeader(c)
+						if editor.advancedOpen {
+							ui.Column(c).Absolute().Left(0).Right(0).Top(advancedHeaderHeight).Children(func() {
+								state.declareHostIdleKeepAliveRows(c)
+							})
+						}
+					})
+				}
 				if state.dialogError != "" {
 					// The serial line's error is long: up to two lines.
 					ui.TextSelectionArea(c, &state.dialogErrorSelection).Children(func() {
@@ -3632,7 +3647,7 @@ func (state *State) paintHostFormFields(canvas *gfx.Canvas) {
 	if vncHost {
 		state.paintVNCRows(canvas)
 	}
-	if idleKeepAliveProtocol(protocol) || protocol == protocolWSL {
+	if idleKeepAliveProtocol(protocol) || protocol == protocolWSL || protocol == protocolRDP {
 		state.paintAdvancedSection(canvas)
 	}
 	// The checkboxes and the choices are the page's controls: keep them in the form's

@@ -116,6 +116,16 @@ type Options struct {
 	// Zero disables protocol heartbeat monitoring.
 	HeartbeatTimeout time.Duration
 
+	// IdleKeepAlive is how often the client sends a Refresh Rect PDU to the
+	// server while the connection is open. The PDU asks the server to redraw a
+	// single pixel: it is a protocol request written to the same byte stream as
+	// everything else, so it keeps an idle connection (and a VPN or SSH tunnel
+	// under it) from expiring, and it injects no keyboard, text or pointer
+	// input. It only helps an idle timeout measured by traffic; a VPN that
+	// disconnects on an absolute timer or rekeys regardless of traffic cannot be
+	// kept alive this way. Zero disables the timer.
+	IdleKeepAlive time.Duration
+
 	// Auto-reconnect
 	AutoReconnect        bool // Reconnect automatically on connection loss
 	MaxReconnectAttempts int  // Max reconnect attempts (0 = unlimited)
