@@ -378,6 +378,26 @@ the pane's device pixels and display scale (1600x900 only when the caller suppli
 no size). A server with the RDPEDISP display-control channel follows the pane
 in Fit mode, including fullscreen transitions; otherwise the picture is scaled.
 
+### Idle keep-alive
+
+An RDP host's Advanced section has the same **idle keep-alive** interval as an
+SSH host: off (the default), one minute, five minutes, ten minutes, or a custom
+interval. Unlike a terminal probe, it never types into the remote session: the
+client writes a Refresh Rect PDU at the interval, asking the server to redraw a
+single pixel (`internal/rdpcore/client.go`, `Options.IdleKeepAlive`). That is a
+client-to-server protocol request written to the session's own Dial stream, so
+it goes through the same SSH tunnel, proxy or VPN as the desktop and produces
+traffic without a keystroke, text or pointer event reaching the remote
+application. The timer runs on its own, so a hidden or minimized window still
+keeps the connection busy; it does not wait for a repaint. Zero (unset) starts
+no timer and sends nothing.
+
+The scope is honest: it only helps an idle timeout whose clock is reset by any
+traffic, such as a VPN's traffic-based idle timer. A VPN that disconnects on an
+absolute timer, or rekeys and drops the session regardless of traffic, cannot be
+kept alive by a client-side PDU. The RDP protocol heartbeat is separate: it only
+helps detect a dead link and sends no traffic by itself.
+
 ### The pointer
 
 The server names the pointer's shape and pshell shows it as this system's

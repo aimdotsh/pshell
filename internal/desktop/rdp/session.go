@@ -288,6 +288,7 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	// 始终注册底层 cliprdr 虚拟通道并用 SetClipboardEnabled 按需开关，支持会话连接后实时开启剪贴板共享无需重连
 	config.Clipboard = true
 	config.ConsoleSession = opts.Console
+	config.IdleKeepAlive = opts.IdleKeepAlive
 	if opts.StandardSecurity {
 		config.Security = rdpcore.SecurityStandard
 	}

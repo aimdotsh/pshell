@@ -529,6 +529,13 @@ type Options struct {
 	// happens when someone is already at the console is its decision, not the
 	// client's. VNC has no such session.
 	Console bool
+	// IdleKeepAlive is how often the backend sends a protocol-level keep-alive
+	// on an idle connection. RDP writes a Refresh Rect PDU (one pixel) through
+	// the session's own Dial stream, which keeps a VPN or SSH tunnel carrying
+	// the session from expiring on a traffic-based idle timeout; it injects no
+	// input. Zero is off. A VNC server has no such client-to-server PDU and
+	// ignores it.
+	IdleKeepAlive time.Duration
 	// StandardSecurity makes an RDP connection use Standard RDP Security only,
 	// with no TLS and no NLA, for a server that offers nothing else or whose
 	// administrator chose that layer. Its traffic is encrypted from a server key

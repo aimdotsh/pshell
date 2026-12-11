@@ -112,7 +112,9 @@ func (state *State) declareHostIdleKeepAliveRows(c ui.C) {
 				})
 			})
 		}
-		if form.idleLayout != idleKeepAliveOff {
+		// A terminal's probe types the chosen content; an RDP keepalive is a
+		// protocol PDU, so it shows the interval alone and never a send content.
+		if form.idleLayout != idleKeepAliveOff && idleKeepAliveInputProtocol(editor.protocol) {
 			b.input = ui.Slot(c).Height(rowHeight)
 			form.idleInputChoice = editor.idleInputValue()
 			b.input.Children(func() {

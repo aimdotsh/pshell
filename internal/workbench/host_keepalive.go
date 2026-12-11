@@ -257,14 +257,30 @@ func idleKeepAliveDue(now, lastInput, interval time.Duration) bool {
 }
 
 // idleKeepAliveProtocol reports whether sessions of this protocol are terminals
-// a server may expire for inactivity. A remote desktop has its own heartbeat,
-// and a local shell has no server to expire it.
+// whose idle keepalive writes probe bytes and so needs a send content. A remote
+// desktop's keepalive is a protocol PDU (see idleKeepAliveIntervalProtocol), and
+// a local shell has no server to expire it.
 func idleKeepAliveProtocol(protocol hostProtocol) bool {
 	switch protocol {
 	case protocolSSH, protocolTelnet, protocolSerial:
 		return true
 	}
 	return false
+}
+
+// idleKeepAliveIntervalProtocol reports whether the host form offers the idle
+// keepalive interval. A terminal writes its probe bytes, while an RDP host runs
+// a protocol-level keepalive that injects no input, so it only has the
+// interval and never a send content.
+func idleKeepAliveIntervalProtocol(protocol hostProtocol) bool {
+	return idleKeepAliveProtocol(protocol) || protocol == protocolRDP
+}
+
+// idleKeepAliveInputProtocol reports whether an idle keepalive types bytes into
+// the session. RDP's is a client-to-server PDU, so it must not offer a send
+// content and must not validate one.
+func idleKeepAliveInputProtocol(protocol hostProtocol) bool {
+	return idleKeepAliveProtocol(protocol)
 }
 
 // idleSeesSecretPrompt reports whether the line under the cursor is a

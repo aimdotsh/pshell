@@ -952,3 +952,103 @@ func TestArmIdleKeepAliveDispatchesThroughPost(t *testing.T) {
 		t.Fatal("the wake did not ask for a repaint")
 	}
 }
+
+// The interval is offered to terminals and to RDP, but only a terminal types a
+// probe. RDP's keepalive is a protocol PDU, so the form must never ask for a
+// send content there.
+func TestIdleKeepAliveIntervalProtocols(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol hostProtocol
+		interval bool
+		input    bool
+	}{
+		{name: "ssh", protocol: protocolSSH, interval: true, input: true},
+		{name: "telnet", protocol: protocolTelnet, interval: true, input: true},
+		{name: "serial", protocol: protocolSerial, interval: true, input: true},
+		{name: "rdp", protocol: protocolRDP, interval: true, input: false},
+		{name: "vnc", protocol: protocolVNC},
+		{name: "wsl", protocol: protocolWSL},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := idleKeepAliveIntervalProtocol(test.protocol); got != test.interval {
+				t.Fatalf("idleKeepAliveIntervalProtocol = %v, want %v", got, test.interval)
+			}
+			if got := idleKeepAliveInputProtocol(test.protocol); got != test.input {
+				t.Fatalf("idleKeepAliveInputProtocol = %v, want %v", got, test.input)
+			}
+		})
+	}
+}
+
+// An RDP host saves the interval, but never a send content, and restores it.
+func TestRDPIdleKeepAliveRoundTripsWithoutInput(t *testing.T) {
+	host := Host{Protocol: protocolRDP, Address: "rdp.example.com", Port: 3389, User: "alice",
+		IdleKeepAlive: 5 * time.Minute}
+	transport := host.transport()
+	if transport.Protocol != "rdp" {
+		t.Fatalf("saved protocol = %q, want rdp", transport.Protocol)
+	}
+	if transport.IdleKeepAliveSeconds != int((5*time.Minute)/time.Second) {
+		t.Fatalf("saved interval = %d seconds, want 300", transport.IdleKeepAliveSeconds)
+	}
+	if transport.IdleInput != "" || transport.IdleInputCustom != "" {
+		t.Fatalf("saved input = %q %q, want none", transport.IdleInput, transport.IdleInputCustom)
+	}
+	var restored Host
+	if !restored.applyTransport(transport) {
+		t.Fatal("applyTransport refused the saved RDP host")
+	}
+	if restored.IdleKeepAlive != 5*time.Minute {
+		t.Fatalf("restored interval = %v, want 5m", restored.IdleKeepAlive)
+	}
+	if restored.IdleInput != idleInputProtocolDefault {
+		t.Fatalf("restored input = %v, want the protocol default", restored.IdleInput)
+	}
+}
+
+// The editor saves only the interval for RDP: a stale send content left in the
+// form by an earlier protocol must not be written to the RDP host.
+func TestRDPEditorSavesIntervalWithoutInput(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	editor := &state.editor
+	editor.reset()
+	editor.protocol = protocolRDP
+	editor.idleKeepAlive = idleKeepAliveFiveMinutes
+	editor.idleInput = idleInputCustom
+	editor.idleInputChosen = true
+	editor.idleInputCustom = textEditorWith(`\x00`)
+	host := editor.host(0)
+	if host.IdleKeepAlive != 5*time.Minute {
+		t.Fatalf("interval = %v, want 5m", host.IdleKeepAlive)
+	}
+	if host.IdleInput != idleInputProtocolDefault || host.IdleInputCustom != "" {
+		t.Fatalf("input = %v %q, want the protocol default and no custom text", host.IdleInput, host.IdleInputCustom)
+	}
+}
+
+// The RDP form validates the interval but never a send content it does not
+// show: an old terminal payload must not block saving the desktop host.
+func TestRDPEditorValidatesOnlyTheInterval(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	editor := &state.editor
+	editor.reset()
+	editor.protocol = protocolRDP
+	editor.label.Insert("desk")
+	editor.address.Insert("rdp.example.com")
+	editor.user.Insert("alice")
+	editor.idleKeepAlive = idleKeepAliveCustom
+	editor.idleUnit = idleIntervalSeconds
+	editor.idleInterval = textEditorWith("0")
+	editor.idleInput = idleInputCustom
+	editor.idleInputChosen = true
+	editor.idleInputCustom = textEditorWith(`\q`)
+	if got := editor.validate(nil, 0, state.messages); got != state.messages.Tools.ErrIdleKeepAliveInterval {
+		t.Fatalf("validate = %q, want the interval error", got)
+	}
+	editor.idleInterval = textEditorWith("90")
+	if got := editor.validate(nil, 0, state.messages); got != "" {
+		t.Fatalf("validate = %q, want no error (the damaged input is not this host's)", got)
+	}
+}

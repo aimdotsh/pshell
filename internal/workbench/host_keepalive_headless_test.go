@@ -132,8 +132,9 @@ func scrollFormToEnd(t *testing.T, state *State, view *headless.Session) {
 	}
 }
 
-// The Advanced section is where a terminal host says how often it is probed:
-// SSH, Telnet and serial hosts have it; a remote desktop does not.
+// The Advanced section is where a host says how often it is probed: SSH,
+// Telnet and serial hosts have the interval and its send content, while an RDP
+// host has the interval alone because its probe is a protocol PDU.
 func TestIdleKeepAliveAdvancedSectionIsOnEveryTerminalHost(t *testing.T) {
 	for _, protocol := range []hostProtocol{protocolSSH, protocolTelnet, protocolSerial} {
 		name := map[hostProtocol]string{
@@ -151,18 +152,32 @@ func TestIdleKeepAliveAdvancedSectionIsOnEveryTerminalHost(t *testing.T) {
 			}
 		})
 	}
-	for _, protocol := range []hostProtocol{protocolVNC, protocolRDP} {
-		name := map[hostProtocol]string{protocolVNC: "vnc", protocolRDP: "rdp"}[protocol]
-		t.Run(name, func(t *testing.T) {
-			state, view := openIdleKeepAliveForm(t, protocol)
-			if _, ok := hitByIDSnapshot(view.Snapshot().Hits, hitDialogAdvanced); ok {
-				t.Fatal("a remote desktop host showed an Advanced section")
-			}
-			if state.editor.form.idleBody.interval.Valid() {
-				t.Fatal("a remote desktop host laid out idle keepalive rows")
-			}
-		})
-	}
+	t.Run("vnc", func(t *testing.T) {
+		state, view := openIdleKeepAliveForm(t, protocolVNC)
+		if _, ok := hitByIDSnapshot(view.Snapshot().Hits, hitDialogAdvanced); ok {
+			t.Fatal("a VNC host showed an Advanced section")
+		}
+		if state.editor.form.idleBody.interval.Valid() {
+			t.Fatal("a VNC host laid out idle keepalive rows")
+		}
+	})
+	t.Run("rdp", func(t *testing.T) {
+		state, view := openIdleKeepAliveForm(t, protocolRDP)
+		clickFormHit(t, view, hitDialogAdvanced)
+		if !state.editor.advancedOpen {
+			t.Fatal("the RDP Advanced section did not open")
+		}
+		focusFormLabel(t, state, view, state.messages.Tools.IdleKeepAliveField)
+		if !snapshotHasLabel(view.Snapshot().Hits, state.messages.Tools.IdleKeepAliveField, gfx.RoleCombobox) {
+			t.Fatal("the RDP idle keepalive select was not painted")
+		}
+		if !state.editor.form.idleBody.interval.Valid() {
+			t.Fatal("the RDP host did not lay out the idle keepalive interval")
+		}
+		if state.editor.form.idleBody.input.Valid() {
+			t.Fatal("the RDP host laid out a send content row")
+		}
+	})
 }
 
 // The interval list turns the probe on; the send list appears with it and the

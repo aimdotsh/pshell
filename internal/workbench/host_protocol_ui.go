@@ -842,17 +842,17 @@ func (state *State) sshAdvancedRowsHeight() float32 {
 }
 
 // idleAdvancedRowsHeight is the room of the idle keepalive rows: a heading, the
-// interval, the custom interval and unit when chosen, and the send content with
-// its custom field when the probe is on.
+// interval, the custom interval and unit when chosen, and, for a terminal only,
+// the send content with its custom field when the probe is on.
 func (state *State) idleAdvancedRowsHeight() float32 {
-	if !idleKeepAliveProtocol(state.editor.protocol) {
+	if !idleKeepAliveIntervalProtocol(state.editor.protocol) {
 		return 0
 	}
 	height := float32(groupHeadingHeight + hostFormRowHeight)
 	if state.editor.idleKeepAlive == idleKeepAliveCustom {
 		height += hostFormRowHeight
 	}
-	if state.editor.idleKeepAlive != idleKeepAliveOff {
+	if state.editor.idleKeepAlive != idleKeepAliveOff && idleKeepAliveInputProtocol(state.editor.protocol) {
 		height += hostFormRowHeight
 		if state.editor.idleInputValue() == idleInputCustom {
 			height += hostFormRowHeight
@@ -861,8 +861,9 @@ func (state *State) idleAdvancedRowsHeight() float32 {
 	return height + 16
 }
 
-// advancedSectionHeight is the room of a terminal host's Advanced section: its
-// row alone while closed, and open the protocol's rows plus the idle keepalive.
+// advancedSectionHeight is the room of a host's Advanced section: its row alone
+// while closed, and open the protocol's rows plus the idle keepalive. A terminal
+// and an RDP host have one.
 func (state *State) advancedSectionHeight() float32 {
 	if !state.editor.advancedOpen {
 		return advancedHeaderHeight
@@ -875,7 +876,10 @@ func (state *State) advancedSectionHeight() float32 {
 
 // hostDialogExtra is the height the protocol-specific rows add to the host dialog.
 func (state *State) hostDialogExtra() float32 {
-	if state.editor.protocol == protocolVNC || state.editor.protocol == protocolRDP {
+	if state.editor.protocol == protocolRDP {
+		return state.desktopRowsHeight() + state.advancedSectionHeight()
+	}
+	if state.editor.protocol == protocolVNC {
 		return state.desktopRowsHeight()
 	}
 	if !idleKeepAliveProtocol(state.editor.protocol) && state.editor.protocol != protocolWSL {
