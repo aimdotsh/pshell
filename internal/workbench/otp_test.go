@@ -447,3 +447,84 @@ func TestAnRDPHostKeepsAndRemovesItsOneTimeCodeSecret(t *testing.T) {
 		t.Fatal("the RDP secret was not removed")
 	}
 }
+
+// Closing the window must end the shown code's repaint loop, and stopping it
+// more than once must not panic.
+func TestClosingTheWindowStopsTheCodeRefresh(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	state.Click(hitDialogOTPShow)
+	if state.editor.otpRefresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	state.Close()
+	if state.editor.otpRefresh != nil {
+		t.Fatal("closing the window left the code's repaint loop running")
+	}
+	// A second and third stop are no-ops, not a panic on a closed channel.
+	state.stopOTPRefresh()
+	state.stopOTPRefresh()
+}
+
+func TestViewingAnHOTPCodeStartsNoRefreshLoop(t *testing.T) {
+	state, _ := otpState(t)
+	if err := state.secrets.vault.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := otp.Parse("otpauth://hotp/Prod:deploy?secret=" + testOTPSeed + "&counter=1")
+	if err := state.secrets.vault.Set(prodOTPName, secret.String()); err != nil {
+		t.Fatal(err)
+	}
+	editProduction(t, state)
+	state.Click(hitDialogOTPShow)
+	if state.editor.otpTicking {
+		t.Fatal("an HOTP code was treated as following the clock")
+	}
+	if state.editor.otpRefresh != nil {
+		t.Fatal("an HOTP code started a per-second repaint loop")
+	}
+	if state.editor.otpCode != secret.Code(time.Unix(59, 0)) || state.editor.otpRemaining != 0 {
+		t.Fatalf("HOTP shown as code %q remaining %d", state.editor.otpCode, state.editor.otpRemaining)
+	}
+	state.hideHostDialogOTPCode()
+}
+
+func TestCollapsingAdvancedHidesTheShownCode(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	if !state.editor.advancedOpen {
+		t.Fatal("the advanced section did not open for a saved secret")
+	}
+	state.Click(hitDialogOTPShow)
+	if !state.editor.otpShown {
+		t.Fatal("the code was not shown")
+	}
+	state.Click(hitDialogAdvanced)
+	if state.editor.advancedOpen {
+		t.Fatal("the advanced section did not collapse")
+	}
+	if state.editor.otpShown || state.editor.otpRefresh != nil {
+		t.Fatalf("collapsing left shown=%v refresh=%v", state.editor.otpShown, state.editor.otpRefresh != nil)
+	}
+}
+
+func TestAChildDialogHidesTheShownCode(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	editProduction(t, state)
+	state.Click(hitDialogOTPShow)
+	if !state.editor.otpShown {
+		t.Fatal("the code was not shown")
+	}
+	state.openHostProxyDialog()
+	if state.modal == modalNewHost {
+		t.Fatal("the child dialog did not open")
+	}
+	// The repaint that now draws the child dialog puts the code away.
+	paintedTexts(state)
+	if state.editor.otpShown || state.editor.otpRefresh != nil {
+		t.Fatalf("a child dialog left shown=%v refresh=%v", state.editor.otpShown, state.editor.otpRefresh != nil)
+	}
+}

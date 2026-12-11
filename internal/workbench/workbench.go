@@ -743,13 +743,16 @@ type State struct {
 	dialogError          string
 	dialogErrorSelection ui.TextSelectionState // what the user selected of dialogError, to copy it
 	editor               hostEditor
-	hostAddressInput     app.TextInput
-	hostLabelInput       app.TextInput
-	forwardEditor        forwardEditor
-	forwardDialogError   string
-	proxyEditor          proxyEditor
-	proxyDialogError     string
-	options              Options
+	// otpRefreshMu guards editor.otpRefresh so stopping the code's repaint loop
+	// is idempotent even when hide, dialog close and window close meet.
+	otpRefreshMu       sync.Mutex
+	hostAddressInput   app.TextInput
+	hostLabelInput     app.TextInput
+	forwardEditor      forwardEditor
+	forwardDialogError string
+	proxyEditor        proxyEditor
+	proxyDialogError   string
+	options            Options
 	// post runs work on the window thread; nil uses ai.inbox, which Wake drains.
 	post func(func())
 	// setMenuBar installs the macOS menu bar; menuBarSig is the state it was
@@ -1216,6 +1219,9 @@ func (state *State) Close() {
 	if state == nil || state.closed {
 		return
 	}
+	// The shown one-time code's repaint loop must not outlive the window: stop
+	// it before the callbacks it wakes are told the window is gone.
+	state.stopOTPRefresh()
 	if state.cancelLockAction != nil {
 		state.cancelLockAction()
 	}

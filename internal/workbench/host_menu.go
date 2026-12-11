@@ -113,7 +113,7 @@ func (state *State) declareHostMenu(c ui.C) {
 	rows.add(components.ContextMenuItem{ID: hitHostMenuAddress, Label: messages.CopyAddressAndPort, Icon: icon(iconCopy), Disabled: several || address == ""})
 	rows.add(components.ContextMenuItem{ID: hitHostMenuName, Label: messages.CopyConnectionName, Icon: icon(iconCopy), Disabled: several || host.Label == ""})
 	if state.hostMenu.otp {
-		rows.add(components.ContextMenuItem{ID: hitHostMenuOTP, Label: messages.Tools.OTPCopyMenuItem, Icon: icon(iconLock), Disabled: several})
+		rows.add(components.ContextMenuItem{ID: hitHostMenuOTP, Label: messages.Tools.OTPCopyMenuItem, Icon: icon(iconCopy), Disabled: several})
 	}
 	rows.add(components.ContextMenuItem{ID: hitHostMenuCopy, Label: messages.CopyHost, Icon: icon(iconCopy)})
 	rows.add(components.ContextMenuItem{ID: hitHostMenuPaste, Label: messages.PasteHost, Icon: icon(iconPaste), Disabled: len(state.hostClipboard) == 0})

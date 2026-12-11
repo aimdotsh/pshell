@@ -165,6 +165,12 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
 	state.discardBlurredStartupText(canvas.Focused())
 	defer state.devEndPaint(canvas, size)
 	canvas.SetTree(&tree)
+	// A shown one-time code belongs to the host dialog alone. A child dialog on
+	// top of it, or any other modal that took its place, puts it away so its
+	// repaint loop does not run out of sight.
+	if state.editor.otpShown && state.modal != modalNewHost {
+		state.hideHostDialogOTPCode()
+	}
 	if state.appLocked() {
 		state.paintAppLockPage(canvas, size)
 		return

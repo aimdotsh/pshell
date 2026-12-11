@@ -618,6 +618,11 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.wslNoGUI = !editor.wslNoGUI
 	case id == hitDialogAdvanced:
 		editor.advancedOpen = !editor.advancedOpen
+		if !editor.advancedOpen {
+			// The shown code lives in this section: folding it away stops the
+			// repaint loop rather than leaving it running out of sight.
+			state.hideHostDialogOTPCode()
+		}
 	case id == hitDialogForwardX11:
 		editor.forwardX11 = !editor.forwardX11
 	case id == hitDialogAgentForward:
@@ -890,23 +895,27 @@ const otpCodeRow = 38
 
 // declareHostDialogOTPCodeRow lays out the row under a saved secret: the button
 // that reveals the current code, and, once it is pressed, the code itself, the
-// seconds it stays valid and a button that copies only the digits. The secret is
-// never drawn: the code is made afresh from the vault on the paint that shows it.
-func (state *State) declareHostDialogOTPCodeRow(c ui.C) {
+// seconds it stays valid (for a code that follows the clock) and a button that
+// copies only the digits. The secret is never drawn: the code is made afresh
+// from the vault on the paint that shows it.
+func (state *State) declareHostDialogOTPCodeRow(c ui.C) (show, copyButton ui.Box) {
 	editor, m, pal := &state.editor, state.messages.Tools, state.pal
 	if !editor.otpSaved {
-		return
+		return show, copyButton
 	}
 	ui.Row(c).Height(otpCodeRow).Gap(8).Items(ui.Center).Children(func() {
 		if !editor.otpShown {
-			ui.Button(c, m.OTPShowCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPShowCode).Size(algoRemoveWidth+60, 30).Self(ui.Start)
+			show = ui.Button(c, m.OTPShowCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPShowCode).Size(algoRemoveWidth+60, 30).Self(ui.Start)
 			return
 		}
-		ui.Button(c, m.OTPHideCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPHideCode).Height(30).Self(ui.Start)
+		show = ui.Button(c, m.OTPHideCode).Small().Outline().Hit(hitDialogOTPShow, m.OTPHideCode).Height(30).Self(ui.Start)
 		ui.Text(c, editor.otpCode).FontSize(metrics.FontSizeM + 2).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(20)
-		ui.Text(c, fmt.Sprintf(m.OTPRemainingFmt, editor.otpRemaining)).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(20)
-		ui.Button(c, m.OTPCopyCode).Small().Outline().Hit(hitDialogOTPCopy, m.OTPCopyCode).Height(30).Self(ui.Start)
+		if editor.otpTicking {
+			ui.Text(c, fmt.Sprintf(m.OTPRemainingFmt, editor.otpRemaining)).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(20)
+		}
+		copyButton = ui.Button(c, m.OTPCopyCode).Small().Outline().Hit(hitDialogOTPCopy, m.OTPCopyCode).Height(30).Self(ui.Start)
 	})
+	return show, copyButton
 }
 
 // declareHostAdvancedHeader declares the row that opens or closes an SSH host's
@@ -953,14 +962,15 @@ const (
 // hostVNCRowsBody is where the desktop switches' body put each checkbox row.
 type hostVNCRowsBody struct {
 	viaSSHHelp, standardSecurityHelp, legacyTLSHelp, allowTLSOnlyHelp ui.Box
-	// otp, scan, paste and remove are the RDP one-time code rows, which the host
-	// dialog paints hit regions into.
-	otp, scan, paste, remove ui.Box
+	// otp, scan, paste, remove, otpShow and otpCopy are the RDP one-time code
+	// rows, which the host dialog keeps in the form's tab ring.
+	otp, scan, paste, remove, otpShow, otpCopy ui.Box
 }
 
 // hostAlgoRowsBody is where the SSH algorithm rows put each control.
 type hostAlgoRowsBody struct {
 	algo, custom, login, loginPolicy, backspace, otp, scan, paste, remove ui.Box
+	otpShow, otpCopy                                                      ui.Box
 	identitiesOnlyHelp, agentForwardHelp, agentHelp                       ui.Box
 	sshLogBrowse                                                          ui.Box
 }
@@ -978,6 +988,10 @@ func (state *State) paintAlgorithmRows(canvas *gfx.Canvas) {
 	}
 	if editor.otpSaved {
 		state.rememberHostControl(hitDialogOTPRemove, b.remove.Rect())
+		state.rememberHostControl(hitDialogOTPShow, b.otpShow.Rect())
+		if editor.otpShown {
+			state.rememberHostControl(hitDialogOTPCopy, b.otpCopy.Rect())
+		}
 	}
 	if editor.auth == authAutomatic {
 		state.paintHelpIcon(canvas, hitDialogIdentitiesOnlyHelp, m.IdentitiesOnlyNote, b.identitiesOnlyHelp.Rect())
@@ -1031,7 +1045,7 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 				b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
 			}
 		})
-		state.declareHostDialogOTPCodeRow(c)
+		b.otpShow, b.otpCopy = state.declareHostDialogOTPCodeRow(c)
 		heading := func(title string) {
 			ui.Column(c).Height(groupHeadingHeight).Children(func() {
 				ui.Column(c).Height(1).MarginSides(12, 0, 0, 0).Background(withAlpha(pal.line, 0.7))
@@ -1119,6 +1133,10 @@ func (state *State) paintVNCRows(canvas *gfx.Canvas) {
 		state.rememberHostControl(hitDialogOTPPaste, b.paste.Rect())
 		if editor.otpSaved {
 			state.rememberHostControl(hitDialogOTPRemove, b.remove.Rect())
+			state.rememberHostControl(hitDialogOTPShow, b.otpShow.Rect())
+			if editor.otpShown {
+				state.rememberHostControl(hitDialogOTPCopy, b.otpCopy.Rect())
+			}
 		}
 	}
 }
@@ -1178,7 +1196,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 					b.remove = ui.Button(c, label).Small().Outline().Hit(hitDialogOTPRemove, label).Size(algoRemoveWidth, 30).Self(ui.Start)
 				}
 			})
-			state.declareHostDialogOTPCodeRow(c)
+			b.otpShow, b.otpCopy = state.declareHostDialogOTPCodeRow(c)
 		}
 		ui.Slot(c).Height(16)
 		state.declareDesktopQualityRows(c)
