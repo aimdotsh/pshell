@@ -2074,7 +2074,10 @@ func (state *State) declareFilterChip(c ui.C, chip filterChip) ui.Box {
 		ui.Text(c, chip.label).FontSize(metrics.FontSizeS).Weight(gfx.WeightSemibold).Color(foreground).
 			StateFrom(chipBox).Hover(ui.Look{}.Color(pal.text))
 		if chip.digits != "" {
-			ui.Text(c, chip.digits).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.faint)
+			// The count sits on whatever the chip's state fills: surfaceHot when it
+			// is chosen or pressed. muted clears 4.5:1 on that ground; faint does
+			// not, and the heavier weight keeps the count a step below the label.
+			ui.Text(c, chip.digits).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted)
 		}
 		if !chip.chevron.IsZero() {
 			tint := foreground

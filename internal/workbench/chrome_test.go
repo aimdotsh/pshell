@@ -468,6 +468,15 @@ func TestPalettesKeepTextReadable(t *testing.T) {
 		return (la + 0.05) / (lb + 0.05)
 	}
 	for name, pal := range map[string]*palette{"dark": &darkPalette, "light": &lightPalette} {
+		// Tertiary (faint) body text must clear WCAG AA's 4.5:1 in the light
+		// palette. Dark keeps its historical 3:1 floor: its faint on workspace is
+		// 4.33:1, so raising the floor to 4.5 would force a change the dark look
+		// does not need. The light-only surface and surfaceSoft checks catch a
+		// regressed faint that still passes on workspace.
+		faintMinimum := 3.0
+		if !pal.dark {
+			faintMinimum = 4.5
+		}
 		for _, check := range []struct {
 			what    string
 			fg, bg  gfx.Color
@@ -479,7 +488,9 @@ func TestPalettesKeepTextReadable(t *testing.T) {
 			{"muted on workspace", pal.muted, pal.workspace, 4.5},
 			{"muted on shell", pal.muted, pal.shell, 4.5},
 			{"muted on surface", pal.muted, pal.surface, 4.5},
-			{"faint on workspace", pal.faint, pal.workspace, 3},
+			{"faint on workspace", pal.faint, pal.workspace, faintMinimum},
+			{"faint on surface", pal.faint, pal.surface, faintMinimum},
+			{"faint on surfaceSoft", pal.faint, pal.surfaceSoft, faintMinimum},
 			{"accent label on soft tint", pal.accent, pal.accentSoft, 3},
 			{"label on accent button", pal.onAccent, pal.accent, 4.5},
 			{"label on hot accent button", pal.onAccent, pal.accentHot, 4.5},
@@ -491,6 +502,12 @@ func TestPalettesKeepTextReadable(t *testing.T) {
 				t.Errorf("%s: %s contrast %.2f is below %.1f", name, check.what, got, check.minimum)
 			}
 		}
+	}
+	// Keeping faint and muted separate is what lets the light palette keep its
+	// third tier: faint must read lighter (lower contrast on surface) than muted.
+	if ratio(lightPalette.faint, lightPalette.surface) >= ratio(lightPalette.muted, lightPalette.surface) {
+		t.Errorf("light faint (%.2f on surface) is not lighter than muted (%.2f); the tertiary tier collapsed",
+			ratio(lightPalette.faint, lightPalette.surface), ratio(lightPalette.muted, lightPalette.surface))
 	}
 }
 
@@ -699,5 +716,99 @@ func TestPageDeclaredControlsKeepTheirHitSemantics(t *testing.T) {
 	if filter.Role != gfx.RoleButton || filter.Label != sessionLogFilterLabel(&state.messages.SessionLogs, sessionLogFilterTimeMenu) ||
 		!filter.Focusable || filter.Expanded || !filter.Expandable {
 		t.Errorf("the time filter hit = %+v", filter)
+	}
+}
+
+// sameInk reports whether two colours paint the same glyph ink, ignoring alpha.
+func sameInk(a, b gfx.Color) bool { return rgb8(a) == rgb8(b) }
+
+// backgroundBehind composes every rectangle painted before order that covers
+// (x, y), bottom to top, so a translucent selection, hover wash or modal scrim
+// yields the ground the glyphs actually sit on rather than a guess.
+func backgroundBehind(canvas *gfx.Canvas, x, y float32, order uint32) (gfx.Color, bool) {
+	var out gfx.Color
+	found := false
+	for _, r := range canvas.Rectangles() {
+		if r.Order >= order {
+			continue
+		}
+		if x < r.Bounds.X || x > r.Bounds.X+r.Bounds.Width || y < r.Bounds.Y || y > r.Bounds.Y+r.Bounds.Height {
+			continue
+		}
+		src, a := r.Color, r.Color.Alpha
+		out.Red = src.Red*a + out.Red*(1-a)
+		out.Green = src.Green*a + out.Green*(1-a)
+		out.Blue = src.Blue*a + out.Blue*(1-a)
+		out.Alpha = a + out.Alpha*(1-a)
+		found = true
+	}
+	return out, found && out.Alpha >= 0.999
+}
+
+// modalScrimOrder is where the topmost window-wide translucent scrim was
+// painted: text before it lies under a modal and is not what the user reads.
+func modalScrimOrder(canvas *gfx.Canvas, width, height float32) uint32 {
+	var order uint32
+	for _, r := range canvas.Rectangles() {
+		if r.Color.Alpha <= 0.2 || r.Color.Alpha >= 0.95 {
+			continue
+		}
+		if r.Bounds.Width < width*0.9 || r.Bounds.Height < height*0.9 {
+			continue
+		}
+		if r.Order > order {
+			order = r.Order
+		}
+	}
+	return order
+}
+
+// TestLightThemeHostSurfacesKeepSecondaryTextReadable is the acceptance check for
+// the faint fix: it renders every host surface and the new-host dialog in the
+// light palette, finds each fully opaque tertiary (faint) or secondary (muted)
+// glyph, composites the ground actually behind it, and requires WCAG AA's
+// 4.5:1. It enumerates real drawing positions instead of a fixed pair list, so a
+// count that slides from muted back onto faint over surfaceHot fails here.
+func TestLightThemeHostSurfacesKeepSecondaryTextReadable(t *testing.T) {
+	size := gfx.Size{Width: 1400, Height: 900}
+	views := []struct {
+		name  string
+		setup func(*State)
+	}{
+		{"host list", func(*State) {}},
+		{"host grid", func(state *State) { state.hostView = hostViewGrid }},
+		{"host tree beside the list", func(state *State) { state.hostSide.open = true }},
+		{"new host dialog", func(state *State) { state.Click(hitAddHost) }},
+		{"session manager", func(state *State) { state.activeSection = sectionTerminal; state.hostsPanel.open = true }},
+	}
+	checked := 0
+	for _, view := range views {
+		state := newTestState(t, testOptions(t))
+		state.setAppearance(appearanceLight)
+		view.setup(state)
+		canvas, _ := paintAt(state, size)
+		cutoff := modalScrimOrder(canvas, size.Width, size.Height)
+		before := checked
+		for _, text := range canvas.Texts() {
+			if text.Order < cutoff || text.Style.Color.Alpha < 0.999 {
+				continue
+			}
+			if !sameInk(text.Style.Color, lightPalette.faint) && !sameInk(text.Style.Color, lightPalette.muted) {
+				continue
+			}
+			checked++
+			x, y := text.Bounds.X+text.Bounds.Width/2, text.Bounds.Y+text.Bounds.Height/2
+			background, ok := backgroundBehind(canvas, x, y, text.Order)
+			if !ok {
+				t.Errorf("%s: no opaque ground behind %q at (%.0f, %.0f)", view.name, text.Value, x, y)
+				continue
+			}
+			if got := contrastRatio(rgb8(text.Style.Color), rgb8(background)); got < 4.5 {
+				t.Errorf("%s: %q ink %v on %v contrast %.2f is below 4.5", view.name, text.Value, rgb8(text.Style.Color), rgb8(background), got)
+			}
+		}
+		if checked == before {
+			t.Errorf("%s: no light secondary text was painted, so nothing was measured", view.name)
+		}
 	}
 }

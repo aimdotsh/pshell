@@ -206,7 +206,14 @@ var lightPalette = palette{
 
 	text:  gfx.RGB(38, 38, 42),
 	muted: gfx.RGB(94, 94, 100),
-	faint: gfx.RGB(134, 134, 140),
+	// faint is the tertiary ink. It is darkened from the original (134,134,140),
+	// which read at 3.41:1 on surface and 3.18:1 on workspace, below WCAG AA's
+	// 4.5:1 for body text. This value keeps it readable on the static reading
+	// grounds (surface 5.14:1, workspace 4.79:1, surfaceSoft 4.59:1) while staying
+	// clearly lighter than muted (94,94,100), so the two tiers stay distinct. Text
+	// that can land on a pressed or selected surfaceHot ground uses muted instead,
+	// because faint cannot clear 4.5:1 there without collapsing into muted.
+	faint: gfx.RGB(105, 105, 111),
 
 	accent:     gfx.RGB(38, 38, 42),
 	accentHot:  gfx.RGB(0, 0, 0),
