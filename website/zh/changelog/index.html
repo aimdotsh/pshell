@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.12" data-text="releasePill">v0.5.12</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -79,7 +79,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.12</strong>当前公开下载</li>
+        <li><strong>v0.5.13</strong>当前公开下载</li>
         <li><strong>v0.5.01</strong>历史公开版本</li>
       </ul>
     </div>
@@ -103,8 +103,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.12">
-            <span class="rail-ver"><span>v0.5.12</span><span class="rail-badge">公开下载</span></span>
+          <a class="rail-link active" href="#v0.5.13">
+            <span class="rail-ver"><span>v0.5.13</span><span class="rail-badge">公开下载</span></span>
+            <span class="rail-date">2026-12-12</span>
+          </a>
+          <a class="rail-link" href="#v0.5.12">
+            <span class="rail-ver"><span>v0.5.12</span></span>
             <span class="rail-date">2026-12-01</span>
           </a>
           <a class="rail-link" href="#v0.5.11">
@@ -167,13 +171,55 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.12" aria-labelledby="v0512-title">
+        <section class="release-entry is-latest" id="v0.5.13" aria-labelledby="v0513-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0513-title">v0.5.13</h2>
+                <span class="release-tag tag-latest">最新公开版本</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-12">2026-12-12</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.13" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">品牌换新为 pshell，远程桌面与主机管理一批增强，浅色主题更清晰。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">品牌换新</span><strong>界面、标识与文案由 motty 改为 pshell。</strong>旧配置自动迁移，无需手动处理。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/acde7ef4" target="_blank" rel="noopener">acde7ef4</a></li>
+                <li class="change-item"><span class="change-scope">RDP 空闲保活</span><strong>空闲时定期发请求保持连接不断。</strong>定期向服务端发 Refresh Rect 请求，让空闲的 RDP 连接（以及底下的 VPN 或 SSH 隧道）不超时断开；不注入按键、文字或鼠标。主机对话框里可设间隔：关、1 分钟、5 分钟、10 分钟或自定义。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/051739de" target="_blank" rel="noopener">051739de</a></li>
+                <li class="change-item"><span class="change-scope">主机对话框</span><strong>显示当前一次性验证码。</strong>显示当前 6 位验证码与剩余秒数，可一键复制；仅在用户主动查看时显示，密钥本身从不显示。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2e0333c1" target="_blank" rel="noopener">2e0333c1</a></li>
+                <li class="change-item"><span class="change-scope">RDP 剪贴板</span><strong>传输前需用户确认。</strong>远程桌面剪贴板传内容之前先弹确认，避免误传。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/193e0932" target="_blank" rel="noopener">193e0932</a></li>
+                <li class="change-item"><span class="change-scope">SFTP</span><strong>多选压缩下载，下载按主机与日期整理。</strong>一次选多个文件打包下载，下载目录自动按主机和日期归类。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/fe0a9ffb" target="_blank" rel="noopener">fe0a9ffb</a></li>
+                <li class="change-item"><span class="change-scope">主机备注</span><strong>支持多行备注，可开关备注列与显示字段。</strong>主机可写多行备注，列表里能开关备注列和显示字段。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/728a00d7" target="_blank" rel="noopener">728a00d7</a></li>
+                <li class="change-item"><span class="change-scope">RDM 导入</span><strong>导入 Remote Desktop Manager 的 JSON 导出文件。</strong><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e95b1e39" target="_blank" rel="noopener">e95b1e39</a></li>
+                <li class="change-item"><span class="change-scope">命令面板</span><strong>可直接连接已保存的主机。</strong><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ed3d0b0a" target="_blank" rel="noopener">ed3d0b0a</a></li>
+                <li class="change-item"><span class="change-scope">名称框粘贴</span><strong>粘贴地址自动识别并填表。</strong>名称框粘贴地址也能像地址框一样自动识别协议并填好表单。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e16b0ef" target="_blank" rel="noopener">6e16b0ef</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">浅色主题</span><strong>次要文字对比度提到 4.5:1。</strong>浅色主题下提示文字不再发淡。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2693ba7c" target="_blank" rel="noopener">2693ba7c</a></li>
+                <li class="change-item"><span class="change-scope">设置更新页</span><strong>在线更新入口改为官网下载。</strong>不再做后台检查与下载，统一走官网下载页。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a5df87b0" target="_blank" rel="noopener">a5df87b0</a></li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.13 安装包</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.13" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.13/docs/releases/0.5.13.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.12" aria-labelledby="v0512-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0512-title">v0.5.12</h2>
-                <span class="release-tag tag-latest">最新公开版本</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-01">2026-12-01</time>
