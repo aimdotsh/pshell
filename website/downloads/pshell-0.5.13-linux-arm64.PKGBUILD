@@ -1,9 +1,9 @@
 # Maintainer: pshell
 pkgname='pshell-bin'
-pkgver='0.5.12'
+pkgver='0.5.13'
 pkgrel=1
 pkgdesc='SSH client with terminal, SFTP, port forwarding and an AI assistant'
-arch=('x86_64')
+arch=('aarch64')
 license=('custom')
 depends=('libxcb' 'cairo' 'fontconfig' 'pango' 'glib2')
 optdepends=('libxcb-cursor: pointers that follow the desktop cursor theme and size; without it the pointer uses a fixed small glyph' 'vulkan-icd-loader: GPU acceleration; without it the application draws on the CPU')
@@ -11,13 +11,13 @@ provides=('pshell')
 conflicts=('pshell')
 options=('!strip' '!debug')
 
-_archive='pshell-0.5.12-linux-amd64.tar.gz'
+_archive='pshell-0.5.13-linux-arm64.tar.gz'
 _exe='pshell'
 _desktop='io.github.aimdotsh.pshell'
 _icon_size=256
 
-source=('pshell-0.5.12-linux-amd64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.12/pshell-0.5.12-linux-amd64.tar.gz')
-sha256sums=('4dc8913a9b2bc4899ff45ae46a48c63791dde13e2bfd2643d6c313d8e2cdf205')
+source=('pshell-0.5.13-linux-arm64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.13/pshell-0.5.13-linux-arm64.tar.gz')
+sha256sums=('43a87a0e940c566fe7f81befb97cb97e42375298dfeece34bfc26d297684e8d4')
 
 package() {
 	install -dm755 "$pkgdir/opt/$pkgname"
