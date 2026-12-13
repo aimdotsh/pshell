@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-accent="mint">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install pshell, make your first connection, and manage different work environments locally.">
+  <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
+  <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/site-chrome.js"></script>
+  <title>pshell documentation · pshell</title>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-text="skip">Skip to content</a>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="pshell-glyph" viewBox="0 0 160 160">
+        <rect width="160" height="160" rx="34" fill="#0e1420"/>
+        <g transform="translate(12 13.2) scale(.84)">
+          <g transform="translate(4 8)">
+            <g fill="var(--brand-mark, #38dfae)">
+              <path fill-rule="evenodd" d="M13 55C13 25.2 37.2 1 67 1s54 24.2 54 54-24.2 54-54 54H37v30a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V55ZM67 23a32 32 0 1 0 0 64 32 32 0 1 0 0-64Z"/>
+              <path d="m49 44 12 11-12 11m22 1h14" fill="none" stroke="var(--brand-mark, #38dfae)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g fill="#edf2f8" transform="translate(17.93 106.8) scale(.55)">
+              <path d="M52.8 49.9c4 3.5 9.3 5.3 14.9 5.3 4.4 0 7-1.2 7-3.5 0-2.4-3-3.2-8.5-4.3-7.2-1.5-15.5-4.1-15.5-12.2 0-7.6 6.7-12.2 16.8-12.2 7.1 0 13.1 2 17.5 6l-5.6 6.3c-3.2-2.8-7.4-4-12.3-4-3.7 0-6 1-6 3.1 0 2.2 2.8 3 8 4.1C77 40.1 85.3 42.7 85.3 51c0 8-7.3 13-17.7 13C59.5 64 52 61.4 47.4 57l5.4-7.1Z"/>
+              <path d="M94 10h10.5v19c3-4 7.6-6 13-6 9.1 0 14.9 6.1 14.9 15.6V63h-10.5V40.5c0-5.3-2.6-8.2-7.8-8.2-5.7 0-9.6 3.9-9.6 9.4V63H94V10Z"/>
+              <path fill-rule="evenodd" d="M161.5 23c12.2 0 20.1 8.3 20.1 20.2V47h-29.9c1.3 5.3 5.5 8.1 11.1 8.1 4.8 0 8.2-1.7 11.2-4.8l6.4 5.3c-4.3 5.5-10.6 8.4-18.4 8.4-12.8 0-21.3-8.4-21.3-20.5 0-11.8 8.5-20.5 20.8-20.5Zm-9.7 16h19.5c-.8-4.7-4.4-7.4-9.7-7.4-5 0-8.7 2.8-9.8 7.4Z"/>
+              <path d="M191 10h10.5v53H191zm22 0h10.5v53H213z"/>
+            </g>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+      </div>
+
+      <nav class="nav" aria-label="Site navigation" data-label="navLabel">
+        <a href="/#workbench" data-text="navWorkbench">Workbench</a>
+        <a href="/#features" data-text="navFeatures">Capabilities</a>
+        <a href="/#security" data-text="navSecurity">Security &amp; Local</a>
+        <a href="/en/docs/" aria-current="page" hreflang="en" data-text="navDocs">Docs</a>
+        <a href="/en/download/" hreflang="en" data-text="navGet">Download</a>
+        <a href="/zh/changelog/" hreflang="zh-CN" data-text="navChangelog">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="accent-swatches" role="radiogroup" aria-label="Choose brand icon color" data-label="accentPickerLabel">
+          <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="Mint" aria-label="Mint" data-label="swatchMint"><i style="--swatch:#38dfae"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="blue" title="Blue" aria-label="Classic Blue" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="red" title="China Red" aria-label="China Red" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="violet" title="Violet" aria-label="Violet" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="orange" title="Orange" aria-label="Warm Orange" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="graphite" title="Graphite" aria-label="Graphite" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
+        </div>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="Dark theme" aria-pressed="false" data-label="themeToggleLabel">◐</button>
+        <button class="language" type="button" id="language" lang="zh-CN" aria-label="中文 · 切换到简体中文" hidden>中文</button>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section container resource-page docs-page" id="main">
+    <div class="resource-layout">
+      <div class="section-heading docs-intro">
+        <h1>pshell documentation</h1>
+        <p>Start with installation and your first connection, then look up SSH, SFTP, remote desktop, and AI assistant workflows.</p>
+      </div>
+      <nav class="resource-toc docs-toc" aria-label="Documentation contents">
+        <div class="docs-toc-group">
+          <p>Getting started</p>
+          <ul>
+            <li><a href="#install">Install and upgrade</a></li>
+            <li><a href="#start">Add your first host</a></li>
+          </ul>
+        </div>
+        <div class="docs-toc-group">
+          <p>Connections and transfers</p>
+          <ul>
+            <li><a href="#connections">SSH and terminal</a></li>
+            <li><a href="#ssh-logs">SSH session logs</a></li>
+            <li><a href="#files">SFTP file transfer</a></li>
+            <li><a href="#network">Port forwarding</a></li>
+            <li><a href="#desktop">RDP and VNC</a></li>
+          </ul>
+        </div>
+        <div class="docs-toc-group">
+          <p>AI and local data</p>
+          <ul>
+            <li><a href="#assistant">AI assistant and Skills</a></li>
+            <li><a href="#desktop-ocr">Local OCR for remote desktops</a></li>
+            <li><a href="#profiles">Profiles and backups</a></li>
+            <li><a href="#troubleshooting">Troubleshooting</a></li>
+          </ul>
+        </div>
+      </nav>
+      <div class="docs-main">
+        <ul class="docs-guides" aria-label="Common guides">
+          <li><a href="#install"><strong>Install and upgrade</strong><span>Choose a package for macOS, Windows, or Linux.</span></a></li>
+          <li><a href="#start"><strong>Start an SSH session</strong><span>Add a host, choose authentication, and verify the fingerprint.</span></a></li>
+          <li><a href="#desktop"><strong>Connect to a remote desktop</strong><span>Configure RDP, VNC, jump hosts, and the clipboard.</span></a></li>
+          <li><a href="#assistant"><strong>Use Skills in the AI assistant</strong><span>Import local procedures and invoke them in conversation.</span></a></li>
+        </ul>
+
+        <div class="resource-content docs-content">
+          <section id="install" aria-labelledby="install-title">
+            <h2 id="install-title">Install and upgrade</h2>
+            <p>Choose the package for your system and processor on the <a href="/en/download/">download page</a>. Download <code>SHA256SUMS</code> first and verify the file checksum with the commands there.</p>
+            <ul>
+              <li>On <strong>macOS</strong>, choose ARM64 for Apple silicon and x64 for Intel Macs. Open the DMG and drag pshell to Applications.</li>
+              <li>On <strong>Windows</strong>, use the EXE installer, or extract the ZIP and run <code>pshell.exe</code>. Keep the <code>pshell-data</code> directory when updating the portable build.</li>
+              <li>On <strong>Linux</strong>, Debian and Ubuntu can use the DEB. Other distributions can extract the <code>tar.gz</code> and launch pshell.</li>
+            </ul>
+            <p>Export an <a href="#profiles">encrypted backup</a> before upgrading. See the <a href="/zh/changelog/" hreflang="zh-CN">changelog (Chinese)</a> for version changes.</p>
+          </section>
+
+          <section id="start" aria-labelledby="start-title">
+            <h2 id="start-title">Add your first host</h2>
+            <ol>
+              <li>Launch pshell and open the local profile you want to use.</li>
+              <li>In the Hosts panel, click New Host, choose SSH, and fill in the address, port, and user name. The default SSH port is <code>22</code>.</li>
+              <li>Choose password or key authentication. Save the host, then open a session from the host list.</li>
+              <li>On first connection, verify the host key fingerprint with your administrator before trusting it.</li>
+            </ol>
+            <p>If you already have connections elsewhere, use Import in the Hosts panel to read OpenSSH <code>~/.ssh/config</code>, Xshell, SecureCRT, and other sources.</p>
+          </section>
+
+          <section id="connections" aria-labelledby="connections-title">
+            <h2 id="connections-title">SSH and terminal</h2>
+            <p>If the target host is reachable only through a jump host, add and verify the jump connection first, then select it in the target host’s configuration. For Mosh, make sure Mosh is installed on the remote host and the UDP ports it uses are reachable.</p>
+            <p>Look up split panes, tab switching, and clear-screen shortcuts under Settings → Shortcuts. For key or terminal input issues, see the project’s dedicated notes.</p>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH keys</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/terminal-input-compatibility.md">Terminal input compatibility</a></p>
+          </section>
+
+          <section id="ssh-logs" aria-labelledby="ssh-logs-title">
+            <h2 id="ssh-logs-title">SSH session logs</h2>
+            <p>Logs are saved as UTF-8 text and include terminal output and commands echoed by the remote host.</p>
+            <h3>Record while connected</h3>
+            <p>In v0.5.11 or later, select an SSH session first. In the macOS File menu or the terminal context menu, click Start SSH Log Recording. Click Stop SSH Log Recording when you are done; the SSH session keeps running.</p>
+            <h3>Record automatically after connecting</h3>
+            <p>From v0.5.09, automatic recording can be enabled per host. It is off by default.</p>
+            <ol>
+              <li>Edit the SSH host and, under Advanced → Session, enable “Automatically save SSH terminal log after connecting”.</li>
+              <li>From v0.5.12, you can choose the log directory and set a log file name, for example <code>ops.log</code>. Manual recording uses the same two settings.</li>
+              <li>Save the configuration. After the next successful connection, pshell creates a new <code>.log</code> file. Leave the file name empty to generate one automatically; if a file with the same name exists, a suffix is added to the new file.</li>
+            </ol>
+            <h3>Open the log directory</h3>
+            <p>Select an SSH session and choose Open SSH Log Directory in the macOS File menu or the terminal context menu. If the save directory is empty, the current profile’s <code>ssh-logs</code> directory is used.</p>
+            <p>On macOS, the default profile’s directory is <code>~/Library/Application Support/pshell/ssh-logs/</code>. You can open the default location from Session Logs → ⋯ → Open SSH Log Directory.</p>
+          </section>
+
+          <section id="files" aria-labelledby="files-title">
+            <h2 id="files-title">SFTP file transfer</h2>
+            <ol>
+              <li>Open the Files panel in a connected SSH session.</li>
+              <li>Navigate to the folders in the local and remote panels, then upload or download. Check the target path before overwriting a file with the same name.</li>
+              <li>If a transfer fails, check write permission and free space in the target directory first, then read the transfer task’s error message.</li>
+            </ol>
+          </section>
+
+          <section id="network" aria-labelledby="network-title">
+            <h2 id="network-title">Port forwarding</h2>
+            <p>Local forwarding lets your machine reach internal services that the SSH host can access. Add a rule under Port Forwarding, choose the SSH host, fill in the local listen address and the remote target address, then start the rule.</p>
+            <p>For example, forward local <code>127.0.0.1:15432</code> to a database address reachable from the SSH host. Your application connects to local port <code>15432</code>, and the target address is resolved from the SSH host side.</p>
+          </section>
+
+          <section id="desktop" aria-labelledby="desktop-title">
+            <h2 id="desktop-title">RDP and VNC</h2>
+            <p>When creating a host, choose RDP for Windows Remote Desktop and VNC for a VNC service. If the connection must go through SSH, select an SSH jump host in the remote desktop host’s configuration.</p>
+            <ul>
+              <li>When RDP first asks you to trust a certificate, verify the server certificate fingerprint. If the certificate has changed, confirm the reason with your administrator.</li>
+              <li>If the picture looks too bright, too dark, or washed out, adjust the display levels in the remote desktop.</li>
+              <li>To copy and paste, enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
+            </ul>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">Remote desktop notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC compatibility</a></p>
+          </section>
+
+          <section id="assistant" aria-labelledby="assistant-title">
+            <h2 id="assistant-title">AI assistant and Skills</h2>
+            <p>Configure a model provider under Settings → AI Assistant, then select the session to work on. Use Ask mode for questions. Switch to Agent when the assistant needs to operate the session, and verify the target and sharing authorization.</p>
+            <h3>Load a local Skill</h3>
+            <p>Use <code>/skills folder</code> to open the current profile’s Skill directory. Enable an installed Skill by name, or pass the absolute path of a folder or <code>SKILL.md</code> file to import it into the current profile.</p>
+            <pre><code>/skill "/Users/me/My Skills/service-check/SKILL.md"</code></pre>
+            <p>Quote paths that contain spaces. Use <code>/skills</code> to list installed Skills and <code>/skills off</code> to clear the Skills selected for the current session.</p>
+            <h3>Resume tasks and search notes</h3>
+            <p>From v0.5.08, reopening a past conversation restores the Skills that were selected. When resuming a task, the assistant can review the progress recorded last time and check the current connection state.</p>
+            <p>From v0.5.10, you can ask the assistant to search notes with several space-separated keywords. Keywords may be spread across a note’s title, body, tags, or linked host information.</p>
+          </section>
+
+          <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
+            <h2 id="desktop-ocr-title">Local OCR for remote desktops</h2>
+            <p>This feature is for the built-in AI assistant in the macOS preview build. pshell recognizes RDP or VNC screens with macOS Vision; the remote host only needs its usual RDP or VNC service.</p>
+            <ol>
+              <li>Open Settings → AI Assistant → Assistant Behavior and make sure Local OCR for Remote Desktops is on. It is on by default from v0.5.03.</li>
+              <li>Select a connected RDP or VNC session and switch to Agent mode. Send a new request, for example “Read the text in the connection window”.</li>
+              <li>Check the session and recipient in the authorization prompt. After approval, the assistant shows “Reading remote desktop text”, and the model receives the recognized text, positions, and reference IDs.</li>
+            </ol>
+            <p>The assistant verifies the target position before clicking. For icon-only controls or full-layout questions, keep OCR on and approve sharing a cropped or full screenshot. After sharing, the assistant returns to text recognition first.</p>
+            <p>Within one request, authorization can be reused for the same remote session and screenshot range. Read the authorization prompt’s scope carefully.</p>
+            <p class="docs-links"><a href="/zh/changelog/#v0.5.06" hreflang="zh-CN">Screenshot and authorization changelog (Chinese)</a></p>
+          </section>
+
+          <section id="profiles" aria-labelledby="profiles-title">
+            <h2 id="profiles-title">Profiles and backups</h2>
+            <p>Use New Profile to separate work and personal environments. Each profile stores its own hosts, credentials, notes, settings, and Skills. When you reopen pshell, you can choose a profile on the start page.</p>
+            <p>Export an encrypted file under Settings → Backup and keep the backup password safe. Restoring replaces the shared configuration in the current profile, so export a copy first. Profile data stays on your machine.</p>
+          </section>
+
+          <section id="troubleshooting" aria-labelledby="troubleshooting-title">
+            <h2 id="troubleshooting-title">Troubleshooting</h2>
+            <dl class="docs-faq">
+              <dt>SSH connection times out</dt>
+              <dd>Check the address, port, and jump host. If the target is only reachable on an internal network, confirm the VPN or jump connection first.</dd>
+              <dt>SSH fingerprint or RDP certificate suddenly changed</dt>
+              <dd>Pause the connection and verify the new fingerprint with your administrator.</dd>
+              <dt>RDP reports <code>heartbeat timeout</code></dt>
+              <dd>pshell received no RDP packets within the wait time the peer advertised. Check whether the Mac just woke from sleep and whether Wi-Fi, VPN, or the jump host dropped. With two nested remote desktop layers, check the Windows machine pshell connects to directly first.</dd>
+              <dt>Skill not found or fails to load</dt>
+              <dd>Use <code>/skills</code> to check the current profile. When importing by path, use a folder containing <code>SKILL.md</code> or an absolute file path.</dd>
+              <dt>OCR switch missing, or new requests still show “Remote desktop screenshot”</dt>
+              <dd>The macOS preview build provides the OCR switch from v0.5.02. Turn it on under Assistant Behavior, then send a new request. For icons it cannot recognize, the assistant may still ask to share a screenshot.</dd>
+            </dl>
+            <p>When reporting a bug, include the pshell version, operating system, protocol used, steps to reproduce, and the error message with sensitive details removed.</p>
+            <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">Report an issue</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand-col">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <p data-text="footerDescription">Open-source remote access workbench built with Viva.</p>
+      </div>
+      <nav aria-label="Project links" data-label="projectLinks">
+        <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/releases" target="_blank" rel="noopener" data-text="releasesNav">Releases</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" target="_blank" rel="noopener" data-text="issues">Issues</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/NOTICE" target="_blank" rel="noopener" data-text="noticeLink">Notices</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

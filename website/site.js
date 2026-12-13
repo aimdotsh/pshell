@@ -166,7 +166,8 @@ function detectClientOS() {
 
 function updateDownloadLink() {
   const os = detectClientOS();
-  document.querySelector("#smart-download-btn").href = os ? `/zh/download/#download-${os}` : "/zh/download/";
+  const lang = document.documentElement.dataset.siteLanguage === "en" ? "en" : "zh";
+  document.querySelector("#smart-download-btn").href = os ? `/${lang}/download/#download-${os}` : `/${lang}/download/`;
 }
 
 function updateDynamicText() {
@@ -284,4 +285,5 @@ updateDownloadLink();
 applyLanguage(document.documentElement.dataset.siteLanguage);
 document.addEventListener("pshell-language-change", () => {
   applyLanguage(document.documentElement.dataset.siteLanguage);
+  updateDownloadLink();
 });

@@ -45,6 +45,15 @@
     try { window.localStorage.setItem(name, value); } catch {}
   }
 
+  function rewriteLocalizedLinks(isEn) {
+    const target = isEn ? "en" : "zh";
+    const selector = 'a[href^="/zh/download/"], a[href^="/zh/docs/"], a[href^="/en/download/"], a[href^="/en/docs/"]';
+    for (const link of document.querySelectorAll(selector)) {
+      link.setAttribute("href", link.getAttribute("href").replace(/^\/(zh|en)\//, `/${target}/`));
+      if (link.hasAttribute("hreflang")) link.setAttribute("hreflang", isEn ? "en" : "zh-CN");
+    }
+  }
+
   function applyLanguage(language) {
     const isEn = language === "en";
     root.dataset.siteLanguage = isEn ? "en" : "zh";
@@ -57,6 +66,7 @@
     localizedLabels.forEach((node, index) => {
       node.setAttribute("aria-label", isEn ? english[node.dataset.label] : chineseLabels[index]);
     });
+    rewriteLocalizedLinks(isEn);
     languageButton.textContent = isEn ? "中文" : "EN";
     languageButton.lang = isEn ? "zh-CN" : "en";
     if (resourcePage) {
@@ -92,7 +102,11 @@
 
   function restorePreferences() {
     const requestedLanguage = new URL(window.location.href).searchParams.get("lang");
-    applyLanguage(requestedLanguage === "en" || requestedLanguage === "zh" ? requestedLanguage : readPreference("pshell-language"));
+    const savedLanguage = readPreference("pshell-language");
+    const pathLanguage = window.location.pathname.startsWith("/en/") ? "en"
+      : window.location.pathname.startsWith("/zh/") ? "zh" : null;
+    applyLanguage(requestedLanguage === "en" || requestedLanguage === "zh" ? requestedLanguage
+      : savedLanguage === "en" || savedLanguage === "zh" ? savedLanguage : pathLanguage);
     const savedTheme = readPreference("pshell-theme");
     const browserTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : browserTheme);
@@ -103,6 +117,11 @@
   languageButton.addEventListener("click", () => {
     const next = root.dataset.siteLanguage === "en" ? "zh" : "en";
     writePreference("pshell-language", next);
+    const resourceMatch = window.location.pathname.match(/^\/(?:zh|en)\/(download|docs)\//);
+    if (resourceMatch) {
+      window.location.href = `/${next}/${resourceMatch[1]}/?lang=${next}${window.location.hash}`;
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("lang", next);
     window.history.replaceState(null, "", url);
