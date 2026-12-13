@@ -47,7 +47,7 @@
 
   function rewriteLocalizedLinks(isEn) {
     const target = isEn ? "en" : "zh";
-    const selector = 'a[href^="/zh/download/"], a[href^="/zh/docs/"], a[href^="/en/download/"], a[href^="/en/docs/"]';
+    const selector = 'a[href^="/zh/download/"], a[href^="/zh/docs/"], a[href^="/zh/changelog/"], a[href^="/en/download/"], a[href^="/en/docs/"], a[href^="/en/changelog/"]';
     for (const link of document.querySelectorAll(selector)) {
       link.setAttribute("href", link.getAttribute("href").replace(/^\/(zh|en)\//, `/${target}/`));
       if (link.hasAttribute("hreflang")) link.setAttribute("hreflang", isEn ? "en" : "zh-CN");
@@ -117,7 +117,7 @@
   languageButton.addEventListener("click", () => {
     const next = root.dataset.siteLanguage === "en" ? "zh" : "en";
     writePreference("pshell-language", next);
-    const resourceMatch = window.location.pathname.match(/^\/(?:zh|en)\/(download|docs)\//);
+    const resourceMatch = window.location.pathname.match(/^\/(?:zh|en)\/(download|docs|changelog)\//);
     if (resourceMatch) {
       window.location.href = `/${next}/${resourceMatch[1]}/?lang=${next}${window.location.hash}`;
       return;

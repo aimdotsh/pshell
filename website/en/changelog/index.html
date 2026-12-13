@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-accent="mint">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Browse pshell public release and local preview changelog entries, including SSH session logs, AI note search, and macOS local OCR.">
+  <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
+  <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/site-chrome.js"></script>
+  <title>pshell changelog · pshell</title>
+  <script defer src="/changelog.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-text="skip">Skip to content</a>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="pshell-glyph" viewBox="0 0 160 160">
+        <rect width="160" height="160" rx="34" fill="#0e1420"/>
+        <g transform="translate(12 13.2) scale(.84)">
+          <g transform="translate(4 8)">
+            <g fill="var(--brand-mark, #38dfae)">
+              <path fill-rule="evenodd" d="M13 55C13 25.2 37.2 1 67 1s54 24.2 54 54-24.2 54-54 54H37v30a3 3 0 0 1-3 3H16a3 3 0 0 1-3-3V55ZM67 23a32 32 0 1 0 0 64 32 32 0 1 0 0-64Z"/>
+              <path d="m49 44 12 11-12 11m22 1h14" fill="none" stroke="var(--brand-mark, #38dfae)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <g fill="#edf2f8" transform="translate(17.93 106.8) scale(.55)">
+              <path d="M52.8 49.9c4 3.5 9.3 5.3 14.9 5.3 4.4 0 7-1.2 7-3.5 0-2.4-3-3.2-8.5-4.3-7.2-1.5-15.5-4.1-15.5-12.2 0-7.6 6.7-12.2 16.8-12.2 7.1 0 13.1 2 17.5 6l-5.6 6.3c-3.2-2.8-7.4-4-12.3-4-3.7 0-6 1-6 3.1 0 2.2 2.8 3 8 4.1C77 40.1 85.3 42.7 85.3 51c0 8-7.3 13-17.7 13C59.5 64 52 61.4 47.4 57l5.4-7.1Z"/>
+              <path d="M94 10h10.5v19c3-4 7.6-6 13-6 9.1 0 14.9 6.1 14.9 15.6V63h-10.5V40.5c0-5.3-2.6-8.2-7.8-8.2-5.7 0-9.6 3.9-9.6 9.4V63H94V10Z"/>
+              <path fill-rule="evenodd" d="M161.5 23c12.2 0 20.1 8.3 20.1 20.2V47h-29.9c1.3 5.3 5.5 8.1 11.1 8.1 4.8 0 8.2-1.7 11.2-4.8l6.4 5.3c-4.3 5.5-10.6 8.4-18.4 8.4-12.8 0-21.3-8.4-21.3-20.5 0-11.8 8.5-20.5 20.8-20.5Zm-9.7 16h19.5c-.8-4.7-4.4-7.4-9.7-7.4-5 0-8.7 2.8-9.8 7.4Z"/>
+              <path d="M191 10h10.5v53H191zm22 0h10.5v53H213z"/>
+            </g>
+          </g>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <a class="version-pill" href="/en/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+      </div>
+
+      <nav class="nav" aria-label="Site navigation" data-label="navLabel">
+        <a href="/#workbench" data-text="navWorkbench">Workbench</a>
+        <a href="/#features" data-text="navFeatures">Capabilities</a>
+        <a href="/#security" data-text="navSecurity">Security &amp; Local</a>
+        <a href="/en/docs/" hreflang="en" data-text="navDocs">Docs</a>
+        <a href="/en/download/" hreflang="en" data-text="navGet">Download</a>
+        <a href="/en/changelog/" aria-current="page" hreflang="en" data-text="navChangelog">Changelog</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="accent-swatches" role="radiogroup" aria-label="Choose brand icon color" data-label="accentPickerLabel">
+          <button type="button" class="swatch" role="radio" aria-checked="true" data-accent-choice="mint" title="Mint" aria-label="Mint" data-label="swatchMint"><i style="--swatch:#38dfae"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="blue" title="Blue" aria-label="Classic Blue" data-label="swatchBlue"><i style="--swatch:#3870df"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="red" title="China Red" aria-label="China Red" data-label="swatchRed"><i style="--swatch:#e53928"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="violet" title="Violet" aria-label="Violet" data-label="swatchViolet"><i style="--swatch:#8a46e5"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="orange" title="Orange" aria-label="Warm Orange" data-label="swatchOrange"><i style="--swatch:#df8638"></i></button>
+          <button type="button" class="swatch" role="radio" aria-checked="false" tabindex="-1" data-accent-choice="graphite" title="Graphite" aria-label="Graphite" data-label="swatchGraphite"><i style="--swatch:#94a3b8"></i></button>
+        </div>
+        <button class="icon-btn" type="button" id="theme-toggle" aria-label="Dark theme" aria-pressed="false" data-label="themeToggleLabel">◐</button>
+        <button class="language" type="button" id="language" lang="zh-CN" aria-label="中文 · 切换到简体中文" hidden>中文</button>
+        <a class="github-link" href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="section container resource-page" id="main">
+    <div class="changelog-hero">
+      <div class="section-heading">
+        <p class="eyebrow">Release Notes &amp; Security Advisories</p>
+        <h1>Changelog</h1>
+        <p>Features, performance improvements, and fixes in pshell public releases and local preview builds.</p>
+      </div>
+      <ul class="changelog-stats" aria-label="Version statistics">
+        <li><strong>v0.5.13</strong> current public download</li>
+        <li><strong>v0.5.01</strong> earlier public release</li>
+      </ul>
+    </div>
+
+    <div class="changelog-controls" role="region" aria-label="Filter changelog entries">
+      <div class="filter-pills" role="group" aria-label="Filter by change category">
+        <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="feat" aria-pressed="false">✦ New features <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="perf" aria-pressed="false">⚡ Experience &amp; performance <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="sec" aria-pressed="false">🛡 Security &amp; privacy <span class="filter-count">0</span></button>
+        <button type="button" class="filter-pill" data-filter="fix" aria-pressed="false">🐛 Bug fixes <span class="filter-count">0</span></button>
+      </div>
+      <div class="changelog-search-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input type="search" id="changelog-search" class="changelog-search" placeholder="Search OCR, RDP, Skill, SFTP…" aria-label="Search changelog entries">
+      </div>
+    </div>
+    <p class="sr-only" id="filter-status" role="status" aria-live="polite"></p>
+
+    <div class="changelog-shell">
+      <aside aria-label="Version timeline navigation">
+        <nav class="changelog-rail">
+          <p class="rail-heading">Versions</p>
+          <a class="rail-link active" href="#v0.5.13">
+            <span class="rail-ver"><span>v0.5.13</span><span class="rail-badge">Public download</span></span>
+            <span class="rail-date">2026-12-12</span>
+          </a>
+          <a class="rail-link" href="#v0.5.12">
+            <span class="rail-ver"><span>v0.5.12</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.11">
+            <span class="rail-ver"><span>v0.5.11</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.10">
+            <span class="rail-ver"><span>v0.5.10</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.09">
+            <span class="rail-ver"><span>v0.5.09</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.08">
+            <span class="rail-ver"><span>v0.5.08</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.07">
+            <span class="rail-ver"><span>v0.5.07</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.06">
+            <span class="rail-ver"><span>v0.5.06</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.05">
+            <span class="rail-ver"><span>v0.5.05</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.04">
+            <span class="rail-ver"><span>v0.5.04</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.03">
+            <span class="rail-ver"><span>v0.5.03</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.02">
+            <span class="rail-ver"><span>v0.5.02</span></span>
+            <span class="rail-date">2026-12-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.01">
+            <span class="rail-ver"><span>v0.5.01</span></span>
+            <span class="rail-date">2026-11-30</span>
+          </a>
+          <a class="rail-link" href="#v0.4.43">
+            <span class="rail-ver"><span>v0.4.43</span></span>
+            <span class="rail-date">2026-11-30</span>
+          </a>
+          <a class="rail-link" href="#v0.4.42">
+            <span class="rail-ver"><span>v0.4.42</span></span>
+            <span class="rail-date">2026-11-29</span>
+          </a>
+          <a class="rail-link" href="#v0.4.41">
+            <span class="rail-ver"><span>v0.4.41</span></span>
+            <span class="rail-date">2026-11-29</span>
+          </a>
+        </nav>
+      </aside>
+
+      <div class="changelog-stream">
+        <section class="release-entry is-latest" id="v0.5.13" aria-labelledby="v0513-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0513-title">v0.5.13</h2>
+                <span class="release-tag tag-latest">Latest public release</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-12">2026-12-12</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.13" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">A batch of remote desktop and host management enhancements, with a clearer light theme.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP idle keep-alive</span><strong>Periodically sends requests while idle to keep the connection alive.</strong> Sends periodic Refresh Rect requests to the server so an idle RDP connection (and the VPN or SSH tunnel under it) does not time out; no keystrokes, text, or mouse input are injected. Set the interval in the host dialog: off, 1 minute, 5 minutes, 10 minutes, or custom.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/051739de" target="_blank" rel="noopener">051739de</a></li>
+                <li class="change-item"><span class="change-scope">Host dialog</span><strong>Shows the current one-time code.</strong> Shows the current 6-digit code and the seconds remaining, with one-click copy; it is shown only when you explicitly view it, and the secret itself is never displayed.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2e0333c1" target="_blank" rel="noopener">2e0333c1</a></li>
+                <li class="change-item"><span class="change-scope">RDP clipboard</span><strong>Asks for confirmation before transferring.</strong> Prompts for confirmation before remote desktop clipboard content is transferred, preventing accidental transfers.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/193e0932" target="_blank" rel="noopener">193e0932</a></li>
+                <li class="change-item"><span class="change-scope">SFTP</span><strong>Multi-select archive downloads, organized by host and date.</strong> Select multiple files and download them as one archive; the download folder is organized by host and date automatically.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/fe0a9ffb" target="_blank" rel="noopener">fe0a9ffb</a></li>
+                <li class="change-item"><span class="change-scope">Host notes</span><strong>Multi-line notes, with toggleable note column and display fields.</strong> Hosts can carry multi-line notes, and the list can toggle the notes column and display fields.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/728a00d7" target="_blank" rel="noopener">728a00d7</a></li>
+                <li class="change-item"><span class="change-scope">RDM import</span><strong>Import Remote Desktop Manager JSON export files.</strong><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e95b1e39" target="_blank" rel="noopener">e95b1e39</a></li>
+                <li class="change-item"><span class="change-scope">Command palette</span><strong>Connect directly to saved hosts.</strong><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ed3d0b0a" target="_blank" rel="noopener">ed3d0b0a</a></li>
+                <li class="change-item"><span class="change-scope">Name field paste</span><strong>Pasting an address auto-detects it and fills the form.</strong> Pasting an address into the Name field now detects the protocol and fills in the form, just like the address field.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e16b0ef" target="_blank" rel="noopener">6e16b0ef</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Light theme</span><strong>Secondary text contrast raised to 4.5:1.</strong> Hint text in the light theme is no longer washed out.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2693ba7c" target="_blank" rel="noopener">2693ba7c</a></li>
+                <li class="change-item"><span class="change-scope">Settings update page</span><strong>Online update entry replaced with website download.</strong> No more background checks or downloads; updates go through the website download page.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a5df87b0" target="_blank" rel="noopener">a5df87b0</a></li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.13 packages</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.13" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.13/docs/releases/0.5.13.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.12" aria-labelledby="v0512-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0512-title">v0.5.12</h2>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.12" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Set a log directory and file name for each SSH host.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH logs</span><strong>Custom save directory and file name.</strong> Automatic and manual recording share these two settings. If a file with the same name exists, the new file gets a suffix.</li>
+                <li class="change-item"><span class="change-scope">Session menu</span><strong>Open the SSH log directory.</strong> Open the current session’s log directory from the macOS “File” menu or the terminal context menu.</li>
+                <li class="change-item"><span class="change-scope">New Host</span><strong>Pasting an address detects the protocol and fills the form.</strong> Paste an address such as <code>ssh root@host</code>, <code>root@host:2222</code>, <code>ssh://root@host:2222</code>, or <code>host:2222</code> into the New Host form and the user, host, and port are filled in automatically. Without a protocol, it is inferred from the port: 22 SSH, 23 Telnet, 3389 RDP, 5900–5999 VNC, 60000–61000 Mosh; an explicit protocol takes precedence.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/9283e52" target="_blank" rel="noopener">9283e52</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6436b5a" target="_blank" rel="noopener">6436b5a</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/afff584" target="_blank" rel="noopener">afff584</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/de2eea7" target="_blank" rel="noopener">de2eea7</a></li>
+                <li class="change-item"><span class="change-scope">Help menu</span><strong>New “Help” menu at the right end of the menu bar.</strong> Contains “About” and “Help”: “About” opens the about panel, and “Help” opens the Chinese manual at <code>pshell.liups.com/zh/docs/</code>.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5d0d35c" target="_blank" rel="noopener">5d0d35c</a></li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.12 packages</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.12" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="/en/docs/#ssh-logs">SSH log settings</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.12/docs/releases/0.5.12.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.11" aria-labelledby="v0511-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0511-title">v0.5.11</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.11" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">After connecting over SSH, start or stop recording terminal output at any time.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH logs</span><strong>Start or stop recording from the current session menu.</strong> After choosing “Start SSH Log Recording”, subsequent output is written to a local text log. Stopping the recording leaves the SSH session running.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#ssh-logs">SSH log settings</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/603e970558b9ef02451a2e81d0dc96cc88b8ef10/docs/releases/0.5.11.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.10" aria-labelledby="v0510-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0510-title">v0.5.10</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.10" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Fixes the AI assistant missing multi-keyword results when searching notes.</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI notes</span><strong>Multi-keyword search.</strong> When searching <code>newsletter article publish</code>, the three terms may appear in the title, body, tags, or linked host information, in any order.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.10.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.09" aria-labelledby="v0509-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0509-title">v0.5.09</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.09" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">SSH sessions can automatically save terminal output locally after connecting.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH logs</span><strong>Enable automatic logging per host.</strong> Turn it on in the host’s advanced options and each connection produces a UTF-8 log. Open the log directory from the “Session Logs” menu.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#ssh-logs">SSH log settings</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.09.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.08" aria-labelledby="v0508-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0508-title">v0.5.08</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.08" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Reopening a saved conversation picks up where you left off.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI assistant</span><strong>Resume task progress.</strong> Resuming uses the current connection and checks its state first. You can review the last recorded action and the last confirmed desktop result.</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Local Skills</span><strong>Keeps the Skills selected for a conversation.</strong> Reopening a conversation restores the previously selected Skills, or their disabled state.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.08.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.07" aria-labelledby="v0507-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0507-title">v0.5.07</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.07" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">After a click, the area around the target is checked locally.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Reports click verification results.</strong> The assistant distinguishes confirmed results, changed screens, and results pending confirmation. Verification results are returned as text.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#desktop-ocr">Using local OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.07.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.06" aria-labelledby="v0506-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0506-title">v0.5.06</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.06" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">After locating with a screenshot, the assistant returns to text recognition first.</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Avoids repeated screenshots.</strong> After sharing a screenshot, the assistant checks the current desktop with OCR before deciding whether another image is needed.</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">Security &amp; privacy</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Screenshot authorization</span><strong>Reuses authorization within the current request.</strong> The same remote session and screenshot range can reuse the authorization. Different crop regions are authorized separately.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#desktop-ocr">Using local OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.06.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.05" aria-labelledby="v0505-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0505-title">v0.5.05</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.05" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">With local OCR on, a full remote desktop screenshot can still be requested when needed.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Keeps the full picture.</strong> The longest edge is 2,560 pixels by default. After you approve sharing, the assistant can use the image to locate click positions.</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">Security &amp; privacy</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Checks the image against the current desktop.</strong> Before clicking, pshell converts image coordinates to desktop coordinates and checks the target area.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#desktop-ocr">Using local OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.05.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.04" aria-labelledby="v0504-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0504-title">v0.5.04</h2>
+                <span class="release-tag">Local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.04" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Local OCR can recognize a specified region and read text after scrolling.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Recognizes text by region.</strong> For icon-only controls, the assistant can request a cropped screenshot and locate the target with in-image coordinates.</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Recognition follows interface changes.</strong> After keyboard input or scrolling, the assistant must recognize again before using new target IDs.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#desktop-ocr">Using local OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/main/docs/releases/0.5.04.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.03" aria-labelledby="v0503-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0503-title">v0.5.03</h2>
+                <span class="release-tag">macOS local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.03" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">On macOS, the AI assistant reads RDP and VNC desktop text with local OCR by default. Nothing to install on the remote side.</p>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI assistant</span><strong>Local OCR on by default.</strong> The assistant reads desktop text first. Key presses and typing also return text only.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/1ec91bfeb12b7d87643593c60fcc567725de6c26">1ec91bf</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">Security &amp; privacy</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Screenshot sharing requires a mode switch and separate authorization.</strong> With OCR enabled, the assistant shares recognized text and its location data. With OCR off, screenshots can be sent after sharing is approved.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/docs/#desktop-ocr">Using local OCR</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/1ec91bfeb12b7d87643593c60fcc567725de6c26/docs/releases/0.5.03.md">Release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.02" aria-labelledby="v0502-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0502-title">v0.5.02</h2>
+                <span class="release-tag">macOS local preview</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-01">2026-12-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.02" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">First macOS preview with local OCR. Enable it manually under “Assistant Behavior”.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI assistant</span><strong>Adds macOS local OCR.</strong> <code>desktop_inspect</code> recognizes desktop text with Vision and returns the text, positions, and reference IDs. <code>desktop_click</code> verifies the text position before clicking and can confirm whether specified text appears afterward.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/7db86bceb7a671d9decf833fa878c83ff020cd84">7db86bc</a></li>
+              </ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">Interface experience</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">App icon</span>Adjusted the visual center of the macOS Dock icon and enlarged the small Windows taskbar icon.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0481651">0481651</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d461451">d461451</a></li>
+              </ul>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================== v0.5.01 ==================== -->
+        <section class="release-entry" id="v0.5.01" aria-labelledby="v0501-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0501-title">v0.5.01</h2>
+                <span class="release-tag">Earlier public release</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-30">2026-11-30</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.01" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              Introduces <strong>isolated local profiles with independent password locks</strong> on the start page and a <strong>per-profile local Skill extension system</strong>, adds a <strong>true-color, edge-preserving “UI clean color” display mode</strong> that removes faint color noise in off-white menu areas, and moves RDP frame filtering and mouse/keyboard sending entirely off the UI thread.
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Profiles</span><strong>Multiple local profiles on the start page with independent encryption:</strong> Create, switch, and unlock multiple isolated local profiles on the start screen, each with its own host list, vault credentials, ops notes, and workbench layout; <code>mcp-serve</code> can likewise serve a specified profile.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2f14bac" target="_blank" rel="noopener">2f14bac</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/88daedd" target="_blank" rel="noopener">88daedd</a></li>
+                <li class="change-item"><span class="change-scope">AI Skill</span><strong>Per-profile local Skill loading and absolute-path import:</strong> Invoke local Skills from the current profile in the AI assistant with <code>/skill name</code>, import in one step by passing a local directory or the absolute path of a <code>SKILL.md</code>, and use <code>/skills</code> to list them and <code>/skills off</code> to disable them.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e8f7b2" target="_blank" rel="noopener">6e8f7b2</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a67df2c" target="_blank" rel="noopener">a67df2c</a></li>
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>New “UI clean color” (true-color, edge-preserving smoothing) display mode:</strong> Uses an edge-preserving scanline flat-surface clean-color algorithm that precisely smooths faint darkening noise on light-gray menu bars, tab bars, and warm-toned editor backdrops without shifting the picture’s color temperature, while preserving 1px beveled highlight edges, control separators, and text sharpness (also applied automatically ahead of the <code>16–235</code> and <code>28–218</code> levels).<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0639eaf" target="_blank" rel="noopener">0639eaf</a></li>
+                <li class="change-item"><span class="change-scope">AI vision</span><strong>Compact step cards and inline screenshot previews for remote desktop actions:</strong> When the AI performs remote desktop mouse/keyboard actions, a concise one-line action summary is shown by default; expand it for detailed parameters or click to preview the captured remote desktop frame.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/bf34654" target="_blank" rel="noopener">bf34654</a></li>
+                <li class="change-item"><span class="change-scope">Website &amp; docs</span><strong>Official website, product docs, and per-architecture download page go live:</strong> Launched the official <code>pshell.liups.com</code> website with quick-start docs, a full-platform package selection matrix, and a timeline changelog.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/f698dfc" target="_blank" rel="noopener">f698dfc</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3ae9a77" target="_blank" rel="noopener">3ae9a77</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head"><span aria-hidden="true">⚡</span> Experience &amp; performance</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP rendering</span><strong>Frame filtering moved off the UI thread with per-damaged-tile updates:</strong> Desktop images are prepared with level and surface filtering on a background worker thread and updated in independent dirty-rectangle blocks instead of merging unchanged full-screen areas, noticeably improving smoothness in 2K/4K high-resolution sessions.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/24a1d3b" target="_blank" rel="noopener">24a1d3b</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5b3893e" target="_blank" rel="noopener">5b3893e</a></li>
+                <li class="change-item"><span class="change-scope">RDP input</span><strong>Asynchronous ordered queue for window mouse/keyboard input:</strong> Remote desktop mouse movement, wheel, and keyboard events are sent through a dedicated ordered worker goroutine, so high-latency links no longer block local window interaction.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/99919c4" target="_blank" rel="noopener">99919c4</a></li>
+                <li class="change-item"><span class="change-scope">AI vision</span><strong>Desktop frame-change waiting and screenshot buffer reuse:</strong> After a click or key press, remote frame changes are detected before the follow-up capture, and screenshot encoding buffers are reused to cut CPU and memory allocation on repeated captures.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/481e263" target="_blank" rel="noopener">481e263</a></li>
+                <li class="change-item"><span class="change-scope">AI storage</span><strong>Conversation turns persisted in a single transaction, history loaded asynchronously in the background:</strong> A full conversation turn is written in one SQLite transaction and history is read off the UI thread, eliminating stalls when switching long conversations.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3124673" target="_blank" rel="noopener">3124673</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP keep-alive</span><strong>Fixed false timeout reconnects when the remote desktop picture is static:</strong> Connection liveness is now judged by the server-negotiated heartbeat (Heartbeat PDU), so a static desktop is no longer mistaken for a dropped connection.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/504c8f3" target="_blank" rel="noopener">504c8f3</a></li>
+                <li class="change-item"><span class="change-scope">Tab interaction</span><strong>Fixed focus loss when clicking to place the cursor while renaming an RDP tab:</strong> Clicking inside the tab’s inline editor to adjust the caret position now keeps keyboard focus uninterrupted.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/c5b51fe" target="_blank" rel="noopener">c5b51fe</a></li>
+                <li class="change-item"><span class="change-scope">AI Skill</span><strong>Local Skill aliases unified on the install directory name:</strong> Fixes name-based invocation failing after importing a Skill from a custom path because the displayed alias differed from the directory name.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/dcac3a2" target="_blank" rel="noopener">dcac3a2</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.01" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.43 ==================== -->
+        <section class="release-entry" id="v0.4.43" aria-labelledby="v0443-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0443-title">v0.4.43</h2>
+                <span class="release-tag">AI mode alignment and interaction polish</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-30">2026-11-30</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.43" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              Clarifies the system-prompt boundary for remote desktops between the AI’s read-only “Ask” mode and controlling “Agent” mode, with smooth on-demand requests to upgrade to Agent mode.
+            </p>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI assistant</span><strong>Fixed Ask mode misleading the model into calling remote desktop screenshot tools:</strong> Read-only Ask mode now accurately describes the current remote desktop session state without injecting screenshot tool instructions; when a request needs viewing or operating the live remote screen, authorization to switch to Agent mode can be requested in the conversation.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a9d225f" target="_blank" rel="noopener">a9d225f</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head"><span aria-hidden="true">⚡</span> Experience &amp; performance</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Website workbench</span><strong>Improved the workbench interactive demo on mobile and keyboard-only setups:</strong> Added accessible focus states, narrow-screen horizontal scroll containers, and preview package selection guidance.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a2e5768" target="_blank" rel="noopener">a2e5768</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/447dafd" target="_blank" rel="noopener">447dafd</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.43" target="_blank" rel="noopener">View the v0.4.43 release page ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.42 ==================== -->
+        <section class="release-entry" id="v0.4.42" aria-labelledby="v0442-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0442-title">v0.4.42</h2>
+                <span class="release-tag">Defense-in-depth hardening and zero-cloud milestone</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-29">2026-11-29</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.42" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              Completes 28 security-boundary hardening and reliability fixes across the repo: <strong>cloud sync removed entirely at the source level</strong>, dedicated Codex CLI credentials isolated, device codes copyable from the login dialog, and a complete default security baseline for RDP, VNC, SFTP, port forwarding, SSH certificates, and MCP services.
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">CLI sign-in</span><strong>Isolated pshell-dedicated Codex CLI config directory and credential cache:</strong> Maintains a separate <code>CODEX_HOME</code> with <code>0700</code> permissions under the app data directory, so sign-in, status checks, and model requests are fully independent and never overwrite or mix with the machine’s global Codex account.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/6e8b763" target="_blank" rel="noopener">6e8b763</a></li>
+                <li class="change-item"><span class="change-scope">CLI sign-in</span><strong>Auth terminal dialog supports selecting text and copying links/device codes:</strong> Copy OAuth links and device codes directly in the CLI sign-in dialog with system shortcuts or the “Copy selected text” button, with clipboard scope strictly confined to the auth dialog.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/3cc33c9" target="_blank" rel="noopener">3cc33c9</a></li>
+                <li class="change-item"><span class="change-scope">Brand &amp; releases</span><strong>New pshell terminal speech-bubble wordmark and multi-platform reproducible packaging pipeline:</strong> Refreshed the full SVG/PNG app icon set and added GitHub Actions automated builds with a <code>SHA256SUMS</code> integrity verification workflow, covering x64 / ARM64 packages for macOS, Windows, and Linux.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0409a41" target="_blank" rel="noopener">0409a41</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a3ff304" target="_blank" rel="noopener">a3ff304</a></li>
+                <li class="change-item"><span class="change-scope">Host configuration</span><strong>Added security notes for SSH agent forwarding and VNC sessions:</strong> The host editor now clearly flags security considerations for agent forwarding and plaintext VNC links, and <code>scripts/bootstrap.sh</code> fetches the pinned Viva dependency in one step.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/a8c8c45" target="_blank" rel="noopener">a8c8c45</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d60f62d" target="_blank" rel="noopener">d60f62d</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head"><span aria-hidden="true">🛡</span> Security &amp; privacy hardening</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Local privacy</span><strong>Cloud settings sync removed entirely at the source level:</strong> Deleted the Gist, S3, and WebDAV settings sync modules and background sync tasks (about 9,500 lines net removed); all hosts, keys, and notes stay strictly on the local machine and migrate only via local encrypted backup files.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b15f7f8" target="_blank" rel="noopener">b15f7f8</a></li>
+                <li class="change-item"><span class="change-scope">AI privacy</span><strong>Per-session disclosure authorization for remote desktop screenshots (<code>DesktopDisclosure</code>):</strong> Before a remote desktop screenshot is sent to a model or MCP client, a dialog must clearly state the target session and recipient and obtain user consent; authorization covers only that request and session, in-memory screenshots are cleared at turn end, and nothing is written to disk.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/cec9a2d" target="_blank" rel="noopener">cec9a2d</a></li>
+                <li class="change-item"><span class="change-scope">RDP / VNC</span><strong>NLA + TLS 1.2+, certificate verification, and anti-downgrade enforced by default:</strong> Protected RDP connections verify the server certificate every time and require NLA with modern TLS by default; when a VNC password is configured, the server can never downgrade the session to no-auth (None).<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/af64c2b" target="_blank" rel="noopener">af64c2b</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/577c332" target="_blank" rel="noopener">577c332</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/9e753d8" target="_blank" rel="noopener">9e753d8</a></li>
+                <li class="change-item"><span class="change-scope">Clipboard</span><strong>Remote desktop clipboard off by default (opt-in) and terminal OSC 52 write confirmation:</strong> New RDP/VNC hosts share the clipboard only when explicitly enabled; remote terminal programs writing to the local clipboard via OSC 52 sequences require user confirmation by default.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b737214" target="_blank" rel="noopener">b737214</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/30d6a95" target="_blank" rel="noopener">30d6a95</a></li>
+                <li class="change-item"><span class="change-scope">Port forwarding</span><strong>Dynamic proxies locked to loopback; exposed listeners start manually:</strong> Dynamic SOCKS5 and HTTP CONNECT forwarding is forced to listen only on loopback (<code>127.0.0.1</code> / <code>::1</code>); fixed forwarding rules listening on non-loopback addresses cannot auto-start with a connection.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b652f63" target="_blank" rel="noopener">b652f63</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ebb45ac" target="_blank" rel="noopener">ebb45ac</a></li>
+                <li class="change-item"><span class="change-scope">SFTP sandbox</span><strong>Malicious directory entries filtered, out-of-bounds download symlinks blocked, delete paths bound:</strong> Remote directory names containing path traversal are filtered, local symlink targets pointing outside the download directory are rejected, and the delete confirmation is strictly bound to the currently displayed directory path.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/96d5f2f" target="_blank" rel="noopener">96d5f2f</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/8161290" target="_blank" rel="noopener">8161290</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/865bea7" target="_blank" rel="noopener">865bea7</a></li>
+                <li class="change-item"><span class="change-scope">AI / MCP</span><strong>No mid-run privilege escalation, tool output redacted up front, MCP defense in depth:</strong> A running AI request cannot raise its risk level mid-flight; tool text is passed through <code>Redact</code> before storage and publication; cross-origin redirect leaks from model endpoints are blocked; HTTP MCP rotates its token on restart or port change, blocks Critical-level calls, and confines <code>rz/sz</code> to approved directories.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/ea11578" target="_blank" rel="noopener">ea11578</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e37f361" target="_blank" rel="noopener">e37f361</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/716c632" target="_blank" rel="noopener">716c632</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/e15bb80" target="_blank" rel="noopener">e15bb80</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5bcdeb5" target="_blank" rel="noopener">5bcdeb5</a></li>
+                <li class="change-item"><span class="change-scope">Keys &amp; external links</span><strong>SSH host certificate cryptographic pre-checks, strong backup passphrases, and device/link validation:</strong> SSH host certificate signatures are verified before trust; newly exported encrypted backups require a passphrase of at least 12 characters (old backups still restore); a warning is shown when the file-key fallback lacks a system keychain; serial device names and external-open URL schemes are strictly validated.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/edc6d6e" target="_blank" rel="noopener">edc6d6e</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/1846c2e" target="_blank" rel="noopener">1846c2e</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/f9baccd" target="_blank" rel="noopener">f9baccd</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/4269254" target="_blank" rel="noopener">4269254</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/c267dec" target="_blank" rel="noopener">c267dec</a></li>
+              </ul>
+            </div>
+
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head"><span aria-hidden="true">🐛</span> Bug fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP paste</span><strong>Fixed restricted RDP clipboard confirmation timeout fallback and error messages:</strong> When the remote side does not answer the <code>CLIPRDR</code> confirmation, paste falls back to keyboard input automatically; over-long single pastes are rejected, and fallback errors prompt you to check the remote input focus.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/5b1ea2a" target="_blank" rel="noopener">5b1ea2a</a></li>
+                <li class="change-item"><span class="change-scope">AI vision</span><strong>Fixed follow-up capture failures swallowing successful remote desktop mouse/keyboard results:</strong> An occasional follow-up capture timeout now preserves the executed mouse/keyboard summary in full and reports the screenshot error separately, so the model does not misjudge and click again; text tool fallback parsing is enabled only in empty-tool turns.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b5074b4" target="_blank" rel="noopener">b5074b4</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/0d45063" target="_blank" rel="noopener">0d45063</a></li>
+                <li class="change-item"><span class="change-scope">RDP memory</span><strong>Caps on virtual channel fragment reassembly and incoming clipboard file counts:</strong> Fixes memory bloat from a misbehaving server sending unfinished oversized virtual channel fragments or huge clipboard file lists.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/7d4aae1" target="_blank" rel="noopener">7d4aae1</a><a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/b3d1206" target="_blank" rel="noopener">b3d1206</a></li>
+                <li class="change-item"><span class="change-scope">Offline policy</span><strong>Strengthened fully-offline update blocking:</strong> Blocks online version checks, package downloads, and requests redirected from loopback to public addresses across the board.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/fdbc8b3" target="_blank" rel="noopener">fdbc8b3</a></li>
+              </ul>
+            </div>
+
+            <footer class="release-footer">
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.4.42" target="_blank" rel="noopener">View the v0.4.42 release page ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- ==================== v0.4.41 ==================== -->
+        <section class="release-entry" id="v0.4.41" aria-labelledby="v0441-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0441-title">v0.4.41</h2>
+                <span class="release-tag">First independent open-source baseline</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-11-29">2026-11-29</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.4.41" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+
+            <p class="release-summary">
+              The independent open-source workbench <strong>pshell</strong> is officially released under the Apache-2.0 license on the Viva GPU-native desktop framework, integrating protocol-level remote desktop visual control, real-time client display level adjustment, and restricted RDP clipboard keyboard fallback.
+            </p>
+
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head"><span aria-hidden="true">✦</span> New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">AI vision</span><strong>Protocol-level multimodal visual control of remote desktops (Computer Use):</strong> Built-in <code>desktop_screenshot</code>, <code>desktop_mouse</code>, and <code>desktop_keyboard</code> tooling with adaptive-resolution coordinate conversion; nothing to install on the controlled side, and background mouse/keyboard injection never takes over the host’s physical cursor.<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/d98d695" target="_blank" rel="noopener">d98d695</a></li>
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Real-time client display level adjustment (Display Levels):</strong> Adds <code>0–255</code> full range, <code>10–242</code> soft contrast, <code>16–235</code> standard video levels, and <code>28–218</code> high contrast to the pure-Go RDP and VNC clients, switchable in real time without reconnecting and losslessly reversible.</li>
+                <li class="change-item"><span class="change-scope">RDP clipboard</span><strong>Restricted-server clipboard sync confirmation with automatic typing fallback:</strong> Adds <code>CB_FORMAT_LIST_RESPONSE</code> sync confirmation detection; when remote server policy rejects clipboard redirection, input falls back automatically to Unicode / keyboard scancode typing.</li>
+                <li class="change-item"><span class="change-scope">Core architecture</span><strong>Independent app identity and six-color dynamic theming engine:</strong> Moved to the standalone <code>module pshell</code>, app identifier <code>io.github.aimdotsh.pshell</code>, and an independent encrypted data directory, with six built-in theme icon colors: mint, classic blue, China red, violet, warm orange, and graphite.</li>
+              </ul>
+            </div>
+
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head"><span aria-hidden="true">🛡</span> Security &amp; privacy hardening</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Offline purity</span><strong>Background online updates and external dictionary fetching trimmed at the source level:</strong> Startup self-update checks and remote autocomplete directory requests are disabled by default; connections go only to target servers and AI endpoints the user configured.</li>
+              </ul>
+            </div>
+          </article>
+        </section>
+
+        <div class="changelog-empty" id="changelog-empty" hidden>
+          No matching changelog entries. Try clearing the search or switching to the “All” category.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand-col">
+        <a class="brand" href="/" aria-label="pshell">
+          <svg class="brand-svg" width="34" height="34" aria-hidden="true"><use href="#pshell-glyph"/></svg>
+          <span>pshell<span class="brand-cursor">_</span></span>
+        </a>
+        <p data-text="footerDescription">Open-source remote access workbench built with Viva.</p>
+      </div>
+      <nav aria-label="Project links" data-label="projectLinks">
+        <a href="https://github.com/aimdotsh/pshell" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/aimdotsh/pshell/releases" target="_blank" rel="noopener" data-text="releasesNav">Releases</a>
+        <a href="https://github.com/aimdotsh/pshell/issues" target="_blank" rel="noopener" data-text="issues">Issues</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/NOTICE" target="_blank" rel="noopener" data-text="noticeLink">Notices</a>
+        <a href="https://github.com/aimdotsh/pshell/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

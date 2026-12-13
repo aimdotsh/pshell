@@ -58,7 +58,9 @@ function applyFilters() {
 
   if (emptyState) emptyState.hidden = visibleReleases > 0;
   if (statusRegion) {
-    statusRegion.textContent = `当前显示 ${visibleReleases} 个版本，共 ${visibleItems} 条更新记录。`;
+    statusRegion.textContent = document.documentElement.lang === "en"
+      ? `Showing ${visibleReleases} releases, ${visibleItems} changes in total.`
+      : `当前显示 ${visibleReleases} 个版本，共 ${visibleItems} 条更新记录。`;
   }
 }
 
@@ -86,7 +88,7 @@ for (const btn of document.querySelectorAll(".release-anchor-btn")) {
     try {
       await navigator.clipboard.writeText(url.toString());
       const prev = btn.textContent;
-      btn.textContent = "已复制链接 ✓";
+      btn.textContent = document.documentElement.lang === "en" ? "Link copied ✓" : "已复制链接 ✓";
       window.setTimeout(() => { btn.textContent = prev; }, 1800);
     } catch {
       window.location.hash = targetId;
