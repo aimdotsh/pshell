@@ -680,7 +680,7 @@ h1 {
   width: 2px; background: var(--line);
 }
 .release-entry {
-  position: relative; padding-left: 2.75rem;
+  position: relative; min-width: 0; padding-left: 2.75rem;
 }
 .release-dot {
   position: absolute; left: 8px; top: 24px; width: 16px; height: 16px;
@@ -746,9 +746,11 @@ html[data-theme="dark"] .group-fix .change-group-head  { color: #fcd34d; backgro
 
 .change-list {
   list-style: none; margin: 0; padding: 0; display: grid; gap: .62rem;
+  grid-template-columns: minmax(0, 1fr);
 }
 .change-item {
-  position: relative; padding: .55rem .75rem; border-radius: 9px;
+  position: relative; min-width: 0; overflow-wrap: break-word;
+  padding: .55rem .75rem; border-radius: 9px;
   background: color-mix(in srgb, var(--surface-alt) 52%, transparent);
   color: var(--body); font-size: .92rem; line-height: 1.64;
 }
@@ -765,6 +767,7 @@ html[data-theme="dark"] .group-fix .change-group-head  { color: #fcd34d; backgro
 .commit-ref:hover { text-decoration: underline; }
 .change-item code {
   padding: 1px 5px; border-radius: 4px; background: var(--surface-alt);
+  overflow-wrap: anywhere;
   font: .83em var(--mono); color: var(--accent-strong);
 }
 
@@ -817,7 +820,7 @@ html[data-theme="dark"] .group-fix .change-group-head  { color: #fcd34d; backgro
   .site-header { position: static; }
   .app-layout { grid-template-columns: minmax(0, 1fr); }
   .app-sidebar, .console-meta { display: none; }
-  .terminal-grid, .resource-layout, .changelog-shell { grid-template-columns: 1fr; }
+  .terminal-grid, .resource-layout, .changelog-shell { grid-template-columns: minmax(0, 1fr); }
   .resource-toc { display: flex; flex-wrap: wrap; }
   .docs-page .resource-layout { grid-template-areas: "intro" "toc" "content"; }
   .docs-toc { position: static; max-height: none; }
