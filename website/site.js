@@ -122,7 +122,7 @@ const english = {
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
   changelogTitle: "v0.5.13 Latest Public Release",
-  changelogSubtitle: "Rebrand to pshell, RDP idle keep-alive, the current one-time code in the host dialog, and clearer light-theme text. Public installers are available for v0.5.13.",
+  changelogSubtitle: "RDP idle keep-alive, the current one-time code in the host dialog, and clearer light-theme text. Public installers are available for v0.5.13.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

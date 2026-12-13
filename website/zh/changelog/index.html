@@ -184,11 +184,10 @@
                 <button type="button" class="release-anchor-btn" data-anchor="v0.5.13" title="复制该版本链接"># 链接</button>
               </div>
             </header>
-            <p class="release-summary">品牌换新为 pshell，远程桌面与主机管理一批增强，浅色主题更清晰。</p>
+            <p class="release-summary">远程桌面与主机管理一批增强，浅色主题更清晰。</p>
             <div class="change-group group-feat" data-kind="feat">
               <h3 class="change-group-head">新功能</h3>
               <ul class="change-list">
-                <li class="change-item"><span class="change-scope">品牌换新</span><strong>界面、标识与文案由 motty 改为 pshell。</strong>旧配置自动迁移，无需手动处理。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/acde7ef4" target="_blank" rel="noopener">acde7ef4</a></li>
                 <li class="change-item"><span class="change-scope">RDP 空闲保活</span><strong>空闲时定期发请求保持连接不断。</strong>定期向服务端发 Refresh Rect 请求，让空闲的 RDP 连接（以及底下的 VPN 或 SSH 隧道）不超时断开；不注入按键、文字或鼠标。主机对话框里可设间隔：关、1 分钟、5 分钟、10 分钟或自定义。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/051739de" target="_blank" rel="noopener">051739de</a></li>
                 <li class="change-item"><span class="change-scope">主机对话框</span><strong>显示当前一次性验证码。</strong>显示当前 6 位验证码与剩余秒数，可一键复制；仅在用户主动查看时显示，密钥本身从不显示。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/2e0333c1" target="_blank" rel="noopener">2e0333c1</a></li>
                 <li class="change-item"><span class="change-scope">RDP 剪贴板</span><strong>传输前需用户确认。</strong>远程桌面剪贴板传内容之前先弹确认，避免误传。<a class="commit-ref" href="https://github.com/aimdotsh/pshell/commit/193e0932" target="_blank" rel="noopener">193e0932</a></li>
