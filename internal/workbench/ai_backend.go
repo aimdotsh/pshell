@@ -211,6 +211,9 @@ func (b *aiBackend) remote(ctx context.Context, handle string) (sftpclient.Remot
 	if err != nil {
 		return nil, 0, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	b.mu.Lock()
 	remote := b.sftp[t.id]
 	b.mu.Unlock()

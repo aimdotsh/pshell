@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 )
 
 // The assistant works on goroutines (a model request streams for seconds, a tool
@@ -108,8 +109,23 @@ func aiCall[T any](state *State, ctx context.Context, fn func() (T, error)) (T, 
 		value T
 		err   error
 	}
+	var zero T
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	// Only one side can take a queued call. Once dispatch starts, return its
+	// result even if cancellation races the reply: Exec needs the handle to
+	// interrupt the right command and release the terminal.
+	var claimed atomic.Bool
 	done := make(chan reply, 1)
 	if !state.aiPost(func(*State) {
+		if !claimed.CompareAndSwap(false, true) {
+			return
+		}
+		if err := ctx.Err(); err != nil {
+			done <- reply{err: err}
+			return
+		}
 		if state.appAccessBlocked() {
 			done <- reply{err: errAppLocked}
 			return
@@ -117,14 +133,16 @@ func aiCall[T any](state *State, ctx context.Context, fn func() (T, error)) (T, 
 		value, err := fn()
 		done <- reply{value, err}
 	}) {
-		var zero T
 		return zero, errAIClosed
 	}
 	select {
 	case r := <-done:
 		return r.value, r.err
 	case <-ctx.Done():
-		var zero T
-		return zero, ctx.Err()
+		if claimed.CompareAndSwap(false, true) {
+			return zero, ctx.Err()
+		}
+		r := <-done
+		return r.value, r.err
 	}
 }
