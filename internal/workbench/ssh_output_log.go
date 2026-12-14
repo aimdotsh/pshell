@@ -30,6 +30,7 @@ type sshOutputLog struct {
 	manual, stopped bool
 	ended           time.Time
 	stopErr         error
+	writeErr        error // published by closing done
 }
 
 func (log *sshOutputLog) append(p []byte, at time.Time) {
@@ -220,7 +221,7 @@ func (state *State) openSSHSessionLogFolder(session *Session) bool {
 }
 
 func (state *State) startSSHOutputLog(session *Session, manual bool) {
-	if !state.hasSSHLogShell(session) || session.term.sshLog.active() {
+	if state.ClosingSSHLogs() || !state.hasSSHLogShell(session) || session.term.sshLog.active() {
 		return
 	}
 	directory := state.sshSessionLogDirectory(session)
@@ -233,6 +234,7 @@ func (state *State) startSSHOutputLog(session *Session, manual bool) {
 	createDirectory := session.host.SSHLogDir == "" || directory == state.sshLogFolder()
 	go func() {
 		err := log.write(title, fileName, started, createDirectory)
+		log.writeErr = err
 		close(log.done)
 		if err != nil {
 			state.aiPostWithInvalidator(func(s *State) {

@@ -10,6 +10,7 @@ import (
 // the parts the quit paths touch are real; the rest of a window is not needed
 // to decide whether its record survives.
 type fakeQuitWindow struct {
+	flush    func(func())
 	visible  bool
 	asks     bool
 	keeps    bool
@@ -32,7 +33,37 @@ type fakeQuitWindow struct {
 	order               *[]string
 }
 
-func (w *fakeQuitWindow) Launch([]string) {}
+func (w *fakeQuitWindow) Launch([]string)      {}
+func (w *fakeQuitWindow) ClosingSSHLogs() bool { return false }
+func (w *fakeQuitWindow) FlushSSHLogs(allow func()) {
+	if w.flush != nil {
+		w.flush(allow)
+		return
+	}
+	allow()
+}
+
+func TestQuitWaitsForEverySSHLog(t *testing.T) {
+	var resume func()
+	first, second := &fakeQuitWindow{}, &fakeQuitWindow{}
+	first.flush = func(f func()) { resume = f }
+	second.flush = first.flush
+	set := &windowSet{states: []quitWindow{first, second}}
+	calls := 0
+	set.quitWithDocuments(func() { calls++ })
+	set.quitWithDocuments(func() { calls++ })
+	if calls != 0 || resume == nil || set.isQuitting() {
+		t.Fatal("quit did not wait for first window")
+	}
+	resume()
+	if calls != 0 || set.isQuitting() {
+		t.Fatal("quit did not wait for second window")
+	}
+	resume()
+	if calls != 1 || !set.isQuitting() {
+		t.Fatal("quit should finish exactly once")
+	}
+}
 
 func (w *fakeQuitWindow) ConfirmDocumentClose(allow func()) bool {
 	w.documentConfirms++

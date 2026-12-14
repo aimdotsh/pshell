@@ -87,6 +87,10 @@ func (state *State) resetAppLockUI() {
 }
 
 func (state *State) declareWorkbenchPage(c ui.C) {
+	if state.ClosingSSHLogs() {
+		state.declareSSHLogExit(c)
+		return
+	}
 	if state.appLocked() {
 		state.declareAppLockPage(c)
 		return

@@ -1201,6 +1201,7 @@ type State struct {
 	sessionLogs     sessionLogs
 	sessionLogsOff  bool
 	stoppingSSHLogs []*sshOutputLog
+	sshExit         *sshLogExit
 	// ai is the built-in assistant; see ai_state.go.
 	ai                 aiState
 	localProxyPort     uint16
@@ -1300,10 +1301,7 @@ func (state *State) Close() {
 		state.finishSessionLog(&state.sessions[index], sessionlog.StatusEnded, sessionlog.ReasonUserClosed)
 	}
 	state.closeSessionLogs()
-	for _, log := range state.stoppingSSHLogs {
-		<-log.done
-	}
-	state.stoppingSSHLogs = nil
+	state.closeSSHLogWriters()
 	for index := range state.forwards {
 		state.forwards[index].stop()
 	}
@@ -2809,6 +2807,9 @@ func (state *State) hostForRow(id gfx.ID) (Host, bool) {
 // Pointer handles the pointer events the runtime does not turn into clicks. A
 // double click on a host row connects to it.
 func (state *State) Pointer(event gfx.PointerEvent) (outcome gfx.EventResult) {
+	if state.ClosingSSHLogs() {
+		return gfx.EventResult{Handled: event.Target != hitSSHExitWait && event.Target != hitSSHExitLeave}
+	}
 	if state.modal == modalAppLock && !state.appAccessBlocked() {
 		if appLockOwns(event.Target) {
 			return gfx.EventResult{}
