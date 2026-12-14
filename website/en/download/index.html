@@ -114,7 +114,9 @@
         <p>pshell is not signed or notarized by Apple, and files downloaded with Safari carry a quarantine attribute, so macOS may wrongly report that “pshell.app is damaged and can’t be opened”. The file itself is fine; you can verify the SHA-256 checksum below first. To fix it:</p>
         <ol>
           <li>Open the DMG and drag pshell to Applications.</li>
-          <li>Open Terminal and run <code>xattr -cr /Applications/pshell.app</code> to clear the quarantine attribute.</li>
+          <li>Open Terminal and run this command to clear the quarantine attribute:
+            <div class="code-block"><pre><code>xattr -cr /Applications/pshell.app</code></pre><button type="button" class="code-copy" data-copy="xattr -cr /Applications/pshell.app">Copy</button></div>
+          </li>
           <li>Open pshell again.</li>
         </ol>
       </section>

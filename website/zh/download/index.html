@@ -114,7 +114,9 @@
         <p>pshell 未做 Apple 签名和公证，Safari 下载的文件带隔离属性，macOS 会误报“pshell.app 已损坏，无法打开”。文件本身没有损坏，可先按下方方法核对 SHA-256。解决办法：</p>
         <ol>
           <li>打开 DMG，把 pshell 拖到“应用程序”。</li>
-          <li>打开“终端”，运行 <code>xattr -cr /Applications/pshell.app</code> 清除隔离属性。</li>
+          <li>打开“终端”，运行下面命令清除隔离属性：
+            <div class="code-block"><pre><code>xattr -cr /Applications/pshell.app</code></pre><button type="button" class="code-copy" data-copy="xattr -cr /Applications/pshell.app">复制</button></div>
+          </li>
           <li>再打开 pshell 即可。</li>
         </ol>
       </section>

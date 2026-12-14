@@ -524,6 +524,15 @@ h1 {
   background: var(--surface); overflow-x: auto;
 }
 .resource-content pre code { overflow-wrap: normal; }
+.code-block { position: relative; margin: .55rem 0; }
+.code-block pre { margin: 0; padding-right: 5.5rem; }
+.code-copy {
+  position: absolute; top: .5rem; right: .5rem;
+  padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface-alt); color: var(--body);
+  font: 560 .82rem inherit; cursor: pointer;
+}
+.code-copy:hover { background: var(--accent-soft); color: var(--accent-strong); border-color: var(--accent-border); }
 .docs-page { padding-top: clamp(2.2rem, 5vw, 4.3rem); }
 .docs-page .resource-layout {
   grid-template-areas: "toc intro" "toc content";

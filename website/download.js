@@ -15,7 +15,28 @@
   }
 
   const card = document.getElementById(`download-${downloadPlatform(navigator)}`);
-  if (!card) return;
-  card.classList.add("is-current-platform");
-  card.querySelector(".platform-match").hidden = false;
+  if (card) {
+    card.classList.add("is-current-platform");
+    card.querySelector(".platform-match").hidden = false;
+  }
+
+  const copiedLabel = document.documentElement.lang.startsWith("en") ? "Copied" : "已复制";
+  document.querySelectorAll(".code-copy").forEach((button) => {
+    const label = button.textContent;
+    button.addEventListener("click", async () => {
+      const text = button.dataset.copy || "";
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const area = document.createElement("textarea");
+        area.value = text;
+        document.body.append(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+      button.textContent = copiedLabel;
+      setTimeout(() => { button.textContent = label; }, 1600);
+    });
+  });
 })();
