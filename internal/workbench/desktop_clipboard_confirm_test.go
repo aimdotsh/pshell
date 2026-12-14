@@ -362,6 +362,23 @@ func TestAllowingTheSessionSkipsLaterTransfersUntilSharingOff(t *testing.T) {
 	}
 }
 
+// TestSessionGrantDoesNotSurviveAReconnect: the session grant belongs to one
+// connection; the view a new connection gets starts without it, so the next
+// transfer asks again.
+func TestSessionGrantDoesNotSurviveAReconnect(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	state, session := fileDesktopState(t, remote, true, testOptions(t))
+	if session.desk == nil {
+		t.Fatal("no desktop view to reconnect")
+	}
+	session.desk.clipboardSessionAllowed = true
+	state.endDesktop(session)
+	state.openDesktop(session)
+	if session.desk == nil || session.desk.clipboardSessionAllowed {
+		t.Fatal("a new connection inherited the session grant")
+	}
+}
+
 // TestAllowingTheHostSavesTheGrantAndStopsAsking: "allow for this host" is
 // written with the host, survives the transport round trip, skips later
 // transfers, and unchecking it in the host editor restores the question at once.
