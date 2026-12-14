@@ -55,17 +55,19 @@ func TestTerminalImagesReachVifBitmapCanvasAndSteadyPaintAllocatesNothing(t *tes
 		t.Fatalf("canvas BGRA pixels = %v", got)
 	}
 	paint()
-	if allocs := testing.AllocsPerRun(50, paint); allocs != 0 {
+	// Session startup can allocate on other goroutines during the first
+	// sample, especially on Windows. Require a zero-allocation steady sample.
+	if allocs := steadyAllocs(paint); allocs != 0 {
 		t.Fatalf("unchanged terminal image paint allocates %v times", allocs)
 	}
 }
 
 func BenchmarkPaintTerminalImageUnchanged(b *testing.B) {
-	state, _, _, shell := liveSession(&testing.T{})
+	state, _, _, shell := liveSession(b)
 	raw := base64.StdEncoding.EncodeToString([]byte{255, 0, 0, 255})
 	shell.say("\x1b_Ga=T,f=32,s=1,v=1,c=20,r=10;" + raw + "\x1b\\")
 	state.Wake()
-	settleImages(&testing.T{}, state)
+	settleImages(b, state)
 	var canvas gfx.Canvas
 	size := gfx.Size{Width: 1400, Height: 900}
 	state.Paint(&canvas, size)
