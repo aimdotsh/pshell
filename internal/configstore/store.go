@@ -453,7 +453,12 @@ func (s *Store) Format() int { return s.format }
 
 // Load returns every live record and this device's own values.
 func (s *Store) Load() (entries []Entry, local map[string][]byte, err error) {
-	return load(context.Background(), s.db)
+	return s.LoadContext(context.Background())
+}
+
+// LoadContext lets background readers cancel queued or running SQL queries.
+func (s *Store) LoadContext(ctx context.Context) ([]Entry, map[string][]byte, error) {
+	return load(ctx, s.db)
 }
 
 // load reads the live records and this device's values from db.

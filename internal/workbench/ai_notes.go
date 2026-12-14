@@ -46,7 +46,7 @@ func (s *State) aiNoteSnapshot(n savedNote) aiNoteResult {
 }
 
 func (b *aiBackend) QueryNote(ctx context.Context, a tools.NoteQueryArgs) (string, error) {
-	return aiCall(b.state, ctx, func() (string, error) { return b.state.aiQueryNote(a) })
+	return b.state.queryNotesInBackground(ctx, a)
 }
 func (b *aiBackend) EditNote(ctx context.Context, a tools.NoteEditArgs) (string, error) {
 	return aiCall(b.state, ctx, func() (string, error) { return b.state.aiEditNote(a) })
@@ -58,27 +58,6 @@ func noteQueryError(status, message string) (string, error) {
 		return "", err
 	}
 	return value, errors.New(message)
-}
-
-func (s *State) aiQueryNote(a tools.NoteQueryArgs) (string, error) {
-	// Reading first brings this window's view to the store's records. A dirty
-	// draft is never rebased onto a different stored version by a read.
-	if a.Action == "read" || a.Action == "search" || a.Action == "tags" {
-		id := ""
-		if a.Action == "read" {
-			id = a.ID
-		}
-		if err := s.refreshNoteQuery(id); err != nil {
-			return noteStorageError(err)
-		}
-	}
-	if a.Action == "search" || a.Action == "read" || a.Action == "folders" {
-		if err := s.refreshNoteFolders(); err != nil {
-			return noteStorageError(err)
-		}
-	}
-	lib := s.noteLibrary()
-	return lib.query(a)
 }
 
 func (s *State) aiEditNote(a tools.NoteEditArgs) (string, error) {

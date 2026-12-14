@@ -132,6 +132,14 @@ func (lib *noteLibrary) query(a tools.NoteQueryArgs) (string, error) {
 		if err != nil {
 			return noteStorageError(err)
 		}
+		// Joining all entries would parse every note again just to list hosts.
+		var catalogEntries []configstore.Entry
+		for _, e := range db.entries {
+			if e.Kind == kindHost || e.Kind == "group" {
+				catalogEntries = append(catalogEntries, e)
+			}
+		}
+		db.entries = catalogEntries
 		hosts, groups, err := db.catalog()
 		if err != nil {
 			return noteStorageError(err)
@@ -157,7 +165,13 @@ func (lib *noteLibrary) query(a tools.NoteQueryArgs) (string, error) {
 	seenTags := map[string]bool{}
 	if a.Action == "search" || a.Action == "tags" {
 		for _, n := range lib.notes {
-			for _, tag := range lib.noteSnapshot(n).Tags {
+			for _, tag := range lib.browseNote(n).Tags {
+				if _, ok := parseNoteHost(tag); ok {
+					continue
+				}
+				if _, ok := parseNoteHostGroup(tag); ok {
+					continue
+				}
 				if !seenTags[tag] {
 					seenTags[tag] = true
 					tags = append(tags, tag)

@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -289,4 +290,21 @@ func TestAINoteQueryReferencesThroughConversation(t *testing.T) {
 	if !strings.Contains(raw, `"host_ids":["h2"]`) || !strings.Contains(raw, `"host_groups":["Prod"]`) {
 		t.Fatal(raw)
 	}
+}
+
+// Direct, single-threaded entry for fixtures that do not run a window loop.
+func (s *State) aiQueryNote(a tools.NoteQueryArgs) (string, error) {
+	src, err := s.noteQuerySource()
+	if err != nil {
+		return noteStorageError(err)
+	}
+	data, err := src.load(context.Background())
+	if err != nil {
+		return noteStorageError(err)
+	}
+	lib, err := s.prepareNoteQuery(a, data)
+	if err != nil {
+		return noteStorageError(err)
+	}
+	return lib.query(a)
 }
