@@ -3187,7 +3187,7 @@ var traditionalDesktop = DesktopMessages{
 	ViaSSHRouted:              "透過 SSH 連線(由該主機的跳板路由接管)",
 	ViaSSHNote:                "傳統 VNC 認證只使用密碼的前 8 個位元組。直連 VNC 工作階段只有使用 RA2 時才會加密。請在不受信任的網路上透過 SSH 通道連線。",
 	ShareClipboard:            "與遠端桌面共享剪貼簿",
-	AllowClipboardHost:        "允許本主機的剪貼簿傳輸不再詢問",
+	AllowClipboardHost:        "本主機不再詢問",
 	PasteFailed:               "未能完整貼上文字。檢查遠端輸入狀態後，可分段貼上。",
 	HideBars:                  "只顯示畫面（隱藏頂部列與狀態列）",
 	RemoteAudio:               "播放遠端音訊",

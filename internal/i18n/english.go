@@ -3188,7 +3188,7 @@ var englishDesktop = DesktopMessages{
 	ViaSSHRouted:              "Connect through SSH (the host's jump route carries this)",
 	ViaSSHNote:                "Classic VNC authentication uses only the first 8 bytes of the password. Direct VNC sessions are unencrypted unless they use RA2. Use an SSH tunnel on untrusted networks.",
 	ShareClipboard:            "Share the clipboard with the remote desktop",
-	AllowClipboardHost:        "Allow clipboard transfers to this host without asking",
+	AllowClipboardHost:        "Always allow this host",
 	PasteFailed:               "Could not paste all the text. Check the remote input before pasting smaller chunks.",
 	HideBars:                  "Show the picture alone (no bar above, no status line)",
 	RemoteAudio:               "Play remote audio",
