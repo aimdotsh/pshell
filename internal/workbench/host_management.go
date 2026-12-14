@@ -590,16 +590,7 @@ func (state *State) replaceHost(index int, previous, updated Host) {
 			continue
 		}
 		session.host = updated
-		if session.desk != nil {
-			// Withdrawing the host's standing grant takes effect in a session
-			// that is already connected, not only for the next one.
-			session.desk.clipboardHostAllowed = updated.ClipboardAllow
-			if !updated.Clipboard {
-				// The switch is what lets the session share at all, so a
-				// session grant goes with it.
-				session.desk.clipboardSessionAllowed = false
-			}
-		}
+		state.applyDesktopClipboardSettings(session)
 		if previous.Label != updated.Label {
 			state.renameSession(session, updated.Label)
 		}

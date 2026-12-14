@@ -176,11 +176,39 @@ func (state *State) pruneDesktopClipboard() {
 	}
 }
 
-// desktopClipboardGranted reports whether the user allowed this session's or
-// this host's automatic transfers. Both only mean anything while the host's
-// sharing switch is on, which the callers of askDesktopClipboard already check.
+// applyDesktopClipboardSettings updates one connected view when its saved
+// host changes. Never offer the local clipboard here: the change may come
+// from an editor or another tab, including one in the background.
+func (state *State) applyDesktopClipboardSettings(session *Session) {
+	view := session.desk
+	if view == nil || view.ended {
+		return
+	}
+	enabled := session.host.Clipboard
+	view.clipboardHostAllowed = enabled && session.host.ClipboardAllow
+	if view.clipboard == enabled {
+		return
+	}
+	view.clipboard = enabled
+	view.clipboardVersion++
+	view.clipboardSessionAllowed = false
+	state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)
+	if !enabled {
+		view.sentClip = ""
+		view.sentImage = imageDigest{}
+		state.releaseRemoteFileState(view)
+	} else {
+		view.pasteTakenOverKey = ""
+		view.files.revokePaste()
+	}
+	if clipper, ok := view.session.(desktop.ClipboardAdjuster); ok {
+		clipper.SetClipboardSharing(enabled)
+	}
+}
+
+// A saved grant is dormant while sharing is off.
 func (view *desktopView) desktopClipboardGranted() bool {
-	return view != nil && (view.clipboardSessionAllowed || view.clipboardHostAllowed)
+	return view != nil && view.clipboard && !view.ended && (view.clipboardSessionAllowed || view.clipboardHostAllowed)
 }
 
 func (state *State) desktopClipboardPromptValid(prompt *desktopClipboardPrompt) bool {

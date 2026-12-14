@@ -81,7 +81,10 @@ type Session interface {
   ask again at once, including in connections already open. Neither grant is set
   by default or inferred from earlier transfers: only clicking it in the dialog
   sets it. A host that shares no clipboard and a non-desktop host never take
-  part.
+  part. Turning sharing off in the host editor or the desktop toolbar stops
+  sharing and cancels pending requests on every open tab for that host in the
+  window. The saved host grant stays inactive until sharing is enabled again.
+  Uncheck the host grant to remove it permanently.
 * A remote desktop that can wait to be asked (RDP) announces its clipboard's
   formats and reads nothing until the user allowed the transfer: the text is not
   fetched, and the files are neither listed nor downloaded, before the answer. A

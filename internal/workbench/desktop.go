@@ -594,7 +594,7 @@ func (state *State) openDesktop(session *Session) {
 	}
 	session.desk = newDesktopView(remote, session.host.Clipboard)
 	session.desk.sessionID = session.ID
-	session.desk.clipboardHostAllowed = session.host.ClipboardAllow
+	state.applyDesktopClipboardSettings(session)
 	if _, fixed := session.host.fixedDesktopSize(); fixed {
 		// A host with a chosen resolution keeps it: the server is never asked
 		// to follow the pane, so the picture is scaled to the pane instead.

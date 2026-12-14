@@ -2415,3 +2415,89 @@ func TestARetryFailureKeepsTheSeenKeySoTheSyncStaysQuiet(t *testing.T) {
 		t.Fatalf("the second retry pressed %d chords, want one: %+v", chords, remote.keys)
 	}
 }
+
+func TestHostEditorAppliesClipboardSwitchToLiveDesktop(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	text := "initial"
+	state, session := fileDesktopState(t, remote, true, Options{ClipboardText: func() (string, error) { return text, nil }})
+	text = "first"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("missing clipboard question")
+	}
+	state.Click(clipboardHostAllowID(state))
+
+	toggle := func(id gfx.ID) {
+		t.Helper()
+		state.openEditHostID(session.HostID)
+		state.Click(id)
+		state.Click(hitDialogSubmit)
+		if state.modal != modalNone || state.dialogError != "" {
+			t.Fatalf("host edit: %v %q", state.modal, state.dialogError)
+		}
+	}
+	toggle(hitDialogClipboard)
+	saved := state.hosts[state.hostIndex(session.HostID)]
+	if saved.Clipboard || !saved.ClipboardAllow {
+		t.Fatal("the sharing preference and saved grant must remain independent")
+	}
+	if session.desk.clipboard || session.desk.desktopClipboardGranted() || !slices.Equal(remote.sharing, []bool{false}) {
+		t.Fatalf("sharing still enabled: view=%v grant=%v remote=%v", session.desk.clipboard, session.desk.desktopClipboardGranted(), remote.sharing)
+	}
+	text = "while disabled"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() != nil || slices.Contains(remote.sentTexts(), text) {
+		t.Fatal("the disabled clipboard offered a transfer")
+	}
+
+	toggle(hitDialogClipboardAllow)
+	toggle(hitDialogClipboard)
+	if !session.desk.clipboard || session.desk.desktopClipboardGranted() || !slices.Equal(remote.sharing, []bool{false, true}) {
+		t.Fatal("sharing restarted with an obsolete grant or unexpected backend changes")
+	}
+	text = "after re-enable"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil || slices.Contains(remote.sentTexts(), text) {
+		t.Fatal("a revoked host grant skipped confirmation")
+	}
+}
+
+func TestClipboardSwitchUpdatesEveryMatchingDesktop(t *testing.T) {
+	for _, protocol := range []hostProtocol{protocolRDP, protocolVNC} {
+		state := newTestState(t, testOptions(t))
+		host := Host{ID: 71, Label: "example", Address: "desktop.example", Protocol: protocol, Clipboard: true}
+		state.hosts = append(state.hosts, host)
+		var backends []*syncedTestDesktop
+		for i := range 3 {
+			h := host
+			if i == 2 {
+				h.ID++
+			}
+			r := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+			backends = append(backends, r)
+			s := Session{ID: uint32(40 + i), HostID: h.ID, host: h, desk: newDesktopView(r, true)}
+			s.desk.sessionID = s.ID
+			s.desk.clipboardSessionAllowed = i == 0
+			state.sessions = append(state.sessions, s)
+		}
+		state.modal = modalHostKey
+		cleaned := false
+		state.askDesktopClipboard(desktopClipboardPrompt{sessionID: 41, cleanup: func() { cleaned = true }})
+		state.setDesktopQuality(&state.sessions[0], func(h *Host) { h.Clipboard = false })
+		if !cleaned || state.currentDesktopClipboard() != nil {
+			t.Fatal("pending transfer on another tab survived")
+		}
+		for i := range 2 {
+			view := state.sessions[i].desk
+			if view.clipboard || view.clipboardSessionAllowed || view.clipboardVersion != 1 || !slices.Equal(backends[i].sharing, []bool{false}) {
+				t.Fatalf("protocol %v: tab %d did not revoke sharing exactly once", protocol, i)
+			}
+		}
+		if !state.sessions[2].desk.clipboard || len(backends[2].sharing) != 0 {
+			t.Fatal("unrelated host changed")
+		}
+	}
+}
