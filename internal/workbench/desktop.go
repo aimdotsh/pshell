@@ -98,6 +98,12 @@ type desktopView struct {
 	// clipboardVersion changes whenever the host's sharing switch changes, so a
 	// pending confirmation can be bound to the state it was asked under.
 	clipboardVersion uint64
+	// clipboardSessionAllowed is the user's grant for this session only: it
+	// lives in memory and is dropped when the connection ends or sharing is
+	// turned off. clipboardHostAllowed is the host's saved grant, mirrored here
+	// so a change made in the host editor reaches a connected session at once.
+	clipboardSessionAllowed bool
+	clipboardHostAllowed    bool
 	// announcementVersion is the last remote format list seen from a backend that
 	// waits to be asked (desktop.ClipboardPuller).
 	announcementVersion uint64
@@ -588,6 +594,7 @@ func (state *State) openDesktop(session *Session) {
 	}
 	session.desk = newDesktopView(remote, session.host.Clipboard)
 	session.desk.sessionID = session.ID
+	session.desk.clipboardHostAllowed = session.host.ClipboardAllow
 	if _, fixed := session.host.fixedDesktopSize(); fixed {
 		// A host with a chosen resolution keeps it: the server is never asked
 		// to follow the pane, so the picture is scaled to the pane instead.

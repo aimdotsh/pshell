@@ -861,6 +861,8 @@ type Messages struct {
 	ClipboardRequestTitle          string
 	ClipboardRequestDescriptionFmt string
 	ClipboardAllowOnce             string
+	ClipboardAllowSession          string
+	ClipboardAllowHost             string
 	ClipboardAlwaysAllow           string
 	// ClipboardTransfer* ask before clipboard data crosses between this computer
 	// and a remote desktop, in either direction.
