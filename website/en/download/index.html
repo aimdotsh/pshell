@@ -110,12 +110,12 @@
         <p>GitHub Actions built all three platforms from the same tag. The macOS packages lack Developer ID signing and notarization. Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
       </section>
       <section aria-labelledby="macos-title">
-        <h2 id="macos-title">macOS says “pshell.app is damaged”</h2>
-        <p>This build has no Apple Developer ID signature or notarization. If macOS reports damage or a security warning, stop the installation and leave system protections in place. See <a href="https://support.apple.com/en-us/102445">Apple’s guide to app security alerts</a>.</p>
-        <ol>
-          <li>Check the download source and compare the installer’s SHA-256 digest below. If it differs, discard the file and download it again.</li>
-          <li>A matching digest alone cannot establish publisher identity or safety. If the warning persists, leave the app closed and report your macOS version and the package name to the project.</li>
-        </ol>
+        <h2 id="macos-title">When macOS blocks pshell</h2>
+        <p>Check the download source and compare the SHA-256 digest below. If it differs, discard the installer and download it again. A matching digest only confirms the file matches the published copy.</p>
+        <ul>
+          <li><strong>“pshell.app is damaged”</strong>. Cancel the installation. The macOS app in v0.5.14 has an incomplete bundle signature. Downloading that version again may give the same warning. Wait for a corrected build. For other versions, report the macOS version and filename.</li>
+          <li><strong>“The developer cannot be verified”</strong>. Ad hoc signing checks app integrity without establishing publisher identity. macOS may still block downloads without Apple notarization. Keep system protections enabled and see <a href="https://support.apple.com/en-us/102445">Apple’s guide to app security alerts</a>.</li>
+        </ul>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>

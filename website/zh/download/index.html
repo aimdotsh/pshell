@@ -110,12 +110,12 @@
         <p>三平台安装包均由 GitHub Actions 从同一版本标签构建。本版 macOS 未使用 Developer ID 签名或公证，Windows 未做发行签名。请核对下载文件的 SHA-256。</p>
       </section>
       <section aria-labelledby="macos-title">
-        <h2 id="macos-title">macOS 提示“已损坏，无法打开”</h2>
-        <p>此版本未经 Apple 开发者签名与公证。收到损坏或安全警告时请先停止安装，保留系统保护。请参阅 <a href="https://support.apple.com/zh-cn/102445">Apple 的应用安全提示说明</a>。</p>
-        <ol>
-          <li>确认下载来源，按下方步骤核对安装包的 SHA-256。若不一致，请删除该安装包并重新下载。</li>
-          <li>即使校验值一致，也不能据此确认发布者身份或文件安全。若警告仍在，请暂停使用，并向项目反馈系统版本和安装包名称。</li>
-        </ol>
+        <h2 id="macos-title">macOS 阻止打开 pshell 时怎么办？</h2>
+        <p>请先确认下载来源，按下方步骤核对 SHA-256。校验值不一致时，请删除安装包并重新下载。校验值一致只说明文件与发布的版本相同。</p>
+        <ul>
+          <li><strong>“已损坏，无法打开”</strong>。请取消并停止安装。v0.5.14 的 macOS 应用包签名不完整，重新下载同一版本可能仍有此提示。请等待修复版。其他版本遇到此提示，请反馈系统版本和文件名。</li>
+          <li><strong>“无法验证开发者”</strong>。本地临时签名只用于检查应用完整性，无法证明开发者身份。未通过 Apple 公证的下载仍可能被系统拦截。请保留系统保护并参阅 <a href="https://support.apple.com/zh-cn/102445">Apple 的应用安全提示说明</a>。</li>
+        </ul>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">校验 SHA-256</h2>
