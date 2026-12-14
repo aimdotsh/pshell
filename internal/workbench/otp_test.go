@@ -4,6 +4,7 @@ package workbench
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -714,4 +715,253 @@ func TestAnHOTPCodeShownOverTheHostsListStartsNoRefreshLoop(t *testing.T) {
 		t.Fatalf("HOTP shown as code %q remaining %d", state.hostOTP.code, state.hostOTP.remaining)
 	}
 	state.hideHostOTP()
+}
+
+// The button follows the vault: saving a secret after the row was painted
+// offers the code, and taking the secret away withdraws it.
+func TestTheHostsListButtonFollowsTheSecretBeingSavedAndRemoved(t *testing.T) {
+	state, _ := otpState(t)
+	host := state.hosts[0]
+	canvas, _ := paintedTexts(state)
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(host.ID))); ok {
+		t.Fatal("a host with no secret offered its code before one was saved")
+	}
+	saveProdTOTP(t, state)
+	canvas, _ = paintedTexts(state)
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(host.ID))); !ok {
+		t.Fatal("saving a secret did not offer the code in the host's row")
+	}
+	if err := state.secrets.vault.Delete(prodOTPName); err != nil {
+		t.Fatal(err)
+	}
+	canvas, _ = paintedTexts(state)
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(host.ID))); ok {
+		t.Fatal("removing the secret still offered the code in the host's row")
+	}
+}
+
+// The set of hosts with a secret is worked out from the vault and the host
+// directory together: a host that joins the directory with a secret already
+// saved for it offers its code without the vault changing.
+func TestTheHostsListSecretsFollowTheHostDirectory(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	host := state.hosts[0]
+	// The directory without the host the secret is saved for: nothing to
+	// offer, and the answer is remembered with the vault unchanged.
+	state.hosts = state.hosts[1:]
+	state.hostDataChanged()
+	canvas, _ := paintedTexts(state)
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(host.ID))); ok {
+		t.Fatal("a host not in the directory offered a code")
+	}
+	// The host comes back, with the vault untouched: the cached answer must be
+	// worked out again for the directory that now holds it.
+	state.hosts = append([]Host{host}, state.hosts...)
+	state.hostDataChanged()
+	canvas, _ = paintedTexts(state)
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(host.ID))); !ok {
+		t.Fatal("a host restored to the directory does not offer its code")
+	}
+}
+
+// Deleting the host whose code is showing puts the popup away and stops its
+// repaint loop.
+func TestTheCodeOverTheHostsListClosesWhenItsHostIsDeleted(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	paintedTexts(state)
+	host := state.hosts[0]
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if !state.hostOTP.open || state.hostOTP.refresh == nil {
+		t.Fatalf("the popup did not open with a repaint loop: open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+	state.hosts = state.hosts[1:]
+	state.hostDataChanged()
+	paintedTexts(state)
+	if state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("deleting the host left open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+}
+
+// A row the filter hides takes the popup with it, and so does a filter that
+// leaves no row at all: the loop does not keep waking the window for a code
+// that is no longer listed.
+func TestTheCodeOverTheHostsListClosesWhenItsRowIsFilteredAway(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	host := state.hosts[0]
+	paintedTexts(state)
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if state.hostOTP.refresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	// The group on show does not hold the host the popup belongs to.
+	state.setHostFilter(true, "Network")
+	paintedTexts(state)
+	if state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("hiding the host's row left open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+	state.setHostFilter(false, "")
+	paintedTexts(state)
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if state.hostOTP.refresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	// A filter that leaves the list with no row at all.
+	state.setHostFilter(true, "Nowhere")
+	paintedTexts(state)
+	if state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("filtering the list empty left open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+	state.setHostFilter(false, "")
+}
+
+// A dialog opening over the hosts page puts the code away and stops its
+// repaint loop.
+func TestADialogOpeningClosesTheCodeOverTheHostsList(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	paintedTexts(state)
+	state.Click(hitHostOTP.At(int(state.hosts[0].ID)))
+	if state.hostOTP.refresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	state.Click(hitAddHost)
+	if state.modal == modalNone {
+		t.Fatal("the host dialog did not open")
+	}
+	paintedTexts(state)
+	if state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("a dialog left open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+}
+
+// A secret replaced by an HOTP one has no count-down any more: the next
+// second's paint shows the HOTP code and stops the repaint loop.
+func TestReplacingTheTOTPSecretWithAnHOTPCodeStopsTheCodeRefresh(t *testing.T) {
+	now := time.Unix(59, 0)
+	state := mutableOTPState(t, &now)
+	saveProdTOTP(t, state)
+	paintedTexts(state)
+	host := state.hosts[0]
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if state.hostOTP.refresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	hotp, _ := otp.Parse("otpauth://hotp/Prod:deploy?secret=" + testOTPSeed + "&counter=1")
+	if err := state.secrets.vault.Set(prodOTPName, hotp.String()); err != nil {
+		t.Fatal(err)
+	}
+	now = time.Unix(60, 0)
+	paintedTexts(state)
+	if state.hostOTP.ticking {
+		t.Fatal("the code still follows the clock after the secret became HOTP one")
+	}
+	if state.hostOTP.refresh != nil {
+		t.Fatal("replacing the TOTP secret with an HOTP one left the repaint loop running")
+	}
+	if want := hotp.Code(now); state.hostOTP.code != want {
+		t.Fatalf("shown HOTP code = %q, want %q", state.hostOTP.code, want)
+	}
+}
+
+// An HOTP popup has no repaint loop, but its secret being taken away still
+// puts it away.
+func TestAnHOTPCodeOverTheHostsListClosesWhenItsSecretIsRemoved(t *testing.T) {
+	state, _ := otpState(t)
+	if err := state.secrets.vault.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	hotp, _ := otp.Parse("otpauth://hotp/Prod:deploy?secret=" + testOTPSeed + "&counter=1")
+	if err := state.secrets.vault.Set(prodOTPName, hotp.String()); err != nil {
+		t.Fatal(err)
+	}
+	paintedTexts(state)
+	host := state.hosts[0]
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if !state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("the HOTP code did not open without a loop: open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+	if err := state.secrets.vault.Delete(prodOTPName); err != nil {
+		t.Fatal(err)
+	}
+	paintedTexts(state)
+	if state.hostOTP.open {
+		t.Fatal("the HOTP code stayed after its secret was removed")
+	}
+}
+
+// paintedTextBounds is where every painted text with exactly value sits.
+func paintedTextBounds(canvas *gfx.Canvas, value string) []gfx.Rect {
+	var bounds []gfx.Rect
+	for _, text := range canvas.Texts() {
+		if text.Value == value {
+			bounds = append(bounds, text.Bounds)
+		}
+	}
+	return bounds
+}
+
+// A host without a secret keeps the row it had: saving a secret for another
+// host moves nothing in its row and offers no button beside it.
+func TestAHostWithoutASecretKeepsItsRow(t *testing.T) {
+	state, _ := otpState(t)
+	other := state.hosts[1]
+	canvas, _ := paintedTexts(state)
+	before := paintedTextBounds(canvas, other.Label)
+	if len(before) == 0 {
+		t.Fatalf("the host %q is not painted", other.Label)
+	}
+	saveProdTOTP(t, state)
+	canvas, _ = paintedTexts(state)
+	after := paintedTextBounds(canvas, other.Label)
+	if !slices.Equal(before, after) {
+		t.Fatalf("saving another host's secret moved %q: %v -> %v", other.Label, before, after)
+	}
+	if _, ok := hitByID(canvas, hitHostOTP.At(int(other.ID))); ok {
+		t.Fatal("a host without a secret offered its code")
+	}
+}
+
+// A press beside the popup dismisses the menu it is: the framework clears the
+// open flag, and the next paint stops the repaint loop it started.
+func TestADismissedCodeOverTheHostsListStopsItsRefresh(t *testing.T) {
+	state, _ := otpState(t)
+	saveProdTOTP(t, state)
+	paintedTexts(state)
+	state.Click(hitHostOTP.At(int(state.hosts[0].ID)))
+	if state.hostOTP.refresh == nil {
+		t.Fatal("showing the code started no repaint loop")
+	}
+	state.hostOTP.open = false
+	paintedTexts(state)
+	if state.hostOTP.open || state.hostOTP.refresh != nil {
+		t.Fatalf("dismissing the popup left open=%v refresh=%v", state.hostOTP.open, state.hostOTP.refresh != nil)
+	}
+}
+
+// An HOTP popup has no repaint loop of its own, and still goes when its host
+// leaves the directory.
+func TestAnHOTPCodeOverTheHostsListClosesWhenItsHostIsDeleted(t *testing.T) {
+	state, _ := otpState(t)
+	if err := state.secrets.vault.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	hotp, _ := otp.Parse("otpauth://hotp/Prod:deploy?secret=" + testOTPSeed + "&counter=1")
+	if err := state.secrets.vault.Set(prodOTPName, hotp.String()); err != nil {
+		t.Fatal(err)
+	}
+	paintedTexts(state)
+	host := state.hosts[0]
+	state.Click(hitHostOTP.At(int(host.ID)))
+	if !state.hostOTP.open {
+		t.Fatal("the HOTP code did not open")
+	}
+	state.hosts = state.hosts[1:]
+	state.hostDataChanged()
+	paintedTexts(state)
+	if state.hostOTP.open {
+		t.Fatal("the HOTP code stayed after its host was deleted")
+	}
 }

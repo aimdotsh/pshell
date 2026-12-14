@@ -418,7 +418,8 @@ type hostOTPPopup struct {
 
 // refreshOTPSeeds reads the vault once and remembers which hosts have a
 // one-time code secret saved. The vault opens every record to answer, so the
-// answer is kept and the vault is read again only once it has changed.
+// answer is kept and the vault is read again only once it has changed, or once
+// the host directory has.
 func (state *State) refreshOTPSeeds() {
 	vaultFile := state.secrets.vault
 	if vaultFile == nil {
@@ -426,30 +427,46 @@ func (state *State) refreshOTPSeeds() {
 		state.otpSeedsRead = false
 		return
 	}
-	revision := vaultFile.Revision()
-	if state.otpSeedsRead && state.otpSeedsRevision == revision {
+	if state.otpSeedsRead && state.otpSeedsRevision == vaultFile.Revision() {
 		return
 	}
-	names, err := vaultFile.Names()
-	// Reading the vault may have opened it, which is a change of its own.
-	revision = vaultFile.Revision()
-	state.otpSeedsRevision, state.otpSeedsRead = revision, true
+	// The names and the revision they belong to must come from one state of
+	// the vault: a secret saved between the two reads would otherwise be left
+	// out until the next change. A retry settles the ordinary case, and a last
+	// read that still moved is read again on the next paint.
+	var names []string
+	var revision uint64
+	consistent := false
+	for attempt := 0; attempt < 3; attempt++ {
+		before := vaultFile.Revision()
+		read, err := vaultFile.Names()
+		if err != nil {
+			// The vault cannot be opened, so no host has a code to show. The
+			// revision is kept, so the vault is read again once it changes.
+			state.otpSeedsRevision, state.otpSeedsRead = vaultFile.Revision(), true
+			clear(state.otpSeeds)
+			return
+		}
+		names = read
+		revision = vaultFile.Revision()
+		if revision == before {
+			consistent = true
+			break
+		}
+	}
+	state.otpSeedsRevision, state.otpSeedsRead = revision, consistent
 	seeds := state.otpSeeds
 	if seeds == nil {
 		seeds = make(map[uint32]bool, len(state.hosts))
 		state.otpSeeds = seeds
 	}
 	clear(seeds)
-	if err != nil {
-		// The vault cannot be opened, so no host has a code to show. The
-		// revision is kept, so the vault is read again once it changes.
-		return
-	}
 	for _, host := range state.hosts {
 		if !otpProtocol(host.Protocol) {
 			continue
 		}
-		if slices.Contains(names, otpName(host)) {
+		// The vault lists its names sorted, the same order this search takes.
+		if _, found := slices.BinarySearch(names, otpName(host)); found {
 			seeds[host.ID] = true
 		}
 	}
@@ -524,10 +541,27 @@ func (state *State) hideHostOTP() {
 	state.stopHostOTPRefresh()
 }
 
+// hostOTPPopupHost is the host the popup over the hosts list shows, when that
+// host is still listed with a one-time code secret saved. The popup belongs to
+// the host and to the row or card that offers it: when either is gone, so is
+// the popup.
+func (state *State) hostOTPPopupHost() (Host, bool) {
+	host, ok := state.hostByID(state.hostOTP.host)
+	if !ok || !state.hostHasOTPSeedCached(host) {
+		return Host{}, false
+	}
+	if state.hostListRowIndex(host.ID) < 0 {
+		return Host{}, false
+	}
+	return host, true
+}
+
 // refreshHostOTPCode makes the code shown over the hosts list afresh for the
 // present moment, so a period that ended while it was shown gives the next
-// code. It stays a pure read, and does nothing for an HOTP code, whose value
-// the clock cannot change.
+// code. It stays a pure read, and keeps the popup honest about the host it
+// shows: a host deleted, filtered away or without its secret any more takes
+// the popup with it, and a code that stops or starts following the clock stops
+// or starts its repaint loop.
 func (state *State) refreshHostOTPCode() {
 	popup := &state.hostOTP
 	if !popup.open {
@@ -539,18 +573,22 @@ func (state *State) refreshHostOTPCode() {
 		state.hideHostOTP()
 		return
 	}
-	if !popup.ticking {
+	host, ok := state.hostOTPPopupHost()
+	if !ok {
+		// The host, its secret or its row is gone: a code with nothing to
+		// show it against is put away.
+		state.hideHostOTP()
 		return
+	}
+	// The popup hangs off the button, which the list may have scrolled or the
+	// view may have repainted elsewhere: follow where it was last painted.
+	if bounds, painted := state.otpButtons[host.ID]; painted && bounds.Width > 0 {
+		popup.anchor = bounds
 	}
 	now := state.options.WallNow()
 	if now.Unix() == popup.second {
 		// The code and its whole seconds cannot change inside one second: keep
 		// the last read rather than decrypting the vault on every repaint.
-		return
-	}
-	host, ok := state.hostByID(popup.host)
-	if !ok {
-		state.hideHostOTP()
 		return
 	}
 	code, remaining, ticking, failure := state.currentOTPCode(host, now)
@@ -559,8 +597,19 @@ func (state *State) refreshHostOTPCode() {
 		state.status = failure
 		return
 	}
+	wasTicking := popup.ticking
 	popup.code, popup.remaining, popup.ticking = code, remaining, ticking
 	popup.second = now.Unix()
+	switch {
+	case ticking && !wasTicking:
+		// A code that began to follow the clock has a count-down to keep
+		// moving.
+		state.startHostOTPRefresh()
+	case !ticking && wasTicking:
+		// An HOTP code has none: the loop stops rather than waking the window
+		// every second for a count-down that cannot move.
+		state.stopHostOTPRefresh()
+	}
 }
 
 // clickHostOTP opens or closes the popup over a host's row or card.
@@ -597,7 +646,11 @@ func (state *State) declareHostOTPPopup(c ui.C) {
 		return
 	}
 	if state.activeSection != sectionHosts || state.modal != modalNone {
-		popup.open = false
+		state.hideHostOTP()
+		return
+	}
+	if _, ok := state.hostOTPPopupHost(); !ok {
+		state.hideHostOTP()
 		return
 	}
 	m := state.messages.Tools
