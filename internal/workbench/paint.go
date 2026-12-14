@@ -171,6 +171,11 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
 	if state.editor.otpShown && state.modal != modalNewHost {
 		state.hideHostDialogOTPCode()
 	}
+	// Which hosts have a one-time code secret is read from the vault once and
+	// kept, and the code shown over the hosts list is made afresh for this
+	// paint, so a period that ended while it was open gives the next code.
+	state.refreshOTPSeeds()
+	state.refreshHostOTPCode()
 	if state.ClosingSSHLogs() {
 		state.viewport = size
 		if id, ok := canvas.ClickTarget(); ok {
@@ -2510,6 +2515,10 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	showProtocol := state.hostColumns.enabled(hostColumnProtocol)
 	showTags := state.hostColumns.enabled(hostColumnTags)
 	showStatus := state.hostColumns.enabled(hostColumnStatus)
+	// A host with a one-time code secret shows a button beside the status, and
+	// only that host's row gives the room for it: a row without one keeps
+	// every pixel its columns had.
+	otpRoom := state.hostOTPRoom(host)
 	// A row too narrow to hold the name beside the status in words shows the
 	// light alone: the name is what the row is for. A switched-off status
 	// leaves the other columns room to the row's right edge.
@@ -2517,11 +2526,11 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 	switch {
 	case !showStatus:
 		statusWidth = 0
-	case rowWidth-statusLeast-indent-leadWidth < nameLeast:
+	case rowWidth-statusLeast-indent-leadWidth-otpRoom < nameLeast:
 		statusWidth = lightWidth
 	}
 	statusWords := statusWidth > lightWidth
-	statusStart := rowWidth - statusWidth - indent
+	statusStart := rowWidth - statusWidth - indent - otpRoom
 	tagsStart := max(rowWidth*0.65, float32(560))
 	// The name column takes a fair share of the row on its own, but the address
 	// keeps its own share before the tag column: a long host name must not be
@@ -2676,6 +2685,12 @@ func (state *State) declareHostTreeRow(c ui.C, d *hostRowDrawer, rowWidth, left 
 			}
 		})
 		ui.Row(c).Fill().Justify(ui.End).Items(ui.Center).Children(func() {
+			if otpRoom > 0 {
+				// The button that shows the current one-time code, beside the
+				// status and no further: a host without a secret has none.
+				d.otp = state.declareIconButton(c, hitHostOTP.At(int(host.ID)), iconKey, state.messages.Tools.OTPShowCode, false, iconButtonQuiet).
+					Size(hostOTPButtonSize, hostOTPButtonSize).MarginSides(0, hostOTPButtonGap, 0, hostOTPButtonGap)
+			}
 			if !showStatus {
 				return
 			}
@@ -2867,6 +2882,11 @@ func (state *State) paintHostTreeRowControls(canvas *gfx.Canvas, row gfx.Rect, h
 		}
 	}
 	state.paintHostCatalogIcon(canvas, host, d.avatar.Rect(), background)
+	// The one-time code button's place is kept, so the popup over the row can
+	// hang off the button that was pressed.
+	if d.otp.Valid() {
+		state.rememberOTPButton(host.ID, d.otp.Rect())
+	}
 	_, dot := state.hostStatus(host)
 	kind, _ := state.hostLight(host)
 	// A switched-off status column declares no light: nothing glows at the

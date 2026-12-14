@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/components"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/text"
+	"github.com/vivaui/viva/ui"
 
 	"pshell/internal/otp"
 	"pshell/internal/vault"
@@ -369,12 +373,345 @@ func (state *State) refreshShownOTPCode() {
 // the count-down ticks a second at a time, without any timer per frame.
 const otpRefreshInterval = time.Second
 
+// The one-time code button in the hosts list and on a card: its size, the gap
+// around it, and the room it and its gaps take beside the status column.
+const (
+	hostOTPButtonSize = float32(26)
+	hostOTPButtonGap  = float32(8)
+	// hostOTPButtonRoom is the room the button takes. Only a row whose host
+	// has a secret gives it up; a row without one keeps every pixel.
+	hostOTPButtonRoom = hostOTPButtonSize + 2*hostOTPButtonGap
+)
+
+// The rows of the popup over the hosts list: the code, and the seconds it
+// stays valid.
+const (
+	hostOTPCodeRow    = float32(34)
+	hostOTPSecondsRow = float32(22)
+	// hostOTPPopupWidth is the width of the popup: room for the code and the
+	// word that copies it.
+	hostOTPPopupWidth = float32(170)
+)
+
+// hostOTPPopup is the one-time code shown over the hosts list and the cards.
+// The host dialog has one of its own (the editor's otpShown and the rest);
+// this one belongs to the hosts page and keeps its own code, so the dialog's
+// is left alone.
+type hostOTPPopup struct {
+	// open says the popup is showing, and host whose code it shows.
+	open bool
+	host uint32
+	// code is the digits on show, and remaining the seconds they stay valid.
+	// ticking says the code follows the clock, so there is a count-down to
+	// keep moving; second is the Unix second the code was made for, so a
+	// paint within the same second reuses it.
+	code      string
+	remaining int
+	ticking   bool
+	second    int64
+	// anchor is the rectangle of the button the popup hangs off.
+	anchor gfx.Rect
+	// refresh ends the repaint loop that keeps the count-down moving; nil
+	// when nothing is shown.
+	refresh chan struct{}
+}
+
+// refreshOTPSeeds reads the vault once and remembers which hosts have a
+// one-time code secret saved. The vault opens every record to answer, so the
+// answer is kept and the vault is read again only once it has changed, or once
+// the host directory has.
+func (state *State) refreshOTPSeeds() {
+	vaultFile := state.secrets.vault
+	if vaultFile == nil {
+		state.otpSeeds = nil
+		state.otpSeedsRead = false
+		return
+	}
+	if state.otpSeedsRead && state.otpSeedsRevision == vaultFile.Revision() {
+		return
+	}
+	// The names and the revision they belong to must come from one state of
+	// the vault: a secret saved between the two reads would otherwise be left
+	// out until the next change. A retry settles the ordinary case, and a last
+	// read that still moved is read again on the next paint.
+	var names []string
+	var revision uint64
+	consistent := false
+	for attempt := 0; attempt < 3; attempt++ {
+		before := vaultFile.Revision()
+		read, err := vaultFile.Names()
+		if err != nil {
+			// The vault cannot be opened, so no host has a code to show. The
+			// revision is kept, so the vault is read again once it changes.
+			state.otpSeedsRevision, state.otpSeedsRead = vaultFile.Revision(), true
+			clear(state.otpSeeds)
+			return
+		}
+		names = read
+		revision = vaultFile.Revision()
+		if revision == before {
+			consistent = true
+			break
+		}
+	}
+	state.otpSeedsRevision, state.otpSeedsRead = revision, consistent
+	seeds := state.otpSeeds
+	if seeds == nil {
+		seeds = make(map[uint32]bool, len(state.hosts))
+		state.otpSeeds = seeds
+	}
+	clear(seeds)
+	for _, host := range state.hosts {
+		if !otpProtocol(host.Protocol) {
+			continue
+		}
+		// The vault lists its names sorted, the same order this search takes.
+		if _, found := slices.BinarySearch(names, otpName(host)); found {
+			seeds[host.ID] = true
+		}
+	}
+}
+
+// hostHasOTPSeedCached reports whether a host has a one-time code secret
+// saved, from what the vault said last. It asks the vault nothing, so a row
+// may ask on every paint.
+func (state *State) hostHasOTPSeedCached(host Host) bool {
+	return otpProtocol(host.Protocol) && state.otpSeeds[host.ID]
+}
+
+// hostOTPRoom is the room a host's one-time code button takes in its row. A
+// host without a secret takes none, so its row keeps every pixel it had.
+func (state *State) hostOTPRoom(host Host) float32 {
+	if !state.hostHasOTPSeedCached(host) {
+		return 0
+	}
+	return hostOTPButtonRoom
+}
+
+// rememberOTPButton keeps where a host's one-time code button was painted, so
+// the popup can hang off the button that was pressed.
+func (state *State) rememberOTPButton(hostID uint32, bounds gfx.Rect) {
+	if state.otpButtons == nil {
+		state.otpButtons = make(map[uint32]gfx.Rect)
+	}
+	state.otpButtons[hostID] = bounds
+}
+
+// toggleHostOTPCode opens the popup over a host's row or card, or closes it
+// when it is already open for that host. The code is made only on this press;
+// nothing is shown before it.
+func (state *State) toggleHostOTPCode(hostID uint32) {
+	popup := &state.hostOTP
+	if popup.open && popup.host == hostID {
+		state.hideHostOTP()
+		return
+	}
+	host, ok := state.hostByID(hostID)
+	if !ok {
+		return
+	}
+	now := state.options.WallNow()
+	code, remaining, ticking, failure := state.currentOTPCode(host, now)
+	if failure != "" {
+		state.status = failure
+		return
+	}
+	popup.open, popup.host = true, hostID
+	popup.code, popup.remaining = code, remaining
+	popup.ticking, popup.second = ticking, now.Unix()
+	popup.anchor = state.otpButtons[hostID]
+	// Only a code that follows the clock has a count-down to keep moving.
+	if ticking {
+		state.startHostOTPRefresh()
+	} else {
+		state.stopHostOTPRefresh()
+	}
+}
+
+// hideHostOTP closes the popup over the hosts list and stops the repaint loop
+// that keeps its count-down moving.
+func (state *State) hideHostOTP() {
+	popup := &state.hostOTP
+	popup.open = false
+	popup.host = 0
+	popup.code = ""
+	popup.remaining = 0
+	popup.ticking = false
+	popup.second = 0
+	state.stopHostOTPRefresh()
+}
+
+// hostOTPPopupHost is the host the popup over the hosts list shows, when that
+// host is still listed with a one-time code secret saved. The popup belongs to
+// the host and to the row or card that offers it: when either is gone, so is
+// the popup.
+func (state *State) hostOTPPopupHost() (Host, bool) {
+	host, ok := state.hostByID(state.hostOTP.host)
+	if !ok || !state.hostHasOTPSeedCached(host) {
+		return Host{}, false
+	}
+	if state.hostListRowIndex(host.ID) < 0 {
+		return Host{}, false
+	}
+	return host, true
+}
+
+// refreshHostOTPCode makes the code shown over the hosts list afresh for the
+// present moment, so a period that ended while it was shown gives the next
+// code. It stays a pure read, and keeps the popup honest about the host it
+// shows: a host deleted, filtered away or without its secret any more takes
+// the popup with it, and a code that stops or starts following the clock stops
+// or starts its repaint loop.
+func (state *State) refreshHostOTPCode() {
+	popup := &state.hostOTP
+	if !popup.open {
+		// The popup was dismissed: its repaint loop has nothing left to do.
+		state.stopHostOTPRefresh()
+		return
+	}
+	if state.activeSection != sectionHosts || state.modal != modalNone {
+		state.hideHostOTP()
+		return
+	}
+	host, ok := state.hostOTPPopupHost()
+	if !ok {
+		// The host, its secret or its row is gone: a code with nothing to
+		// show it against is put away.
+		state.hideHostOTP()
+		return
+	}
+	// The popup hangs off the button, which the list may have scrolled or the
+	// view may have repainted elsewhere: follow where it was last painted.
+	if bounds, painted := state.otpButtons[host.ID]; painted && bounds.Width > 0 {
+		popup.anchor = bounds
+	}
+	now := state.options.WallNow()
+	if now.Unix() == popup.second {
+		// The code and its whole seconds cannot change inside one second: keep
+		// the last read rather than decrypting the vault on every repaint.
+		return
+	}
+	code, remaining, ticking, failure := state.currentOTPCode(host, now)
+	if failure != "" {
+		state.hideHostOTP()
+		state.status = failure
+		return
+	}
+	wasTicking := popup.ticking
+	popup.code, popup.remaining, popup.ticking = code, remaining, ticking
+	popup.second = now.Unix()
+	switch {
+	case ticking && !wasTicking:
+		// A code that began to follow the clock has a count-down to keep
+		// moving.
+		state.startHostOTPRefresh()
+	case !ticking && wasTicking:
+		// An HOTP code has none: the loop stops rather than waking the window
+		// every second for a count-down that cannot move.
+		state.stopHostOTPRefresh()
+	}
+}
+
+// clickHostOTP opens or closes the popup over a host's row or card.
+func (state *State) clickHostOTP(id gfx.ID) bool {
+	if id.Scope() != hitHostOTP {
+		return false
+	}
+	if state.activeSection != sectionHosts || state.modal != modalNone {
+		return false
+	}
+	state.toggleHostOTPCode(uint32(item(id)))
+	return true
+}
+
+// chooseHostOTP runs a choice of the popup over the hosts list.
+func (state *State) chooseHostOTP(id gfx.ID) {
+	if id != hitHostOTPCopy {
+		return
+	}
+	host, ok := state.hostByID(state.hostOTP.host)
+	if !ok {
+		return
+	}
+	state.copyOTPCode(host)
+}
+
+// declareHostOTPPopup declares the popup over the hosts list: the code, the
+// seconds it stays valid and a row that copies it. It hangs off the button
+// that opened it, and holds the digits only: the secret behind them is never
+// read into it.
+func (state *State) declareHostOTPPopup(c ui.C) {
+	popup := &state.hostOTP
+	if !popup.open {
+		return
+	}
+	if state.activeSection != sectionHosts || state.modal != modalNone {
+		state.hideHostOTP()
+		return
+	}
+	if _, ok := state.hostOTPPopupHost(); !ok {
+		state.hideHostOTP()
+		return
+	}
+	m := state.messages.Tools
+	var rows menuRows
+	rows.addContent(hostOTPCodeRow, func(canvas *gfx.Canvas, bounds gfx.Rect, theme gfx.Theme) {
+		state.paintHostOTPCode(canvas, bounds)
+	})
+	if popup.ticking {
+		rows.addContent(hostOTPSecondsRow, func(canvas *gfx.Canvas, bounds gfx.Rect, theme gfx.Theme) {
+			state.paintHostOTPSeconds(canvas, bounds)
+		})
+	}
+	rows.add(components.ContextMenuItem{ID: hitHostOTPCopy, Label: m.OTPCopyCode, Icon: lucideIcons[iconCopy]})
+	ui.PopupLayer(c, dialogLayer)
+	ui.MenuAt(c, &popup.open, popup.anchor, func(menu *ui.MenuItems) {
+		menu.WidthRange(hostOTPPopupWidth, hostOTPPopupWidth)
+		rows.declare(c, menu, state.chooseHostOTP)
+	})
+}
+
+// paintHostOTPCode draws the code itself in the popup over the hosts list: the
+// digits alone, centered.
+func (state *State) paintHostOTPCode(canvas *gfx.Canvas, bounds gfx.Rect) {
+	popup := &state.hostOTP
+	if popup.code == "" {
+		return
+	}
+	style := gfx.TextStyle{Size: metrics.FontSizeM + 4, Weight: gfx.WeightSemibold, Color: state.pal.text}
+	width := canvas.TextWidthWeight(popup.code, style.Size, style.Weight)
+	x := bounds.X + max((bounds.Width-width)/2, 0)
+	canvas.Label(popup.code, gfx.Rect{X: x, Y: bounds.Y + (bounds.Height-24)/2, Width: width + 1, Height: 24}, style)
+}
+
+// paintHostOTPSeconds draws the seconds the code stays valid, under it.
+func (state *State) paintHostOTPSeconds(canvas *gfx.Canvas, bounds gfx.Rect) {
+	popup := &state.hostOTP
+	label := fmt.Sprintf(state.messages.Tools.OTPRemainingFmt, popup.remaining)
+	style := gfx.TextStyle{Size: metrics.FontSizeS, Weight: gfx.WeightMedium, Color: state.pal.muted}
+	width := canvas.TextWidthWeight(label, style.Size, style.Weight)
+	x := bounds.X + max((bounds.Width-width)/2, 0)
+	canvas.Label(label, gfx.Rect{X: x, Y: bounds.Y + (bounds.Height-18)/2, Width: width + 1, Height: 18}, style)
+}
+
 // startOTPRefresh runs one repaint loop for the shown code. The loop reads no
 // UI-thread state: it only asks for a paint, which recomputes the code on the
 // window's thread. It ends when the view is hidden, its dialog closes, or the
 // window is closing.
 func (state *State) startOTPRefresh() {
-	state.stopOTPRefresh()
+	state.startCodeRefresh(&state.editor.otpRefresh)
+}
+
+// startHostOTPRefresh runs the repaint loop that keeps the code shown over the
+// hosts list moving.
+func (state *State) startHostOTPRefresh() {
+	state.startCodeRefresh(&state.hostOTP.refresh)
+}
+
+// startCodeRefresh runs one repaint loop for a shown code and keeps the
+// channel that ends it in target.
+func (state *State) startCodeRefresh(target *chan struct{}) {
+	state.stopCodeRefresh(target)
 	done := make(chan struct{})
 	state.otpRefreshMu.Lock()
 	if state.callbacksClosed.Load() {
@@ -382,7 +719,7 @@ func (state *State) startOTPRefresh() {
 		state.otpRefreshMu.Unlock()
 		return
 	}
-	state.editor.otpRefresh = done
+	*target = done
 	state.otpRefreshMu.Unlock()
 	go func() {
 		ticker := time.NewTicker(otpRefreshInterval)
@@ -409,9 +746,20 @@ func (state *State) startOTPRefresh() {
 // safe to call from more than one path: only the call that takes the channel
 // closes it, so a second close cannot panic.
 func (state *State) stopOTPRefresh() {
+	state.stopCodeRefresh(&state.editor.otpRefresh)
+}
+
+// stopHostOTPRefresh ends the repaint loop of the code shown over the hosts
+// list, if one is running.
+func (state *State) stopHostOTPRefresh() {
+	state.stopCodeRefresh(&state.hostOTP.refresh)
+}
+
+// stopCodeRefresh ends the repaint loop held by target, if one is running.
+func (state *State) stopCodeRefresh(target *chan struct{}) {
 	state.otpRefreshMu.Lock()
-	done := state.editor.otpRefresh
-	state.editor.otpRefresh = nil
+	done := *target
+	*target = nil
 	state.otpRefreshMu.Unlock()
 	if done != nil {
 		close(done)

@@ -182,6 +182,10 @@ var (
 	hitHostChipMenuList      = tree.Sub(shellHits, tree.Name("host-chip-menu-item"))
 	hitHostChipMenuDismiss   = tree.ID(shellHits, "host-chip-menu-dismiss")
 	hitHostChipMenuScroll    = tree.ID(shellHits, "host-chip-menu-scroll")
+	// The one-time code button of a host row or card, and the row of the
+	// popup over it that copies the code.
+	hitHostOTP     = tree.Sub(shellHits, tree.Name("host-otp"))
+	hitHostOTPCopy = tree.ID(shellHits, "host-otp-copy")
 )
 
 // Key management: its page and the rows of its table.
@@ -611,6 +615,18 @@ type State struct {
 	hostClipboard     []uint32
 	hostBlankMenu     hostBlankMenu
 	hostSelectionText string
+	// hostOTP is the one-time code popup over the hosts list and the cards.
+	hostOTP hostOTPPopup
+	// otpSeeds are the hosts that have a one-time code secret saved, and the
+	// vault revision they were read at. The vault opens every record to
+	// answer, so the answer is kept and the vault is read again only once it
+	// has changed.
+	otpSeeds         map[uint32]bool
+	otpSeedsRevision uint64
+	otpSeedsRead     bool
+	// otpButtons are the rectangles of the one-time code buttons last painted,
+	// by host, so the popup can hang off the button that was pressed.
+	otpButtons map[uint32]gfx.Rect
 	// inputGapNote is the last terminal input gap reported to the log, so a
 	// paint that keeps asking for a surface that cannot exist logs it once.
 	inputGapNote       string
@@ -1225,6 +1241,7 @@ func (state *State) Close() {
 	// The shown one-time code's repaint loop must not outlive the window: stop
 	// it before the callbacks it wakes are told the window is gone.
 	state.stopOTPRefresh()
+	state.hideHostOTP()
 	if state.cancelLockAction != nil {
 		state.cancelLockAction()
 	}
