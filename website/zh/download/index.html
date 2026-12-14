@@ -111,20 +111,17 @@
       </section>
       <section aria-labelledby="macos-title">
         <h2 id="macos-title">macOS 提示“已损坏，无法打开”</h2>
-        <p>pshell 未做 Apple 签名和公证，Safari 下载的文件带隔离属性，macOS 会误报“pshell.app 已损坏，无法打开”。文件本身没有损坏，可先按下方方法核对 SHA-256。解决办法：</p>
+        <p>此版本未经 Apple 开发者签名与公证。收到损坏或安全警告时请先停止安装，保留系统保护。请参阅 <a href="https://support.apple.com/zh-cn/102445">Apple 的应用安全提示说明</a>。</p>
         <ol>
-          <li>打开 DMG，把 pshell 拖到“应用程序”。</li>
-          <li>打开“终端”，运行下面命令清除隔离属性：
-            <div class="code-block"><pre><code>xattr -cr /Applications/pshell.app</code></pre><button type="button" class="code-copy" data-copy="xattr -cr /Applications/pshell.app">复制</button></div>
-          </li>
-          <li>再打开 pshell 即可。</li>
+          <li>确认下载来源，按下方步骤核对安装包的 SHA-256。若不一致，请删除该安装包并重新下载。</li>
+          <li>即使校验值一致，也不能据此确认发布者身份或文件安全。若警告仍在，请暂停使用，并向项目反馈系统版本和安装包名称。</li>
         </ol>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">校验 SHA-256</h2>
         <p>下载 <a href="/downloads/SHA256SUMS">SHA256SUMS</a>，找到与安装包同名的一行。把下面的文件名替换为实际下载的文件，运行对应命令并核对输出。</p>
         <ul>
-          <li>macOS <code>shasum -a 256 pshell-0.5.13-darwin-arm64.dmg</code></li>
+          <li>macOS<div class="code-block"><pre><code>shasum -a 256 pshell-0.5.13-darwin-arm64.dmg</code></pre><button type="button" class="code-copy" data-copy="shasum -a 256 pshell-0.5.13-darwin-arm64.dmg">复制</button></div></li>
           <li>Windows PowerShell <code>Get-FileHash pshell-0.5.13-windows-amd64-setup.exe</code></li>
           <li>Linux <code>sha256sum pshell_0.5.13_amd64.deb</code></li>
         </ul>
