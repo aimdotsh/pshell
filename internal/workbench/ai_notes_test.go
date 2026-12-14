@@ -472,3 +472,13 @@ func TestAINoteApprovalProtectsLinkedFile(t *testing.T) {
 		t.Fatal("declined linked file changed")
 	}
 }
+
+func TestAILinkedPathNativeSeparators(t *testing.T) {
+	const path = `C:\Users\Example\notes\本地.md`
+	if got := aiLinkedPath(path); got != path {
+		t.Fatal(got)
+	}
+	if strings.Contains(aiLinkedPath("file\nline.md"), "\n") {
+		t.Fatal("control characters were not escaped")
+	}
+}

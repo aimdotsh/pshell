@@ -6,6 +6,7 @@ package workbench
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"pshell/internal/ai/tools"
 )
@@ -38,7 +39,7 @@ func (s *State) noteChangePreview(a tools.NoteEditArgs) (string, string) {
 			n := s.noteBrowserNote(s.notes.list[i])
 			target = fmt.Sprintf("%q (%s)", noteSummary(n.Title, 96), a.ID)
 			if n.Link != nil {
-				target += fmt.Sprintf("\n%s %q", tr("Linked file", "关联文件"), n.Link.Path)
+				target += fmt.Sprintf("\n%s %s", tr("Linked file", "关联文件"), aiLinkedPath(n.Link.Path))
 			}
 			if a.Body != nil {
 				fmt.Fprintf(&summary, "\n- %q", noteSummary(n.Body, 160))
@@ -66,4 +67,13 @@ func (s *State) noteChangePreview(a tools.NoteEditArgs) (string, string) {
 	field("+", a.NewText)
 	field("+", a.Body)
 	return summary.String(), target
+}
+
+// Keep native path separators, but escape control characters in filenames
+// so that a path cannot add lines to the confirmation.
+func aiLinkedPath(path string) string {
+	if strings.IndexFunc(path, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return fmt.Sprintf("%q", path)
+	}
+	return path
 }
