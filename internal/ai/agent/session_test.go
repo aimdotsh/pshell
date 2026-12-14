@@ -171,7 +171,9 @@ func (b *nativeNoteBackend) EditNote(context.Context, tools.NoteEditArgs) (strin
 
 func TestNativeSessionRoutesInAppNoteToolsThroughGate(t *testing.T) {
 	b := &nativeNoteBackend{}
-	cfg := Config{Mode: ModeAgent, Tools: tools.InApp(), Gate: gate.Gate{Backend: b, NotesEnabled: true}}
+	cfg := Config{Mode: ModeAgent, Tools: tools.InApp(), Gate: gate.Gate{Backend: b, NotesEnabled: true, Approver: func(_ context.Context, req gate.Request) (bool, string, error) {
+		return req.Kind == tools.NoteWrite, "", nil
+	}}}
 	cfg.Provider = &nativeTestProvider{run: func(ctx context.Context, r llm.Request, invoke func(context.Context, llm.ToolCall) gate.Result, emit func(llm.Event)) error {
 		for _, call := range []llm.ToolCall{
 			{ID: "query", Name: tools.NameNoteQuery, Arguments: `{"action":"search","references":[{"kind":"host","id":"host_id","title":"alias-2","token":"note:host:alias-2"}]}`},

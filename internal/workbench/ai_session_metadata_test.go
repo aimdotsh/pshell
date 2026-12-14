@@ -123,6 +123,7 @@ func TestAISessionMetadataUsedForNoteAssociations(t *testing.T) {
 	hostID, group = session.host.CatalogID, session.host.Group
 	s.renameSession(session, "yicai-2")
 	ask(s, "将这次排障整理成笔记并关联本主机及分组", agent.ModeAgent)
+	approveNoteChanges(t, s, 1)
 	pumpUntil(t, s, "note associations verified", func() bool { return s.ai.run == nil })
 	if noteID == "" {
 		t.Fatal("note was not created")

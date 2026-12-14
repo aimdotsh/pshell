@@ -282,6 +282,7 @@ func TestAINoteQueryReferencesThroughConversation(t *testing.T) {
 	s.ai.targetSet = true
 	s.ai.target = gate.SessionInfo{}
 	ask(s, input+"参考这些笔记，更新主机和分组关联", agent.ModeAgent)
+	approveNoteChanges(t, s, 1)
 	pumpUntil(t, s, "note references queried and edited", func() bool { return s.ai.run == nil })
 	reopened := newTestState(t, s.options)
 	raw := queryNoteTest(t, reopened, tools.NoteQueryArgs{Action: "read", ID: id})

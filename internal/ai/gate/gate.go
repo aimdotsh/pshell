@@ -92,6 +92,7 @@ type Backend interface {
 
 // Request is what the user is asked to approve.
 type Request struct {
+	NoteEdit     *tools.NoteEditArgs // proposed change for the local approval preview
 	Tool         string
 	Kind         tools.Kind
 	Session      string

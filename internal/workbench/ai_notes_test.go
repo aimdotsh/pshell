@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -279,6 +280,7 @@ func TestAINotesConversationCaptureReferenceAndUpdate(t *testing.T) {
 	s.ai.target = gate.SessionInfo{}
 	s.ai.settings.keepHistory = true
 	ask(s, "将刚才的排障整理为笔记，关联数据库主机并按主题归档", agent.ModeAgent)
+	approveNoteChanges(t, s, 2)
 	pumpUntil(t, s, "notes captured", func() bool { return s.ai.run == nil })
 	if len(s.notes.list) != 1 {
 		t.Fatalf("capture failed: %+v", s.ai.items)
@@ -297,6 +299,7 @@ func TestAINotesConversationCaptureReferenceAndUpdate(t *testing.T) {
 	s.ai.input.Insert("@database")
 	s.acceptMention(token)
 	ask(s, "参考这个标签的经验，并将重启步骤改为确认连接池状态", agent.ModeAgent)
+	approveNoteChanges(t, s, 1)
 	pumpUntil(t, s, "note updated", func() bool { return s.ai.run == nil })
 	if got := s.notes.list[s.noteIndex(id)].Body; got != "检查连接后确认连接池状态" {
 		t.Fatal(got)
@@ -434,5 +437,38 @@ func TestAINotesCommitIgnoresUnrelatedSettingsConflict(t *testing.T) {
 				t.Fatal("note forked or lost")
 			}
 		})
+	}
+}
+
+func approveNoteChanges(t *testing.T, s *State, count int) {
+	t.Helper()
+	for range count {
+		pumpUntil(t, s, "note change approval", func() bool { return len(s.ai.approvals) > 0 })
+		req := s.ai.approvals[0].request
+		if req.NoteEdit == nil || req.Kind != tools.NoteWrite || req.Summary == "" {
+			t.Fatalf("missing preview: %+v", req)
+		}
+		s.aiAnswerApproval(true)
+	}
+}
+
+func TestAINoteApprovalProtectsLinkedFile(t *testing.T) {
+	s, id, path := linkedFixture(t, "original")
+	raw := aiNotesArgs(t, "update", id, aiNotesVersion(s, id), map[string]any{"body": "proposed"})
+	g := s.aiGate(gate.ModeAsk)
+	g.Backend = &aiBackend{state: s}
+	g.NotesEnabled = true
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan gate.Result, 1)
+	go func() { done <- g.Run(ctx, tools.NameNoteEdit, []byte(raw)) }()
+	pumpUntil(t, s, "linked file approval", func() bool { return len(s.ai.approvals) > 0 })
+	r := s.ai.approvals[0].request
+	if !strings.Contains(r.SessionLabel, path) || !strings.Contains(r.Summary, "original") || !strings.Contains(r.Summary, "proposed") {
+		t.Fatalf("incomplete change preview: %v", r)
+	}
+	s.aiAnswerApproval(false)
+	if res := <-done; !res.Denied || readFile(t, path) != "original" || s.notes.list[0].Body != "original" {
+		t.Fatal("declined linked file changed")
 	}
 }
