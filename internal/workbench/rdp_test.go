@@ -216,7 +216,7 @@ func TestRDPLegacyTLSIsAnRDPOnlySwitch(t *testing.T) {
 		t.Fatal("a VNC host was offered legacy TLS")
 	}
 	state.editor.setProtocol(protocolRDP)
-	canvas, _ = paintAt(state, gfx.Size{Width: 1200, Height: 1000})
+	canvas = paintHostControl(t, state, gfx.Size{Width: 1200, Height: 1000}, hitDialogLegacyTLS)
 	if _, ok := hitByID(canvas, hitDialogLegacyTLS); !ok {
 		t.Fatal("an RDP host was not offered legacy TLS")
 	}

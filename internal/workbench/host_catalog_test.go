@@ -595,6 +595,23 @@ func TestHostIconPickerChoosesAndNeverCreates(t *testing.T) {
 	}
 }
 
+// paintHostControl scrolls to a control using the same tab stops as the
+// keyboard. Leave room above the input for its label and below for its rows.
+func paintHostControl(t *testing.T, state *State, size gfx.Size, id gfx.ID) *gfx.Canvas {
+	t.Helper()
+	paintAt(state, size)
+	f := &state.editor.form
+	for _, stop := range f.stops[:f.count] {
+		if stop.id == id {
+			f.scrollTo(f.offset + stop.bounds.Y - f.viewport.Y - hostFormRowHeight)
+			canvas, _ := paintAt(state, size)
+			return canvas
+		}
+	}
+	t.Fatalf("host form has no tab stop for %v", id)
+	return nil
+}
+
 // With a secret that can be removed the row has three buttons; the
 // code field must keep room to show what it says, so the scan and paste buttons
 // go on a row of their own under it.
@@ -604,9 +621,7 @@ func TestOTPFieldKeepsItsWidthWhateverButtonsItHas(t *testing.T) {
 		clickHostAction(state, hitAddHost)
 		state.Click(hitDialogAdvanced)
 		state.editor.otpSaved = saved
-		canvas, _ := paintedTexts(state)
-		state.editor.form.scrollTo(100000)
-		canvas, _ = paintedTexts(state)
+		canvas := paintHostControl(t, state, gfx.Size{Width: 1400, Height: 900}, hitDialogOTP)
 		// The field's label shares its identity, so take the input: the taller one.
 		var field gfx.Hit
 		for _, hit := range canvas.Hits() {
@@ -617,11 +632,16 @@ func TestOTPFieldKeepsItsWidthWhateverButtonsItHas(t *testing.T) {
 		if field.Bounds.Width < 250 {
 			t.Fatalf("saved=%v: the code field is %v wide, too narrow for its placeholder", saved, field.Bounds.Width)
 		}
-		scan, _ := hitByID(canvas, hitDialogOTPScan)
-		if scan.Bounds.Y <= field.Bounds.Y+field.Bounds.Height-1 {
+		scan, found := hitByID(canvas, hitDialogOTPScan)
+		if !found || scan.Bounds.Y <= field.Bounds.Y+field.Bounds.Height-1 {
 			t.Fatalf("saved=%v: scan %+v should sit under the field %+v", saved, scan.Bounds, field.Bounds)
 		}
-		for _, id := range []gfx.ID{hitDialogOTPScan, hitDialogOTPPaste, hitDialogForwardX11, hitDialogNoHistory, hitDialogAgentAccess} {
+		if _, found := hitByID(canvas, hitDialogOTPPaste); !found {
+			t.Fatal("the paste button is missing from the OTP row")
+		}
+		state.editor.form.scrollTo(state.editor.form.maxOffset)
+		canvas, _ = paintedTexts(state)
+		for _, id := range []gfx.ID{hitDialogForwardX11, hitDialogNoHistory, hitDialogNoAIHistory, hitDialogNoSSHLog, hitDialogAgentAccess} {
 			hit, found := hitByID(canvas, id)
 			if !found || hit.Bounds.Y+hit.Bounds.Height > float32(state.windowRect().Height) {
 				t.Fatalf("saved=%v: control %v is missing or off screen: %+v", saved, id, hit)

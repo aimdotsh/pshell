@@ -1104,17 +1104,12 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 	})
 }
 
-// paintOTPRow draws the one-time code secret: a field for a new one, a button to
-// read it from a QR code image, and for a
-// saved one a button, in its own rectangle, to take it away. The secret itself
-// is never drawn.
-// vncRowsHeight is the room of the three switches every remote desktop host has.
-const vncRowsHeight = 4 + 20 + 3*(12+20) + 16
+// Every desktop has four switches, followed by a gap before the quality rows.
+const vncRowsHeight = 4 + dialogCheckHeight + 3*(12+dialogCheckHeight) + 16
 
-// rdpRowsHeight adds the four switches only an RDP host has (the console
-// session, remote audio, Standard RDP Security and legacy TLS) and the one-time
-// code secret with its buttons.
-const rdpRowsHeight = vncRowsHeight + 4*(12+20) + otpFieldHeight + otpButtonsRow
+// RDP adds console, audio, legacy TLS, TLS-only and Standard Security,
+// followed by the one-time code field and its buttons.
+const rdpRowsHeight = vncRowsHeight + 5*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {

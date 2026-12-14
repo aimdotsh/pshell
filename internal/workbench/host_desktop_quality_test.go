@@ -74,7 +74,7 @@ func TestHostDialogSavesTheDesktopQualityChoices(t *testing.T) {
 		t.Fatal("a VNC host was offered an RDP effect")
 	}
 	state.editor.setProtocol(protocolRDP)
-	canvas, _ = paintAt(state, gfx.Size{Width: 1200, Height: 1400})
+	canvas = paintHostControl(t, state, gfx.Size{Width: 1200, Height: 1400}, hitDialogEffectWallpaper)
 	if _, ok := hitByID(canvas, hitDialogEffectWallpaper); !ok {
 		t.Fatal("an RDP host was not offered the effects")
 	}
@@ -223,5 +223,38 @@ func TestDesktopQualityMenuAppliesDisplayLevelsLiveOnRDPWithoutReconnect(t *test
 	var restored Host
 	if !restored.applyTransport(saved.transport()) || restored.DisplayLevels != desktop.DisplayLevelsStudio {
 		t.Fatalf("transport round-trip lost DisplayLevels: %+v", restored)
+	}
+}
+
+func TestHostPrivacyControlsAndDesktopLayout(t *testing.T) {
+	size := gfx.Size{Width: 900, Height: 600}
+	for _, protocol := range []hostProtocol{protocolVNC, protocolRDP} {
+		state := newTestState(t, testOptions(t))
+		state.openHostDialog()
+		state.editor.setProtocol(protocol)
+		canvas := paintHostControl(t, state, size, hitDialogNoAIHistory)
+		if _, ok := hitByID(canvas, hitDialogNoAIHistory); !ok {
+			t.Fatalf("privacy switch cannot be reached on %v", protocol)
+		}
+		state.Click(hitDialogNoAIHistory)
+		if !state.editor.host(1).NoAIHistory {
+			t.Fatalf("privacy switch did not apply on %v", protocol)
+		}
+		if protocol != protocolRDP {
+			continue
+		}
+		state.editor.otpSaved = true
+		state.editor.resolution = customDesktopSize
+		canvas = paintHostControl(t, state, size, hitDialogAdvanced)
+		header, ok := hitByID(canvas, hitDialogAdvanced)
+		if !ok {
+			t.Fatal("missing RDP advanced settings")
+		}
+		for _, effect := range state.effectSwitches() {
+			h, ok := hitByID(canvas, effect.id)
+			if !ok || h.Bounds.Y+h.Bounds.Height > header.Bounds.Y {
+				t.Fatalf("RDP effect %v missing or overlapping advanced settings: %+v, header %+v", effect.id, h.Bounds, header.Bounds)
+			}
+		}
 	}
 }
