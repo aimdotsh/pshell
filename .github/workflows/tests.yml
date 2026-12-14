@@ -100,6 +100,18 @@ jobs:
           echo "the change needs the Go suite: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
+  website:
+    name: Check bilingual navigation and download hashes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node scripts/sync-website-chrome.mjs --check
+      - run: sha256sum --strict -c SHA256SUMS
+        working-directory: website/downloads
+
   quality:
     name: Format and vet
     needs: changes
