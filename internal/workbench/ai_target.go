@@ -353,6 +353,9 @@ func (state *State) aiTargetBackend(target gate.SessionInfo, references ...gate.
 		if err != nil {
 			return err
 		}
+		if session.host.NoAIHistory {
+			backend.privateHistory = true
+		}
 		if !aiSessionInfo(session).Ready {
 			return errNoShell
 		}

@@ -155,6 +155,7 @@ func defaultAISettings() aiSettings {
 // aiState is everything the assistant keeps in a window. It costs nothing until
 // the panel is first opened: no database, no goroutine, no request.
 type aiState struct {
+	privateHistory        bool // sticky until the user opens a different conversation
 	resumeHint            string
 	noteMentions          []aiNoteReference
 	requestNoteReferences []aiNoteReference
@@ -1015,11 +1016,16 @@ func (state *State) aiSend() bool {
 		sent += state.aiMentionContext(question, attached)
 		sent += aiNoteReferenceContext(noteRefs)
 	}
-	if !retry && ai.settings.keepHistory && ai.store != nil && len(sent) > store.MaxTextBytes {
+	private := ai.privateHistory || backend.privateHistory
+	if !private && !retry && ai.settings.keepHistory && ai.store != nil && len(sent) > store.MaxTextBytes {
 		ai.notice = fmt.Sprintf(state.messages.AIPanel.MessageTooLargeFmt, formatBytes(store.MaxTextBytes))
 		return false
 	}
 	ai.notice = ""
+	ai.privateHistory = private
+	if private {
+		ai.notice = state.messages.SessionLogs.PrivateHistory
+	}
 	ai.needLogin = ""
 	ai.retry = false
 	ai.answerOnly = false
@@ -1474,7 +1480,7 @@ func (state *State) aiCompleteRun(run *aiRun, messages []llm.Message, err error)
 
 func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, extras []gate.SessionInfo, key string, attachments []aiAttachmentRef, complete func(*State)) bool {
 	ai := &state.ai
-	if !ai.settings.keepHistory || ai.store == nil || len(messages) == 0 {
+	if ai.privateHistory || !ai.settings.keepHistory || ai.store == nil || len(messages) == 0 {
 		return false
 	}
 	var title, label string
@@ -1592,6 +1598,7 @@ func (state *State) aiNewConversation() {
 	ai.target, ai.extras, ai.targetSet = gate.SessionInfo{}, nil, false
 	ai.panel.targetOpen = false
 	ai.panel.autoMenu = false
+	ai.privateHistory = false
 	ai.items, ai.history, ai.conv, ai.session, ai.notice = nil, nil, 0, "", ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	ai.skillName, ai.requestSkill = "", aiSkill{}
@@ -1627,6 +1634,7 @@ func (state *State) aiOpenConversation(id int64) {
 
 func (state *State) aiShowConversation(id int64, stored []aiSavedMessage) {
 	ai := &state.ai
+	ai.privateHistory = false
 	ai.items, ai.history, ai.conv, ai.session = nil, nil, id, ""
 	ai.noteMentions, ai.requestNoteReferences = nil, nil
 	ai.skillName, ai.requestSkill = "", aiSkill{}

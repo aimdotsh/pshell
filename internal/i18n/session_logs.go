@@ -82,25 +82,26 @@ type SessionLogsMessages struct {
 	OpenSession, SessionClosed           string
 
 	// Actions, their confirmations and their results.
-	Favorite, Unfavorite                      string
-	Delete, DeleteTitle                       string
-	DeletePromptFmt, DeleteConfirm            string
-	Deleted                                   string
-	ClearUnfavorited, ClearUnfavoritedTitle   string
-	ClearUnfavoritedPrompt                    string
-	ClearUnfavoritedConfirm                   string
-	ClearedUnfavorited                        string
-	ClearAll, ClearAllTitle                   string
-	ClearAllPrompt, ClearAllConfirm           string
-	ClearedAll                                string
-	FavoritedStatus, UnfavoritedStatus        string
-	WriteFailed                               string
-	AutoSSHLog, OpenSSHLogFolder              string
-	StartSSHLog, StopSSHLog                   string
-	SSHLogDir, SSHLogDefaultDir, SSHLogBrowse string
-	SSHLogName, SSHLogDefaultName             string
-	SSHLogInvalidDir, SSHLogInvalidName       string
-	SSHLogWriteFailedFmt                      string
+	Favorite, Unfavorite                                 string
+	Delete, DeleteTitle                                  string
+	DeletePromptFmt, DeleteConfirm                       string
+	Deleted                                              string
+	ClearUnfavorited, ClearUnfavoritedTitle              string
+	ClearUnfavoritedPrompt                               string
+	ClearUnfavoritedConfirm                              string
+	ClearedUnfavorited                                   string
+	ClearAll, ClearAllTitle                              string
+	ClearAllPrompt, ClearAllConfirm                      string
+	ClearedAll                                           string
+	FavoritedStatus, UnfavoritedStatus                   string
+	WriteFailed                                          string
+	NoAIHistory, NoSSHLog, SSHLogBlocked, PrivateHistory string
+	AutoSSHLog, OpenSSHLogFolder                         string
+	StartSSHLog, StopSSHLog                              string
+	SSHLogDir, SSHLogDefaultDir, SSHLogBrowse            string
+	SSHLogName, SSHLogDefaultName                        string
+	SSHLogInvalidDir, SSHLogInvalidName                  string
+	SSHLogWriteFailedFmt                                 string
 
 	// Settings > Security: the local capture switch and what the journal holds.
 	SettingsGroup                                                              string
@@ -121,7 +122,8 @@ type SessionLogsMessages struct {
 }
 
 var chineseSessionLogs = SessionLogsMessages{
-	AutoSSHLog:           "连接后自动保存 SSH 终端日志",
+	AutoSSHLog:  "连接后自动保存 SSH 终端日志",
+	NoAIHistory: "不保存涉及此连接的 AI 对话", NoSSHLog: "禁止手动和自动记录 SSH 文本日志", SSHLogBlocked: "已禁用此连接的 SSH 文本日志", PrivateHistory: "此连接已禁用历史保存。本轮及后续消息仅在当前对话中保留。",
 	StartSSHLog:          "开始记录 SSH 日志",
 	StopSSHLog:           "停止记录 SSH 日志",
 	SSHLogDir:            "日志保存目录",
@@ -284,7 +286,8 @@ var chineseSessionLogs = SessionLogsMessages{
 }
 
 var englishSessionLogs = SessionLogsMessages{
-	AutoSSHLog:           "Log SSH terminal text on connect",
+	AutoSSHLog:  "Log SSH terminal text on connect",
+	NoAIHistory: "Keep AI chats with this host out of history", NoSSHLog: "Block manual and automatic SSH text logs", SSHLogBlocked: "SSH text logging is disabled for this host.", PrivateHistory: "History is off for this host. This and subsequent turns stay in memory until you switch conversations.",
 	StartSSHLog:          "Start SSH Session Log",
 	StopSSHLog:           "Stop SSH Session Log",
 	SSHLogDir:            "Log directory",

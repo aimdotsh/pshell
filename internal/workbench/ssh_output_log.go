@@ -245,7 +245,7 @@ func (state *State) startSSHOutputLog(session *Session, manual bool) {
 }
 
 func (state *State) hasSSHLogShell(session *Session) bool {
-	return state.options.StatePath != "" && session != nil && !session.isLocal() &&
+	return state.options.StatePath != "" && session != nil && !session.host.NoSSHLog && !session.isLocal() &&
 		session.dialedProtocol == protocolSSH && session.dialedTerminal == terminalSSH &&
 		session.term != nil && session.term.shell != nil
 }

@@ -31,6 +31,7 @@ type aiBackend struct {
 	// A request owns its backend and connection lifetime. Reconnecting the same
 	// tab must not resume an old request or reuse its SFTP client.
 	scoped         bool
+	privateHistory bool
 	defaultID      string
 	defaultDone    <-chan struct{}
 	bindings       []aiSessionBinding

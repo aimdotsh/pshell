@@ -43,7 +43,7 @@ var ChineseMessages = Messages{
 		ConfirmPassword:      "确认主密码",
 		CurrentPassword:      "当前主密码",
 		SettingsTitle:        "应用锁定",
-		SettingsDescription:  "启用后可锁定 pshell 的所有窗口。",
+		SettingsDescription:  "主密码锁定所有窗口，不加密 SSH 文本日志或 AI 对话历史。",
 		DisabledDescription:  "设置主密码即可启用应用锁定。",
 		ChangePassword:       "修改密码",
 		SystemTitle:          "系统解锁",

@@ -43,7 +43,7 @@ var TraditionalMessages = Messages{
 		ConfirmPassword:      "確認主密碼",
 		CurrentPassword:      "目前主密碼",
 		SettingsTitle:        "應用程式鎖定",
-		SettingsDescription:  "啟用後可鎖定 pshell 的所有視窗。",
+		SettingsDescription:  "主密碼鎖定所有視窗，不加密 SSH 文字日誌或 AI 對話記錄。",
 		DisabledDescription:  "設定主密碼即可啟用應用程式鎖定。",
 		ChangePassword:       "修改密碼",
 		SystemTitle:          "系統解鎖",
@@ -3527,7 +3527,8 @@ var traditionalRemoteLogs = RemoteLogMessages{
 }
 
 var traditionalSessionLogs = SessionLogsMessages{
-	AutoSSHLog:           "連線後自動儲存 SSH 終端機日誌",
+	AutoSSHLog:  "連線後自動儲存 SSH 終端機日誌",
+	NoAIHistory: "不儲存涉及此連線的 AI 對話", NoSSHLog: "禁止手動與自動記錄 SSH 文字日誌", SSHLogBlocked: "已停用此連線的 SSH 文字日誌", PrivateHistory: "此連線已停用歷史儲存。本輪及後續訊息僅在目前對話中保留。",
 	StartSSHLog:          "開始記錄 SSH 日誌",
 	StopSSHLog:           "停止記錄 SSH 日誌",
 	SSHLogDir:            "日誌儲存資料夾",

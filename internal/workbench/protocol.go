@@ -192,10 +192,12 @@ type savedTransport struct {
 	// requires. A host that refused the client's probes is saved this way.
 	InteractiveOnly bool `json:"interactive_only,omitempty"`
 	// NoHistory is set for an SSH host whose commands are not remembered.
-	NoHistory  bool   `json:"no_history,omitempty"`
-	AutoSSHLog bool   `json:"auto_ssh_log,omitempty"`
-	SSHLogDir  string `json:"ssh_log_dir,omitempty"`
-	SSHLogName string `json:"ssh_log_name,omitempty"`
+	NoAIHistory bool   `json:"no_ai_history,omitempty"`
+	NoSSHLog    bool   `json:"no_ssh_log,omitempty"`
+	NoHistory   bool   `json:"no_history,omitempty"`
+	AutoSSHLog  bool   `json:"auto_ssh_log,omitempty"`
+	SSHLogDir   string `json:"ssh_log_dir,omitempty"`
+	SSHLogName  string `json:"ssh_log_name,omitempty"`
 	// LoginCommand is the command lines an SSH host types into its shell after login.
 	LoginCommand       string `json:"login_command,omitempty"`
 	LoginCommandPolicy string `json:"login_command_policy,omitempty"`
@@ -242,7 +244,7 @@ type savedTransport struct {
 }
 
 func (host Host) transport() savedTransport {
-	transport := savedTransport{Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
+	transport := savedTransport{NoAIHistory: host.NoAIHistory, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
 		ProxyProfile: host.ProxyProfile, ProxyBypass: host.ProxyBypass}
 	// UTF-8 is the empty value, so a host that never chose a charset keeps its
 	// old record byte-for-byte.
@@ -283,7 +285,7 @@ func (host Host) transport() savedTransport {
 		transport.DesktopWidth, transport.DesktopHeight = savedDesktopSize(host.DesktopWidth, host.DesktopHeight)
 		return transport
 	case protocolWSL:
-		return savedTransport{Protocol: "wsl", WSLDirectory: host.WSLDirectory, WSLNoGUI: host.WSLNoGUI,
+		return savedTransport{NoAIHistory: host.NoAIHistory, Protocol: "wsl", WSLDirectory: host.WSLDirectory, WSLNoGUI: host.WSLNoGUI,
 			LoginCommand: host.LoginCommand, NoHistory: host.NoHistory}
 	case protocolSerial:
 		transport.Proxy, transport.Protocol, transport.Line = nil, "serial", host.Line.String()
@@ -302,7 +304,8 @@ func (host Host) transport() savedTransport {
 	if host.mosh() {
 		transport.Terminal = "mosh"
 	} else {
-		transport.AutoSSHLog = host.AutoSSHLog
+		transport.NoSSHLog = host.NoSSHLog
+		transport.AutoSSHLog = host.AutoSSHLog && !host.NoSSHLog
 		transport.SSHLogDir, transport.SSHLogName = host.SSHLogDir, host.SSHLogName
 		if host.Backspace == backspaceCtrlH {
 			transport.Backspace = "ctrl-h"
@@ -324,6 +327,7 @@ func (host Host) transport() savedTransport {
 // serial line that cannot be used, so a damaged entry is dropped rather than
 // opened with a guess.
 func (host *Host) applyTransport(transport savedTransport) bool {
+	host.NoAIHistory, host.NoSSHLog = transport.NoAIHistory, transport.NoSSHLog
 	host.Proxy = restoredHostProxy(transport.Proxy)
 	host.Credential = strings.TrimSpace(transport.Credential)
 	host.ProxyProfile = strings.TrimSpace(transport.ProxyProfile)
@@ -371,7 +375,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		switch transport.Terminal {
 		case "", "ssh":
 			host.Terminal = terminalSSH
-			host.AutoSSHLog = transport.AutoSSHLog
+			host.AutoSSHLog = transport.AutoSSHLog && !host.NoSSHLog
 			host.SSHLogDir, host.SSHLogName = transport.SSHLogDir, transport.SSHLogName
 		case "mosh":
 			// mosh-server needs a UTF-8 locale and a command session to start;

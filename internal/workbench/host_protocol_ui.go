@@ -57,6 +57,8 @@ var (
 	hitDialogViaSSHHelp           = tree.ID(hostProtocolUiHits, "dialog-via-ssh-help")
 	hitDialogInteractiveOnly      = tree.ID(hostProtocolUiHits, "dialog-interactive-only")
 	hitDialogNoHistory            = tree.ID(hostProtocolUiHits, "dialog-no-history")
+	hitDialogNoAIHistory          = tree.ID(hostProtocolUiHits, "dialog-no-ai-history")
+	hitDialogNoSSHLog             = tree.ID(hostProtocolUiHits, "dialog-no-ssh-log")
 	hitDialogAutoSSHLog           = tree.ID(hostProtocolUiHits, "dialog-auto-ssh-log")
 	hitDialogSSHLogDir            = tree.ID(hostProtocolUiHits, "dialog-ssh-log-dir")
 	hitDialogSSHLogBrowse         = tree.ID(hostProtocolUiHits, "dialog-ssh-log-browse")
@@ -633,8 +635,17 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.identitiesOnly = !editor.identitiesOnly
 	case id == hitDialogNoHistory:
 		editor.noHistory = !editor.noHistory
+	case id == hitDialogNoAIHistory:
+		editor.noAIHistory = !editor.noAIHistory
+	case id == hitDialogNoSSHLog:
+		editor.noSSHLog = !editor.noSSHLog
+		if editor.noSSHLog {
+			editor.autoSSHLog = false
+		}
 	case id == hitDialogAutoSSHLog:
-		editor.autoSSHLog = !editor.autoSSHLog
+		if !editor.noSSHLog {
+			editor.autoSSHLog = !editor.autoSSHLog
+		}
 	case id == hitDialogSSHLogBrowse:
 		state.chooseSSHLogDirectory()
 		return true
@@ -795,9 +806,9 @@ const (
 // Automatic authentication brings one session switch more: the agent-identity
 // restriction.
 func (state *State) sshSwitchRowsHeight() float32 {
-	height := float32(groupHeadingHeight + (4 + 20) + 3*(12+20) + groupHeadingHeight + (4 + 20) + 16)
+	height := float32(groupHeadingHeight + (4 + 20) + 4*(12+20) + groupHeadingHeight + (4 + 20) + 16)
 	if !state.editor.moshTerminal() {
-		height += 12 + 20 + 2*hostFormRowHeight
+		height += 2*(12+20) + 2*hostFormRowHeight
 	}
 	if state.editor.auth == authAutomatic {
 		height += 12 + 20
@@ -1066,9 +1077,15 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 		state.declareDialogCheck(c, hitDialogForwardX11, m.X11Forward, editor.forwardX11, 4, 0)
 		_, b.agentForwardHelp = state.declareDialogCheckHelp(c, hitDialogAgentForward, m.AgentForward, editor.agentForward, 12, 0)
 		state.declareDialogCheck(c, hitDialogNoHistory, state.messages.History.HostNoRecord, editor.noHistory, 12, 0)
+		state.declareDialogCheck(c, hitDialogNoAIHistory, state.messages.SessionLogs.NoAIHistory, editor.noAIHistory, 12, 0)
 		if !editor.moshTerminal() {
 			labels := state.messages.SessionLogs
-			state.declareDialogCheck(c, hitDialogAutoSSHLog, labels.AutoSSHLog, editor.autoSSHLog, 12, 0)
+			state.declareDialogCheck(c, hitDialogNoSSHLog, labels.NoSSHLog, editor.noSSHLog, 12, 0)
+			if !editor.noSSHLog {
+				state.declareDialogCheck(c, hitDialogAutoSSHLog, labels.AutoSSHLog, editor.autoSSHLog, 12, 0)
+			} else {
+				ui.Text(c, labels.SSHLogBlocked).Color(pal.muted).Height(20).MarginTop(12)
+			}
 			ui.Row(c).Height(rowHeight).Gap(8).Items(ui.End).Children(func() {
 				field := ui.Slot(c).Grow(1)
 				state.declareHostTextField(c, field, &form.fieldSSHLogDir, hitDialogSSHLogDir, &editor.sshLogDir, labels.SSHLogDir, labels.SSHLogDefaultDir, false, rowHeight)
@@ -1092,7 +1109,7 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 // saved one a button, in its own rectangle, to take it away. The secret itself
 // is never drawn.
 // vncRowsHeight is the room of the three switches every remote desktop host has.
-const vncRowsHeight = 4 + 20 + (12 + 20) + (12 + 20) + 16
+const vncRowsHeight = 4 + 20 + 3*(12+20) + 16
 
 // rdpRowsHeight adds the four switches only an RDP host has (the console
 // session, remote audio, Standard RDP Security and legacy TLS) and the one-time
@@ -1168,6 +1185,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 		}
 		state.declareDialogCheck(c, hitDialogClipboard, m.ShareClipboard, editor.clipboard, 12, 0)
 		state.declareDialogCheck(c, hitDialogChromeless, m.HideBars, editor.chromeless, 12, 0)
+		state.declareDialogCheck(c, hitDialogNoAIHistory, state.messages.SessionLogs.NoAIHistory, editor.noAIHistory, 12, 0)
 		if editor.protocol == protocolRDP {
 			state.declareDialogCheck(c, hitDialogConsole, m.ConsoleSession, editor.console, 12, 0)
 			state.declareDialogCheck(c, hitDialogRemoteAudio, m.RemoteAudio, !editor.noAudio, 12, 0)

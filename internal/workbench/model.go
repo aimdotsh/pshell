@@ -79,7 +79,9 @@ type Host struct {
 	InteractiveOnly bool
 	// NoHistory keeps what is typed in this host's terminals out of the command
 	// history, whatever the global switch says.
-	NoHistory bool
+	NoHistory   bool
+	NoAIHistory bool // keep conversations involving this host in memory only
+	NoSSHLog    bool // prevent manual and automatic terminal logging
 	// AutoSSHLog writes the displayed SSH shell output to a local text file.
 	AutoSSHLog            bool
 	SSHLogDir, SSHLogName string // optional local destination for automatic and manual logs
