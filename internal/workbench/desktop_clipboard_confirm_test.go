@@ -27,6 +27,16 @@ func clipboardCancelID(state *State) gfx.ID {
 	return hitDesktopClipboardCancelFor.At(int(state.desktopClipboard[0].id))
 }
 
+// clipboardSessionAllowID is the "allow for this session" control.
+func clipboardSessionAllowID(state *State) gfx.ID {
+	return hitDesktopClipboardAllowSessionFor.At(int(state.desktopClipboard[0].id))
+}
+
+// clipboardHostAllowID is the "allow for this host" control.
+func clipboardHostAllowID(state *State) gfx.ID {
+	return hitDesktopClipboardAllowHostFor.At(int(state.desktopClipboard[0].id))
+}
+
 // allowDesktopClipboard answers the pending transfer question with Allow,
 // when one is on screen. Tests that exercise the transfer itself use it to get
 // past the question the new confirmation asks first.
@@ -275,6 +285,201 @@ func TestAutomaticTextTransferWaitsForConfirmation(t *testing.T) {
 	state.Click(clipboardAllowID(state))
 	if offered := remote.offered(); len(offered) != 1 || offered[0] != "secret" {
 		t.Fatalf("offered %v after allow, want [secret]", offered)
+	}
+}
+
+// TestAllowOnceStillAsksForTheNextTransfer: a one-time allow is not remembered,
+// so a later automatic transfer of new content asks again.
+func TestAllowOnceStillAsksForTheNextTransfer(t *testing.T) {
+	remote := &clippingDesktop{followingDesktop: newFollowingDesktop(64, 48, false)}
+	text := "first"
+	state, _ := newConfirmDesktopState(t, Options{
+		ClipboardText: func() (string, error) { return text, nil },
+	}, remote, true)
+
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("the first transfer was not asked about")
+	}
+	state.Click(clipboardAllowID(state))
+	if offered := remote.offered(); len(offered) != 1 || offered[0] != "first" {
+		t.Fatalf("offered %v after allow once, want [first]", offered)
+	}
+
+	text = "second"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("allow once was remembered as a standing grant")
+	}
+	if offered := remote.offered(); len(offered) != 1 {
+		t.Fatalf("a standing grant sent %v before confirmation", offered)
+	}
+}
+
+// TestAllowingTheSessionSkipsLaterTransfersUntilSharingOff: "allow for this
+// session" covers the rest of the connection in both directions, and turning
+// the sharing switch off (or on again) withdraws it so the next transfer asks.
+func TestAllowingTheSessionSkipsLaterTransfersUntilSharingOff(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	text := "opened"
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardText: func() (string, error) { return text, nil },
+	})
+
+	text = "first"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("the transfer was not asked about")
+	}
+	state.Click(clipboardSessionAllowID(state))
+	if got := remote.sentTexts(); len(got) == 0 || got[len(got)-1] != "first" {
+		t.Fatalf("the allowed transfer sent %v, want first", got)
+	}
+	if !session.desk.clipboardSessionAllowed {
+		t.Fatal("the session grant was not remembered")
+	}
+
+	text = "second"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() != nil {
+		t.Fatalf("the session grant asked again: %+v", state.desktopClipboard)
+	}
+	if got := remote.sentTexts(); len(got) == 0 || got[len(got)-1] != "second" {
+		t.Fatalf("the granted transfer sent %v, want second", got)
+	}
+
+	state.setDesktopQuality(session, func(host *Host) { host.Clipboard = false })
+	if session.desk.clipboardSessionAllowed {
+		t.Fatal("the session grant survived the sharing switch")
+	}
+	state.setDesktopQuality(session, func(host *Host) { host.Clipboard = true })
+	if state.currentDesktopClipboard() == nil {
+		t.Fatalf("sharing on asked nothing after the grant was withdrawn: %+v", state.desktopClipboard)
+	}
+}
+
+// TestSessionGrantDoesNotSurviveAReconnect: the session grant belongs to one
+// connection; the view a new connection gets starts without it, so the next
+// transfer asks again.
+func TestSessionGrantDoesNotSurviveAReconnect(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	state, session := fileDesktopState(t, remote, true, testOptions(t))
+	if session.desk == nil {
+		t.Fatal("no desktop view to reconnect")
+	}
+	session.desk.clipboardSessionAllowed = true
+	state.endDesktop(session)
+	state.openDesktop(session)
+	if session.desk == nil || session.desk.clipboardSessionAllowed {
+		t.Fatal("a new connection inherited the session grant")
+	}
+}
+
+// TestAllowingTheHostSavesTheGrantAndStopsAsking: "allow for this host" is
+// written with the host, survives the transport round trip, skips later
+// transfers, and unchecking it in the host editor restores the question at once.
+func TestAllowingTheHostSavesTheGrantAndStopsAsking(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	text := "opened"
+	state, session := fileDesktopState(t, remote, true, Options{
+		ClipboardText: func() (string, error) { return text, nil },
+	})
+
+	text = "first"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("the transfer was not asked about")
+	}
+	state.Click(clipboardHostAllowID(state))
+	index := state.hostIndex(session.HostID)
+	if index < 0 || !state.hosts[index].ClipboardAllow {
+		t.Fatal("allow for this host was not saved with the host")
+	}
+	saved := state.hosts[index].transport()
+	if !saved.ClipboardAllow {
+		t.Fatal("the host grant was not written to the saved transport")
+	}
+	var restored Host
+	if !restored.applyTransport(saved) || !restored.ClipboardAllow {
+		t.Fatal("the host grant did not survive the transport round trip")
+	}
+
+	text = "second"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() != nil {
+		t.Fatalf("the host grant asked again: %+v", state.desktopClipboard)
+	}
+	if got := remote.sentTexts(); len(got) == 0 || got[len(got)-1] != "second" {
+		t.Fatalf("the granted transfer sent %v, want second", got)
+	}
+
+	// The host editor's save path: the grant is withdrawn on the host, written
+	// back, and the open session stops trusting it immediately.
+	previous := state.hosts[index]
+	updated := previous
+	updated.ClipboardAllow = false
+	state.replaceHost(index, previous, updated)
+	state.save()
+	if session.desk.clipboardHostAllowed {
+		t.Fatal("the withdrawn host grant stayed in the connected session")
+	}
+	if state.hosts[index].transport().ClipboardAllow {
+		t.Fatal("the withdrawn host grant was still written to the transport")
+	}
+	text = "third"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("a withdrawn host grant still skipped the question")
+	}
+}
+
+// TestHostEditorShowsAndWithdrawsTheClipboardGrant: the host form loads the
+// saved grant into its clipboard row and writes the row back, so unchecking it
+// is how the grant is withdrawn.
+func TestHostEditorShowsAndWithdrawsTheClipboardGrant(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	state.editor.reset()
+	state.editor.setProtocol(protocolRDP)
+	state.editor.load(Host{Label: "win", Address: "win.example.com", User: "alice", Protocol: protocolRDP, Clipboard: true, ClipboardAllow: true})
+	if !state.editor.allowClipboardHost {
+		t.Fatal("the host form did not show the saved clipboard grant")
+	}
+	state.editor.allowClipboardHost = false
+	if state.editor.host(7).ClipboardAllow {
+		t.Fatal("unchecking the grant was not written back to the host")
+	}
+}
+
+// TestSessionAndHostGrantsCoverRemoteTransfers: a grant is for both directions,
+// so a remote clipboard announced afterwards is read without another question.
+func TestSessionAndHostGrantsCoverRemoteTransfers(t *testing.T) {
+	for _, grant := range []struct {
+		name  string
+		apply func(*desktopView)
+	}{
+		{"session", func(view *desktopView) { view.clipboardSessionAllowed = true }},
+		{"host", func(view *desktopView) { view.clipboardHostAllowed = true }},
+	} {
+		t.Run(grant.name, func(t *testing.T) {
+			remote := newPullingDesktop()
+			state, session := newConfirmDesktopState(t, testOptions(t), remote, true)
+			grant.apply(session.desk)
+			remote.announce(true, false)
+			state.pumpDesktop(session)
+			if state.currentDesktopClipboard() != nil {
+				t.Fatalf("the %s grant asked before reading the remote text", grant.name)
+			}
+			if !remote.readText() {
+				t.Fatalf("the %s grant did not allow the remote text to be read", grant.name)
+			}
+		})
 	}
 }
 
@@ -552,8 +757,9 @@ func TestEnablingSharingIsNotTheConfirmation(t *testing.T) {
 }
 
 // TestDesktopClipboardConfirmationDrawsAllowAndCancel: the dialog offers a
-// one-time allow and a cancel, no standing grant, and schedules no background
-// work.
+// one-time allow, the two standing grants and a cancel, and schedules no
+// background work. The grants are choices the user must click; painting the
+// dialog grants nothing by itself.
 func TestDesktopClipboardConfirmationDrawsAllowAndCancel(t *testing.T) {
 	remote := &clippingDesktop{followingDesktop: newFollowingDesktop(64, 48, false)}
 	state, _ := newConfirmDesktopState(t, Options{
@@ -569,8 +775,17 @@ func TestDesktopClipboardConfirmationDrawsAllowAndCancel(t *testing.T) {
 	if _, ok := hitByID(&canvas, clipboardAllowID(state)); !ok {
 		t.Fatal("confirmation dialog did not paint Allow once")
 	}
+	if _, ok := hitByID(&canvas, clipboardSessionAllowID(state)); !ok {
+		t.Fatal("confirmation dialog did not paint Allow for this session")
+	}
+	if _, ok := hitByID(&canvas, clipboardHostAllowID(state)); !ok {
+		t.Fatal("confirmation dialog did not paint Allow for this host")
+	}
 	if _, ok := hitByID(&canvas, clipboardCancelID(state)); !ok {
 		t.Fatal("confirmation dialog did not paint Cancel")
+	}
+	if session := state.sessions[0].desk; session.clipboardSessionAllowed || session.clipboardHostAllowed {
+		t.Fatal("painting the dialog granted a transfer")
 	}
 	if _, scheduled := canvas.NextFrame(); scheduled {
 		t.Fatal("clipboard confirmation scheduled background work")
@@ -2198,5 +2413,91 @@ func TestARetryFailureKeepsTheSeenKeySoTheSyncStaysQuiet(t *testing.T) {
 	waitUntil(t, state, "the second retry to finish", func() bool { return !session.desk.files.busy() })
 	if chords := pasteChords(remote.keys); chords != 1 {
 		t.Fatalf("the second retry pressed %d chords, want one: %+v", chords, remote.keys)
+	}
+}
+
+func TestHostEditorAppliesClipboardSwitchToLiveDesktop(t *testing.T) {
+	remote := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+	text := "initial"
+	state, session := fileDesktopState(t, remote, true, Options{ClipboardText: func() (string, error) { return text, nil }})
+	text = "first"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil {
+		t.Fatal("missing clipboard question")
+	}
+	state.Click(clipboardHostAllowID(state))
+
+	toggle := func(id gfx.ID) {
+		t.Helper()
+		state.openEditHostID(session.HostID)
+		state.Click(id)
+		state.Click(hitDialogSubmit)
+		if state.modal != modalNone || state.dialogError != "" {
+			t.Fatalf("host edit: %v %q", state.modal, state.dialogError)
+		}
+	}
+	toggle(hitDialogClipboard)
+	saved := state.hosts[state.hostIndex(session.HostID)]
+	if saved.Clipboard || !saved.ClipboardAllow {
+		t.Fatal("the sharing preference and saved grant must remain independent")
+	}
+	if session.desk.clipboard || session.desk.desktopClipboardGranted() || !slices.Equal(remote.sharing, []bool{false}) {
+		t.Fatalf("sharing still enabled: view=%v grant=%v remote=%v", session.desk.clipboard, session.desk.desktopClipboardGranted(), remote.sharing)
+	}
+	text = "while disabled"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() != nil || slices.Contains(remote.sentTexts(), text) {
+		t.Fatal("the disabled clipboard offered a transfer")
+	}
+
+	toggle(hitDialogClipboardAllow)
+	toggle(hitDialogClipboard)
+	if !session.desk.clipboard || session.desk.desktopClipboardGranted() || !slices.Equal(remote.sharing, []bool{false, true}) {
+		t.Fatal("sharing restarted with an obsolete grant or unexpected backend changes")
+	}
+	text = "after re-enable"
+	state.ClipboardChanged()
+	state.Wake()
+	if state.currentDesktopClipboard() == nil || slices.Contains(remote.sentTexts(), text) {
+		t.Fatal("a revoked host grant skipped confirmation")
+	}
+}
+
+func TestClipboardSwitchUpdatesEveryMatchingDesktop(t *testing.T) {
+	for _, protocol := range []hostProtocol{protocolRDP, protocolVNC} {
+		state := newTestState(t, testOptions(t))
+		host := Host{ID: 71, Label: "example", Address: "desktop.example", Protocol: protocol, Clipboard: true}
+		state.hosts = append(state.hosts, host)
+		var backends []*syncedTestDesktop
+		for i := range 3 {
+			h := host
+			if i == 2 {
+				h.ID++
+			}
+			r := &syncedTestDesktop{fileDesktop: newFileDesktop(), ready: true}
+			backends = append(backends, r)
+			s := Session{ID: uint32(40 + i), HostID: h.ID, host: h, desk: newDesktopView(r, true)}
+			s.desk.sessionID = s.ID
+			s.desk.clipboardSessionAllowed = i == 0
+			state.sessions = append(state.sessions, s)
+		}
+		state.modal = modalHostKey
+		cleaned := false
+		state.askDesktopClipboard(desktopClipboardPrompt{sessionID: 41, cleanup: func() { cleaned = true }})
+		state.setDesktopQuality(&state.sessions[0], func(h *Host) { h.Clipboard = false })
+		if !cleaned || state.currentDesktopClipboard() != nil {
+			t.Fatal("pending transfer on another tab survived")
+		}
+		for i := range 2 {
+			view := state.sessions[i].desk
+			if view.clipboard || view.clipboardSessionAllowed || view.clipboardVersion != 1 || !slices.Equal(backends[i].sharing, []bool{false}) {
+				t.Fatalf("protocol %v: tab %d did not revoke sharing exactly once", protocol, i)
+			}
+		}
+		if !state.sessions[2].desk.clipboard || len(backends[2].sharing) != 0 {
+			t.Fatal("unrelated host changed")
+		}
 	}
 }

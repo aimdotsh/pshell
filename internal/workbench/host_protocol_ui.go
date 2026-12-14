@@ -28,6 +28,7 @@ var hostProtocolUiHits = tree.Feature("host-protocol-ui")
 var (
 	hitDialogViaSSH               = tree.ID(hostProtocolUiHits, "dialog-via-ssh")
 	hitDialogClipboard            = tree.ID(hostProtocolUiHits, "dialog-clipboard")
+	hitDialogClipboardAllow       = tree.ID(hostProtocolUiHits, "dialog-clipboard-allow")
 	hitDialogConsole              = tree.ID(hostProtocolUiHits, "dialog-console")
 	hitDialogRemoteAudio          = tree.ID(hostProtocolUiHits, "dialog-remote-audio")
 	hitDialogStandardSecurity     = tree.ID(hostProtocolUiHits, "dialog-standard-security")
@@ -600,6 +601,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		}
 	case id == hitDialogClipboard:
 		editor.clipboard = !editor.clipboard
+	case id == hitDialogClipboardAllow:
+		editor.allowClipboardHost = !editor.allowClipboardHost
 	case id == hitDialogChromeless:
 		editor.chromeless = !editor.chromeless
 	case id == hitDialogConsole:
@@ -1178,7 +1181,18 @@ func (state *State) declareHostVNCRows(c ui.C) {
 		} else {
 			state.declareDialogCheck(c, hitDialogViaSSH, viaLabel, editor.viaSSH, 4, 0)
 		}
-		state.declareDialogCheck(c, hitDialogClipboard, m.ShareClipboard, editor.clipboard, 12, 0)
+		// The standing grant shares the clipboard switch's row: showing it only
+		// when it is set adds no row, and unchecking it is the withdrawal. It is
+		// granted from the confirmation dialog, never here.
+		clipboardRow := ui.Row(c).Height(dialogCheckHeight).Items(ui.Center).MarginSides(12, 0, 0, 2).Gap(8).Children(func() {
+			ui.Checkbox(c, state.pageFlag(editor.clipboard), m.ShareClipboard).Hit(hitDialogClipboard, m.ShareClipboard).Grow(1)
+			if editor.allowClipboardHost {
+				label := m.AllowClipboardHost
+				grant := ui.Checkbox(c, state.pageFlag(true), label).Hit(hitDialogClipboardAllow, label).Shrink(0)
+				state.noteCheck(hitDialogClipboardAllow, grant)
+			}
+		})
+		state.noteCheck(hitDialogClipboard, clipboardRow)
 		state.declareDialogCheck(c, hitDialogChromeless, m.HideBars, editor.chromeless, 12, 0)
 		state.declareDialogCheck(c, hitDialogNoAIHistory, state.messages.SessionLogs.NoAIHistory, editor.noAIHistory, 12, 0)
 		if editor.protocol == protocolRDP {

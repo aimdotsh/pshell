@@ -590,6 +590,7 @@ func (state *State) replaceHost(index int, previous, updated Host) {
 			continue
 		}
 		session.host = updated
+		state.applyDesktopClipboardSettings(session)
 		if previous.Label != updated.Label {
 			state.renameSession(session, updated.Label)
 		}

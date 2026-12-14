@@ -68,10 +68,23 @@ type Session interface {
   confirmed first, in both directions, unless the user asked for it by pasting
   (or by dropping files on the picture). With the host's clipboard switch on, an
   automatic local copy, a picture, a file offer, a remote text or a remote file
-  list raises a dialog that allows that one transfer or cancels it; cancelling
-  leaves both clipboards as they were. The host switch is a saved preference, and
-  the protocol's own acknowledgement is not the user's answer: neither replaces
-  the dialog (`internal/workbench/desktop_clipboard_confirm.go`).
+  list raises a dialog that allows that one transfer, allows every transfer for
+  the rest of the session, allows every transfer to this host, or cancels it;
+  cancelling leaves both clipboards as they were. The host switch is a saved
+  preference, and the protocol's own acknowledgement is not the user's answer:
+  neither replaces the dialog (`internal/workbench/desktop_clipboard_confirm.go`).
+* A session grant lives in memory only, covers both directions in the session it
+  was given in, and is withdrawn when the connection ends or the host's sharing
+  switch is turned off; reconnecting asks again. A host grant is saved with the
+  host (`clipboard_allow`), covers both directions after a restart too, and is
+  shown in the host editor's clipboard row, where unchecking it makes the host
+  ask again at once, including in connections already open. Neither grant is set
+  by default or inferred from earlier transfers: only clicking it in the dialog
+  sets it. A host that shares no clipboard and a non-desktop host never take
+  part. Turning sharing off in the host editor or the desktop toolbar stops
+  sharing and cancels pending requests on every open tab for that host in the
+  window. The saved host grant stays inactive until sharing is enabled again.
+  Uncheck the host grant to remove it permanently.
 * A remote desktop that can wait to be asked (RDP) announces its clipboard's
   formats and reads nothing until the user allowed the transfer: the text is not
   fetched, and the files are neither listed nor downloaded, before the answer. A

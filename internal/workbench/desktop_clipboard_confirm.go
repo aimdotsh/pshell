@@ -88,7 +88,20 @@ func (state *State) currentDesktopClipboard() *desktopClipboardPrompt {
 // askDesktopClipboard queues a transfer for the user. A newer transfer for the
 // same session replaces the earlier one (latest wins), and the queue is bounded;
 // both removals run the replaced question's cleanup.
+//
+// A grant the user gave from an earlier dialog skips the question for that
+// session or host. The grant is never inferred: only clicking one of the allow
+// controls sets it, and a host that never got one still asks every time.
 func (state *State) askDesktopClipboard(prompt desktopClipboardPrompt) {
+	if prompt.sessionID != 0 {
+		if session, ok := state.sessionByIDPointer(prompt.sessionID); ok &&
+			session.desk != nil && session.desk.desktopClipboardGranted() {
+			if prompt.approve != nil {
+				prompt.approve()
+			}
+			return
+		}
+	}
 	state.desktopClipboardSeq++
 	prompt.id = state.desktopClipboardSeq
 	if prompt.sessionID != 0 {
@@ -163,6 +176,41 @@ func (state *State) pruneDesktopClipboard() {
 	}
 }
 
+// applyDesktopClipboardSettings updates one connected view when its saved
+// host changes. Never offer the local clipboard here: the change may come
+// from an editor or another tab, including one in the background.
+func (state *State) applyDesktopClipboardSettings(session *Session) {
+	view := session.desk
+	if view == nil || view.ended {
+		return
+	}
+	enabled := session.host.Clipboard
+	view.clipboardHostAllowed = enabled && session.host.ClipboardAllow
+	if view.clipboard == enabled {
+		return
+	}
+	view.clipboard = enabled
+	view.clipboardVersion++
+	view.clipboardSessionAllowed = false
+	state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)
+	if !enabled {
+		view.sentClip = ""
+		view.sentImage = imageDigest{}
+		state.releaseRemoteFileState(view)
+	} else {
+		view.pasteTakenOverKey = ""
+		view.files.revokePaste()
+	}
+	if clipper, ok := view.session.(desktop.ClipboardAdjuster); ok {
+		clipper.SetClipboardSharing(enabled)
+	}
+}
+
+// A saved grant is dormant while sharing is off.
+func (view *desktopView) desktopClipboardGranted() bool {
+	return view != nil && view.clipboard && !view.ended && (view.clipboardSessionAllowed || view.clipboardHostAllowed)
+}
+
 func (state *State) desktopClipboardPromptValid(prompt *desktopClipboardPrompt) bool {
 	if prompt.sessionID == 0 {
 		// A view a test made without a session is not tied to one.
@@ -175,21 +223,28 @@ func (state *State) desktopClipboardPromptValid(prompt *desktopClipboardPrompt) 
 	return !session.desk.ended && session.desk.clipboard && session.desk.clipboardVersion == prompt.shareVersion
 }
 
-// clickDesktopClipboard answers the question its dialog was painted for. Allow
-// applies it; cancel, close and dismiss refuse it. Silence never means allow.
+// clickDesktopClipboard answers the question its dialog was painted for. The
+// three allow controls apply it, and the last two also grant this session or
+// this host so later automatic transfers do not ask again; cancel, close and
+// dismiss refuse it. Silence never means allow.
 func (state *State) clickDesktopClipboard(id gfx.ID) {
 	prompt := state.currentDesktopClipboard()
 	if prompt == nil {
 		return
 	}
 	var (
-		reason = desktopClipboardRefuse
-		seq    = uint64(0)
-		refuse bool
+		reason                  = desktopClipboardRefuse
+		seq                     = uint64(0)
+		refuse                  bool
+		grantSession, grantHost bool
 	)
 	switch {
 	case matchesDesktopClipboard(id, hitDesktopClipboardAllowFor):
 		reason, seq = desktopClipboardApprove, desktopClipboardPromptID(id, hitDesktopClipboardAllowFor)
+	case matchesDesktopClipboard(id, hitDesktopClipboardAllowSessionFor):
+		reason, seq, grantSession = desktopClipboardApprove, desktopClipboardPromptID(id, hitDesktopClipboardAllowSessionFor), true
+	case matchesDesktopClipboard(id, hitDesktopClipboardAllowHostFor):
+		reason, seq, grantHost = desktopClipboardApprove, desktopClipboardPromptID(id, hitDesktopClipboardAllowHostFor), true
 	case matchesDesktopClipboard(id, hitDesktopClipboardCancelFor):
 		refuse = true
 		seq = desktopClipboardPromptID(id, hitDesktopClipboardCancelFor)
@@ -210,12 +265,53 @@ func (state *State) clickDesktopClipboard(id gfx.ID) {
 		// the question that replaced it.
 		return
 	}
+	if grantSession {
+		state.grantDesktopClipboardSession(prompt)
+	}
+	if grantHost {
+		state.grantDesktopClipboardHost(prompt)
+	}
 	approve := prompt.approve
 	state.removeDesktopClipboardAt(0, reason)
 	if reason == desktopClipboardApprove && approve != nil {
 		approve()
 	}
 	state.showNextPrompt()
+}
+
+// grantDesktopClipboardSession remembers, for this connection only, that the
+// user allowed its clipboard transfers. Nothing is written to the host; the
+// grant goes away with the session or when sharing is turned off.
+func (state *State) grantDesktopClipboardSession(prompt *desktopClipboardPrompt) {
+	session, ok := state.sessionByIDPointer(prompt.sessionID)
+	if !ok || session.desk == nil {
+		return
+	}
+	session.desk.clipboardSessionAllowed = true
+	session.desk.declinedClip = ""
+	session.desk.declinedImage = imageDigest{}
+}
+
+// grantDesktopClipboardHost saves the user's standing grant on the host, so its
+// clipboard transfers no longer ask, now and after a restart. The connected
+// session sees the grant at once.
+func (state *State) grantDesktopClipboardHost(prompt *desktopClipboardPrompt) {
+	session, ok := state.sessionByIDPointer(prompt.sessionID)
+	if !ok || session.desk == nil {
+		return
+	}
+	session.desk.clipboardHostAllowed = true
+	session.desk.declinedClip = ""
+	session.desk.declinedImage = imageDigest{}
+	index := state.hostIndex(session.HostID)
+	if index < 0 || state.hosts[index].ClipboardAllow {
+		return
+	}
+	previous := state.hosts[index]
+	updated := previous
+	updated.ClipboardAllow = true
+	state.replaceHost(index, previous, updated)
+	state.save()
 }
 
 // desktopClipboardPromptID reads the question's ID out of one of its controls.
@@ -313,15 +409,20 @@ func (state *State) releaseRemoteFileState(view *desktopView) {
 	}
 }
 
-// declareDesktopClipboardDialog draws the question on screen. It offers only one
-// answer besides cancel: a standing grant would let later transfers cross
-// without being seen, which is what this dialog exists to prevent.
+// declareDesktopClipboardDialog draws the question on screen. Besides cancel it
+// offers one transfer, the rest of this session, or every transfer to this host:
+// a grant only comes from the user clicking it, and it can be withdrawn (the
+// session one by disconnecting or turning sharing off, the host one in the host
+// editor).
 func (state *State) declareDesktopClipboardDialog(c ui.C) {
 	prompt := state.currentDesktopClipboard()
 	if prompt == nil {
 		return
 	}
-	allow, cancel := hitDesktopClipboardAllowFor.At(int(prompt.id)), hitDesktopClipboardCancelFor.At(int(prompt.id))
+	allow := hitDesktopClipboardAllowFor.At(int(prompt.id))
+	allowSession := hitDesktopClipboardAllowSessionFor.At(int(prompt.id))
+	allowHost := hitDesktopClipboardAllowHostFor.At(int(prompt.id))
+	cancel := hitDesktopClipboardCancelFor.At(int(prompt.id))
 	messages, palette := state.messages, state.pal
 	viewport := dialogViewport(c)
 	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 560, prompt.description, 66) // the preview box
@@ -346,7 +447,9 @@ func (state *State) declareDesktopClipboardDialog(c ui.C) {
 	dialog.Footer(func() {
 		state.dialogActionFooter(c,
 			components.ButtonAction{ID: cancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
-			components.ButtonAction{ID: allow, Label: messages.ClipboardAllowOnce},
+			components.ButtonAction{ID: allow, Label: messages.ClipboardAllowOnce, Variant: components.ButtonOutline},
+			components.ButtonAction{ID: allowSession, Label: messages.ClipboardAllowSession, Variant: components.ButtonOutline},
+			components.ButtonAction{ID: allowHost, Label: messages.ClipboardAllowHost, Variant: components.ButtonOutline},
 		)
 	})
 }

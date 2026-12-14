@@ -46,7 +46,7 @@ The provenance job checks all three archives and creates [GitHub artifact attest
 For a future tagged build, set `tag` to the expected version and verify the manifest with GitHub CLI. Run the last command in a directory containing the full package set. For a single download, compare its SHA-256 with the matching line in the verified manifest.
 
 ```sh
-tag=v0.5.16
+tag=v0.5.14
 gh attestation verify SHA256SUMS --repo aimdotsh/pshell \
   --signer-workflow aimdotsh/pshell/.github/workflows/package.yml \
   --source-ref "refs/tags/$tag"
