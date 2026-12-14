@@ -57,3 +57,24 @@ func TestHostPrivacyRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestHostPrivacySecondaryTargetPreventsAppend(t *testing.T) {
+	s := targetTestWorld(t, quietModel{"ok"})
+	first, second := s.sessions[0].ID, s.sessions[1].ID
+	s.aiSetSelected([]uint32{first})
+	ask(s, "ordinary", agent.ModeAgent)
+	pumpUntil(t, s, "first response", func() bool { return s.ai.run == nil })
+	id := s.ai.conv
+	prev, err := s.ai.store.Messages(id)
+	if err != nil || len(prev) == 0 {
+		t.Fatal("missing baseline", err)
+	}
+	s.sessions[1].host.NoAIHistory = true
+	s.aiSetSelected([]uint32{first, second})
+	ask(s, "private", agent.ModeAgent)
+	pumpUntil(t, s, "second response", func() bool { return s.ai.run == nil })
+	rows, err := s.ai.store.Messages(id)
+	if err != nil || !s.ai.privateHistory || len(rows) != len(prev) {
+		t.Fatal("appended a private turn", err)
+	}
+}

@@ -97,3 +97,27 @@ func TestAICancelBeforePostSkipsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAICancelBeforeDispatchSkipsQueuedNote(t *testing.T) {
+	s := newTestState(t, freshOptions(t))
+	q := make(chan func(), 1)
+	s.SetPost(func(f func()) { q <- f })
+	defer s.SetPost(nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := (&aiBackend{state: s}).EditNote(ctx, tools.NoteEditArgs{Action: "create", Title: noteString("cancelled")})
+		done <- err
+	}()
+	fn := nextAIWindowCall(t, q)
+	cancel()
+	fn()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	db, err := s.loadNoteStore()
+	if err != nil || len(db.notes) != 0 || len(s.notes.list) != 0 {
+		t.Fatal("cancelled note was written", err)
+	}
+}
