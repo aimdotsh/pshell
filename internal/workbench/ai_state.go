@@ -282,6 +282,7 @@ func (state *State) closeAI() {
 	}
 	if state.ai.run != nil {
 		state.ai.run.cancel()
+		state.ai.run.backend.releaseDesktops()
 	}
 	state.cancelAIHistoryRead()
 	state.aiStopCLILogin()
@@ -1162,6 +1163,7 @@ func (state *State) aiCancelRun(run *aiRun) {
 	}
 	run.stats.phase = aiRunStopping
 	run.cancel()
+	run.backend.releaseDesktops()
 	if run.stopTimer != nil {
 		return // already stopping: one watchdog per run
 	}
@@ -1363,6 +1365,7 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 	if state.ai.run != run || run.savingHistory {
 		return
 	}
+	run.backend.releaseDesktops()
 	if run.stopTimer != nil {
 		run.stopTimer.Stop()
 	}
