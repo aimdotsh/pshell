@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="See what changed in pshell v0.5.14, including clipboard permissions, AI chat privacy, and SSH logs. Browse earlier releases and fixes.">
+  <meta name="description" content="See what changed in pshell v0.5.15, including the one-time code button in the hosts list. Browse earlier releases and fixes.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -103,8 +103,12 @@
       <aside aria-label="Version timeline navigation">
         <nav class="changelog-rail">
           <p class="rail-heading">Versions</p>
-          <a class="rail-link active" href="#v0.5.14">
-            <span class="rail-ver"><span>v0.5.14</span><span class="rail-badge">Latest</span></span>
+          <a class="rail-link active" href="#v0.5.15">
+            <span class="rail-ver"><span>v0.5.15</span><span class="rail-badge">Latest</span></span>
+            <span class="rail-date">2026-12-15</span>
+          </a>
+          <a class="rail-link" href="#v0.5.14">
+            <span class="rail-ver"><span>v0.5.14</span></span>
             <span class="rail-date">2026-12-14</span>
           </a>
           <a class="rail-link" href="#v0.5.13">
@@ -175,13 +179,40 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.14" aria-labelledby="v0514-title">
+        <section class="release-entry is-latest" id="v0.5.15" aria-labelledby="v0515-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0515-title">v0.5.15</h2>
+                <span class="release-tag tag-latest">Latest release</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-15">2026-12-15</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.15" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Read the current one-time code right in the hosts list, without opening the host editor.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Hosts list</span><strong>One-time code button in the list.</strong> Hosts with a saved one-time-code secret show a button in list and card views. Click it for the current six-digit code and seconds remaining; it refreshes each period and copies with one click. Hosts without a secret show no button and lose no space. The secret is never displayed or logged.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.15</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.15" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.14" aria-labelledby="v0514-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0514-title">v0.5.14</h2>
-                <span class="release-tag tag-latest">Latest release</span>
+                
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-14">2026-12-14</time>

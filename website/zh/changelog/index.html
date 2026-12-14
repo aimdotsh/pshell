@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell v0.5.14 正式版更新了远程桌面剪贴板授权、AI 对话隐私和 SSH 日志。查看历次版本的功能和修复记录。">
+  <meta name="description" content="pshell v0.5.15 正式版在主机列表加入一次性验证码按钮。查看历次版本的功能和修复记录。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -103,8 +103,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.14">
-            <span class="rail-ver"><span>v0.5.14</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.15">
+            <span class="rail-ver"><span>v0.5.15</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-15</span>
+          </a>
+          <a class="rail-link" href="#v0.5.14">
+            <span class="rail-ver"><span>v0.5.14</span></span>
             <span class="rail-date">2026-12-14</span>
           </a>
           <a class="rail-link" href="#v0.5.13">
@@ -175,13 +179,41 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.14" aria-labelledby="v0514-title">
+        <section class="release-entry is-latest" id="v0.5.15" aria-labelledby="v0515-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0515-title">v0.5.15</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-15">2026-12-15</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.15" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">在主机列表直接查看一次性验证码，两步登录不用再打开主机编辑框。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">主机列表</span><strong>列表里直接看一次性验证码。</strong> 配置了验证码密钥的主机行和卡片上会出现取码按钮，点击显示当前 6 位码和剩余秒数，跨周期自动刷新，可一键复制。没配置密钥的主机不显示按钮，也不占位置。密钥本身不展示、不进日志。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.15 安装包</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.15" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.15/docs/releases/0.5.15.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.14" aria-labelledby="v0514-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0514-title">v0.5.14</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-14">2026-12-14</time>
