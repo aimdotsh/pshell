@@ -103,7 +103,8 @@ type aiRun struct {
 	providerID string
 	// attachments are what the question in flight was sent with, to be saved
 	// with it.
-	attachments []aiAttachmentRef
+	attachments        []aiAttachmentRef
+	attachmentQuestion string // original user text, before any attachment was appended
 	// open is the item that streamed text is appended to, or -1.
 	open int
 	// text accumulates the open item's streamed text. A builder (rather than
@@ -221,7 +222,8 @@ type aiState struct {
 	lastRun    *aiRunStats
 	// pendingRun is the request-level state retained after an Ask leg requests
 	// Agent mode. The approval wait and either retry remain one timed request.
-	pendingRun *aiRunStats
+	pendingRun        *aiRunStats
+	pendingAttachment *llm.Message // private to a single Ask escalation, never stored
 	// rename is the conversation-rename dialog's state.
 	rename aiRenameDialog
 
@@ -744,7 +746,7 @@ func (state *State) aiApproveEscalation() {
 			break
 		}
 	}
-	if question == "" {
+	if question == "" && ai.pendingAttachment == nil {
 		ai.items = append(ai.items, aiItem{kind: aiNotice, text: state.messages.AIPanel.EscalationMissing})
 		state.aiFinishPendingRun(aiRunCompleted)
 		return
@@ -774,7 +776,7 @@ func (state *State) aiAnswerAfterDecline() {
 			break
 		}
 	}
-	if question == "" {
+	if question == "" && ai.pendingAttachment == nil {
 		ai.items = append(ai.items, aiItem{kind: aiNotice, text: state.messages.AIPanel.EscalationMissing})
 		state.aiFinishPendingRun(aiRunCompleted)
 		return
@@ -903,6 +905,7 @@ func (state *State) dropEscalationApprovals() {
 	clear(state.ai.approvals[len(kept):])
 	state.ai.approvals = kept
 	if removed {
+		state.ai.pendingAttachment = nil
 		state.aiFinishPendingRun(aiRunCompleted)
 	}
 }
@@ -927,7 +930,7 @@ func (state *State) aiSend() bool {
 	if skillCommand.local() {
 		return state.aiLocalSkillCommand(skillCommand)
 	}
-	if (question == "" && len(ai.attachments) == 0) || ai.attaching > 0 && !ai.retry {
+	if (question == "" && len(ai.attachments) == 0 && !(ai.retry && ai.pendingAttachment != nil)) || ai.attaching > 0 && !ai.retry {
 		return false
 	}
 	if ai.mode != agent.ModeAgent && slices.ContainsFunc(ai.attachments, func(attachment aiAttachment) bool { return attachment.upload }) {
@@ -1098,7 +1101,7 @@ func (state *State) aiSend() bool {
 	}
 	run := &aiRun{
 		stats: stats, usageBase: usageBase, cancel: cancel, open: -1, providerID: provider.ID,
-		target: target, extras: extras, references: references, targetKey: targetKey, attachments: refs,
+		target: target, extras: extras, references: references, targetKey: targetKey, attachments: refs, attachmentQuestion: question,
 		backend: backend, steerable: ai.mode == agent.ModeAgent && agent.Steerable(config.Provider),
 		scope: config.Gate.Scope,
 	}
@@ -1115,6 +1118,15 @@ func (state *State) aiSend() bool {
 		go state.aiWatchTarget(ctx, run, backend.defaultDone)
 	}
 	history := append([]llm.Message(nil), ai.history...)
+	if retry && ai.pendingAttachment != nil {
+		for i := len(history) - 1; i >= 0; i-- {
+			if history[i].Role == llm.RoleUser {
+				history[i] = *ai.pendingAttachment
+				break
+			}
+		}
+	}
+	ai.pendingAttachment = nil
 	if aiHasAttachments(history, sent) {
 		config.System += attachmentNote
 	}
@@ -1349,6 +1361,21 @@ func (state *State) aiFinished(run *aiRun, messages []llm.Message, err error) {
 		run.stopTimer.Stop()
 	}
 	run.stats.duration = max(state.now()-run.stats.startedAt, 0)
+	// Only the original question and attachment names belong to history.
+	// Keep the full input privately while Ask waits for its one possible retry.
+	if len(run.attachments) > 0 {
+		for i, m := range messages {
+			if m.Role != llm.RoleUser {
+				continue
+			}
+			if err == nil && slices.ContainsFunc(state.ai.approvals, func(a *aiApproval) bool { return a.escalation }) {
+				state.ai.pendingAttachment = &m
+			}
+			messages[i].Text = run.attachmentQuestion
+			messages[i].Images = nil
+			break
+		}
+	}
 	// Desktop approval applies to the recipient of this run. Retain only the
 	// text of tool results before they join history or the save starts.
 	for index := range messages {
@@ -1486,6 +1513,7 @@ func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, e
 				// references; interjections that followed it do not.
 				asked = true
 				metadata.Attachments = attachments
+				metadata.AttachmentContextOmitted = len(attachments) > 0
 				metadata.NoteReferences = append([]aiNoteReference(nil), ai.requestNoteReferences...)
 				metadata.Skill = &ai.requestSkill.name
 			}
@@ -1534,9 +1562,10 @@ type storedTools struct {
 	CallTargets map[string]string `json:"call_targets,omitempty"`
 	// Attachments are the names of what a question was sent with. The files are
 	// not kept: a saved conversation shows them but the model no longer sees them.
-	Attachments []aiAttachmentRef `json:"attachments,omitempty"`
-	Calls       []llm.ToolCall    `json:"calls,omitempty"`
-	CallID      string            `json:"call_id,omitempty"`
+	Attachments              []aiAttachmentRef `json:"attachments,omitempty"`
+	AttachmentContextOmitted bool              `json:"attachment_context_omitted,omitempty"`
+	Calls                    []llm.ToolCall    `json:"calls,omitempty"`
+	CallID                   string            `json:"call_id,omitempty"`
 }
 
 func toStored(message llm.Message) store.StoredMessage {
@@ -1571,6 +1600,7 @@ func (state *State) aiNewConversation() {
 	ai.lastUsage, ai.totalUsage = llm.Usage{}, llm.Usage{}
 	ai.lastRun = nil
 	ai.pendingRun = nil
+	ai.pendingAttachment = nil
 	state.aiPanelResetMessages()
 	ai.panel.clearAITextSelection()
 }
@@ -1611,6 +1641,7 @@ func (state *State) aiShowConversation(id int64, stored []aiSavedMessage) {
 	ai.lastUsage, ai.totalUsage = llm.Usage{}, llm.Usage{}
 	ai.lastRun = nil
 	ai.pendingRun = nil
+	ai.pendingAttachment = nil
 	state.aiPanelResetMessages()
 	ai.panel.clearAITextSelection()
 	for _, row := range stored {
