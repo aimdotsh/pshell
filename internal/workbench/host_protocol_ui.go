@@ -28,6 +28,7 @@ var hostProtocolUiHits = tree.Feature("host-protocol-ui")
 var (
 	hitDialogViaSSH               = tree.ID(hostProtocolUiHits, "dialog-via-ssh")
 	hitDialogClipboard            = tree.ID(hostProtocolUiHits, "dialog-clipboard")
+	hitDialogClipboardAllow       = tree.ID(hostProtocolUiHits, "dialog-clipboard-allow")
 	hitDialogConsole              = tree.ID(hostProtocolUiHits, "dialog-console")
 	hitDialogRemoteAudio          = tree.ID(hostProtocolUiHits, "dialog-remote-audio")
 	hitDialogStandardSecurity     = tree.ID(hostProtocolUiHits, "dialog-standard-security")
@@ -598,6 +599,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		}
 	case id == hitDialogClipboard:
 		editor.clipboard = !editor.clipboard
+	case id == hitDialogClipboardAllow:
+		editor.allowClipboardHost = !editor.allowClipboardHost
 	case id == hitDialogChromeless:
 		editor.chromeless = !editor.chromeless
 	case id == hitDialogConsole:
@@ -1167,6 +1170,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 			state.declareDialogCheck(c, hitDialogViaSSH, viaLabel, editor.viaSSH, 4, 0)
 		}
 		state.declareDialogCheck(c, hitDialogClipboard, m.ShareClipboard, editor.clipboard, 12, 0)
+		state.declareDialogCheck(c, hitDialogClipboardAllow, m.AllowClipboardHost, editor.allowClipboardHost, 12, 0)
 		state.declareDialogCheck(c, hitDialogChromeless, m.HideBars, editor.chromeless, 12, 0)
 		if editor.protocol == protocolRDP {
 			state.declareDialogCheck(c, hitDialogConsole, m.ConsoleSession, editor.console, 12, 0)

@@ -168,6 +168,9 @@ type hostEditor struct {
 	// old server needs.
 	viaSSH, clipboard, console, noAudio, standardSecurity, legacyTLS, chromeless bool
 	allowTLSOnly                                                                 bool
+	// allowClipboardHost is the host's standing grant for clipboard transfers,
+	// shown so it can be seen and withdrawn without opening a session.
+	allowClipboardHost bool
 	// colorDepth, desktopEncoding and effects are a desktop host's quality
 	// choices: the bits per pixel (zero is 32), the VNC encoding listed first,
 	// and the visual effects an RDP server may render.
@@ -475,6 +478,7 @@ func (editor *hostEditor) load(host Host) {
 	}
 	editor.terminal = host.Terminal
 	editor.viaSSH, editor.clipboard, editor.chromeless = host.ViaSSH, host.Clipboard, host.Chromeless
+	editor.allowClipboardHost = host.ClipboardAllow
 	editor.console = host.Protocol == protocolRDP && host.Console
 	editor.noAudio = host.Protocol == protocolRDP && host.NoAudio
 	editor.standardSecurity = host.Protocol == protocolRDP && host.StandardSecurity
@@ -549,6 +553,7 @@ func (editor *hostEditor) host(id uint32) Host {
 	}
 	if editor.protocol == protocolVNC || editor.protocol == protocolRDP {
 		host.ViaSSH, host.Clipboard, host.Chromeless = editor.viaSSH, editor.clipboard, editor.chromeless
+		host.ClipboardAllow = editor.allowClipboardHost
 		host.DisplayLevels = editor.displayLevels
 	}
 	if editor.protocol == protocolRDP {
@@ -661,6 +666,7 @@ func (editor *hostEditor) reset() {
 	editor.protocol, editor.terminal, editor.flow = protocolSSH, terminalSSH, serial.FlowNone
 	editor.backspace = backspaceDEL
 	editor.viaSSH, editor.clipboard, editor.console, editor.noAudio, editor.standardSecurity, editor.legacyTLS, editor.chromeless = false, false, false, false, false, false, false
+	editor.allowClipboardHost = false
 	editor.allowTLSOnly = false
 	editor.colorDepth, editor.desktopEncoding, editor.displayLevels, editor.effects = 0, desktop.EncodingAuto, desktop.DisplayLevelsFull, desktop.DefaultEffects()
 }
@@ -760,6 +766,7 @@ func (editor *hostEditor) applyProtocol(previous hostProtocol) {
 	// Keep an explicit choice across desktop protocols. Other protocols do not share the clipboard.
 	if protocol != protocolRDP && protocol != protocolVNC {
 		editor.clipboard = false
+		editor.allowClipboardHost = false
 	}
 	if !editor.iconChosen {
 		if protocol == protocolSerial {

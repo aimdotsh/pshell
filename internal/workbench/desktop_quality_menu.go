@@ -41,6 +41,10 @@ func (state *State) setDesktopQuality(session *Session, change func(*Host)) {
 			// under the old setting is revoked, and what the remote was holding
 			// for this side is let go.
 			session.desk.clipboardVersion++
+			// A session's grant belongs to the sharing state it was given
+			// under: turning the switch off (or on again) revokes it, while the
+			// host's saved grant is unaffected.
+			session.desk.clipboardSessionAllowed = false
 			state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)
 			session.desk.clipboard = session.host.Clipboard
 			// A paste chord pressed for a supply of the old sharing state is
