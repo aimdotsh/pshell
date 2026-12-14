@@ -47,7 +47,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -87,7 +87,7 @@
             <span data-text="heroTitle">终端、文件和远程桌面</span><br>
             <span class="highlight" data-text="heroAccent">一个原生工作台</span>
           </h1>
-          <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。macOS 体验版的 AI 助手可在本机识别远程桌面文字。</p>
+          <p class="hero-description" data-text="heroDescription">在同一个窗口连接 SSH / Mosh 主机、用 SFTP 管理文件、配置端口转发，或打开 RDP / VNC 桌面。macOS 版的 AI 助手可在本机识别远程桌面文字。</p>
           <div class="hero-actions">
             <a class="button button-primary" id="smart-download-btn" href="/zh/download/" hreflang="zh-CN">
               <span data-text="getPshell">选择安装包</span>
@@ -97,7 +97,7 @@
           <ul class="hero-metrics" aria-label="核心架构指标" data-label="metricsLabel">
             <li><strong>0</strong> <span data-text="metricZeroCloud">云同步服务</span></li>
             <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">RDP 默认启用 NLA 和现代 TLS</span></li>
-            <li><strong>AI</strong> <span data-text="metricAI">macOS 体验版默认使用本地 OCR</span></li>
+            <li><strong>AI</strong> <span data-text="metricAI">macOS 版默认使用本地 OCR</span></li>
             <li><strong>macOS · Win · Linux</strong> <span data-text="metricPlatforms">x64 与 ARM64 全平台原生构建</span></li>
           </ul>
         </div>
@@ -403,7 +403,7 @@ Running  WinRM              Windows Remote Management</pre>
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">✦</div>
           <h3 data-text="f3Title">AI 桌面操控与本地 OCR</h3>
-          <p data-text="f3Desc">macOS 体验版优先在本机识别 RDP 和 VNC 桌面的文字。经授权后，模型收到文字和位置。遇到图标或需要看全屏时，可保留 OCR 并按需批准截图共享。远端免装组件。</p>
+          <p data-text="f3Desc">macOS 版优先在本机识别 RDP 和 VNC 桌面的文字。经授权后，模型收到文字和位置。遇到图标或需要看全屏时，可保留 OCR 并按需批准截图共享。远端免装组件。</p>
         </article>
 
         <article class="feature">
@@ -433,7 +433,7 @@ Running  WinRM              Windows Remote Management</pre>
         <div class="local-copy">
           <p class="section-label" data-text="localLabel">本地存储与访问授权</p>
           <h2 id="security-title" data-text="localTitle">主机配置、凭据和笔记保存在本机</h2>
-          <p data-text="localDescription">pshell 的设置保存在本机。连接远程主机和使用在线 AI 模型时会联网。macOS 体验版在本机识别远程桌面画面，识别结果经授权后发给所选模型。</p>
+          <p data-text="localDescription">pshell 的设置保存在本机。连接远程主机和使用在线 AI 模型时会联网。macOS 版在本机识别远程桌面画面，识别结果经授权后发给所选模型。</p>
           <ul class="security-checklist">
             <li data-text="secItem1"><strong>凭据加密</strong> · 密码和私钥口令使用 AES-256-GCM 加密。主密钥优先由系统钥匙串保护，回退到本地文件时会提示。</li>
             <li data-text="secItem2"><strong>加密备份</strong> · 导出使用 Argon2id 派生密钥，新备份口令至少 12 个字符。旧备份仍可用原口令恢复。</li>
@@ -455,12 +455,12 @@ Running  WinRM              Windows Remote Management</pre>
 
     <section class="section container" id="changelog" aria-labelledby="changelog-title">
       <div class="section-heading">
-        <h2 id="changelog-title" data-text="changelogTitle">v0.5.13 最新公开版</h2>
-        <p data-text="changelogSubtitle">SSH 连上后，可以从菜单开始或停止记录。还可以为每台主机指定日志目录和文件名。公开安装包为 v0.5.13。</p>
+        <h2 id="changelog-title" data-text="changelogTitle">v0.5.14 正式版</h2>
+        <p data-text="changelogSubtitle">远程桌面剪贴板可按次、会话或主机授权。敏感主机可以关闭 AI 历史和 SSH 文本日志，助手修改笔记前会请你确认。</p>
       </div>
       <div class="get-actions" id="download">
         <a class="button button-primary" href="/zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
-        <a class="button button-secondary" href="/zh/changelog/#v0.5.13" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
+        <a class="button button-secondary" href="/zh/changelog/#v0.5.14" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
         <a class="button button-secondary" href="/zh/docs/#desktop-ocr" hreflang="zh-CN" data-text="navDocs">文档</a>
       </div>
     </section>

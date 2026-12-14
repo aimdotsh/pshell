@@ -41,7 +41,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -91,12 +91,14 @@
             <li><a href="#files">SFTP file transfer</a></li>
             <li><a href="#network">Port forwarding</a></li>
             <li><a href="#desktop">RDP and VNC</a></li>
+            <li><a href="#clipboard">Clipboard permissions</a></li>
           </ul>
         </div>
         <div class="docs-toc-group">
           <p>AI and local data</p>
           <ul>
             <li><a href="#assistant">AI assistant and Skills</a></li>
+            <li><a href="#ai-privacy">Chat privacy and cleanup</a></li>
             <li><a href="#desktop-ocr">Local OCR for remote desktops</a></li>
             <li><a href="#profiles">Profiles and backups</a></li>
             <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -156,6 +158,9 @@
             <h3>Open the log directory</h3>
             <p>Select an SSH session and choose Open SSH Log Directory in the macOS File menu or the terminal context menu. If the save directory is empty, the current profile’s <code>ssh-logs</code> directory is used.</p>
             <p>On macOS, the default profile’s directory is <code>~/Library/Application Support/pshell/ssh-logs/</code>. You can open the default location from Session Logs → ⋯ → Open SSH Log Directory.</p>
+            <h3>Sensitive hosts and closing a session</h3>
+            <p>In the SSH host’s advanced session settings, select “Block manual and automatic SSH text logs”. Save and reconnect. Command history has a separate switch. App lock does not encrypt existing log files.</p>
+            <p>When closing a window, pshell waits for log writes to finish. If prompted after three seconds, keep waiting to preserve the final output. Closing immediately may lose the last few lines.</p>
           </section>
 
           <section id="files" aria-labelledby="files-title">
@@ -181,6 +186,9 @@
               <li>If the picture looks too bright, too dark, or washed out, adjust the display levels in the remote desktop.</li>
               <li>To copy and paste, enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
             </ul>
+            <h3 id="clipboard">Choose a clipboard permission</h3>
+            <p>By default, pshell asks before each automatic clipboard transfer when sharing is enabled. Choose “Allow once” for one transfer. “Allow for this session” expires on disconnect. “Allow for this host” survives a restart. Both longer permissions apply in both directions.</p>
+            <p>Turning off sharing in the toolbar or host editor stops sharing and cancels pending requests across that host’s tabs in the current window. Clear the saved permission beside the sharing switch in the host editor to be asked again when you re-enable sharing.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">Remote desktop notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC compatibility</a></p>
           </section>
 
@@ -194,11 +202,16 @@
             <h3>Resume tasks and search notes</h3>
             <p>From v0.5.08, reopening a past conversation restores the Skills that were selected. When resuming a task, the assistant can review the progress recorded last time and check the current connection state.</p>
             <p>From v0.5.10, you can ask the assistant to search notes with several space-separated keywords. Keywords may be spread across a note’s title, body, tags, or linked host information.</p>
+            <h3 id="ai-privacy">Chat privacy and attachment cleanup</h3>
+            <p>Edit an SSH, RDP, or VNC host, select “Keep AI chats with this host out of history”, save, and reconnect. Selecting or mentioning that connection keeps the current turn and later messages in memory until you switch chats or start a new one. Earlier history remains. The configured AI provider still receives requests. App lock does not encrypt chat history.</p>
+            <p>Text attachment contents stay with the current request. To review earlier inline data, open Settings → AI Assistant → Old text attachments. Preview the scope before confirming. Cleanup removes the first matching attachment heading and everything after it in that message, including appended context. It keeps the preceding question, filenames, and replies. Original files, backups, and provider records are unaffected.</p>
+            <h3>Review note edits and stop actions</h3>
+            <p>The built-in Agent asks before each note or folder change. Review the summary and any linked Markdown path before approving. Stopping a request cancels queued operations. Actions already sent to the remote host cannot be recalled.</p>
           </section>
 
           <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
             <h2 id="desktop-ocr-title">Local OCR for remote desktops</h2>
-            <p>This feature is for the built-in AI assistant in the macOS preview build. pshell recognizes RDP or VNC screens with macOS Vision; the remote host only needs its usual RDP or VNC service.</p>
+            <p>This feature is for the built-in AI assistant in the macOS app. pshell recognizes RDP or VNC screens with macOS Vision; the remote host only needs its usual RDP or VNC service.</p>
             <ol>
               <li>Open Settings → AI Assistant → Assistant Behavior and make sure Local OCR for Remote Desktops is on. It is on by default from v0.5.03.</li>
               <li>Select a connected RDP or VNC session and switch to Agent mode. Send a new request, for example “Read the text in the connection window”.</li>
@@ -227,7 +240,7 @@
               <dt>Skill not found or fails to load</dt>
               <dd>Use <code>/skills</code> to check the current profile. When importing by path, use a folder containing <code>SKILL.md</code> or an absolute file path.</dd>
               <dt>OCR switch missing, or new requests still show “Remote desktop screenshot”</dt>
-              <dd>The macOS preview build provides the OCR switch from v0.5.02. Turn it on under Assistant Behavior, then send a new request. For icons it cannot recognize, the assistant may still ask to share a screenshot.</dd>
+              <dd>The OCR switch is available on macOS from v0.5.02 onward. Turn it on under Assistant Behavior, then send a new request. For icons it cannot recognize, the assistant may still ask to share a screenshot.</dd>
             </dl>
             <p>When reporting a bug, include the pshell version, operating system, protocol used, steps to reproduce, and the error message with sensitive details removed.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">Report an issue</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>

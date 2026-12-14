@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Browse pshell public release and local preview changelog entries, including SSH session logs, AI note search, and macOS local OCR.">
+  <meta name="description" content="See what changed in pshell v0.5.14, including clipboard permissions, AI chat privacy, and SSH logs. Browse earlier releases and fixes.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -79,8 +79,8 @@
         <p>Features, performance improvements, and fixes in pshell public releases and local preview builds.</p>
       </div>
       <ul class="changelog-stats" aria-label="Version statistics">
-        <li><strong>v0.5.13</strong> current public download</li>
-        <li><strong>v0.5.01</strong> earlier public release</li>
+        <li><strong>v0.5.14</strong> latest release</li>
+        <li><strong>v0.5.13</strong> previous version</li>
       </ul>
     </div>
 
@@ -103,8 +103,12 @@
       <aside aria-label="Version timeline navigation">
         <nav class="changelog-rail">
           <p class="rail-heading">Versions</p>
-          <a class="rail-link active" href="#v0.5.13">
-            <span class="rail-ver"><span>v0.5.13</span><span class="rail-badge">Public download</span></span>
+          <a class="rail-link active" href="#v0.5.14">
+            <span class="rail-ver"><span>v0.5.14</span><span class="rail-badge">Latest</span></span>
+            <span class="rail-date">2026-12-14</span>
+          </a>
+          <a class="rail-link" href="#v0.5.13">
+            <span class="rail-ver"><span>v0.5.13</span></span>
             <span class="rail-date">2026-12-12</span>
           </a>
           <a class="rail-link" href="#v0.5.12">
@@ -171,13 +175,63 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.13" aria-labelledby="v0513-title">
+        <section class="release-entry is-latest" id="v0.5.14" aria-labelledby="v0514-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0514-title">v0.5.14</h2>
+                <span class="release-tag tag-latest">Latest release</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-14">2026-12-14</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.14" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">Control local history per host and choose how long clipboard permissions last on remote desktops.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP / VNC</span><strong>Choose how long to share the clipboard.</strong> Allow one automatic transfer, the current session, or the host. A session grant ends on disconnect. Revoke a saved grant in the host editor.</li>
+                <li class="change-item"><span class="change-scope">App icon</span><strong>A larger p and terminal prompt.</strong> The app and website now share a simplified mark that is easier to spot on the taskbar and in browser tabs.</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">Security and privacy</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Host settings</span><strong>Choose what to save for each host.</strong> Exclude AI conversations involving an SSH, RDP, or VNC host from history. SSH hosts can also block automatic and manual text logs. Save and reconnect.</li>
+                <li class="change-item"><span class="change-scope">AI assistant</span><strong>Review each note edit.</strong> Before changing notes or folders, the built-in Agent shows the proposed edit and any linked file path. Stopping a request cancels queued actions. It cannot recall actions already sent.</li>
+                <li class="change-item"><span class="change-scope">Attachments</span><strong>Keep attached text out of chat history.</strong> Reopened chats no longer resend old attachment bodies. Review and remove old inline content under Settings → AI Assistant → Old text attachments.</li>
+              </ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">Performance</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">Note search</span><strong>Search notes in the background.</strong> Each query reads the library once. Keep editing during searches and retain your local draft if another edit conflicts.</li>
+                <li class="change-item"><span class="change-scope">Remote desktop</span><strong>Pause hidden desktops.</strong> Hidden RDP and VNC sessions pause again when the last AI request using them ends or is cancelled.</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Fixes</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH logs</span><strong>Finish writing logs on exit.</strong> The window stays responsive while logs flush. After three seconds, keep waiting or close immediately at the risk of losing the last lines.</li>
+                <li class="change-item"><span class="change-scope">Sessions</span><strong>Save chats with long connection names.</strong> With several long connection names selected, new chats now save correctly. Shorter list labels preserve the full connection names in message details.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.14 packages</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.14" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.14/docs/releases/0.5.14.md" hreflang="en">English release notes</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.13" aria-labelledby="v0513-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0513-title">v0.5.13</h2>
-                <span class="release-tag tag-latest">Latest public release</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-12">2026-12-12</time>
@@ -206,7 +260,6 @@
               </ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.13 packages</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.13" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.13/docs/releases/0.5.13.md" hreflang="en">English release notes</a>
             </footer>

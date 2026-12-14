@@ -41,7 +41,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -91,12 +91,14 @@
             <li><a href="#files">SFTP 文件传输</a></li>
             <li><a href="#network">端口转发</a></li>
             <li><a href="#desktop">RDP 与 VNC</a></li>
+            <li><a href="#clipboard">剪贴板授权</a></li>
           </ul>
         </div>
         <div class="docs-toc-group">
           <p>AI 与本地数据</p>
           <ul>
             <li><a href="#assistant">AI 助手与 Skill</a></li>
+            <li><a href="#ai-privacy">对话隐私与附件清理</a></li>
             <li><a href="#desktop-ocr">远程桌面本地 OCR</a></li>
             <li><a href="#profiles">配置文件与备份</a></li>
             <li><a href="#troubleshooting">常见问题</a></li>
@@ -156,6 +158,9 @@
             <h3>打开日志目录</h3>
             <p>选中 SSH 会话，在 macOS 的“文件”菜单或终端右键菜单里选择“打开 SSH 日志目录”。保存目录留空时，使用当前配置文件的 <code>ssh-logs</code> 目录。</p>
             <p>在 macOS 上，默认配置的目录是 <code>~/Library/Application Support/pshell/ssh-logs/</code>。可从“会话日志 → ⋯ → 打开 SSH 日志目录”打开默认位置。</p>
+            <h3>敏感主机与退出时的日志</h3>
+            <p>在 SSH 主机的“高级 → 会话”中勾选“禁止手动和自动记录 SSH 文本日志”，保存后重新连接。命令历史有独立开关。应用锁不会加密已有的文本日志。</p>
+            <p>关闭窗口时，pshell 会等待日志写完。超过 3 秒仍未完成时，选择继续等待可保留末尾输出。立即关闭可能丢失最后几行。</p>
           </section>
 
           <section id="files" aria-labelledby="files-title">
@@ -181,6 +186,9 @@
               <li>画面过亮、过暗或偏灰时，可以在远程桌面中调整显示色阶。</li>
               <li>需要复制和粘贴时，可在主机配置里开启剪贴板共享。可用方向和内容取决于远端策略。</li>
             </ul>
+            <h3 id="clipboard">选择剪贴板授权范围</h3>
+            <p>开启共享后，自动传输默认逐次确认。只想传这一次就选单次允许。“本会话允许”在断开连接后失效。“本主机允许”会保存到主机配置，重启后仍有效。后两项都同时适用于发送和接收。</p>
+            <p>在工具栏或主机编辑器中关闭共享，会停止当前窗口内这台主机所有标签的共享，并取消待确认的传输。要让下次开启时重新询问，请在编辑主机时一并取消剪贴板旁的长期授权。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">远程桌面说明</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC 兼容说明</a></p>
           </section>
 
@@ -194,11 +202,16 @@
             <h3>继续任务和查找笔记</h3>
             <p>从 v0.5.08 开始，重新打开历史对话会恢复已选用的 Skill。继续任务时，助手可以查阅上次记录的进度，并检查当前连接状态。</p>
             <p>从 v0.5.10 开始，可请助手用空格分隔的多个关键词查笔记。关键词可以分布在同一篇笔记的标题、正文、标签或关联主机信息中。</p>
+            <h3 id="ai-privacy">对话隐私与附件清理</h3>
+            <p>编辑 SSH、RDP 或 VNC 主机，勾选“不保存涉及此连接的 AI 对话”，保存并重新连接。选中或提及该连接后，本轮及后续消息只保留在内存中，直到切换或新建对话。此前保存的消息仍在。请求仍会发送给所选模型，应用锁不会加密对话历史。</p>
+            <p>文本附件正文只用于当前请求。要清理早期版本保存在本机的正文，到“设置 → AI 助手 → 旧版文本附件”预览影响范围。确认后会移除匹配的首个附件标题及后续内容，包括附加上下文。标题前的问题、文件名和回答会保留，原文件、备份和模型服务商的记录不受影响。</p>
+            <h3>确认笔记修改与停止操作</h3>
+            <p>内置 Agent 修改笔记或文件夹前会逐次请求确认。检查变更摘要和关联的 Markdown 文件路径后再批准。停止请求可取消排队中的操作，已经发往远端的操作无法撤回。</p>
           </section>
 
           <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
             <h2 id="desktop-ocr-title">远程桌面本地 OCR</h2>
-            <p>这项功能适用于 macOS 体验版的内置 AI 助手。pshell 用 macOS Vision 识别 RDP 或 VNC 画面。远程主机使用原有的 RDP 或 VNC 服务即可。</p>
+            <p>这项功能适用于 macOS 版的内置 AI 助手。pshell 用 macOS Vision 识别 RDP 或 VNC 画面。远程主机使用原有的 RDP 或 VNC 服务即可。</p>
             <ol>
               <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启。v0.5.03 起默认开启。</li>
               <li>选中已连接的 RDP 或 VNC 会话，切到 Agent 模式。发一条新请求，例如“查看连接窗口的文字”。</li>
@@ -227,7 +240,7 @@
               <dt>Skill 找不到或加载失败</dt>
               <dd>用 <code>/skills</code> 检查当前配置文件。按路径导入时，使用包含 <code>SKILL.md</code> 的文件夹或绝对文件路径。</dd>
               <dt>找不到 OCR 开关，或新请求仍显示“远程桌面截屏”</dt>
-              <dd>macOS 体验版从 v0.5.02 起提供 OCR 开关。在“助手行为”中开启后，发一条新请求。遇到无法识别的图标时，助手仍可请求分享截图。</dd>
+              <dd>macOS 版从 v0.5.02 起提供 OCR 开关。在“助手行为”中开启后，发一条新请求。遇到无法识别的图标时，助手仍可请求分享截图。</dd>
             </dl>
             <p>提交故障报告时，请附上 pshell 版本、操作系统、使用的协议、复现步骤和脱敏后的错误信息。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">报告问题</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>

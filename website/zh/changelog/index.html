@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="查看 pshell 公开版本和本地体验版的更新记录，包括 SSH 会话日志、AI 笔记搜索和 macOS 本地 OCR。">
+  <meta name="description" content="pshell v0.5.14 正式版更新了远程桌面剪贴板授权、AI 对话隐私和 SSH 日志。查看历次版本的功能和修复记录。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.13" data-text="releasePill">v0.5.13</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -79,8 +79,8 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.13</strong>当前公开下载</li>
-        <li><strong>v0.5.01</strong>历史公开版本</li>
+        <li><strong>v0.5.14</strong>最新正式版</li>
+        <li><strong>v0.5.13</strong>上一版本</li>
       </ul>
     </div>
 
@@ -103,8 +103,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.13">
-            <span class="rail-ver"><span>v0.5.13</span><span class="rail-badge">公开下载</span></span>
+          <a class="rail-link active" href="#v0.5.14">
+            <span class="rail-ver"><span>v0.5.14</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-14</span>
+          </a>
+          <a class="rail-link" href="#v0.5.13">
+            <span class="rail-ver"><span>v0.5.13</span></span>
             <span class="rail-date">2026-12-12</span>
           </a>
           <a class="rail-link" href="#v0.5.12">
@@ -171,13 +175,63 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.13" aria-labelledby="v0513-title">
+        <section class="release-entry is-latest" id="v0.5.14" aria-labelledby="v0514-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0514-title">v0.5.14</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-14">2026-12-14</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.14" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">为每台主机决定哪些记录留在本机，为每次远程桌面连接选择剪贴板授权范围。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP / VNC</span><strong>选择剪贴板授权范围。</strong> 自动传输时可选单次、本会话或本主机允许。会话授权在断开时失效，主机授权可在编辑主机时撤销。</li>
+                <li class="change-item"><span class="change-scope">应用图标</span><strong>放大 p 和终端提示符。</strong> 应用和官网图标采用同一图案，在任务栏和浏览器标签上更容易辨认。</li>
+              </ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">主机设置</span><strong>按主机关闭记录。</strong> SSH、RDP 和 VNC 主机可关闭相关 AI 对话历史。SSH 还可禁用手动和自动文本日志。保存后重新连接。</li>
+                <li class="change-item"><span class="change-scope">AI 助手</span><strong>写入笔记前逐次确认。</strong> 内置 Agent 修改笔记或文件夹前会展示变更摘要和关联文件路径。停止请求会取消仍在排队的操作，已发往远端的操作无法撤回。</li>
+                <li class="change-item"><span class="change-scope">文本附件</span><strong>附件正文只用于当前请求。</strong> 继续对话时不会自动重发旧附件正文。可在“设置 → AI 助手 → 旧版文本附件”中预览并清理历史记录中的附件内容。</li>
+              </ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">体验与性能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">笔记搜索</span><strong>在后台查询笔记。</strong> 一次查询只读取一次笔记库。搜索期间仍可编辑，遇到版本冲突时保留本地草稿。</li>
+                <li class="change-item"><span class="change-scope">远程桌面</span><strong>减少后台刷新。</strong> 最后一个使用隐藏桌面的 AI 请求结束或取消后，RDP 和 VNC 会恢复暂停刷新。</li>
+              </ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">SSH 日志</span><strong>退出时等待日志写完。</strong> 关闭窗口时界面仍可响应。若写入超过 3 秒，可以继续等待，或选择立即关闭并放弃尚未写完的部分。</li>
+                <li class="change-item"><span class="change-scope">会话</span><strong>修复长名称导致的保存失败。</strong> 同时选择多个长名称连接时，新对话可以正常保存。列表缩短显示名称，消息保留完整连接信息。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.14 安装包</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.14" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.14/docs/releases/0.5.14.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.13" aria-labelledby="v0513-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0513-title">v0.5.13</h2>
-                <span class="release-tag tag-latest">最新公开版本</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-12">2026-12-12</time>
@@ -206,7 +260,6 @@
               </ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.13 安装包</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.13" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.13/docs/releases/0.5.13.md" hreflang="en">英文版本说明</a>
             </footer>
