@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"pshell/internal/ai/store"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
@@ -186,6 +188,39 @@ func (state *State) aiCallHandleLabel(handle string, run *aiRun) (string, bool) 
 		}
 	}
 	return "", false
+}
+
+// aiHistoryLabel limits only the conversation list label. Per-message
+// metadata retains every target, including those omitted from this summary.
+func aiHistoryLabel(target gate.SessionInfo, extras []gate.SessionInfo) string {
+	label := target.Title
+	for i, extra := range extras {
+		next := label + ", " + extra.Title
+		if len(next)+len(aiRemainingTargets(len(extras)-i-1)) > store.MaxTitleBytes {
+			suffix := aiRemainingTargets(len(extras) - i)
+			return aiLabelPrefix(label, store.MaxTitleBytes-len(suffix)) + suffix
+		}
+		label = next
+	}
+	return aiLabelPrefix(label, store.MaxTitleBytes)
+}
+
+func aiRemainingTargets(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" +%d", n)
+}
+
+func aiLabelPrefix(label string, limit int) string {
+	if len(label) <= limit {
+		return label
+	}
+	end := limit - len("…")
+	for end > 0 && !utf8.RuneStart(label[end]) {
+		end--
+	}
+	return label[:end] + "…"
 }
 
 // aiConversationTargetLabel names the connections a question was about: the

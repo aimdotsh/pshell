@@ -1486,10 +1486,7 @@ func (state *State) aiPersist(messages []llm.Message, target gate.SessionInfo, e
 		if r := []rune(title); len(r) > 40 {
 			title = string(r[:40])
 		}
-		label = target.Title
-		for _, extra := range extras {
-			label += ", " + extra.Title
-		}
+		label = aiHistoryLabel(target, extras)
 	}
 	batch := make([]store.StoredMessage, 0, len(messages))
 	asked := false
