@@ -27,7 +27,7 @@ verify_app() {
 	test -s "$app/Contents/_CodeSignature/CodeResources"
 	test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" = io.github.aimdotsh.pshell
 	test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = "$version"
-	lipo -verify_arch "$cpu" "$app/Contents/MacOS/pshell"
+	lipo "$app/Contents/MacOS/pshell" -verify_arch "$cpu"
 	if [ "$notarize" = 1 ]; then
 		xcrun stapler validate "$app"
 		spctl --assess --type execute --verbose=2 "$app"
