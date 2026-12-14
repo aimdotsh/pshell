@@ -74,7 +74,8 @@ type desktopView struct {
 	// sent) until the escape chord takes it again.
 	released         bool
 	ended            bool
-	active           bool
+	active           bool      // visible in the window, independently of AI access
+	aiUsers          int       // requests currently consuming remote pictures
 	pointer          gfx.Point // the pointer in page coordinates, last seen over the picture
 	buttons          desktop.Buttons
 	remoteX, remoteY int
@@ -659,7 +660,9 @@ func (state *State) pumpDesktop(session *Session) {
 	view.present()
 	if visible := state.desktopVisible(session); visible != view.active {
 		view.active = visible
-		view.session.SetActive(visible)
+		if view.aiUsers == 0 {
+			view.session.SetActive(visible)
+		}
 		if !visible {
 			view.releaseInput()
 		}

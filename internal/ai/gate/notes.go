@@ -5,6 +5,8 @@ package gate
 import (
 	"context"
 	"encoding/json"
+
+	"pshell/internal/ai/risk"
 	"pshell/internal/ai/tools"
 )
 
@@ -23,8 +25,6 @@ func (g Gate) runNotesTool(ctx context.Context, name string, raw json.RawMessage
 	if name == tools.NameNoteEdit && g.NotesWriteFullAccess && g.Mode != ModeAllowAll {
 		return Result{Text: "note_edit requires full access", IsError: true, Denied: true}
 	}
-	// Local note edits use explicit user intent in the agent instructions, not
-	// the terminal risk classifier or remote-file approval policy.
 	var value string
 	var err error
 	if name == tools.NameNoteQuery {
@@ -37,6 +37,20 @@ func (g Gate) runNotesTool(ctx context.Context, name string, raw json.RawMessage
 		a, e := tools.DecodeNoteEdit(raw)
 		if e != nil {
 			return notesFailure("validation_error", e)
+		}
+		// A write can update a linked file. Terminal auto-approval never
+		// grants note access. External full-access servers opt in separately.
+		if !g.NotesWriteFullAccess {
+			if g.Approver == nil || ctx.Err() != nil {
+				return Result{Text: "note edit requires approval", IsError: true, Denied: true}
+			}
+			approved, _, approveErr := g.Approver(ctx, Request{
+				Tool: name, Kind: tools.NoteWrite, NoteEdit: &a, Summary: "Local note change: " + a.Action,
+				Assessment: risk.Assessment{Level: risk.High},
+			})
+			if approveErr != nil || !approved || ctx.Err() != nil {
+				return Result{Text: "note edit was not approved", IsError: true, Denied: true}
+			}
 		}
 		value, err = b.EditNote(ctx, a)
 	}

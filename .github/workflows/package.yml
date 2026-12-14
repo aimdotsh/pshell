@@ -13,7 +13,7 @@ jobs:
   package:
     name: Package ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -63,14 +63,34 @@ jobs:
         if: matrix.platform == 'windows'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nsis
+          sudo apt-get install -y --no-install-recommends nsis osslsigncode
           makensis -VERSION
       - name: Build and verify packages
         env:
           PACKAGE_PLATFORM: ${{ matrix.platform }}
+          SIGN_MAC: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' }}
+          SIGN_WINDOWS: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'windows' && vars.PSHELL_SIGN_WINDOWS == 'true' }}
+          APPLE_CERTIFICATE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'mac' && vars.PSHELL_SIGN_MACOS == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          WINDOWS_CERTIFICATE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'windows' && vars.PSHELL_SIGN_WINDOWS == 'true' && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'windows' && vars.PSHELL_SIGN_WINDOWS == 'true' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          WINDOWS_TIMESTAMP_URL: ${{ github.event_name == 'push' && github.ref_type == 'tag' && matrix.platform == 'windows' && vars.PSHELL_SIGN_WINDOWS == 'true' && secrets.WINDOWS_TIMESTAMP_URL || '' }}
         run: |
+          signing=(--no-sign)
+          if [[ $SIGN_MAC == true ]]; then
+            : "${APPLE_CERTIFICATE:?missing Apple certificate}" "${APPLE_CERTIFICATE_PASSWORD:?missing certificate password}"
+            : "${APPLE_ID:?missing Apple ID}" "${APPLE_PASSWORD:?missing app-specific password}" "${APPLE_TEAM_ID:?missing team}"
+            signing=()
+          elif [[ $SIGN_WINDOWS == true ]]; then
+            : "${WINDOWS_CERTIFICATE:?missing Windows certificate}" "${WINDOWS_CERTIFICATE_PASSWORD:?missing certificate password}"
+            : "${WINDOWS_TIMESTAMP_URL:?missing timestamp service}"
+            signing=()
+          fi
           bash tools/release.sh --ref "$GITHUB_SHA" --viva-dir ../viva \
-            --platforms "$PACKAGE_PLATFORM" --out build/actions-packages --no-sign
+            --platforms "$PACKAGE_PLATFORM" --out build/actions-packages "${signing[@]}"
       - name: Upload packages and checksums
         uses: actions/upload-artifact@v7
         with:
@@ -78,3 +98,44 @@ jobs:
           path: pshell/build/actions-packages/
           if-no-files-found: error
           compression-level: 0
+
+  provenance:
+    name: Attest tagged packages and combined checksums
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pshell-*
+          path: incoming
+      - name: Recheck all three platform archives
+        run: |
+          export LC_ALL=C
+          version="${GITHUB_REF_NAME#v}"
+          mkdir verified
+          for platform in mac linux windows; do
+            dir="incoming/pshell-$version-$platform"
+            bash tools/release.sh --check-dir "$dir" --version "$version" --platforms "$platform"
+            cp "$dir"/pshell* verified/
+            cat "$dir/SHA256SUMS" >> combined
+          done
+          sort -k2 combined > verified/SHA256SUMS
+          bash tools/release.sh --check-dir verified --version "$version"
+      - uses: actions/attest@v4
+        with:
+          subject-path: verified/*
+          create-storage-record: false
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-checksums-${{ github.ref_name }}
+          path: verified/SHA256SUMS
+          if-no-files-found: error

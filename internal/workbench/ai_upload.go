@@ -63,6 +63,9 @@ func (backend *aiBackend) UploadSelected(ctx context.Context, args tools.Selecte
 	if err != nil {
 		return gate.Transfer{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return gate.Transfer{}, err
+	}
 	policy := sftpclient.ExistingFail
 	switch args.Existing {
 	case "replace":

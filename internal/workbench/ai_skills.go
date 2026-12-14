@@ -105,7 +105,7 @@ func (state *State) aiSkillInfo(message string) {
 
 func (state *State) aiSelectSkill(name string) bool {
 	ai := &state.ai
-	if ai.skillName != name && ai.conv != 0 && ai.settings.keepHistory && ai.store != nil {
+	if ai.skillName != name && ai.conv != 0 && ai.savesHistory() {
 		if err := ai.store.SetConversationSkill(ai.conv, name); err != nil {
 			ai.notice = fmt.Sprintf(state.messages.AIPanel.HistorySaveFailedFmt, err)
 			return false

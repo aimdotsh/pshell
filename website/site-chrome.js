@@ -1,26 +1,26 @@
 (() => {
   const english = {
-    skip: "Skip to content",
-    navLabel: "Site navigation",
-    navWorkbench: "Workbench",
-    navFeatures: "Capabilities",
-    navSecurity: "Security & Local",
-    navDocs: "Docs",
-    navChangelog: "Changelog",
-    navGet: "Download",
-    accentPickerLabel: "Choose brand icon color",
-    swatchMint: "Mint",
-    swatchBlue: "Classic Blue",
-    swatchRed: "China Red",
-    swatchViolet: "Violet",
-    swatchOrange: "Warm Orange",
-    swatchGraphite: "Graphite",
-    themeToggleLabel: "Dark theme",
-    footerDescription: "Open-source remote access workbench built with Viva.",
-    projectLinks: "Project links",
-    releasesNav: "Releases",
-    issues: "Issues",
-    noticeLink: "Notices"
+    "skip": "Skip to content",
+    "navLabel": "Site navigation",
+    "navWorkbench": "Workbench",
+    "navFeatures": "Capabilities",
+    "navSecurity": "Security & Local",
+    "navDocs": "Docs",
+    "navChangelog": "Changelog",
+    "navGet": "Download",
+    "accentPickerLabel": "Choose brand icon color",
+    "swatchMint": "Mint",
+    "swatchBlue": "Classic Blue",
+    "swatchRed": "China Red",
+    "swatchViolet": "Violet",
+    "swatchOrange": "Warm Orange",
+    "swatchGraphite": "Graphite",
+    "themeToggleLabel": "Dark theme",
+    "footerDescription": "Open-source remote access workbench built with Viva.",
+    "projectLinks": "Project links",
+    "releasesNav": "Releases",
+    "issues": "Issues",
+    "noticeLink": "Notices"
   };
 
   const root = document.documentElement;
@@ -35,7 +35,6 @@
   const localizedLabels = [...header.querySelectorAll("[data-label]"), ...footer.querySelectorAll("[data-label]")];
   const chineseText = localizedText.map(node => node.textContent);
   const chineseLabels = localizedLabels.map(node => node.getAttribute("aria-label"));
-  const resourcePage = document.querySelector(".resource-page");
 
   function readPreference(name) {
     try { return window.localStorage.getItem(name); } catch { return null; }
@@ -69,11 +68,7 @@
     rewriteLocalizedLinks(isEn);
     languageButton.textContent = isEn ? "中文" : "EN";
     languageButton.lang = isEn ? "zh-CN" : "en";
-    if (resourcePage) {
-      languageButton.setAttribute("aria-label", isEn ? "中文 · 导航切换到简体中文" : "EN · Switch navigation to English");
-    } else {
-      languageButton.setAttribute("aria-label", isEn ? "中文 · 切换到简体中文" : "EN · Switch to English");
-    }
+    languageButton.setAttribute("aria-label", isEn ? "中文 · 切换到简体中文" : "EN · Switch to English");
     document.dispatchEvent(new Event("pshell-language-change"));
   }
 
@@ -105,8 +100,8 @@
     const savedLanguage = readPreference("pshell-language");
     const pathLanguage = window.location.pathname.startsWith("/en/") ? "en"
       : window.location.pathname.startsWith("/zh/") ? "zh" : null;
-    applyLanguage(requestedLanguage === "en" || requestedLanguage === "zh" ? requestedLanguage
-      : savedLanguage === "en" || savedLanguage === "zh" ? savedLanguage : pathLanguage);
+    applyLanguage(pathLanguage ?? (requestedLanguage === "en" || requestedLanguage === "zh" ? requestedLanguage
+      : savedLanguage === "en" || savedLanguage === "zh" ? savedLanguage : "zh"));
     const savedTheme = readPreference("pshell-theme");
     const browserTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : browserTheme);

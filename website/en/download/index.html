@@ -106,25 +106,22 @@
       </section>
       <section aria-labelledby="install-title">
         <h2 id="install-title">Package notes</h2>
-        <p>On macOS, choose the DMG. On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB; other Linux distributions can use the tar.gz.</p>
-        <p>Windows and Linux packages are built by GitHub Actions; macOS packages are built locally from the same tag. This release is unsigned, so verify the SHA-256 checksum after downloading.</p>
+        <p>On macOS, choose the DMG. On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
+        <p>Windows and Linux packages are built by GitHub Actions. macOS packages are built locally from the same tag. This release is unsigned, so verify the SHA-256 checksum after downloading.</p>
       </section>
       <section aria-labelledby="macos-title">
         <h2 id="macos-title">macOS says “pshell.app is damaged”</h2>
-        <p>pshell is not signed or notarized by Apple, and files downloaded with Safari carry a quarantine attribute, so macOS may wrongly report that “pshell.app is damaged and can’t be opened”. The file itself is fine; you can verify the SHA-256 checksum below first. To fix it:</p>
+        <p>This build has no Apple Developer ID signature or notarization. If macOS reports damage or a security warning, stop the installation and leave system protections in place. See <a href="https://support.apple.com/en-us/102445">Apple’s guide to app security alerts</a>.</p>
         <ol>
-          <li>Open the DMG and drag pshell to Applications.</li>
-          <li>Open Terminal and run this command to clear the quarantine attribute:
-            <div class="code-block"><pre><code>xattr -cr /Applications/pshell.app</code></pre><button type="button" class="code-copy" data-copy="xattr -cr /Applications/pshell.app">Copy</button></div>
-          </li>
-          <li>Open pshell again.</li>
+          <li>Check the download source and compare the installer’s SHA-256 digest below. If it differs, discard the file and download it again.</li>
+          <li>A matching digest alone cannot establish publisher identity or safety. If the warning persists, leave the app closed and report your macOS version and the package name to the project.</li>
         </ol>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>
         <p>Download <a href="/downloads/SHA256SUMS">SHA256SUMS</a> and find the line for your package. Replace the file name below with the file you downloaded, run the matching command, and compare the output.</p>
         <ul>
-          <li>macOS <code>shasum -a 256 pshell-0.5.13-darwin-arm64.dmg</code></li>
+          <li>macOS<div class="code-block"><pre><code>shasum -a 256 pshell-0.5.13-darwin-arm64.dmg</code></pre><button type="button" class="code-copy" data-copy="shasum -a 256 pshell-0.5.13-darwin-arm64.dmg">Copy</button></div></li>
           <li>Windows PowerShell <code>Get-FileHash pshell-0.5.13-windows-amd64-setup.exe</code></li>
           <li>Linux <code>sha256sum pshell_0.5.13_amd64.deb</code></li>
         </ul>

@@ -43,7 +43,7 @@ var EnglishMessages = Messages{
 		ConfirmPassword:      "Confirm master password",
 		CurrentPassword:      "Current master password",
 		SettingsTitle:        "Application lock",
-		SettingsDescription:  "Lock all pshell windows with your master password.",
+		SettingsDescription:  "The master password locks windows. SSH text logs and AI history remain unencrypted.",
 		DisabledDescription:  "Set a master password to turn on application lock.",
 		ChangePassword:       "Change password",
 		SystemTitle:          "System unlock",

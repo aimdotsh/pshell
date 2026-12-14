@@ -11,24 +11,46 @@ const footer = home.match(sharedFooter)[0];
 const resourceHeader = /^  (?:<svg width="0"[\s\S]*?^  )?<header class="site-header">[\s\S]*?^  <\/header>$/m;
 const check = process.argv.includes("--check");
 
-for (const page of ["docs", "download", "changelog"]) {
-  const route = `/zh/${page}/`;
-  const file = new URL(`zh/${page}/index.html`, root);
-  const source = readFileSync(file, "utf8");
-  if (!resourceHeader.test(source) || !sharedFooter.test(source)) {
-    throw new Error(`Missing header or footer in ${route}`);
-  }
+// The runtime dictionary is JSON so the static, no-JS pages can use the
+// same labels without executing browser code during generation.
+const runtime = readFileSync(new URL("site-chrome.js", root), "utf8");
+const english = JSON.parse(runtime.match(/const english = (\{[\s\S]*?\n  \});/)[1]);
 
-  const pageHeader = header
-    .replace(/<a href="#(workbench|features|security)"/g, '<a href="/#$1"')
-    .replace(`href="${route}"`, `href="${route}" aria-current="page"`);
-  const next = source.replace(resourceHeader, () => pageHeader).replace(sharedFooter, () => footer);
+function translate(key) {
+  if (!Object.hasOwn(english, key)) throw new Error(`Missing English label: ${key}`);
+  return english[key].replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+}
 
-  if (source === next) continue;
-  if (check) {
-    console.error(`Run node scripts/sync-website-chrome.mjs to update ${route}`);
-    process.exitCode = 1;
-  } else {
-    writeFileSync(file, next);
+function localized(html, lang) {
+  if (lang === "zh") return html;
+  return html
+    .replaceAll('href="/zh/', 'href="/en/')
+    .replaceAll('hreflang="zh-CN"', 'hreflang="en"')
+    .replace(/(data-text="(?!releasePill)(\w+)">)[^<]*/g, (_, start, key) => start + translate(key))
+    .replace(/aria-label="[^"]*"([^>]*?data-label="(\w+)")/g,
+      (_, rest, key) => `aria-label="${translate(key)}"${rest}`)
+    .replace(/id="language"[^>]*>EN</, 'id="language" lang="zh-CN" aria-label="中文 · 切换到简体中文" hidden>中文<');
+}
+
+for (const lang of ["zh", "en"]) {
+  for (const page of ["docs", "download", "changelog"]) {
+    const route = `/${lang}/${page}/`;
+    const file = new URL(`${lang}/${page}/index.html`, root);
+    const source = readFileSync(file, "utf8");
+    if (!resourceHeader.test(source) || !sharedFooter.test(source)) {
+      throw new Error(`Missing header or footer in ${route}`);
+    }
+    const pageHeader = localized(header, lang)
+      .replace(/<a href="#(workbench|features|security)"/g, '<a href="/#$1"')
+      .replace(`href="${route}"`, `href="${route}" aria-current="page"`);
+    if (!pageHeader.includes('aria-current="page"')) throw new Error(`Missing link to ${route}`);
+    const next = source.replace(resourceHeader, () => pageHeader).replace(sharedFooter, () => localized(footer, lang));
+    if (source === next) continue;
+    if (check) {
+      console.error(`Run node scripts/sync-website-chrome.mjs to update ${route}`);
+      process.exitCode = 1;
+    } else {
+      writeFileSync(file, next);
+    }
   }
 }

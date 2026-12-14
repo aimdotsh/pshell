@@ -33,9 +33,13 @@ func (b *noteTestBackend) EditNote(context.Context, tools.NoteEditArgs) (string,
 }
 func TestNotesRequireInAppCapabilityAndRespectReadOnly(t *testing.T) {
 	b := &noteTestBackend{}
-	g := Gate{Backend: b, Approver: func(context.Context, Request) (bool, string, error) {
-		t.Fatal("notes used terminal approval")
-		return false, "", nil
+	approvals := 0
+	g := Gate{Backend: b, Approver: func(_ context.Context, r Request) (bool, string, error) {
+		approvals++
+		if r.Kind != tools.NoteWrite || r.NoteEdit == nil || r.NoteEdit.Action != "create" {
+			t.Fatalf("wrong approval: %+v", r)
+		}
+		return true, "", nil
 	}}
 	query := []byte(`{"action":"search"}`)
 	edit := []byte(`{"action":"create","title":"test","body":"body"}`)
@@ -49,6 +53,9 @@ func TestNotesRequireInAppCapabilityAndRespectReadOnly(t *testing.T) {
 	if r := g.Run(context.Background(), tools.NameNoteEdit, edit); r.IsError {
 		t.Fatal(r)
 	}
+	if approvals != 1 {
+		t.Fatalf("got %d approvals, want only the write", approvals)
+	}
 	g.Mode = ModeObserve
 	if r := g.Run(context.Background(), tools.NameNoteEdit, edit); !r.IsError || b.calls != 2 {
 		t.Fatal("read-only gate allowed edit")
@@ -60,7 +67,7 @@ func TestNotesRequireInAppCapabilityAndRespectReadOnly(t *testing.T) {
 
 func TestNoteQueryPreservesFailureStatusAndRemovesOldName(t *testing.T) {
 	b := &noteTestBackend{}
-	g := Gate{Backend: b, NotesEnabled: true}
+	g := Gate{Backend: b, NotesEnabled: true, Approver: func(context.Context, Request) (bool, string, error) { return true, "", nil }}
 	for _, status := range []string{"invalid_reference", "not_found", "version_conflict", "validation_error", "storage_error"} {
 		b.response = `{"status":"` + status + `","message":"reason"}`
 		b.responseErr = errors.New("domain failure")
@@ -81,5 +88,34 @@ func TestNoteQueryPreservesFailureStatusAndRemovesOldName(t *testing.T) {
 	count := b.calls
 	if r := g.Run(context.Background(), "notes_query", []byte(`{"action":"search"}`)); !r.IsError || b.calls != count {
 		t.Fatal("old tool executed")
+	}
+}
+
+func TestNoteWriteRequiresIndependentConsent(t *testing.T) {
+	b := &noteTestBackend{}
+	g := Gate{Backend: b, NotesEnabled: true, Mode: ModeAuto}
+	raw := []byte(`{"action":"create","title":"test","body":"draft"}`)
+	run := func(ctx context.Context) Result { return g.Run(ctx, tools.NameNoteEdit, raw) }
+	if !run(t.Context()).Denied {
+		t.Fatal("missing approver accepted")
+	}
+	g.Approver = func(context.Context, Request) (bool, string, error) { return false, "", nil }
+	if !run(t.Context()).Denied {
+		t.Fatal("declined write accepted")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	g.Approver = func(context.Context, Request) (bool, string, error) { cancel(); return true, "", nil }
+	if !run(ctx).Denied || b.calls != 0 {
+		t.Fatal("cancelled write reached storage")
+	}
+	g.NotesWriteFullAccess = true
+	g.Approver = nil
+	if !run(t.Context()).Denied {
+		t.Fatal("external server accepted write without full access")
+	}
+	g.Mode = ModeAllowAll
+	if r := run(t.Context()); r.IsError || b.calls != 1 {
+		t.Fatal(r)
 	}
 }

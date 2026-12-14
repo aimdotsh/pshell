@@ -777,6 +777,18 @@ func (state *State) paintAIBehaviour(page *settingsPage) {
 		}
 		page.aiFrameFor(hitAISetRedact, settingsRowHeight, m.Redact, m.RedactDesc, pal.muted, func() { page.switchSlot(hitAISetRedact, settings.redact, false, m.Redact) })
 		page.aiFrameFor(hitAISetHistory, settingsRowHeight, m.History, m.HistoryDesc, pal.muted, func() { page.switchSlot(hitAISetHistory, settings.keepHistory, false, m.History) })
+		clean := state.ai.cfg.cleanup
+		detail := clean.status
+		if detail == "" {
+			detail = state.noteText("Preview before removing inline file contents.", "预览并清理旧版保存在消息中的附件正文。")
+		}
+		label := state.noteText("Preview", "预览")
+		if clean.preview.Messages > 0 {
+			label = state.noteText("Review", "确认清理")
+		}
+		page.aiFrame(settingsRowHeight, state.noteText("Old text attachments", "旧版文本附件"), detail, pal.muted, func() {
+			page.button(hitAISetCleanup, label, aiButtonOutline, clean.busy || state.ai.run != nil)
+		})
 		page.aiFrame(settingsRowHeight, m.ClearHistory, description, color, func() {
 			page.button(hitAISetClearHistory, m.ClearHistory, aiButtonDanger, state.ai.run != nil)
 		})
@@ -854,7 +866,7 @@ func (state *State) declareAIDialogs(c ui.C) {
 		state.declareAICLILogin(c)
 	case aiDialogProvider:
 		state.declareAIProviderFormDialog(c)
-	case aiDialogDelete, aiDialogClear, aiDialogMCPAllowAll, aiDialogAgentAllowAll:
+	case aiDialogDelete, aiDialogCleanup, aiDialogClear, aiDialogMCPAllowAll, aiDialogAgentAllowAll:
 		title, body, action := state.aiConfirmTexts()
 		state.declareAIConfirm(c, title, body, action)
 	case aiDialogImport:
@@ -874,6 +886,8 @@ func (state *State) aiConfirmTexts() (title, body, action string) {
 	case aiDialogDelete:
 		provider, _ := state.aiProviderByID(cfg.deleteID)
 		return m.DeleteTitle, fmt.Sprintf(m.DeleteBodyFmt, provider.Name), m.DeleteConfirm
+	case aiDialogCleanup:
+		return state.noteText("Remove old inline content?", "清理旧版附件正文？"), cfg.cleanup.status + "\n" + state.noteText("Removes the text from the first matching file heading through the end of each message, including appended context. Keeps the preceding question, file names and replies. This cannot be undone.", "从每条消息中匹配的首个文件标题起删除至消息末尾，包括其后追加的上下文。保留之前的问题、文件名和回复。此操作不可撤销。"), state.noteText("Remove", "清理")
 	case aiDialogClear:
 		return m.ClearTitle, m.ClearBody, m.ClearConfirm
 	case aiDialogMCPAllowAll:

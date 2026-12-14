@@ -537,7 +537,7 @@ func (b hubBackend) QueryNote(ctx context.Context, a tools.NoteQueryArgs) (strin
 	if err != nil {
 		return "", err
 	}
-	return aiCall(window.state, ctx, func() (string, error) { return window.state.aiQueryNote(a) })
+	return window.state.queryNotesInBackground(ctx, a)
 }
 
 func (b hubBackend) EditNote(ctx context.Context, a tools.NoteEditArgs) (string, error) {

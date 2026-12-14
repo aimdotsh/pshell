@@ -53,7 +53,7 @@ type aiDesktopFrame struct {
 	width    int
 	height   int
 	bgra     []byte
-	activate bool
+	resume   desktopFrameObservation
 	capture  bool
 }
 
@@ -73,16 +73,16 @@ func (b *aiBackend) withDesktopFrame(ctx context.Context, handle string, use fun
 		if proto == "" {
 			proto = strings.ToUpper(string(session.host.Protocol))
 		}
+		resume := observeDesktopChange(view.session, !view.active && view.aiUsers == 0)
+		b.holdDesktop(view)
 		if _, ok := view.session.(desktop.ScreenCapturer); ok {
-			return aiDesktopFrame{id: session.ID, protocol: proto, view: view, remote: view.session, activate: !view.active, capture: true}, nil
-		}
-		if !view.active {
-			view.session.SetActive(true)
+			return aiDesktopFrame{id: session.ID, protocol: proto, view: view, remote: view.session, resume: resume, capture: true}, nil
 		}
 		view.present()
 		// 对未实现 ScreenCapturer 的自定义或测试桌面会话，回退从 UI surface 读取像素。
 		w, h := view.surface.Size()
 		if w <= 0 || h <= 0 {
+			b.finishDesktopCall(view)
 			return aiDesktopFrame{}, desktop.ErrNoScreen
 		}
 		bgra := make([]byte, w*h*4)
@@ -101,9 +101,12 @@ func (b *aiBackend) withDesktopFrame(ctx context.Context, handle string, use fun
 	if err != nil {
 		return err
 	}
+	defer b.finishDesktopCall(target.view)
 	if target.capture {
-		if target.activate {
-			target.remote.SetActive(true)
+		if target.resume.source != nil {
+			if err := target.resume.settle(ctx, 200*time.Millisecond); err != nil {
+				return err
+			}
 		}
 		if capturer, ok := target.remote.(desktop.ScratchCapturer); ok {
 			b.captureMu.Lock()
@@ -188,15 +191,14 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 			return mouseTarget{}, errNoDesktopSession
 		}
 		view := session.desk
-		if !view.active {
-			view.session.SetActive(true)
-		}
+		b.holdDesktop(view)
 		view.present()
 		w, h := view.session.Size()
 		if w <= 0 || h <= 0 {
 			w, h = view.width, view.height
 		}
 		if w <= 0 || h <= 0 {
+			b.finishDesktopCall(view)
 			return mouseTarget{}, desktop.ErrNoScreen
 		}
 		return mouseTarget{
@@ -215,6 +217,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 		return gate.DesktopActionResult{}, err
 	}
 
+	defer b.finishDesktopCall(target.view)
 	b.mu.Lock()
 	scaleInfo := b.desktopScales[target.id]
 	b.mu.Unlock()
@@ -361,6 +364,7 @@ func (b *aiBackend) noteDesktopPointer(ctx context.Context, handle string, view 
 // DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。
 func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeyboardArgs) (gate.DesktopActionResult, error) {
 	type keyboardTarget struct {
+		view      *desktopView
 		remote    desktop.Session
 		clipboard bool
 		isRDP     bool
@@ -374,11 +378,10 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 			return keyboardTarget{}, errNoDesktopSession
 		}
 		view := session.desk
-		if !view.active {
-			view.session.SetActive(true)
-		}
+		b.holdDesktop(view)
 		view.releaseInput()
 		return keyboardTarget{
+			view:      view,
 			remote:    view.session,
 			clipboard: view.clipboard,
 			isRDP:     view.isRDP(),
@@ -388,6 +391,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		return gate.DesktopActionResult{}, err
 	}
 
+	defer b.finishDesktopCall(target.view)
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
 	}
@@ -688,5 +692,55 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+// holdDesktop runs on the window thread. Keep pictures flowing between
+// inspections and clicks, even if the user changes tabs during the request.
+func (b *aiBackend) holdDesktop(view *desktopView) {
+	if b.scoped {
+		if b.activeDesktops[view] {
+			return
+		}
+		if b.activeDesktops == nil {
+			b.activeDesktops = make(map[*desktopView]bool)
+		}
+		b.activeDesktops[view] = true
+	}
+	view.aiUsers++
+	if view.aiUsers == 1 && !view.active {
+		view.session.SetActive(true)
+	}
+}
+
+// The shared MCP backend has no request-level close. Each tool owns one
+// hold until its work finishes, including any nested screenshot.
+func (b *aiBackend) finishDesktopCall(view *desktopView) {
+	if !b.scoped {
+		b.state.aiPost(func(*State) { view.releaseAIUse() })
+	}
+}
+
+// Called on the window thread on completion, cancellation and shutdown.
+func (b *aiBackend) releaseDesktops() {
+	if b == nil {
+		return
+	}
+	for view := range b.activeDesktops {
+		view.releaseAIUse()
+	}
+	b.activeDesktops = nil
+}
+
+func (view *desktopView) releaseAIUse() {
+	view.aiUsers--
+	if view.aiUsers != 0 || view.active || view.ended {
+		return
+	}
+	select {
+	case <-view.session.Done():
+		return
+	default:
+		view.session.SetActive(false)
 	}
 }

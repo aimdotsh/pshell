@@ -30,12 +30,14 @@ type aiBackend struct {
 	state *State
 	// A request owns its backend and connection lifetime. Reconnecting the same
 	// tab must not resume an old request or reuse its SFTP client.
-	scoped      bool
-	defaultID   string
-	defaultDone <-chan struct{}
-	bindings    []aiSessionBinding
-	uploads     map[string]aiUploadFile
-	uploadRun   *aiRun
+	scoped         bool
+	privateHistory bool
+	defaultID      string
+	defaultDone    <-chan struct{}
+	bindings       []aiSessionBinding
+	uploads        map[string]aiUploadFile
+	uploadRun      *aiRun
+	activeDesktops map[*desktopView]bool // window thread only, one hold per scoped request
 
 	mu            sync.Mutex
 	sftp          map[uint32]sftpclient.Remote // one per session, opened when first needed
@@ -209,6 +211,9 @@ func (b *aiBackend) remote(ctx context.Context, handle string) (sftpclient.Remot
 		return target{session.ID, session.conn, session.host.Transfer}, nil
 	})
 	if err != nil {
+		return nil, 0, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
 	b.mu.Lock()

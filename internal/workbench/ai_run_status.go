@@ -128,6 +128,7 @@ func (state *State) aiFinishPendingRun(phase aiRunPhase) {
 		return
 	}
 	state.ai.pendingRun = nil
+	state.ai.pendingAttachment = nil
 	stats.duration = max(state.now()-stats.startedAt, 0)
 	stats.phase = phase
 	state.aiRecordFinishedRun(stats)

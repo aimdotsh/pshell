@@ -5,6 +5,7 @@ package workbench
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"pshell/internal/ai/llm"
 	"pshell/internal/ai/store"
@@ -24,6 +25,14 @@ func appendAIHistoryRows(rows []aiSavedMessage, stored []store.StoredMessage) []
 			metadata = storedTools{}
 		}
 		message := llm.Message{Role: llm.Role(row.Role), Text: row.Text, ToolCalls: metadata.Calls, ToolCallID: metadata.CallID}
+		// Older versions stored file bodies inline. Do not replay them or
+		// rewrite the original database when loading a conversation.
+		if message.Role == llm.RoleUser && len(metadata.Attachments) > 0 && !metadata.AttachmentContextOmitted {
+			question, _, found := strings.Cut(message.Text, attachedMarker)
+			if found {
+				message.Text = strings.Clone(question)
+			}
+		}
 		rows = append(rows, aiSavedMessage{message: message, metadata: metadata})
 	}
 	return rows

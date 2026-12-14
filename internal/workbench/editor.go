@@ -110,6 +110,7 @@ type hostEditor struct {
 	// noHistory is the host's "Don't record commands" switch.
 	noHistory             bool
 	autoSSHLog            bool
+	noAIHistory, noSSHLog bool
 	sshLogDir, sshLogName text.Editor
 	loginFailurePolicy    loginFailurePolicy
 	// proxy is nil to inherit the global proxy, ProxyNone to force a direct
@@ -445,14 +446,15 @@ func (editor *hostEditor) load(host Host) {
 	editor.agentForward = host.AgentForward
 	editor.interactiveOnly = host.InteractiveOnly
 	editor.noHistory = host.NoHistory
-	editor.autoSSHLog = host.AutoSSHLog
+	editor.noAIHistory, editor.noSSHLog = host.NoAIHistory, host.NoSSHLog
+	editor.autoSSHLog = host.AutoSSHLog && !host.NoSSHLog
 	editor.sshLogDir, editor.sshLogName = text.Editor{}, text.Editor{}
 	editor.sshLogDir.Insert(host.SSHLogDir)
 	editor.sshLogName.Insert(host.SSHLogName)
 	editor.proxy, editor.proxyProfile, editor.proxyBypass = cloneOutboundProxy(host.Proxy), host.ProxyProfile, host.ProxyBypass
 	editor.proxyPassword = ""
 	editor.transfer = host.Transfer
-	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.AutoSSHLog ||
+	editor.advancedOpen = host.isSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.InteractiveOnly || host.NoHistory || host.NoAIHistory || host.NoSSHLog || host.AutoSSHLog ||
 		host.SSHLogDir != "" || host.SSHLogName != "" || host.IdentitiesOnly || host.LoginCommand != "" || host.LoginCommandPolicy != loginFailureStop)
 	if idleKeepAliveIntervalProtocol(host.Protocol) && (host.IdleKeepAlive > 0 ||
 		idleKeepAliveInputProtocol(host.Protocol) && host.IdleInput != idleInputProtocolDefault) {
@@ -524,7 +526,7 @@ func (editor *hostEditor) loadWSL(host Host) {
 func (editor *hostEditor) host(id uint32) Host {
 	tags, _ := parseHostTags(editor.value(fieldTags))
 	color, _ := normalizeHostColor(editor.value(fieldColor))
-	host := Host{
+	host := Host{NoAIHistory: editor.noAIHistory,
 		Color:    color,
 		ID:       id,
 		Label:    editor.value(fieldLabel),
@@ -587,7 +589,8 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.InteractiveOnly = editor.interactiveOnly
 		host.NoHistory = editor.noHistory
 		if !editor.moshTerminal() {
-			host.AutoSSHLog = editor.autoSSHLog
+			host.NoSSHLog = editor.noSSHLog
+			host.AutoSSHLog = editor.autoSSHLog && !host.NoSSHLog
 			host.SSHLogDir, host.SSHLogName = editor.value(fieldSSHLogDir), editor.value(fieldSSHLogName)
 		}
 		host.LoginCommand = editor.value(fieldLoginCommand)
@@ -656,7 +659,7 @@ func (editor *hostEditor) reset() {
 	editor.identitiesOnly = false
 	editor.authOpen, editor.identityOpen, editor.credentialOpen = false, false, false
 	editor.forwardX11, editor.agentForward, editor.noHistory, editor.transfer = false, false, false, transferAuto
-	editor.autoSSHLog = false
+	editor.autoSSHLog, editor.noAIHistory, editor.noSSHLog = false, false, false
 	editor.sshLogDir, editor.sshLogName = text.Editor{}, text.Editor{}
 	editor.agentAccess = false
 	editor.agentAccessChanged = false

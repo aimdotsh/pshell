@@ -1553,3 +1553,34 @@ func TestAIModelFilterAndSortLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestAIConfirmAttachmentCleanup(t *testing.T) {
+	world := newSettingsWorld(t, newLister())
+	s, db := world.state, world.db(t)
+	text := "问题" + attachedMarker + "file demo.txt (1 lines):]\ncontents"
+	id, err := db.SaveTurn(0, "demo", "", []store.StoredMessage{{Role: "user", Text: text, ToolJSON: []byte(`{"attachments":[{"name":"demo.txt"}]}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, confirm := range []bool{false, true} {
+		s.Click(hitAISetCleanup)
+		pumpUntil(t, s, "preview", func() bool { return !s.ai.cfg.cleanup.busy })
+		s.Click(hitAISetCleanup)
+		if s.ai.cfg.dialog != aiDialogCleanup {
+			t.Fatal("expected cleanup confirmation")
+		}
+		if confirm {
+			s.Click(hitAISetConfirmAction)
+		} else {
+			s.Click(hitAISetConfirmCancel)
+		}
+		pumpUntil(t, s, "cleanup", func() bool { return !s.ai.cfg.cleanup.busy })
+		rows, err := db.Messages(id)
+		if confirm {
+			text = "问题"
+		}
+		if err != nil || len(rows) != 1 || rows[0].Text != text {
+			t.Fatalf("wrong result %v %v", rows, err)
+		}
+	}
+}

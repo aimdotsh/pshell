@@ -406,6 +406,8 @@ func loginStart() *workbench.LoginStart {
 type quitWindow interface {
 	Launch(args []string)
 	ConfirmDocumentClose(allow func()) bool
+	FlushSSHLogs(allow func())
+	ClosingSSHLogs() bool
 	WindowVisible() bool
 	AsksAboutWindowsOnExit() bool
 	AskKeepWindowsOnExit(answer func(keep bool), cancelled func()) bool
@@ -425,6 +427,7 @@ type windowSet struct {
 	// records of the windows now closing stay, so the next launch reopens them.
 	// A window the user closed while the program kept running drops its own
 	// instead.
+	flushing    bool
 	quitting    bool
 	keepWindows bool
 	// asker is the window holding the open keep-windows question. askingKeepWindows
@@ -464,8 +467,18 @@ func keepWindowRecordOnClose(quitting, keepOnQuit bool, remaining int, discards 
 // question leaves the application running.
 func (set *windowSet) quitWithDocuments(allow func()) {
 	set.mu.Lock()
+	if set.flushing {
+		set.mu.Unlock()
+		return
+	}
 	states := append([]quitWindow(nil), set.states...)
 	set.mu.Unlock()
+	// A single window already closing owns its native close callback.
+	for _, w := range states {
+		if w.ClosingSSHLogs() {
+			return
+		}
+	}
 	if len(states) == 0 {
 		set.finishQuit(true, allow)
 		return
@@ -560,9 +573,28 @@ func (set *windowSet) clearAsking(state quitWindow) {
 // lets the application close them.
 func (set *windowSet) finishQuit(keep bool, allow func()) {
 	set.mu.Lock()
-	set.quitting, set.keepWindows, set.askingKeepWindows, set.asker = true, keep, false, nil
+	if set.flushing {
+		set.mu.Unlock()
+		return
+	}
+	set.flushing = true
+	states := append([]quitWindow(nil), set.states...)
 	set.mu.Unlock()
-	allow()
+	var next func()
+	next = func() {
+		if len(states) > 0 {
+			w := states[0]
+			states = states[1:]
+			w.FlushSSHLogs(next)
+			return
+		}
+		set.mu.Lock()
+		set.flushing = false
+		set.quitting, set.keepWindows, set.askingKeepWindows, set.asker = true, keep, false, nil
+		set.mu.Unlock()
+		allow()
+	}
+	next()
 }
 
 // closeLastWindow ends the program through the close button of its last

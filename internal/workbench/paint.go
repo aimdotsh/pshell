@@ -171,6 +171,16 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
 	if state.editor.otpShown && state.modal != modalNewHost {
 		state.hideHostDialogOTPCode()
 	}
+	if state.ClosingSSHLogs() {
+		state.viewport = size
+		if id, ok := canvas.ClickTarget(); ok {
+			canvas.AfterPaint(func() { state.clickSSHLogExit(id) })
+		}
+		bounds := gfx.Rect{Width: size.Width, Height: size.Height}
+		canvas.Fill(bounds, state.pal.workspace)
+		state.windowPage().Draw(canvas, bounds, state.declareWorkbenchPage)
+		return
+	}
 	if state.appLocked() {
 		state.paintAppLockPage(canvas, size)
 		return
@@ -556,6 +566,9 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 	// workbench handler can check the profile lock.
 	key, shortcut, pointer, input := config.OnKey, config.OnShortcut, config.OnPointer, config.TextInput
 	config.OnKey = func(event gfx.KeyEvent) gfx.EventResult {
+		if state.ClosingSSHLogs() {
+			return gfx.EventResult{Handled: true}
+		}
 		if state.modal == modalAppLock && state.appLockBusy() {
 			return gfx.EventResult{Handled: true}
 		}
@@ -574,12 +587,21 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		return result
 	}
 	config.OnShortcut = func(event gfx.KeyEvent) gfx.EventResult {
+		if state.ClosingSSHLogs() {
+			return gfx.EventResult{Handled: true}
+		}
 		if state.appAccessBlocked() || state.modal == modalAppLock {
 			return state.Shortcut(event)
 		}
 		return shortcut(event)
 	}
 	config.OnPointer = func(event gfx.PointerEvent) gfx.EventResult {
+		if state.ClosingSSHLogs() {
+			if event.Target == hitSSHExitWait || event.Target == hitSSHExitLeave {
+				return pointer(event)
+			}
+			return gfx.EventResult{Handled: true}
+		}
 		if state.modal == modalAppLock && state.appLockBusy() {
 			return gfx.EventResult{Handled: true}
 		}
@@ -594,6 +616,9 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		return pointer(event)
 	}
 	config.TextInput = func(context app.TextInputContext) *app.TextInput {
+		if state.ClosingSSHLogs() {
+			return nil
+		}
 		state.discardBlurredStartupText(context.ID)
 		if (state.appAccessBlocked() || state.modal == modalAppLock) && state.appLockEditor(context.ID) == nil {
 			return nil

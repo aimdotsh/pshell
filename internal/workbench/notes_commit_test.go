@@ -461,7 +461,7 @@ func TestNoteCommitPreservesRawLinkedNotesAndVersions(t *testing.T) {
 	if _, err = s.config.Commit(configstore.Change{Local: map[string][]byte{localKey: mustNoteJSON(fields)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.refreshNoteQuery(""); err != nil {
+	if _, err = s.aiQueryNote(tools.NoteQueryArgs{Action: "tags"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, title := range []string{"first edit", "second edit"} {

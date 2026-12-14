@@ -33,7 +33,27 @@ For signed builds, configure platform signing in Viva. This is separate from the
 
 In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Pushing a version tag also starts it. The tag must match the version in `viva.toml`.
 
-Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests and run without release signing. Publishing a signed GitHub Release uses the draft workflow below.
+Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds are unsigned. Tagged builds use the following optional signing controls.
+
+- Set the repository variable `PSHELL_SIGN_MACOS` to `true` for Developer ID signing and notarization. Configure the secrets `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password) and `APPLE_TEAM_ID`.
+- Set `PSHELL_SIGN_WINDOWS` to `true` for Authenticode signing. Configure the secrets `WINDOWS_CERTIFICATE` (base64 PFX), `WINDOWS_CERTIFICATE_PASSWORD` and `WINDOWS_TIMESTAMP_URL`.
+- Restrict creation of version tags to trusted release maintainers. Enabled signing fails on missing inputs. The packaging step receives only the credentials for its platform. Verify the actual signatures and notarization before describing a release as signed.
+
+### Verify a tagged build
+
+The provenance job checks all three archives and creates [GitHub artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) for the packages and the sorted combined `SHA256SUMS`. The manifest is also available in the run's `verified-checksums-<tag>` artifact. Keep those bytes unchanged when copying the manifest to the website. Older builds have no retroactive attestation.
+
+For a future tagged build, set `tag` to the expected version and verify the manifest with GitHub CLI. Run the last command in a directory containing the full package set. For a single download, compare its SHA-256 with the matching line in the verified manifest.
+
+```sh
+tag=v0.5.14
+gh attestation verify SHA256SUMS --repo aimdotsh/pshell \
+  --signer-workflow aimdotsh/pshell/.github/workflows/package.yml \
+  --source-ref "refs/tags/$tag"
+shasum -a 256 -c SHA256SUMS
+```
+
+This verifies the build workflow and file digests. Platform signing and Apple notarization are separate checks.
 
 ## GitHub draft
 

@@ -471,6 +471,9 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 	// with nothing in it just closes, and so does every window when the user
 	// chose in Settings that closing quits.
 	requestClose := func(allow func()) {
+		if state.ClosingSSHLogs() {
+			return
+		}
 		// A window that closes or hides while it holds the keep-windows question
 		// dismisses it first; otherwise the question's guard would outlive it and
 		// swallow every later quit.
@@ -484,7 +487,7 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 			state.NoteHiddenToTray()
 			return
 		}
-		closeWindow := allow
+		closeWindow := func() { state.FlushSSHLogs(allow) }
 		if (status == nil && windows.count() == 1) || (status != nil && status.list.WindowCount() == 1) {
 			// The last window ends the program just as the quit command does,
 			// so it makes the same decision about keeping the windows.

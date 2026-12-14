@@ -80,6 +80,7 @@ var (
 	hitAISetSortNameAsc     = tree.ID(aiSettingsHits, "ai-set-sort-name-asc")
 	hitAISetRedact          = tree.ID(aiSettingsHits, "ai-set-redact")
 	hitAISetDesktopOCR      = tree.ID(aiSettingsHits, "ai-set-desktop-ocr")
+	hitAISetCleanup         = tree.ID(aiSettingsHits, "ai-clean-attachments")
 	hitAISetHistory         = tree.ID(aiSettingsHits, "ai-set-history")
 	hitAISetClearHistory    = tree.ID(aiSettingsHits, "ai-set-clear-history")
 	hitAISetMCPEnabled      = tree.ID(aiSettingsHits, "ai-set-mcp-enabled")
@@ -119,6 +120,7 @@ const (
 	aiDialogNone aiDialogKind = iota
 	aiDialogProvider
 	aiDialogDelete
+	aiDialogCleanup
 	aiDialogClear
 	aiDialogCLILogin
 	aiDialogImport
@@ -182,7 +184,8 @@ const (
 // dialog, the selected provider and the outcome of the last action. The saved
 // choices themselves are in aiState.settings.
 type aiSettingsUI struct {
-	dialog aiDialogKind
+	cleanup attachmentCleanup
+	dialog  aiDialogKind
 
 	// The provider dialog. editID is empty when a provider is being added.
 	editID string
@@ -526,6 +529,14 @@ func (state *State) aiSettingsClick(id gfx.ID) bool {
 		state.aiPut("ai.redact", onOff(!state.ai.settings.redact))
 	case id == hitAISetHistory:
 		state.aiPut("ai.history", onOff(!state.ai.settings.keepHistory))
+	case id == hitAISetCleanup:
+		if state.ai.run == nil && !cfg.cleanup.busy {
+			if cfg.cleanup.preview.Messages > 0 {
+				cfg.dialog = aiDialogCleanup
+			} else {
+				state.cleanupAttachments(false)
+			}
+		}
 	case id == hitAISetClearHistory:
 		if state.ai.run == nil {
 			cfg.dialog = aiDialogClear
@@ -583,6 +594,15 @@ func (state *State) aiDialogClick(id gfx.ID) {
 		case hitAISetConfirmAction:
 			state.aiDeleteProvider(cfg.deleteID)
 			state.aiCloseDialog()
+		}
+	case aiDialogCleanup:
+		switch id {
+		case hitAISetConfirmCancel:
+			state.aiCloseDialog()
+			cfg.cleanup = attachmentCleanup{}
+		case hitAISetConfirmAction:
+			state.aiCloseDialog()
+			state.cleanupAttachments(true)
 		}
 	case aiDialogClear:
 		switch id {

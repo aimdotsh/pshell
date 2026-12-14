@@ -378,7 +378,15 @@ func (state *State) aiLayoutApprovalSummary(canvas *gfx.Canvas, approval *aiAppr
 		layout.key++
 	}
 	cell, cellHeight := canvas.MonoCellSize(aiSizes.mono, state.terminalFontFace)
-	layout.summary, _ = aiMonoWrap(layout.summary[:0], approval.request.Summary, max(int((width-2*aiApprovalPad-12)/cell), 8), aiMaxSummary)
+	limit := aiMaxSummary
+	if approval.request.NoteEdit != nil {
+		limit = 64
+	} // scrollable, bounded diff
+	var clipped bool
+	layout.summary, clipped = aiMonoWrap(layout.summary[:0], approval.request.Summary, max(int((width-2*aiApprovalPad-12)/cell), 8), limit)
+	if clipped && approval.request.NoteEdit != nil {
+		layout.summary[len(layout.summary)-1] = "…"
+	}
 	layout.summaryH = aiBlockHeight(len(layout.summary), cellHeight, aiBoxPad)
 }
 

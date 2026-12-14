@@ -3,6 +3,7 @@
 package workbench
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,10 +23,12 @@ type noteMutation struct {
 }
 
 type noteStoreSnapshot struct {
-	entries []configstore.Entry
-	local   []byte
-	notes   []savedNote
-	folders []savedNoteFolder
+	noteRaw   map[string][]byte
+	linkedRaw map[string][]byte
+	entries   []configstore.Entry
+	local     []byte
+	notes     []savedNote
+	folders   []savedNoteFolder
 }
 
 func (s *State) loadNoteStore() (noteStoreSnapshot, error) {
@@ -43,6 +46,7 @@ func decodeNoteStore(entries []configstore.Entry, rawLocal []byte) (noteStoreSna
 	var out noteStoreSnapshot
 	var err error
 	out.entries = entries
+	out.noteRaw = make(map[string][]byte, len(entries))
 	out.local = rawLocal
 	for _, e := range entries {
 		var p recordPayload
@@ -58,6 +62,7 @@ func decodeNoteStore(entries []configstore.Entry, rawLocal []byte) (noteStoreSna
 				return out, err
 			}
 			out.notes = append(out.notes, n)
+			out.noteRaw[e.ID] = e.Payload
 		} else {
 			var f savedNoteFolder
 			if err = json.Unmarshal(p.Data, &f); err != nil {
@@ -72,7 +77,7 @@ func decodeNoteStore(entries []configstore.Entry, rawLocal []byte) (noteStoreSna
 			return out, err
 		}
 	}
-	var linked []savedNote
+	var linked []json.RawMessage
 	var folders []savedNoteFolder
 	if raw := fields[linkedNotesKey]; len(raw) > 0 {
 		if err = json.Unmarshal(raw, &linked); err != nil {
@@ -84,7 +89,15 @@ func decodeNoteStore(entries []configstore.Entry, rawLocal []byte) (noteStoreSna
 			return out, err
 		}
 	}
-	out.notes = append(out.notes, linked...)
+	out.linkedRaw = make(map[string][]byte, len(linked))
+	for _, raw := range linked {
+		var n savedNote
+		if err = json.Unmarshal(raw, &n); err != nil {
+			return out, err
+		}
+		out.notes = append(out.notes, n)
+		out.linkedRaw[n.ID] = raw
+	}
 	out.folders = append(out.folders, folders...)
 	return out, nil
 }
@@ -166,7 +179,13 @@ func setNoteLocalPayload(raw []byte, id string, note []byte) []byte {
 
 func (db noteStoreSnapshot) notePayload(n savedNote) []byte {
 	if n.Link != nil {
+		if db.linkedRaw != nil {
+			return db.linkedRaw[n.ID]
+		}
 		return noteLocalPayload(db.local, n.ID)
+	}
+	if db.noteRaw != nil {
+		return db.noteRaw[n.ID]
 	}
 	return db.payload("note", n.ID)
 }
@@ -408,17 +427,19 @@ func (s *State) noteCommitNotification(_ bool) {
 
 // Refresh only clean note records for queries. Dirty drafts are never rebased
 // onto a different stored version by a read operation.
-func (s *State) refreshNoteQuery(id string) error {
-	db, err := s.loadNoteStore()
-	if err != nil {
-		return err
+func (s *State) refreshNoteQuery(id string, db noteStoreSnapshot, linkedBase map[string][]byte) error {
+	baselineFor := func(n savedNote) []byte {
+		if n.Link != nil {
+			return linkedBase[n.ID]
+		}
+		return s.noteBaseline(n)
 	}
 	for _, n := range slices.Clone(s.notes.list) {
 		if id != "" && id != n.ID {
 			continue
 		}
-		baseline := s.noteBaseline(n)
-		if len(baseline) == 0 || slices.ContainsFunc(db.notes, func(x savedNote) bool { return x.ID == n.ID }) {
+		baseline := baselineFor(n)
+		if len(baseline) == 0 || db.noteRaw[n.ID] != nil || db.linkedRaw[n.ID] != nil {
 			continue
 		}
 		var old savedNote
@@ -447,17 +468,28 @@ func (s *State) refreshNoteQuery(id string) error {
 			s.selectNoteWithoutSave("")
 		}
 	}
+	index := func(notes []savedNote) map[string]int {
+		m := make(map[string]int, len(notes))
+		for i, n := range notes {
+			m[n.ID] = i
+		}
+		return m
+	}
+	var current, saved map[string]int
 	for _, n := range db.notes {
 		if id != "" && id != n.ID {
 			continue
 		}
-		i := s.noteIndex(n.ID)
-		baseline := s.noteBaseline(n)
+		baseline := baselineFor(n)
 		raw := db.notePayload(n)
-		if noteHash(string(raw)) == noteHash(string(baseline)) {
+		if bytes.Equal(raw, baseline) {
 			continue
 		}
-		if i >= 0 {
+		if current == nil {
+			current = index(s.notes.list)
+			saved = index(s.lastSaved.Notes)
+		}
+		if i, ok := current[n.ID]; ok {
 			visible := s.noteBrowserNote(s.notes.list[i])
 			var old savedNote
 			if n.Link != nil {
@@ -479,6 +511,7 @@ func (s *State) refreshNoteQuery(id string) error {
 				d.draft = n
 			}
 		} else {
+			current[n.ID] = len(s.notes.list)
 			s.notes.list = append(s.notes.list, n)
 		}
 		if n.Link != nil {
@@ -491,8 +524,8 @@ func (s *State) refreshNoteQuery(id string) error {
 			s.configBase.ords[key] = p.Ord
 			s.configBase.maxOrd = max(s.configBase.maxOrd, p.Ord)
 		}
-		j := slices.IndexFunc(s.lastSaved.Notes, func(x savedNote) bool { return x.ID == n.ID })
-		if j < 0 {
+		if j, ok := saved[n.ID]; !ok {
+			saved[n.ID] = len(s.lastSaved.Notes)
 			s.lastSaved.Notes = append(s.lastSaved.Notes, n)
 		} else {
 			s.lastSaved.Notes[j] = n
@@ -614,11 +647,8 @@ func (db noteStoreSnapshot) catalog() ([]Host, []savedHostGroup, error) {
 	return hosts, persisted.HostGroups, nil
 }
 
-func (s *State) refreshNoteFolders() error {
-	db, err := s.loadNoteStore()
-	if err != nil {
-		return err
-	}
+func (s *State) refreshNoteFolders(db noteStoreSnapshot) error {
+	var err error
 	// A folder query must not discard pending navigation-tree edits.
 	known := []savedNoteFolder{}
 	for key, raw := range s.configBase.payloads {
@@ -639,9 +669,14 @@ func (s *State) refreshNoteFolders() error {
 	var linked []savedNoteFolder
 	_ = json.Unmarshal(fields[linkedNoteFoldersKey], &linked)
 	known = append(known, linked...)
+	byID := make(map[string]savedNoteFolder, len(known))
+	for _, f := range known {
+		byID[f.ID] = f
+	}
 	same := len(known) == len(s.notes.folders)
 	for _, f := range s.notes.folders {
-		same = same && slices.ContainsFunc(known, func(x savedNoteFolder) bool { return string(mustNoteJSON(x)) == string(mustNoteJSON(f)) })
+		x, ok := byID[f.ID]
+		same = same && ok && bytes.Equal(mustNoteJSON(x), mustNoteJSON(f))
 	}
 	if !same {
 		return fmt.Errorf("%w: save pending folder edits before querying folders", configstore.ErrConflict)
