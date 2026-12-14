@@ -73,6 +73,9 @@ func (state *State) clickHostManagement(id gfx.ID) bool {
 	if state.activeSection != sectionHosts || state.modal != modalNone {
 		return false
 	}
+	if state.clickHostOTP(id) {
+		return true
+	}
 	if state.clickHostScopeSelection(id) {
 		return true
 	}

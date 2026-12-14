@@ -127,6 +127,9 @@ type Vault struct {
 	file    fileData
 	key     []byte
 	stamper func() (string, error)
+	// revision counts the changes to what the vault holds: the records written
+	// and the key that opens them.
+	revision uint64
 }
 
 // Secret is one saved secret as it travels between devices: its name, its value
@@ -266,6 +269,7 @@ func (vault *Vault) prepare(create bool) error {
 	switch {
 	case err == nil && len(key) == keySize:
 		vault.key = key
+		vault.revision++
 		return nil
 	case err == nil:
 		return fmt.Errorf("%w: the stored key has the wrong size", ErrCorrupt)
@@ -293,6 +297,7 @@ func (vault *Vault) prepare(create bool) error {
 		return err
 	}
 	vault.key = key
+	vault.revision++
 	return nil
 }
 
@@ -326,6 +331,7 @@ func (vault *Vault) ConvertLegacy(password string) error {
 		return err
 	}
 	vault.key = key
+	vault.revision++
 	return nil
 }
 
@@ -697,6 +703,7 @@ func (vault *Vault) Clear() error {
 	}
 	clear(vault.key)
 	vault.key = nil
+	vault.revision++
 	if vault.keys != nil {
 		_ = vault.keys.Delete(KeyService, KeyAccount)
 	}
@@ -713,7 +720,18 @@ func (vault *Vault) write(records []record) error {
 		return err
 	}
 	vault.file = file
+	vault.revision++
 	return nil
+}
+
+// Revision counts the changes to what the vault holds: the records written and
+// the key that opens them. A caller that keeps its own copy of the vault's
+// contents compares the revision to know when to read the vault again, without
+// reading it.
+func (vault *Vault) Revision() uint64 {
+	vault.mu.Lock()
+	defer vault.mu.Unlock()
+	return vault.revision
 }
 
 func writeFile(path string, file fileData) error {
