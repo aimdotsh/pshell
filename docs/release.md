@@ -27,13 +27,19 @@ Use a separate output directory for each platform selection. Omit `--platforms` 
 
 The Windows ZIP contains `pshell.exe`, `conpty/` and `pshell-data/`. Keep the data folder when replacing the program. The Linux PKGBUILD references the versioned asset in the pshell GitHub repository.
 
+### macOS signing and verification
+
+When no Apple identity or certificate is configured, or when using `--no-sign`, pshell asks Viva to sign the whole app ad hoc before creating the ZIP and DMG. This seals the executable, Info.plist and resources. It provides no publisher identity or Apple notarization. Gatekeeper can still block a downloaded build.
+
+The release script extracts the ZIP and mounts the DMG read-only. It verifies each app signature, bundle ID, version and CPU architecture and compares the two executables before copying either archive. Run the same check on an existing pair with `bash tools/verify_macos_package.sh build/release-0.5.15 0.5.15 arm64 0`. For a Developer ID release, use `tools/release.sh --platforms mac --notarize` with the Apple credentials below. The final verifier argument is then `1`, which also requires stapled tickets and Gatekeeper acceptance. Run `bash tools/release_test.sh` on macOS to exercise valid and damaged test packages.
+
 For signed builds, configure platform signing in Viva. This is separate from the optional `SIGNATURES` manifest. If you generate that manifest with a release key, supply its associated public key with `--pubkey` for verification.
 
 ## GitHub Actions packages
 
 In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Pushing a version tag also starts it. The tag must match the version in `viva.toml`.
 
-Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds are unsigned. Tagged builds use the following optional signing controls.
+Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds use an ad hoc signature for macOS and skip Windows publisher signing. Tagged builds use the following optional signing controls.
 
 - Set the repository variable `PSHELL_SIGN_MACOS` to `true` for Developer ID signing and notarization. Configure the secrets `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password) and `APPLE_TEAM_ID`.
 - Set `PSHELL_SIGN_WINDOWS` to `true` for Authenticode signing. Configure the secrets `WINDOWS_CERTIFICATE` (base64 PFX), `WINDOWS_CERTIFICATE_PASSWORD` and `WINDOWS_TIMESTAMP_URL`.

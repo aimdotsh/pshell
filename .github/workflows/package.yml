@@ -65,6 +65,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nsis osslsigncode
           makensis -VERSION
+      - name: Test the macOS archive checks
+        if: matrix.platform == 'mac'
+        run: bash tools/release_test.sh
       - name: Build and verify packages
         env:
           PACKAGE_PLATFORM: ${{ matrix.platform }}
@@ -83,7 +86,7 @@ jobs:
           if [[ $SIGN_MAC == true ]]; then
             : "${APPLE_CERTIFICATE:?missing Apple certificate}" "${APPLE_CERTIFICATE_PASSWORD:?missing certificate password}"
             : "${APPLE_ID:?missing Apple ID}" "${APPLE_PASSWORD:?missing app-specific password}" "${APPLE_TEAM_ID:?missing team}"
-            signing=()
+            signing=(--notarize)
           elif [[ $SIGN_WINDOWS == true ]]; then
             : "${WINDOWS_CERTIFICATE:?missing Windows certificate}" "${WINDOWS_CERTIFICATE_PASSWORD:?missing certificate password}"
             : "${WINDOWS_TIMESTAMP_URL:?missing timestamp service}"
