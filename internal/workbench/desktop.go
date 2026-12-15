@@ -651,11 +651,11 @@ func (state *State) endDesktop(session *Session) {
 }
 
 // desktopVisible reports whether anyone can see the session's picture: the
-// window is not minimized, the session is in the active workspace and the
-// section that shows sessions is open. A window another window covers still
-// counts as visible; Viva does not report occlusion.
+// window is visible and not minimized, the session is in the active workspace
+// and the section that shows sessions is open. A window another window covers
+// still counts as visible; Viva does not report occlusion.
 func (state *State) desktopVisible(session *Session) bool {
-	if state.winChrome.minimized || state.activeSection != sectionTerminal {
+	if state.winChrome.minimized || (state.windowVisible != nil && !state.windowVisible()) || state.activeSection != sectionTerminal {
 		return false
 	}
 	if fullscreen := state.fullscreenDesktop(); fullscreen != nil {
@@ -665,6 +665,26 @@ func (state *State) desktopVisible(session *Session) bool {
 	return ok && owner == state.deck.ActiveWorkspace()
 }
 
+// syncDesktopVisibility 立即将所有远程桌面会话的可见状态同步到后端（如窗口最小化或隐藏至托盘时立即发 SuppressOutput 停流）。
+func (state *State) syncDesktopVisibility() {
+	for index := range state.sessions {
+		session := &state.sessions[index]
+		view := session.desk
+		if view == nil {
+			continue
+		}
+		if visible := state.desktopVisible(session); visible != view.active {
+			view.active = visible
+			if view.aiUsers == 0 {
+				view.session.SetActive(visible)
+			}
+			if !visible {
+				view.releaseInput()
+			}
+		}
+	}
+}
+
 // pumpDesktop moves what the connection delivered to the picture and the clipboard,
 // and tells it whether to keep asking for updates.
 func (state *State) pumpDesktop(session *Session) {
@@ -672,7 +692,6 @@ func (state *State) pumpDesktop(session *Session) {
 	if view == nil {
 		return
 	}
-	view.present()
 	if visible := state.desktopVisible(session); visible != view.active {
 		view.active = visible
 		if view.aiUsers == 0 {
@@ -681,6 +700,10 @@ func (state *State) pumpDesktop(session *Session) {
 		if !visible {
 			view.releaseInput()
 		}
+	}
+	// 仅在桌面可见或存在 AI 会话消费画面时同步纹理，避免不可见标签空耗 GPU/CPU。
+	if view.active || view.aiUsers > 0 {
+		view.present()
 	}
 	view.session.Bells() // a bell has no sound to make here
 	state.finishFileOffers(view)

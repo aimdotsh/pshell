@@ -151,6 +151,9 @@ func (state *State) SetWindowMinimized(minimized bool) {
 		return
 	}
 	state.winChrome.minimized = minimized
+	// 最小化后窗口可能不再收到绘制帧，立即同步桌面推流状态与监控采集开关。
+	state.syncDesktopVisibility()
+	state.syncDashboardVisibility()
 	if state.options.Invalidate != nil {
 		state.options.Invalidate()
 	}

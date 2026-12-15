@@ -114,6 +114,7 @@ func (b *aiBackend) withDesktopFrame(ctx context.Context, handle string, use fun
 			target.width, target.height, target.bgra, err = capturer.CaptureScreenInto(b.capturePixels)
 			if err == nil && cap(target.bgra) <= 64<<20 {
 				b.capturePixels = target.bgra[:0]
+				b.scheduleCapturePixelsTrimLocked()
 			}
 		} else {
 			target.width, target.height, target.bgra, err = target.remote.(desktop.ScreenCapturer).CaptureScreen()
@@ -721,6 +722,35 @@ func (b *aiBackend) finishDesktopCall(view *desktopView) {
 	}
 }
 
+// aiCapturePixelsIdleTTL 控制 AI 远程桌面截屏复用缓冲的空闲保留时长，超时自动释放回 OS。
+var aiCapturePixelsIdleTTL = 30 * time.Second
+
+func (b *aiBackend) scheduleCapturePixelsTrimLocked() {
+	if b.captureTrim != nil {
+		b.captureTrim.Stop()
+	}
+	b.captureTrim = time.AfterFunc(aiCapturePixelsIdleTTL, func() {
+		b.releaseCapturePixels()
+	})
+}
+
+func (b *aiBackend) releaseCapturePixels() {
+	if b == nil {
+		return
+	}
+	b.captureMu.Lock()
+	if b.captureTrim != nil {
+		b.captureTrim.Stop()
+		b.captureTrim = nil
+	}
+	hadBuffer := cap(b.capturePixels) > 0
+	b.capturePixels = nil
+	b.captureMu.Unlock()
+	if hadBuffer {
+		memoryTrim.request()
+	}
+}
+
 // Called on the window thread on completion, cancellation and shutdown.
 func (b *aiBackend) releaseDesktops() {
 	if b == nil {
@@ -730,6 +760,7 @@ func (b *aiBackend) releaseDesktops() {
 		view.releaseAIUse()
 	}
 	b.activeDesktops = nil
+	b.releaseCapturePixels()
 }
 
 func (view *desktopView) releaseAIUse() {

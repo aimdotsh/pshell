@@ -151,3 +151,20 @@ func TestSurfaceFilterKeepsDistantDamageInSeparateTiles(t *testing.T) {
 		t.Fatalf("unchanged pixels between the tiles were queued: %+v", next)
 	}
 }
+
+func TestSurfaceFilterReleaseBuffers(t *testing.T) {
+	var filter surfaceFilter
+	filter.buffer = make([]byte, 4096)
+	filter.pending = []bool{true, false, true}
+	filter.ready = &filteredPicture{pixels: make([]byte, 1024)}
+	beforeVersion := filter.version
+
+	filter.releaseBuffers()
+
+	if filter.version == beforeVersion {
+		t.Fatal("releaseBuffers did not advance filter version")
+	}
+	if filter.buffer != nil || filter.ready != nil || filter.pending != nil {
+		t.Fatal("releaseBuffers left pixel or tile buffers allocated")
+	}
+}

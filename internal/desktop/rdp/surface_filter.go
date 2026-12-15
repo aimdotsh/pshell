@@ -34,6 +34,15 @@ func (filter *surfaceFilter) reset() {
 	filter.next = 0
 }
 
+// releaseBuffers 释放后台非活跃或已关闭会话的滤波临时像素缓冲与瓦片位图，降低常驻内存占用。
+func (filter *surfaceFilter) releaseBuffers() {
+	filter.version++
+	filter.ready = nil
+	filter.buffer = nil
+	filter.pending = nil
+	filter.next = 0
+}
+
 // damage marks output tiles whose filter neighbourhood changed. Distant edits
 // stay separate, and repeated damage to a pending tile needs only one read.
 func (filter *surfaceFilter) damage(rect desktop.Rect, width, height int) {
