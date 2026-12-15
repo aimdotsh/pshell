@@ -3192,7 +3192,6 @@ var chineseDesktop = DesktopMessages{
 	PasteFailed:               "未能完整粘贴文本。检查远程输入状态后，可分段粘贴。",
 	HideBars:                  "只显示画面（隐藏顶栏与状态栏）",
 	RemoteAudio:               "播放远程音频",
-	AutoFillOTP:               "连接后自动填入一次性验证码",
 	ConsoleSession:            "连接控制台（管理员）会话",
 	StandardSecurity:          "使用标准 RDP 安全层（不使用 TLS/NLA）",
 	StandardSecurityNote:      "仅在服务器要求时使用。标准 RDP 安全层使用服务器从未证明其持有的密钥加密，网络中的任何人都能读取或篡改会话内容，包括你的密码。状态栏会显示为未加密。",

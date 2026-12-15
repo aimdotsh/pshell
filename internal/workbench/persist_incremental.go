@@ -316,7 +316,7 @@ func sameSavedHost(left, right savedHost) bool {
 		left.IdleInputCustom == right.IdleInputCustom &&
 		slices.Equal(left.RemoteLogPaths, right.RemoteLogPaths) &&
 		left.ViaSSH == right.ViaSSH && left.Clipboard == right.Clipboard && left.ClipboardAllow == right.ClipboardAllow && left.Console == right.Console &&
-		left.NoAudio == right.NoAudio && left.NoAutoOTP == right.NoAutoOTP &&
+		left.NoAudio == right.NoAudio &&
 		left.StandardSecurity == right.StandardSecurity && left.LegacyTLS == right.LegacyTLS && left.AllowTLSOnly == right.AllowTLSOnly &&
 		left.Chromeless == right.Chromeless &&
 		left.ColorDepth == right.ColorDepth && left.DesktopEncoding == right.DesktopEncoding &&

@@ -31,7 +31,6 @@ var (
 	hitDialogClipboardAllow       = tree.ID(hostProtocolUiHits, "dialog-clipboard-allow")
 	hitDialogConsole              = tree.ID(hostProtocolUiHits, "dialog-console")
 	hitDialogRemoteAudio          = tree.ID(hostProtocolUiHits, "dialog-remote-audio")
-	hitDialogAutoOTP              = tree.ID(hostProtocolUiHits, "dialog-auto-otp")
 	hitDialogStandardSecurity     = tree.ID(hostProtocolUiHits, "dialog-standard-security")
 	hitDialogStandardSecurityHelp = tree.ID(hostProtocolUiHits, "dialog-standard-security-help")
 	hitDialogLegacyTLS            = tree.ID(hostProtocolUiHits, "dialog-legacy-tls")
@@ -610,8 +609,6 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.console = !editor.console
 	case id == hitDialogRemoteAudio:
 		editor.noAudio = !editor.noAudio
-	case id == hitDialogAutoOTP:
-		editor.noAutoOTP = !editor.noAutoOTP
 	case id == hitDialogStandardSecurity:
 		editor.standardSecurity = !editor.standardSecurity
 	case id == hitDialogLegacyTLS:
@@ -1114,8 +1111,8 @@ func (state *State) declareHostAlgoRows(c ui.C) {
 const vncRowsHeight = 4 + dialogCheckHeight + 3*(12+dialogCheckHeight) + 16
 
 // RDP adds console, audio, legacy TLS, TLS-only and Standard Security,
-// followed by the one-time code field, its buttons and the auto-fill switch.
-const rdpRowsHeight = vncRowsHeight + 6*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
+// followed by the one-time code field and its buttons.
+const rdpRowsHeight = vncRowsHeight + 5*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {
@@ -1231,8 +1228,6 @@ func (state *State) declareHostVNCRows(c ui.C) {
 				}
 			})
 			b.otpShow, b.otpCopy = state.declareHostDialogOTPCodeRow(c)
-			// 默认开启连接后自动填入一次性验证码（反义字段 noAutoOTP 为 false 时勾选）。
-			state.declareDialogCheck(c, hitDialogAutoOTP, m.AutoFillOTP, !editor.noAutoOTP, 12, 0)
 		}
 		ui.Slot(c).Height(16)
 		state.declareDesktopQualityRows(c)
