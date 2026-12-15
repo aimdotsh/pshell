@@ -3192,7 +3192,6 @@ var englishDesktop = DesktopMessages{
 	PasteFailed:               "Could not paste all the text. Check the remote input before pasting smaller chunks.",
 	HideBars:                  "Show the picture alone (no bar above, no status line)",
 	RemoteAudio:               "Play remote audio",
-	AutoFillOTP:               "Auto-fill one-time code after connect",
 	ConsoleSession:            "Connect to the console (admin) session",
 	StandardSecurity:          "Use standard RDP security (no TLS/NLA)",
 	StandardSecurityNote:      "Only for a server that requires it. Standard RDP security encrypts with a key the server never proves it holds, so anyone on the path can read or alter the session, including the password. The status line reports it as not encrypted.",

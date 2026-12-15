@@ -4,7 +4,6 @@ package workbench
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"fmt"
 	"math"
@@ -135,9 +134,6 @@ type desktopView struct {
 	resizer desktop.Resizer
 	// hasOTPSeed 缓存当前桌面主机是否配置了 OTP 密钥，供顶栏快捷按钮按需显示。
 	hasOTPSeed bool
-	// autoOTPMu 与 autoOTPCancel 管理 RDP 登录后自动填入一次性验证码的生命周期。
-	autoOTPMu     sync.Mutex
-	autoOTPCancel context.CancelFunc
 	// pointerKind, pointerShape and pointerVersion are what the remote last
 	// said about its pointer; cursorImage is the shape made for the system to
 	// draw as the pointer, at cursorScale. A session that names no shape
@@ -221,14 +217,10 @@ func (view *desktopView) scheduleInput(move bool, send func()) error {
 }
 
 func (view *desktopView) sendPointer(x, y int, buttons desktop.Buttons, move bool) {
-	if buttons != 0 {
-		view.cancelAutoOTP()
-	}
 	_ = view.scheduleInput(move, func() { _ = view.session.SendPointer(x, y, buttons) })
 }
 
 func (view *desktopView) sendKey(event desktop.KeyEvent) {
-	view.cancelAutoOTP()
 	_ = view.scheduleInput(false, func() { _ = view.session.SendKey(event) })
 }
 
@@ -309,7 +301,6 @@ func (view *desktopView) oneToOne() bool {
 }
 
 func (view *desktopView) close() {
-	view.cancelAutoOTP()
 	untrackDesktopPicture(view)
 	if view.session != nil {
 		view.session.Close()
@@ -624,7 +615,6 @@ func (state *State) openDesktop(session *Session) {
 	}
 	session.desk.present()
 	state.goLive(session)
-	state.startDesktopAutoOTP(session)
 }
 
 // endDesktop keeps the last picture on show, dimmed, behind the page that says
@@ -633,7 +623,6 @@ func (state *State) endDesktop(session *Session) {
 	if session.desk == nil {
 		return
 	}
-	session.desk.cancelAutoOTP()
 	// The connection ended: a transfer asked for it is revoked, and what the
 	// remote was holding for this side is let go.
 	state.removeDesktopClipboardSession(session.ID, desktopClipboardDiscard)

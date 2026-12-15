@@ -138,11 +138,9 @@ type Host struct {
 	// host's automatic clipboard transfers in the confirmation dialog, so they
 	// no longer ask. It is saved with the host and can be withdrawn from the
 	// host editor, which returns the host to asking for every transfer.
-	ClipboardAllow bool
-	Console        bool
-	NoAudio        bool
-	// NoAutoOTP 控制 RDP 连接建立后是否关闭登录界面的自动填入一次性验证码（默认 false 即开启）。
-	NoAutoOTP        bool
+	ClipboardAllow   bool
+	Console          bool
+	NoAudio          bool
 	StandardSecurity bool
 	LegacyTLS        bool
 	AllowTLSOnly     bool

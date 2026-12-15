@@ -33,7 +33,6 @@ type DesktopMessages struct {
 	HideBars                  string
 	ConsoleSession            string
 	RemoteAudio               string
-	AutoFillOTP               string
 	StandardSecurity          string
 	StandardSecurityNote      string
 	LegacyTLS                 string

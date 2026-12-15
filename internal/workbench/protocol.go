@@ -228,7 +228,6 @@ type savedTransport struct {
 	ClipboardAllow   bool `json:"clipboard_allow,omitempty"`
 	Console          bool `json:"console,omitempty"`
 	NoAudio          bool `json:"no_audio,omitempty"`
-	NoAutoOTP        bool `json:"no_auto_otp,omitempty"`
 	StandardSecurity bool `json:"standard_security,omitempty"`
 	LegacyTLS        bool `json:"legacy_tls,omitempty"`
 	AllowTLSOnly     bool `json:"allow_tls_only,omitempty"`
@@ -280,7 +279,6 @@ func (host Host) transport() savedTransport {
 		transport.ClipboardAllow = host.ClipboardAllow
 		transport.Console = host.Console
 		transport.NoAudio = host.NoAudio
-		transport.NoAutoOTP = host.NoAutoOTP
 		transport.StandardSecurity = host.StandardSecurity
 		transport.LegacyTLS = host.LegacyTLS
 		transport.AllowTLSOnly = host.AllowTLSOnly
@@ -419,7 +417,6 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.ClipboardAllow = transport.ClipboardAllow
 		host.Console = transport.Console
 		host.NoAudio = transport.NoAudio
-		host.NoAutoOTP = transport.NoAutoOTP
 		host.StandardSecurity = transport.StandardSecurity
 		host.LegacyTLS = transport.LegacyTLS
 		host.AllowTLSOnly = transport.AllowTLSOnly
