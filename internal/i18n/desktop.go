@@ -33,6 +33,7 @@ type DesktopMessages struct {
 	HideBars                  string
 	ConsoleSession            string
 	RemoteAudio               string
+	AutoFillOTP               string
 	StandardSecurity          string
 	StandardSecurityNote      string
 	LegacyTLS                 string
@@ -90,6 +91,8 @@ type DesktopMessages struct {
 	LatencyUnavailable        string
 	LatencyHintFmt            string
 	CtrlAltDel                string
+	FillOTP                   string
+	OTPFilled                 string
 	StripCaptured             string
 	StripReleased             string
 	StripSizeFmt              string

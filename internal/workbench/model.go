@@ -141,6 +141,8 @@ type Host struct {
 	ClipboardAllow   bool
 	Console          bool
 	NoAudio          bool
+	// NoAutoOTP 控制 RDP 连接建立后是否关闭登录界面的自动填入一次性验证码（默认 false 即开启）。
+	NoAutoOTP        bool
 	StandardSecurity bool
 	LegacyTLS        bool
 	AllowTLSOnly     bool

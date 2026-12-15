@@ -167,7 +167,7 @@ type hostEditor struct {
 	// server's console (administrative) session, muting remote sound, Standard
 	// RDP Security without TLS or NLA, and the RSA key exchange TLS suites an
 	// old server needs.
-	viaSSH, clipboard, console, noAudio, standardSecurity, legacyTLS, chromeless bool
+	viaSSH, clipboard, console, noAudio, noAutoOTP, standardSecurity, legacyTLS, chromeless bool
 	allowTLSOnly                                                                 bool
 	// allowClipboardHost is the host's standing grant for clipboard transfers,
 	// shown so it can be seen and withdrawn without opening a session.
@@ -483,6 +483,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.allowClipboardHost = host.ClipboardAllow
 	editor.console = host.Protocol == protocolRDP && host.Console
 	editor.noAudio = host.Protocol == protocolRDP && host.NoAudio
+	editor.noAutoOTP = host.Protocol == protocolRDP && host.NoAutoOTP
 	editor.standardSecurity = host.Protocol == protocolRDP && host.StandardSecurity
 	editor.legacyTLS = host.Protocol == protocolRDP && host.LegacyTLS
 	editor.allowTLSOnly = host.Protocol == protocolRDP && host.AllowTLSOnly
@@ -561,6 +562,7 @@ func (editor *hostEditor) host(id uint32) Host {
 	if editor.protocol == protocolRDP {
 		host.Console = editor.console
 		host.NoAudio = editor.noAudio
+		host.NoAutoOTP = editor.noAutoOTP
 		host.StandardSecurity = editor.standardSecurity
 		host.LegacyTLS = editor.legacyTLS
 		host.AllowTLSOnly = editor.allowTLSOnly
@@ -668,7 +670,7 @@ func (editor *hostEditor) reset() {
 	editor.port.Insert(strconv.Itoa(defaultPort))
 	editor.protocol, editor.terminal, editor.flow = protocolSSH, terminalSSH, serial.FlowNone
 	editor.backspace = backspaceDEL
-	editor.viaSSH, editor.clipboard, editor.console, editor.noAudio, editor.standardSecurity, editor.legacyTLS, editor.chromeless = false, false, false, false, false, false, false
+	editor.viaSSH, editor.clipboard, editor.console, editor.noAudio, editor.noAutoOTP, editor.standardSecurity, editor.legacyTLS, editor.chromeless = false, false, false, false, false, false, false, false
 	editor.allowClipboardHost = false
 	editor.allowTLSOnly = false
 	editor.colorDepth, editor.desktopEncoding, editor.displayLevels, editor.effects = 0, desktop.EncodingAuto, desktop.DisplayLevelsFull, desktop.DefaultEffects()
