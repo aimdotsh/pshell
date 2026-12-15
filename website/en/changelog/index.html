@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="See what changed in pshell v0.5.15, including the one-time code button in the hosts list. Browse earlier releases and fixes.">
+  <meta name="description" content="See what changed in pshell v0.5.16, including automatic one-time-code fill on RDP login screens and a Fill OTP toolbar button. Browse earlier releases and fixes.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.16" data-text="releasePill">v0.5.16</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -79,8 +79,8 @@
         <p>Features, performance improvements, and fixes in pshell public releases and local preview builds.</p>
       </div>
       <ul class="changelog-stats" aria-label="Version statistics">
-        <li><strong>v0.5.14</strong> latest release</li>
-        <li><strong>v0.5.13</strong> previous version</li>
+        <li><strong>v0.5.16</strong> latest release</li>
+        <li><strong>v0.5.15</strong> previous version</li>
       </ul>
     </div>
 
@@ -103,8 +103,12 @@
       <aside aria-label="Version timeline navigation">
         <nav class="changelog-rail">
           <p class="rail-heading">Versions</p>
-          <a class="rail-link active" href="#v0.5.15">
-            <span class="rail-ver"><span>v0.5.15</span><span class="rail-badge">Latest</span></span>
+          <a class="rail-link active" href="#v0.5.16">
+            <span class="rail-ver"><span>v0.5.16</span><span class="rail-badge">Latest</span></span>
+            <span class="rail-date">2026-12-15</span>
+          </a>
+          <a class="rail-link" href="#v0.5.15">
+            <span class="rail-ver"><span>v0.5.15</span></span>
             <span class="rail-date">2026-12-15</span>
           </a>
           <a class="rail-link" href="#v0.5.14">
@@ -179,13 +183,39 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.15" aria-labelledby="v0515-title">
+        <section class="release-entry is-latest" id="v0.5.16" aria-labelledby="v0516-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0516-title">v0.5.16</h2>
+                <span class="release-tag tag-latest">Latest release</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-15">2026-12-15</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.16" title="Copy link to this version"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">RDP logins can fill the one-time code for you, instead of stopping to fetch and type it.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">New features</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP desktop</span><strong>Auto-fill the one-time code after RDP connect.</strong> For RDP hosts with a saved TOTP secret, pshell watches the login screen after connecting (local OCR on macOS), opens the account tile, and when the one-time-code prompt appears, fills the current six-digit code and presses Enter. If the code is about to expire, it waits for the next period. Any manual input, disconnect, or timeout stops the automation. You can turn it off per host with “Auto-fill one-time code after connect” (on by default). The desktop toolbar also gains a Fill OTP button that types the current code into the focused field and presses Enter, handy for multiOTP-style logins where the code prompt follows the password.</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/">⬇ Download v0.5.16</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.16" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.15" aria-labelledby="v0515-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0515-title">v0.5.15</h2>
-                <span class="release-tag tag-latest">Latest release</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-15">2026-12-15</time>

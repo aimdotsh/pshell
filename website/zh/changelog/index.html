@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell v0.5.15 正式版在主机列表加入一次性验证码按钮。查看历次版本的功能和修复记录。">
+  <meta name="description" content="pshell v0.5.16 正式版为 RDP 登录加入一次性验证码自动填入和顶栏一键填入。查看历次版本的功能和修复记录。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -43,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.16" data-text="releasePill">v0.5.16</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -79,8 +79,8 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.14</strong>最新正式版</li>
-        <li><strong>v0.5.13</strong>上一版本</li>
+        <li><strong>v0.5.16</strong>最新正式版</li>
+        <li><strong>v0.5.15</strong>上一版本</li>
       </ul>
     </div>
 
@@ -103,8 +103,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.15">
-            <span class="rail-ver"><span>v0.5.15</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.16">
+            <span class="rail-ver"><span>v0.5.16</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-15</span>
+          </a>
+          <a class="rail-link" href="#v0.5.15">
+            <span class="rail-ver"><span>v0.5.15</span></span>
             <span class="rail-date">2026-12-15</span>
           </a>
           <a class="rail-link" href="#v0.5.14">
@@ -179,13 +183,40 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.15" aria-labelledby="v0515-title">
+        <section class="release-entry is-latest" id="v0.5.16" aria-labelledby="v0516-title">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2 id="v0516-title">v0.5.16</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-15">2026-12-15</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.16" title="复制该版本链接"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">RDP 登录到验证码那一步，不用再手动取码输入。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list">
+                <li class="change-item"><span class="change-scope">RDP 远程桌面</span><strong>登录后自动填入一次性验证码。</strong> 配置了 TOTP 密钥的 RDP 主机，连接后会识别登录界面（macOS 本地 OCR），先点开对应账号，出现验证码输入框后自动填入当前 6 位码并回车；验证码临近过期时会等进入下一周期再填。手动操作、断开连接或超时都会停止自动填入。主机编辑里可关闭「连接后自动填入一次性验证码」，默认开启。桌面顶栏同时新增「输入验证码」按钮，可随时把当前验证码键入焦点框并回车，适合 multiOTP 这类在密码之后才出现验证码的登录。</li>
+              </ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/">⬇ 下载 v0.5.16 安装包</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.16" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.16/docs/releases/0.5.16.md" hreflang="en">英文版本说明</a>
+            </footer>
+          </article>
+        </section>
+
+        <section class="release-entry" id="v0.5.15" aria-labelledby="v0515-title">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2 id="v0515-title">v0.5.15</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-15">2026-12-15</time>
