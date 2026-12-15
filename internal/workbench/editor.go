@@ -168,7 +168,7 @@ type hostEditor struct {
 	// RDP Security without TLS or NLA, and the RSA key exchange TLS suites an
 	// old server needs.
 	viaSSH, clipboard, console, noAudio, noAutoOTP, standardSecurity, legacyTLS, chromeless bool
-	allowTLSOnly                                                                 bool
+	allowTLSOnly                                                                            bool
 	// allowClipboardHost is the host's standing grant for clipboard transfers,
 	// shown so it can be seen and withdrawn without opening a session.
 	allowClipboardHost bool
