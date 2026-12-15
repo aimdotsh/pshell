@@ -151,6 +151,9 @@ func (state *State) WantsToStay() bool { return len(state.sessions) > 0 }
 // ended the program, so the first time it happens is explained rather than
 // assumed. Later hides stay silent.
 func (state *State) NoteHiddenToTray() {
+	// 隐藏到托盘后立刻暂停远程桌面推流与后台监控采集。
+	state.syncDesktopVisibility()
+	state.syncDashboardVisibility()
 	if state.trayHintShown {
 		return
 	}

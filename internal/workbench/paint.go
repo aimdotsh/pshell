@@ -261,7 +261,7 @@ func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
 	}
 	// A running dashboard keeps sampling on every page, but only the page it is
 	// on needs the repaint each sample triggers.
-	state.dashboard.visible.Store(state.activeSection == sectionDashboard)
+	state.dashboard.visible.Store(state.activeSection == sectionDashboard && !state.dashboardSuspended())
 	// The terminal layout follows the window and the font; remember what it
 	// was painted with so a resize can work out the rows and columns.
 	state.viewport = size

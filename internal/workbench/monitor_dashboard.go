@@ -387,9 +387,33 @@ func (s *State) pumpDashboard() {
 			default:
 			}
 		}
-		if v.phase == sshconn.PhaseConnected && !source.blocked && source.collecting == 0 {
+		if !s.dashboardSuspended() && v.phase == sshconn.PhaseConnected && !source.blocked && source.collecting == 0 {
 			s.startDashboardCollector(id, source)
 		}
+	}
+}
+
+// dashboardSuspended 判断当前窗口是否已最小化或隐藏至系统托盘，此时应暂停监控后台 SSH 轮询采集。
+func (s *State) dashboardSuspended() bool {
+	return s.winChrome.minimized || (s.windowVisible != nil && !s.windowVisible())
+}
+
+// syncDashboardVisibility 响应窗口最小化/隐藏与恢复事件：不可见时暂停采集协程（保留 SSH 连接），恢复后立即重启采集。
+func (s *State) syncDashboardVisibility() {
+	suspended := s.dashboardSuspended()
+	s.dashboard.visible.Store(s.activeSection == sectionDashboard && !suspended)
+	if suspended {
+		for _, source := range s.dashboard.sources {
+			if source.cancel != nil {
+				source.cancel()
+				source.cancel = nil
+			}
+			source.collecting = 0
+		}
+		return
+	}
+	if len(s.dashboard.sources) > 0 {
+		s.pumpDashboard()
 	}
 }
 

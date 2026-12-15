@@ -713,6 +713,7 @@ func (session *Session) Close() error {
 	session.pointerShape = desktop.PointerShape{}
 	session.pointerVersion++
 	session.mu.Unlock()
+	session.releaseScratchBuffers()
 	err := session.client.Close()
 	// The library reports an ending it did not cause through OnDisconnect;
 	// closing is the caller's own ending and has no report.
@@ -723,7 +724,18 @@ func (session *Session) Close() error {
 // SetActive suppresses the server's picture while nobody sees it, and asks for a
 // full repaint when someone does.
 func (session *Session) SetActive(active bool) {
+	if !active {
+		session.releaseScratchBuffers()
+	}
 	_ = session.client.SetOutputSuppressed(!active)
+}
+
+// releaseScratchBuffers 释放帧传输和界面净色滤波的中间像素切片，待会话恢复可见时按需重新分配。
+func (session *Session) releaseScratchBuffers() {
+	session.pictureMu.Lock()
+	session.buffer = nil
+	session.surfaceFilter.releaseBuffers()
+	session.pictureMu.Unlock()
 }
 
 func (session *Session) RemoteClipboard() (string, bool) {
