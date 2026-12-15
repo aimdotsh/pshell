@@ -407,12 +407,29 @@ func (state *State) paintHostCard(canvas *gfx.Canvas, card gfx.Rect, host Host) 
 	// region.
 	subtitle := state.hostCardConnection(host)
 	checkWidth, checkHeight := components.CheckboxHitExtent(state.Theme())
+	side := components.CheckboxExtent(state.Theme())
 	left := card.X + 14
 	right := card.X + card.Width - 12
 	avatar := gfx.Rect{X: left, Y: card.Y + (card.Height-36)/2, Width: 36, Height: 36}
 	check := gfx.Rect{X: right - checkWidth, Y: card.Y + (card.Height-checkHeight)/2, Width: checkWidth, Height: checkHeight}
+	// A host with a one-time code secret shows the button that reveals the
+	// current code beside the checkbox, and the card's text ends before it. A
+	// card without one keeps the room its text had.
+	otpButton := gfx.Rect{}
+	if state.hostHasOTPSeedCached(host) {
+		otpButton = gfx.Rect{
+			X:      check.X + (check.Width-side)/2 - hostOTPButtonGap - hostOTPButtonSize,
+			Y:      card.Y + (card.Height-hostOTPButtonSize)/2,
+			Width:  hostOTPButtonSize,
+			Height: hostOTPButtonSize,
+		}
+	}
+	textRight := check.X - 12
+	if otpButton.Width > 0 {
+		textRight = otpButton.X - hostOTPButtonGap
+	}
 	textX := left + 36 + 12
-	textWidth := max(check.X-12-textX, 0)
+	textWidth := max(textRight-textX, 0)
 	tagCount := 0
 	var tagList [maxHostTags]string
 	protocolLabel := state.hostProtocolTagLabel(host)
@@ -470,10 +487,15 @@ func (state *State) paintHostCard(canvas *gfx.Canvas, card gfx.Rect, host Host) 
 	if state.hostSort.enabled {
 		state.declareHostSortItem(host, card, check)
 	} else {
-		side := components.CheckboxExtent(state.Theme())
 		bounds := gfx.Rect{X: check.X + (check.Width-side)/2, Y: check.Y + (check.Height-side)/2, Width: side, Height: side}
 		components.BeginCheckbox(canvas, state.Theme(), hitHostCheckList.At(int(host.ID)), bounds, state.hostSelected(host.ID)).
 			Label(state.hostPrivacySemanticLabel(host)).Paint()
+	}
+	if otpButton.Width > 0 {
+		// The button that shows the current one-time code, and where it was
+		// painted, so the popup over the card can hang off it.
+		state.paintIconButton(canvas, hitHostOTP.At(int(host.ID)), iconKey, otpButton, state.messages.Tools.OTPShowCode, false, iconButtonQuiet, background)
+		state.rememberOTPButton(host.ID, otpButton)
 	}
 	state.paintHostCatalogIcon(canvas, host, avatar, badgeBackground)
 	if kind != lightIdle {

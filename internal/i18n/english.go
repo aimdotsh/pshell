@@ -3250,6 +3250,8 @@ var englishDesktop = DesktopMessages{
 	LatencyUnavailable:        "The RDP server has not reported a network RTT measurement.",
 	LatencyHintFmt:            "Latest server-reported network RTT at %s; not input-to-display latency.",
 	CtrlAltDel:                "Ctrl+Alt+Del",
+	FillOTP:                   "Fill OTP",
+	OTPFilled:                 "One-time code sent",
 	StripCaptured:             "Keyboard sent to the desktop · %s releases it",
 	StripReleased:             "Keyboard kept by pshell · %s captures it",
 	StripSizeFmt:              "%d × %d",

@@ -36,6 +36,7 @@ var (
 	hitDesktopActual     = tree.ID(desktopHits, "actual")
 	hitDesktopCapture    = tree.ID(desktopHits, "capture")
 	hitDesktopCtrlAltDel = tree.ID(desktopHits, "ctrl-alt-del")
+	hitDesktopFillOTP    = tree.ID(desktopHits, "fill-otp")
 	hitDesktopReconnect  = tree.ID(desktopHits, "reconnect")
 	hitDesktopFullscreen = tree.ID(desktopHits, "fullscreen")
 	hitDesktopBarPin     = tree.ID(desktopHits, "bar-pin")
@@ -131,6 +132,8 @@ type desktopView struct {
 	// resizer is the session when its server can change the picture's size to
 	// follow the pane, nil for one that cannot (VNC).
 	resizer desktop.Resizer
+	// hasOTPSeed 缓存当前桌面主机是否配置了 OTP 密钥，供顶栏快捷按钮按需显示。
+	hasOTPSeed bool
 	// pointerKind, pointerShape and pointerVersion are what the remote last
 	// said about its pointer; cursorImage is the shape made for the system to
 	// draw as the pointer, at cursorScale. A session that names no shape
@@ -595,6 +598,7 @@ func (state *State) openDesktop(session *Session) {
 	}
 	session.desk = newDesktopView(remote, session.host.Clipboard)
 	session.desk.sessionID = session.ID
+	session.desk.hasOTPSeed = state.hostHasOTPSeed(session.host)
 	state.applyDesktopClipboardSettings(session)
 	if _, fixed := session.host.fixedDesktopSize(); fixed {
 		// A host with a chosen resolution keeps it: the server is never asked
@@ -636,11 +640,11 @@ func (state *State) endDesktop(session *Session) {
 }
 
 // desktopVisible reports whether anyone can see the session's picture: the
-// window is not minimized, the session is in the active workspace and the
-// section that shows sessions is open. A window another window covers still
-// counts as visible; Viva does not report occlusion.
+// window is visible and not minimized, the session is in the active workspace
+// and the section that shows sessions is open. A window another window covers
+// still counts as visible; Viva does not report occlusion.
 func (state *State) desktopVisible(session *Session) bool {
-	if state.winChrome.minimized || state.activeSection != sectionTerminal {
+	if state.winChrome.minimized || (state.windowVisible != nil && !state.windowVisible()) || state.activeSection != sectionTerminal {
 		return false
 	}
 	if fullscreen := state.fullscreenDesktop(); fullscreen != nil {
@@ -650,6 +654,26 @@ func (state *State) desktopVisible(session *Session) bool {
 	return ok && owner == state.deck.ActiveWorkspace()
 }
 
+// syncDesktopVisibility 立即将所有远程桌面会话的可见状态同步到后端（如窗口最小化或隐藏至托盘时立即发 SuppressOutput 停流）。
+func (state *State) syncDesktopVisibility() {
+	for index := range state.sessions {
+		session := &state.sessions[index]
+		view := session.desk
+		if view == nil {
+			continue
+		}
+		if visible := state.desktopVisible(session); visible != view.active {
+			view.active = visible
+			if view.aiUsers == 0 {
+				view.session.SetActive(visible)
+			}
+			if !visible {
+				view.releaseInput()
+			}
+		}
+	}
+}
+
 // pumpDesktop moves what the connection delivered to the picture and the clipboard,
 // and tells it whether to keep asking for updates.
 func (state *State) pumpDesktop(session *Session) {
@@ -657,7 +681,6 @@ func (state *State) pumpDesktop(session *Session) {
 	if view == nil {
 		return
 	}
-	view.present()
 	if visible := state.desktopVisible(session); visible != view.active {
 		view.active = visible
 		if view.aiUsers == 0 {
@@ -666,6 +689,10 @@ func (state *State) pumpDesktop(session *Session) {
 		if !visible {
 			view.releaseInput()
 		}
+	}
+	// 仅在桌面可见或存在 AI 会话消费画面时同步纹理，避免不可见标签空耗 GPU/CPU。
+	if view.active || view.aiUsers > 0 {
+		view.present()
 	}
 	view.session.Bells() // a bell has no sound to make here
 	state.finishFileOffers(view)
@@ -1718,6 +1745,8 @@ func (state *State) clickDesktop(id gfx.ID) bool {
 		if !view.ended {
 			view.tap([]desktop.Key{desktop.KeyControl, desktop.KeyAlt}, desktop.KeyEvent{Key: desktop.KeyDelete})
 		}
+	case hitDesktopFillOTP:
+		state.fillDesktopOTP(session)
 	case hitDesktopReconnect:
 		if state.canReconnect(session) {
 			state.reconnect(session)
@@ -1837,6 +1866,13 @@ func (state *State) declareDesktopTools(c ui.C, session *Session, view *desktopV
 	m := state.messages.Desktop
 	ui.Row(c).Gap(state.theme.Metrics.GapItem).Shrink(0).Items(ui.Center).Children(func() {
 		if bounds.Width >= 760 {
+			if session.host.Protocol == protocolRDP && view.hasOTPSeed {
+				otpLabel := m.FillOTP
+				otpBtn := ui.Button(c, otpLabel).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopFillOTP), otpLabel)
+				if view.ended {
+					otpBtn = otpBtn.Disabled(true)
+				}
+			}
 			label := m.CtrlAltDel
 			button := ui.Button(c, label).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopCtrlAltDel), label)
 			if view.ended {

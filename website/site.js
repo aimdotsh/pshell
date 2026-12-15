@@ -121,8 +121,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogTitle: "pshell v0.5.14",
-  changelogSubtitle: "Allow clipboard transfers once, for a session, or for a host. Disable AI history and SSH logs for sensitive hosts, and review note edits before the assistant applies them.",
+  changelogTitle: "pshell v0.5.16",
+  changelogSubtitle: "RDP logins auto-fill the one-time code, and the desktop toolbar can fill it with one click, so multiOTP two-step logins need no manual code entry.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

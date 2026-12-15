@@ -83,6 +83,9 @@ type hostRowDrawer struct {
 	subtitle   ui.Box
 	address    ui.Box
 	groupCheck ui.Box
+	// otp is the slot of the one-time code button, the one that shows the
+	// current code over the row.
+	otp ui.Box
 }
 
 func (d *hostRowDrawer) paint(ctx *ui.DrawContext) { d.owner.paintHostListRow(ctx, d) }
@@ -222,6 +225,7 @@ func (state *State) hostListDeclareRow(i int) {
 	}
 	d := state.hostList.drawer(state, i)
 	d.avatar, d.light, d.grip, d.check, d.name, d.subtitle, d.address, d.groupCheck = ui.Box{}, ui.Box{}, ui.Box{}, ui.Box{}, ui.Box{}, ui.Box{}, ui.Box{}, ui.Box{}
+	d.otp = ui.Box{}
 	ui.Slot(c).Fill().Draw(d.fn).Children(func() { state.declareHostListRowContent(c, d) })
 }
 
@@ -449,6 +453,7 @@ func (state *State) declareHostsWorkspace(c ui.C) {
 		state.declareHostGrid(c, layout.list)
 		list.scrollLive = false
 		state.declareHostsToolbar(c, width, state.chrome.headerPlan)
+		state.declareHostOTPPopup(c)
 		return
 	}
 	if len(state.hostTreeRows) == 0 {
@@ -488,6 +493,7 @@ func (state *State) declareHostsWorkspace(c ui.C) {
 	list.scrollLive = true
 	state.hostListChanges(c, list)
 	state.declareHostsToolbar(c, width, state.chrome.headerPlan)
+	state.declareHostOTPPopup(c)
 }
 
 // drawHostSortUnder starts the reorder overlay in the Tree's room, and

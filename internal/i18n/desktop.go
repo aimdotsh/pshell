@@ -90,6 +90,8 @@ type DesktopMessages struct {
 	LatencyUnavailable        string
 	LatencyHintFmt            string
 	CtrlAltDel                string
+	FillOTP                   string
+	OTPFilled                 string
 	StripCaptured             string
 	StripReleased             string
 	StripSizeFmt              string

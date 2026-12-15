@@ -808,3 +808,95 @@ func TestAPortableKeyFileTravelsWithTheVault(t *testing.T) {
 		t.Fatalf("on another computer = %q, %v, %v", got, found, err)
 	}
 }
+
+// The revision moves whenever what the vault holds does, and stays put when a
+// read or a change that changes nothing leaves the records as they were. A
+// caller that keeps its own copy of what is saved compares it to know when to
+// read the vault again.
+func TestTheRevisionMovesWithWhatTheVaultHoldsAndNotOtherwise(t *testing.T) {
+	vault, _ := openVault(t, &memoryKeystore{})
+	start := vault.Revision()
+	if err := vault.Set("password:a", "one"); err != nil {
+		t.Fatal(err)
+	}
+	saved := vault.Revision()
+	if saved == start {
+		t.Fatalf("saving the first secret left the revision at %d", start)
+	}
+	// Reading the vault, and saving a secret that is already there, change
+	// nothing it holds.
+	if _, _, err := vault.Get("password:a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vault.Names(); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Set("password:a", "one"); err != nil {
+		t.Fatal(err)
+	}
+	if got := vault.Revision(); got != saved {
+		t.Fatalf("a read or an unchanged save moved the revision: %d -> %d", saved, got)
+	}
+	if err := vault.Set("password:a", "two"); err != nil {
+		t.Fatal(err)
+	}
+	replaced := vault.Revision()
+	if replaced == saved {
+		t.Fatal("replacing a secret did not move the revision")
+	}
+	if err := vault.Delete("password:a"); err != nil {
+		t.Fatal(err)
+	}
+	deleted := vault.Revision()
+	if deleted == replaced {
+		t.Fatal("deleting a secret did not move the revision")
+	}
+	if _, err := vault.Merge([]Secret{{Name: "password:b", Value: "x", Stamp: "0001"}}); err != nil {
+		t.Fatal(err)
+	}
+	merged := vault.Revision()
+	if merged == deleted {
+		t.Fatal("merging another device's secret did not move the revision")
+	}
+	if err := vault.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	if cleared := vault.Revision(); cleared == merged {
+		t.Fatalf("clearing the vault left the revision at %d", merged)
+	}
+}
+
+// A write the vault refuses, and a master password that does not open it,
+// leave the revision where it was: nothing it holds changed.
+func TestARefusedWriteAndAWrongPasswordLeaveTheRevisionAlone(t *testing.T) {
+	vault, _ := openVault(t, &memoryKeystore{})
+	if err := vault.Set("keep", "value"); err != nil {
+		t.Fatal(err)
+	}
+	before := vault.Revision()
+	if err := vault.Set("huge", strings.Repeat("x", maxFileSize)); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("a secret past the limit = %v, want ErrTooLarge", err)
+	}
+	if got := vault.Revision(); got != before {
+		t.Fatalf("a refused write moved the revision: %d -> %d", before, got)
+	}
+
+	path := legacyVault(t, "correct horse", map[string]string{"password:ops@host:22": "hunter2"})
+	legacy, err := Open(path, &memoryKeystore{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := legacy.Revision()
+	if err := legacy.ConvertLegacy("wrong horse"); !errors.Is(err, ErrWrongPassword) {
+		t.Fatalf("a wrong master password = %v, want ErrWrongPassword", err)
+	}
+	if got := legacy.Revision(); got != locked {
+		t.Fatalf("a refused conversion moved the revision: %d -> %d", locked, got)
+	}
+	if err := legacy.ConvertLegacy("correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.Revision(); got == locked {
+		t.Fatalf("converting the vault left the revision at %d", locked)
+	}
+}

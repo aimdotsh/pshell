@@ -44,6 +44,7 @@ type aiBackend struct {
 	desktopScales map[uint32]aiDesktopScale    // 每个远程桌面会话最近一次截图缩放状态
 	captureMu     sync.Mutex
 	capturePixels []byte // reused by desktop screenshot encodes in this request
+	captureTrim   *time.Timer
 	ocrMu         sync.Mutex
 	inspections   map[string]desktopInspection
 	desktopImages map[string]desktopImageTarget
