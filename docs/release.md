@@ -27,13 +27,19 @@ Use a separate output directory for each platform selection. Omit `--platforms` 
 
 The Windows ZIP contains `pshell.exe`, `conpty/` and `pshell-data/`. Keep the data folder when replacing the program. The Linux PKGBUILD references the versioned asset in the pshell GitHub repository.
 
+### macOS signing and verification
+
+When no Apple identity or certificate is configured, or when using `--no-sign`, pshell asks Viva to sign the whole app ad hoc before creating the ZIP and DMG. This seals the executable, Info.plist and resources. It provides no publisher identity or Apple notarization. Gatekeeper can still block a downloaded build.
+
+The release script extracts the ZIP and mounts the DMG read-only. It verifies each app signature, bundle ID, version and CPU architecture and compares the two executables before copying either archive. Run the same check on an existing pair with `bash tools/verify_macos_package.sh build/release-0.5.17 0.5.17 arm64 0`. For a Developer ID release, use `tools/release.sh --platforms mac --notarize` with the Apple credentials below. The final verifier argument is then `1`, which also requires stapled tickets and Gatekeeper acceptance. For existing archives, pass `--notarize` to `--check-dir`, `--verify` or `--sums` on macOS to require tickets and Gatekeeper acceptance for both architectures. These modes otherwise check only the release file set, checksums and any supplied signature manifest. Run `bash tools/release_test.sh` on macOS to exercise valid and damaged test packages.
+
 For signed builds, configure platform signing in Viva. This is separate from the optional `SIGNATURES` manifest. If you generate that manifest with a release key, supply its associated public key with `--pubkey` for verification.
 
 ## GitHub Actions packages
 
-In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Pushing a version tag also starts it. The tag must match the version in `viva.toml`.
+In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Manual runs only build artifacts. Pushing a version tag starts a **public release**, as described below.
 
-Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds are unsigned. Tagged builds use the following optional signing controls.
+Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds use an ad hoc signature for macOS and skip Windows publisher signing. Tagged builds use the following optional signing controls.
 
 - Set the repository variable `PSHELL_SIGN_MACOS` to `true` for Developer ID signing and notarization. Configure the secrets `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific password) and `APPLE_TEAM_ID`.
 - Set `PSHELL_SIGN_WINDOWS` to `true` for Authenticode signing. Configure the secrets `WINDOWS_CERTIFICATE` (base64 PFX), `WINDOWS_CERTIFICATE_PASSWORD` and `WINDOWS_TIMESTAMP_URL`.
@@ -55,10 +61,25 @@ shasum -a 256 -c SHA256SUMS
 
 This verifies the build workflow and file digests. Platform signing and Apple notarization are separate checks.
 
-## GitHub draft
+## Automated release
 
-Write release notes in `docs/releases/<version>.md`. The notes must include one line in the form `Built against vivaui/viva` followed by the full commit SHA in backticks and a period. Keep the versions in `viva.toml` and `internal/update/update.go` in sync. Review the checks for the exact release commit before tagging.
+1. Update `viva.toml`, `internal/update/update.go` and `docs/releases/<version>.md`. Include exactly one line with the pinned Viva commit, following the previous notes. Add bilingual summaries in `docs/releases/<version>.json` using the v0.5.17 example. Supported categories are `feat`, `fix`, `perf` and `sec`.
+2. Merge to main and verify Go tests for the release commit. Push a fresh `vX.Y.Z` tag on that commit only when ready to release. Do not move an existing release tag.
+3. **Package pshell** builds all three platforms and attests the files. It rechecks the tag against main, versions, notes and checksums before creating a draft. It uploads missing files only, compares every GitHub asset digest, then publishes the stable release. Conflicting assets, a public release or a preview draft stop publication. After a transient error, rerun the failed job with the original artifacts.
+4. The final job invokes **Sync website downloads** directly. The same workflow also handles external GitHub publications and can be run manually from main to repair a failed site sync without rebuilding. The bot commits only the website to main. If main advances during the push, rerun the site sync.
 
-Build each platform from the same pshell and Viva commits. With release access, use `--upload v<version> --notes docs/releases/<version>.md` to add the packages to a draft. The default GitHub repository is `aimdotsh/pshell`. In GitHub Actions, the workflow repository supplies the target.
+The default download follows GitHub Latest. The site mirrors the three most recently published version tags, including labelled previews. Older downloads go to GitHub Releases. The Mac packages for v0.5.14 through v0.5.16 are withdrawn. Their local checksum lists omit the withdrawn files. Unfiltered releases keep the original manifest bytes.
 
-After all platforms have uploaded their assets, run `--sums v<version> --expect-viva <sha>` to validate the full set and add the combined manifest. Run `--verify v<version> --expect-viva <sha>` before publishing the draft. pshell users install updates by downloading a package from GitHub Releases.
+## Website verification
+
+Run from a clean checkout. The sync command regenerates pages and replaces the contents of `website/downloads` after checking the release matrix. It does not push changes.
+
+```sh
+mkdir -p tmp
+node scripts/sync-downloads.mjs
+gh release view --json tagName,isDraft,isPrerelease,assets > tmp/website-release.json
+node scripts/check-website-downloads.mjs tmp/website-release.json
+node scripts/sync-website-chrome.mjs --check
+```
+
+After Pages deploys main, run `node scripts/check-website-origin.mjs` to verify HTTPS on [pshell.app](https://pshell.app/), the localized pages and the published checksum list. Keep the legacy host available for installed clients.

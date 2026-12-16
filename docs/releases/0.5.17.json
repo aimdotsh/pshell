@@ -1,0 +1,14 @@
+{
+  "zh": {
+    "summary": "修复 macOS 应用签名，改进 RDP 手动填写验证码，减少主机列表卡顿。",
+    "fix": "macOS 的 DMG 和 ZIP 都会校验完整应用签名。本版采用临时签名，未经 Apple 公证。官网、帮助菜单和下载入口已迁至 pshell.app。",
+    "feat": "在 RDP 验证码输入框内放好光标，点击“输入验证码”或窄窗口的“OTP”。临近过期时会等待下一枚验证码，切换会话会取消。已移除后台登录界面识别。",
+    "perf": "主机列表在后台刷新验证码索引。窗口隐藏时暂停后台监控，释放空闲缓冲区。"
+  },
+  "en": {
+    "summary": "Fix macOS bundle signatures, refine manual RDP code entry and keep host lists responsive.",
+    "fix": "Both Mac archives are checked for intact app signatures. This build is ad hoc signed and not notarized. Website, Help and download links now use pshell.app.",
+    "feat": "Focus the RDP code field and choose Fill OTP or OTP in compact panes. Near expiry the button waits for the next code. Switching sessions cancels the wait. Background login detection has been removed.",
+    "perf": "Refresh the OTP index off the UI thread. Pause background monitoring and release idle buffers in hidden windows."
+  }
+}

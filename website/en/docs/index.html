@@ -2,6 +2,8 @@
 <html lang="en" data-theme="light" data-accent="mint">
 <head>
   <meta charset="utf-8">
+  <link rel="canonical" href="https://pshell.app/en/docs/">
+  <meta property="og:url" content="https://pshell.app/en/docs/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Install pshell, make your first connection, and manage different work environments locally.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
@@ -41,7 +43,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.16" data-text="releasePill">v0.5.16</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -118,7 +120,7 @@
             <h2 id="install-title">Install and upgrade</h2>
             <p>Choose the package for your system and processor on the <a href="/en/download/">download page</a>. Download <code>SHA256SUMS</code> first and verify the file checksum with the commands there.</p>
             <ul>
-              <li>On <strong>macOS</strong>, choose ARM64 for Apple silicon and x64 for Intel Macs. Open the DMG and drag pshell to Applications.</li>
+              <li><strong>macOS</strong> Downloads paused. <a href="/en/download/#macos-title">Signature details</a></li>
               <li>On <strong>Windows</strong>, use the EXE installer, or extract the ZIP and run <code>pshell.exe</code>. Keep the <code>pshell-data</code> directory when updating the portable build.</li>
               <li>On <strong>Linux</strong>, Debian and Ubuntu can use the DEB. Other distributions can extract the <code>tar.gz</code> and launch pshell.</li>
             </ul>
@@ -186,6 +188,8 @@
               <li>If the picture looks too bright, too dark, or washed out, adjust the display levels in the remote desktop.</li>
               <li>To copy and paste, enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
             </ul>
+            <h3 id="rdp-otp">Enter an RDP one-time code</h3>
+            <p>Starting with v0.5.17, save an OTP secret for the RDP host, focus the remote code field and click Fill OTP (OTP in compact panes). pshell enters the code and presses Enter. It waits briefly if the code is about to expire. Switching sessions cancels the wait. No background OCR is needed.</p>
             <h3 id="clipboard">Choose a clipboard permission</h3>
             <p>By default, pshell asks before each automatic clipboard transfer when sharing is enabled. Choose “Allow once” for one transfer. “Allow for this session” expires on disconnect. “Allow for this host” survives a restart. Both longer permissions apply in both directions.</p>
             <p>Turning off sharing in the toolbar or host editor stops sharing and cancels pending requests across that host’s tabs in the current window. Clear the saved permission beside the sharing switch in the host editor to be asked again when you re-enable sharing.</p>

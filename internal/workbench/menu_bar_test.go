@@ -92,7 +92,7 @@ func TestHelpMenu(t *testing.T) {
 	if got := items[0].OnSelect(); !got.Handled || !got.Repaint || !state.settingsTab || state.settingsCategory != settingsAbout {
 		t.Fatalf("About returned %+v, settings open = %t, category = %v", got, state.settingsTab, state.settingsCategory)
 	}
-	if got := items[1].OnSelect(); !got.Handled || !got.Repaint || len(opened) != 1 || opened[0] != "https://pshell.liups.com/zh/docs/" {
+	if got := items[1].OnSelect(); !got.Handled || !got.Repaint || len(opened) != 1 || opened[0] != "https://pshell.app/zh/docs/" {
 		t.Fatalf("Help returned %+v and opened %v", got, opened)
 	}
 

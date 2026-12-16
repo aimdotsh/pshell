@@ -65,6 +65,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nsis osslsigncode
           makensis -VERSION
+      - name: Test the macOS archive checks
+        if: matrix.platform == 'mac'
+        run: bash tools/release_test.sh
       - name: Build and verify packages
         env:
           PACKAGE_PLATFORM: ${{ matrix.platform }}
@@ -83,7 +86,7 @@ jobs:
           if [[ $SIGN_MAC == true ]]; then
             : "${APPLE_CERTIFICATE:?missing Apple certificate}" "${APPLE_CERTIFICATE_PASSWORD:?missing certificate password}"
             : "${APPLE_ID:?missing Apple ID}" "${APPLE_PASSWORD:?missing app-specific password}" "${APPLE_TEAM_ID:?missing team}"
-            signing=()
+            signing=(--notarize)
           elif [[ $SIGN_WINDOWS == true ]]; then
             : "${WINDOWS_CERTIFICATE:?missing Windows certificate}" "${WINDOWS_CERTIFICATE_PASSWORD:?missing certificate password}"
             : "${WINDOWS_TIMESTAMP_URL:?missing timestamp service}"
@@ -139,3 +142,34 @@ jobs:
           name: verified-checksums-${{ github.ref_name }}
           path: verified/SHA256SUMS
           if-no-files-found: error
+
+  publish:
+    name: Publish verified stable release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'aimdotsh/pshell'
+    needs: provenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: pshell-stable-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: ${{ runner.temp }}/incoming
+      - name: Verify tag and digests, then publish
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish_tag.sh
+
+  website:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-downloads.yml

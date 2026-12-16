@@ -92,6 +92,12 @@ type DesktopMessages struct {
 	CtrlAltDel                string
 	FillOTP                   string
 	OTPFilled                 string
+	OTPWaiting                string
+	OTPSending                string
+	OTPQueueFailed            string
+	OTPTextFailed             string
+	OTPEnterFailed            string
+	OTPExpired                string
 	StripCaptured             string
 	StripReleased             string
 	StripSizeFmt              string

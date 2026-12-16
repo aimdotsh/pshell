@@ -20,6 +20,15 @@
     card.querySelector(".platform-match").hidden = false;
   }
 
+  // A changelog deep link should reveal the selected version without hiding
+  // the default platform cards or breaking native details interaction.
+  function revealVersion() {
+    const entry = document.getElementById(location.hash.slice(1));
+    if (entry?.matches("details.release-download")) entry.open = true;
+  }
+  revealVersion();
+  window.addEventListener("hashchange", revealVersion);
+
   const copiedLabel = document.documentElement.lang.startsWith("en") ? "Copied" : "已复制";
   document.querySelectorAll(".code-copy").forEach((button) => {
     const label = button.textContent;

@@ -2,17 +2,18 @@
 # Build pshell packages from a committed revision against the Viva CI pin.
 #
 #   tools/release.sh [--ref REF] [--viva-dir PATH] [--viva-ref REF]
-#                    [--out DIR] [--platforms mac,linux,windows] [--no-sign]
+#                    [--out DIR] [--platforms mac,linux,windows] [--no-sign | --notarize]
 #                    [--installer FILE] [--upload TAG [--notes FILE]]
-#   tools/release.sh --check-dir DIR --version V [--platforms LIST] [--pubkey KEY]
-#   tools/release.sh --sums TAG --expect-viva SHA [--pubkey KEY]
-#   tools/release.sh --verify TAG --expect-viva SHA [--pubkey KEY]
+#   tools/release.sh --check-dir DIR --version V [--platforms LIST] [--pubkey KEY] [--notarize]
+#   tools/release.sh --sums TAG --expect-viva SHA [--pubkey KEY] [--notarize]
+#   tools/release.sh --verify TAG --expect-viva SHA [--pubkey KEY] [--notarize]
 #
 # Local builds write SHA256SUMS for their selected platforms. A draft can
 # receive packages from multiple build machines, then --sums checks the full
 # matrix before uploading the combined manifest. --verify reads a GitHub
 # release and applies the local file checks. None of these commands publishes
-# a draft. Platform signing uses Viva's settings unless --no-sign is supplied.
+# a draft. --no-sign skips publisher credentials (macOS still seals the app
+# ad hoc). --notarize requires Developer ID credentials and Apple tickets.
 #
 set -euo pipefail
 
@@ -20,12 +21,14 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 ref=HEAD viva_ref="" viva_dir="$here/../viva" out="" installer="" tag="" notes="" sums_tag="" platforms=""
 release_repo=${GITHUB_REPOSITORY:-aimdotsh/pshell}
 no_sign=0
+notarize=0
 verify_tag="" check_dir="" check_version="" pubkey="" expect_viva=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--ref) ref=$2; shift 2 ;;
 	--viva-dir) viva_dir=$2; shift 2 ;;
 	--no-sign) no_sign=1; shift ;;
+	--notarize) notarize=1; shift ;;
 	--viva-ref) viva_ref=$2; shift 2 ;;
 	--out) out=$2; shift 2 ;;
 	--platforms) platforms=$2; shift 2 ;;
@@ -43,6 +46,20 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
+if [ "$no_sign" = 1 ] && [ "$notarize" = 1 ]; then
+	echo "--no-sign and --notarize are incompatible" >&2
+	exit 2
+fi
+if [ "$notarize" = 1 ]; then
+	case ",${platforms:-mac,linux,windows}," in
+	*,mac,*) ;;
+	*) echo "--notarize requires the mac platform" >&2; exit 2 ;;
+	esac
+	if [ "$(uname -s)" != Darwin ]; then
+		echo "--notarize requires macOS to verify Apple tickets" >&2
+		exit 2
+	fi
+fi
 for platform in ${platforms//,/ }; do
 	case "$platform" in
 	mac|linux|windows) ;;
@@ -126,6 +143,14 @@ check_release_dir() {
 	elif [ -n "$key" ]; then
 		echo "   --pubkey requires a SIGNATURES manifest" >&2
 		return 1
+	fi
+	# Existing packages bypass the build loop. Never report a checksum-only
+	# result when the caller explicitly requested Gatekeeper and ticket checks.
+	if [ "$notarize" = 1 ] && [ -n "$check_dir$verify_tag$sums_tag" ]; then
+		local arch
+		for arch in arm64 amd64; do
+			bash "$here/tools/verify_macos_package.sh" "$dir" "$version" "$arch" 1 || return 1
+		done
 	fi
 	echo "   verified $dir ($selected, pshell $version)"
 }
@@ -298,7 +323,19 @@ build_package() {
 	[ "$target" != windows ] || [ "$no_sign" = 1 ] || "$work/viva-cli" sign --target windows --program "$program" || return
 	go run ./tools/checkbuild -program "$program" -revision "$commit" -time "$commit_time" -target "$target" -arch "$arch" || return
 	local -a conpty=() portable=() signing=()
-	if [ "$no_sign" = 1 ]; then signing+=(--no-sign); fi
+	if [ "$target" = darwin ]; then
+		# A linker signature covers only the executable. Seal the entire app
+		# before Viva creates either archive, even for local builds.
+		if [ "$notarize" = 1 ]; then
+			signing+=(--notarize)
+		elif [ "$no_sign" = 1 ] || [ -z "${APPLE_SIGNING_IDENTITY:-}${APPLE_CERTIFICATE:-}" ]; then
+			# Viva imports an ambient certificate even with an explicit identity.
+			local -x APPLE_CERTIFICATE=""
+			signing+=(--sign-identity=-)
+		fi
+	elif [ "$no_sign" = 1 ]; then
+		signing+=(--no-sign)
+	fi
 	if [ "$target" = windows ]; then
 		local entry
 		while IFS= read -r entry; do
@@ -326,6 +363,7 @@ if want mac; then
 	echo "== macOS"
 	for arch in arm64 amd64; do
 		package darwin "$arch" -o "$work/mac-$arch/pshell.app" --format zip,dmg
+		bash "$here/tools/verify_macos_package.sh" "$work/mac-$arch" "$version" "$arch" "$notarize"
 		cp "$work/mac-$arch/"pshell-*.zip "$work/mac-$arch/"pshell-*.dmg "$out/"
 	done
 fi

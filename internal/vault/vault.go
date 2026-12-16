@@ -671,17 +671,24 @@ func (vault *Vault) Prune(before string) (int, error) {
 
 // Names lists what is saved, sorted.
 func (vault *Vault) Names() ([]string, error) {
+	names, _, err := vault.NamesAtRevision()
+	return names, err
+}
+
+// NamesAtRevision returns names and their revision under the same lock, including
+// any revision change caused by loading the data key for the first time.
+func (vault *Vault) NamesAtRevision() ([]string, uint64, error) {
 	vault.mu.Lock()
 	defer vault.mu.Unlock()
 	if err := vault.prepare(false); err != nil {
-		return nil, err
+		return nil, vault.revision, err
 	}
 	var names []string
 	if vault.key != nil {
 		for _, entry := range vault.file.Records {
 			plain, err := open(vault.key, entry)
 			if err != nil {
-				return nil, err
+				return nil, vault.revision, err
 			}
 			if !plain.Deleted {
 				names = append(names, plain.Name)
@@ -689,7 +696,17 @@ func (vault *Vault) Names() ([]string, error) {
 		}
 	}
 	sort.Strings(names)
-	return names, nil
+	return names, vault.revision, nil
+}
+
+// TryInventory lets the UI check freshness without waiting for a key store,
+// a write, or a scan. Empty is conclusive only when ok is true.
+func (vault *Vault) TryInventory() (revision uint64, empty, ok bool) {
+	if !vault.mu.TryLock() {
+		return 0, false, false
+	}
+	defer vault.mu.Unlock()
+	return vault.revision, len(vault.file.Records) == 0, true
 }
 
 // Clear forgets every saved secret and the data key: the next secret saved starts

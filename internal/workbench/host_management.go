@@ -1063,10 +1063,7 @@ func (state *State) applyHostGroup(group string) bool {
 }
 
 func (state *State) hostDataChanged() {
-	// The host directory moved: which hosts have a one-time code secret is
-	// worked out again from the vault on the next paint, and the places the
-	// code buttons were last painted name hosts of a directory that is gone.
-	state.otpSeedsRead = false
+	// Button positions, unlike the OTP index, depend on directory order.
 	clear(state.otpButtons)
 	state.reconcileDashboard()
 	state.sshSyncMark()

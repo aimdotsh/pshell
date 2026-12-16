@@ -616,14 +616,8 @@ type State struct {
 	hostBlankMenu     hostBlankMenu
 	hostSelectionText string
 	// hostOTP is the one-time code popup over the hosts list and the cards.
-	hostOTP hostOTPPopup
-	// otpSeeds are the hosts that have a one-time code secret saved, and the
-	// vault revision they were read at. The vault opens every record to
-	// answer, so the answer is kept and the vault is read again only once it
-	// has changed.
-	otpSeeds         map[uint32]bool
-	otpSeedsRevision uint64
-	otpSeedsRead     bool
+	hostOTP  hostOTPPopup
+	otpSeeds otpSeedIndex
 	// otpButtons are the rectangles of the one-time code buttons last painted,
 	// by host, so the popup can hang off the button that was pressed.
 	otpButtons map[uint32]gfx.Rect
@@ -2443,6 +2437,9 @@ func (state *State) openNewWindow() {
 func (state *State) setActiveSession(id uint32) {
 	if state.activeSessionID == id {
 		return
+	}
+	if previous, ok := state.sessionByIDPointer(state.activeSessionID); ok && previous.desk != nil {
+		previous.desk.cancelOTPFill()
 	}
 	state.activeSessionID = id
 	state.removeDesktopClipboardOtherSessions(id)

@@ -19,8 +19,8 @@ import (
 // Where the project and its community are. A moved group or site is changed in
 // one place, so the page and its help text cannot drift apart.
 const (
-	aboutSiteURL     = "https://pshell.liups.com"
-	aboutHelpURL     = "https://pshell.liups.com/zh/docs/"
+	aboutSiteURL     = "https://pshell.app"
+	aboutHelpURL     = aboutSiteURL + "/zh/docs/"
 	aboutIssuesURL   = "https://github.com/aimdotsh/pshell/issues"
 	aboutRepoURL     = "https://github.com/aimdotsh/pshell"
 	aboutUpstreamURL = "https://github.com/t8y2/motty"
@@ -28,7 +28,7 @@ const (
 	// aboutDownloadURL is where the packages of every release are published.
 	// This build never asks whether a newer one exists, so the update group
 	// sends the user here to fetch the package by hand and check its SHA-256.
-	aboutDownloadURL = "https://pshell.liups.com/zh/download/"
+	aboutDownloadURL = aboutSiteURL + "/zh/download/"
 )
 
 // linkMark is how a place to go is drawn: the glyph and its size, the chip it

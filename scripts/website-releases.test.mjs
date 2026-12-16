@@ -1,0 +1,39 @@
+// Run against a disposable copy. Never fetch, publish, or modify the real mirror.
+import assert from "node:assert/strict";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import test from "node:test";
+import { renderReleases } from "./website-releases.mjs";
+
+test("stable promotion, preview retention, withdrawal and idempotent refresh", () => {
+  const root = process.cwd();
+  mkdirSync("tmp", {recursive: true});
+  const dir = mkdtempSync(resolve("tmp/site-test-"));
+  try {
+    cpSync("website", dir + "/website", {recursive: true, filter: file => !file.endsWith("/downloads")});
+    cpSync("docs/releases", dir + "/docs/releases", {recursive: true});
+    process.chdir(dir);
+    const releases = [17, 16, 15, 14].map(n => ({
+      tag_name: "v0.5." + n, prerelease: [16, 15].includes(n), published_at: "2026-12-" + n + "T00:00:00Z",
+    }));
+    const load = lang => readFileSync("website/" + lang + "/download/index.html", "utf8");
+    const sync = () => renderReleases("v0.5.17", releases.slice(0, 3), releases);
+    sync();
+    for (const lang of ["zh", "en"]) {
+      const html = load(lang);
+      assert.match(html, /pshell-0\.5\.17-darwin-arm64\.dmg/);
+      assert.match(html, /pshell-0\.5\.16-windows-amd64-setup\.exe/);
+      assert.match(html, /pshell_0\.5\.15_arm64\.deb/);
+      assert.doesNotMatch(html, /pshell-0\.5\.1[56]-darwin|\/downloads\/pshell[-_]0\.5\.14/);
+      assert.match(html, /github\.com\/aimdotsh\/pshell\/releases"/);
+      const notes = readFileSync("website/" + lang + "/changelog/index.html", "utf8");
+      assert.equal(notes.match(/id="v0\.5\.17"/g)?.length, 1);
+      assert.match(notes, /release-entry is-latest" id="v0\.5\.17"/);
+      sync();
+      assert.equal(load(lang), html);
+    }
+  } finally {
+    process.chdir(root);
+    rmSync(dir, {recursive: true, force: true});
+  }
+});

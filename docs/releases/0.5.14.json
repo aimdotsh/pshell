@@ -1,0 +1,4 @@
+{
+  "zh": {"summary": "按主机管理 AI 对话历史和 SSH 日志，为远程桌面剪贴板设置授权时长。Windows 和 Linux 安装包可下载，macOS 下载暂停。"},
+  "en": {"summary": "Manage AI history and SSH logs per host and choose how long clipboard permissions last. Windows and Linux packages are available. Mac downloads are paused."}
+}
