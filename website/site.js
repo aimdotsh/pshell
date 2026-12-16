@@ -121,8 +121,8 @@ const english = {
   storageRDPValue: "Cert check · NLA + TLS 1.2+ · Opt-in clipboard",
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
-  changelogTitle: "pshell v0.5.14 stable",
-  changelogSubtitle: "Manage AI history and SSH logs per host and choose how long clipboard permissions last. Windows and Linux packages are available. Mac downloads are paused.",
+  changelogTitle: "pshell v0.5.17 stable",
+  changelogSubtitle: "Fix macOS bundle signatures, refine manual RDP code entry and keep host lists responsive.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

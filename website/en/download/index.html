@@ -5,13 +5,13 @@
   <link rel="canonical" href="https://pshell.app/en/download/">
   <meta property="og:url" content="https://pshell.app/en/download/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Stable release for Windows and Linux. Mac downloads are paused.">
+  <meta name="description" content="Choose your system and processor. The Mac build is ad hoc signed and not notarized.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/site-chrome.js"></script>
   <script defer src="/download.js"></script>
-  <title>Download pshell v0.5.14 · pshell</title>
+  <title>Download pshell v0.5.17 · pshell</title>
 </head>
 <body>
   <a class="skip-link" href="#main" data-text="skip">Skip to content</a>
@@ -44,7 +44,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.14" data-text="releasePill">v0.5.14</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.17" data-text="releasePill">v0.5.17</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -74,26 +74,29 @@
 
   <main class="section container resource-page" id="main">
     <div class="section-heading">
-      <h1>Download pshell v0.5.14</h1>
-      <p>Stable release for Windows and Linux. Mac downloads are paused.</p>
+      <h1>Download pshell v0.5.17</h1>
+      <p>Choose your system and processor. The Mac build is ad hoc signed and not notarized.</p>
     </div>
-    <div class="platform-grid resource-packages" id="v0.5.14">
+    <div class="platform-grid resource-packages" id="v0.5.17">
       <article class="platform" id="download-mac">
         <h2>macOS <span class="platform-match" hidden>Your system</span></h2>
-        <p>Mac packages withdrawn due to incomplete signatures.</p><a href="#macos-title">Details</a>
+        <ul class="package-choices">
+          <li><strong>Apple silicon (ARM64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-arm64.zip">ZIP</a></div></li>
+          <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-amd64.zip">ZIP</a></div></li>
+        </ul>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>Your system</span></h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a href="/downloads/pshell-0.5.14-windows-amd64-setup.exe">EXE installer</a> <a href="/downloads/pshell-0.5.14-windows-amd64.zip">Portable ZIP</a></div></li>
-          <li><strong>ARM64</strong><div><a href="/downloads/pshell-0.5.14-windows-arm64-setup.exe">EXE installer</a> <a href="/downloads/pshell-0.5.14-windows-arm64.zip">Portable ZIP</a></div></li>
+          <li><strong>x64</strong><div><a href="/downloads/pshell-0.5.17-windows-amd64-setup.exe">EXE installer</a> <a href="/downloads/pshell-0.5.17-windows-amd64.zip">Portable ZIP</a></div></li>
+          <li><strong>ARM64</strong><div><a href="/downloads/pshell-0.5.17-windows-arm64-setup.exe">EXE installer</a> <a href="/downloads/pshell-0.5.17-windows-arm64.zip">Portable ZIP</a></div></li>
         </ul>
       </article>
       <article class="platform" id="download-linux">
         <h2>Linux <span class="platform-match" hidden>Your system</span></h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a href="/downloads/pshell_0.5.14_amd64.deb">DEB</a> <a href="/downloads/pshell-0.5.14-linux-amd64.tar.gz">tar.gz</a></div></li>
-          <li><strong>ARM64</strong><div><a href="/downloads/pshell_0.5.14_arm64.deb">DEB</a> <a href="/downloads/pshell-0.5.14-linux-arm64.tar.gz">tar.gz</a></div></li>
+          <li><strong>x64</strong><div><a href="/downloads/pshell_0.5.17_amd64.deb">DEB</a> <a href="/downloads/pshell-0.5.17-linux-amd64.tar.gz">tar.gz</a></div></li>
+          <li><strong>ARM64</strong><div><a href="/downloads/pshell_0.5.17_arm64.deb">DEB</a> <a href="/downloads/pshell-0.5.17-linux-arm64.tar.gz">tar.gz</a></div></li>
         </ul>
       </article>
     </div>
@@ -151,9 +154,9 @@
     </section>
     <div class="resource-content resource-notes">
       <section aria-labelledby="release-title">
-        <h2 id="release-title">What's new in v0.5.14</h2>
-        <p>Manage AI history and SSH logs per host and choose how long clipboard permissions last. Windows and Linux packages are available. Mac downloads are paused.</p>
-        <p><a href="/en/changelog/#v0.5.14">Changelog</a> · <a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.14">GitHub Release</a></p>
+        <h2 id="release-title">What's new in v0.5.17</h2>
+        <p>Fix macOS bundle signatures, refine manual RDP code entry and keep host lists responsive.</p>
+        <p><a href="/en/changelog/#v0.5.17">Changelog</a> · <a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.17">GitHub Release</a></p>
       </section>
       <section aria-labelledby="install-title">
         <h2 id="install-title">Package notes</h2>
@@ -170,13 +173,14 @@
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>
-        <p>Download <a href="/downloads/SHA256SUMS?v=0.5.14">SHA256SUMS</a> and find the line for your package. Replace the file name below with the file you downloaded, run the matching command, and compare the output.</p>
-        <p>Compare with the <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.14/SHA256SUMS">versioned manifest on GitHub</a> or see the <a href="https://github.com/aimdotsh/pshell/blob/v0.5.14/docs/release.md#verify-a-tagged-build">build provenance instructions</a>.</p>
+        <p>Download <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a> and find the line for your package. Replace the file name below with the file you downloaded, run the matching command, and compare the output.</p>
+        <p>Compare with the <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.17/SHA256SUMS">versioned manifest on GitHub</a> or see the <a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#verify-a-tagged-build">build provenance instructions</a>.</p>
         <ul>
-          <li>Windows PowerShell <code>Get-FileHash pshell-0.5.14-windows-amd64-setup.exe</code></li>
-          <li>Linux<div class="code-block"><pre><code>sha256sum pshell_0.5.14_amd64.deb</code></pre><button type="button" class="code-copy" data-copy="sha256sum pshell_0.5.14_amd64.deb">Copy</button></div></li>
+          <li>macOS <code>shasum -a 256 pshell-0.5.17-darwin-arm64.dmg</code></li>
+          <li>Windows PowerShell <code>Get-FileHash pshell-0.5.17-windows-amd64-setup.exe</code></li>
+          <li>Linux<div class="code-block"><pre><code>sha256sum pshell_0.5.17_amd64.deb</code></pre><button type="button" class="code-copy" data-copy="sha256sum pshell_0.5.17_amd64.deb">Copy</button></div></li>
         </ul>
-        <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.14">All release files (including Arch packaging metadata)</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>
+        <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.17">All release files (including Arch packaging metadata)</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>
       </section>
     </div>
   </main>
