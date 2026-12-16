@@ -134,6 +134,8 @@ type desktopView struct {
 	resizer desktop.Resizer
 	// hasOTPSeed 缓存当前桌面主机是否配置了 OTP 密钥，供顶栏快捷按钮按需显示。
 	hasOTPSeed bool
+	otpFill    *desktopOTPFill
+	otpRetryAt time.Duration
 	// pointerKind, pointerShape and pointerVersion are what the remote last
 	// said about its pointer; cursorImage is the shape made for the system to
 	// draw as the pointer, at cursorScale. A session that names no shape
@@ -301,6 +303,7 @@ func (view *desktopView) oneToOne() bool {
 }
 
 func (view *desktopView) close() {
+	view.cancelOTPFill()
 	untrackDesktopPicture(view)
 	if view.session != nil {
 		view.session.Close()
@@ -1086,6 +1089,7 @@ func (view *desktopView) release(local gfx.Key, text string) {
 // first: a key or button left down by an interrupted gesture would stay down
 // there.
 func (view *desktopView) releaseInput() {
+	view.cancelOTPFill()
 	if view.buttons != 0 && view.hasRemotePointer {
 		view.sendPointer(view.remoteX, view.remoteY, 0, false)
 	}
@@ -1333,6 +1337,7 @@ func (state *State) desktopShortcut(view *desktopView, event gfx.KeyEvent) gfx.E
 func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventResult {
 	state.ai.panel.focused = false
 	view := session.desk
+	view.cancelOTPFill()
 	if isEscapeChord(event) {
 		return state.desktopShortcut(view, event)
 	}
@@ -1394,6 +1399,7 @@ func (state *State) desktopPointer(session *Session, event gfx.PointerEvent) gfx
 		return gfx.EventResult{}
 	}
 	if event.Kind == gfx.PointerDown {
+		view.cancelOTPFill()
 		state.ai.panel.focused = false
 	}
 	if event.Kind == gfx.PointerExit {
@@ -1432,6 +1438,7 @@ func (state *State) desktopScroll(session *Session, event gfx.ScrollEvent) gfx.E
 	if view.ended {
 		return gfx.EventResult{Handled: true}
 	}
+	view.cancelOTPFill()
 	area := state.desktopGeometryAtSize(session, event.Viewport).area
 	view.wheel.X += event.StepXIn(desktopWheelStep, area.Width)
 	view.wheel.Y += event.StepYIn(desktopWheelStep, area.Height)
@@ -1480,6 +1487,9 @@ func (state *State) desktopText(sessionID uint32, event app.TextEvent) app.TextS
 	}
 	view, t := session.desk, session.term
 	typing := !view.released && !view.ended
+	if event.Kind == app.TextInsert || event.Kind == app.TextPaste || event.Kind == app.TextPasteNoText || event.Kind == app.TextSetMarked {
+		view.cancelOTPFill()
+	}
 	switch event.Kind {
 	case app.TextInsert:
 		t.preedit = app.TextState{}
@@ -1742,6 +1752,7 @@ func (state *State) clickDesktop(id gfx.ID) bool {
 	case hitDesktopCapture:
 		state.toggleCapture(view)
 	case hitDesktopCtrlAltDel:
+		view.cancelOTPFill()
 		if !view.ended {
 			view.tap([]desktop.Key{desktop.KeyControl, desktop.KeyAlt}, desktop.KeyEvent{Key: desktop.KeyDelete})
 		}
@@ -1867,9 +1878,10 @@ func (state *State) declareDesktopTools(c ui.C, session *Session, view *desktopV
 	ui.Row(c).Gap(state.theme.Metrics.GapItem).Shrink(0).Items(ui.Center).Children(func() {
 		if bounds.Width >= 760 {
 			if session.host.Protocol == protocolRDP && view.hasOTPSeed {
-				otpLabel := m.FillOTP
-				otpBtn := ui.Button(c, otpLabel).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopFillOTP), otpLabel)
-				if view.ended {
+				// Keep the hit area stable during a double click. The status strip
+				// shows progress without shifting Ctrl+Alt+Del under the pointer.
+				otpBtn := ui.Button(c, m.FillOTP).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopFillOTP), m.FillOTP)
+				if view.ended || view.otpFill != nil {
 					otpBtn = otpBtn.Disabled(true)
 				}
 			}
@@ -2167,6 +2179,12 @@ func (state *State) followDesktop(canvas *gfx.Canvas, view *desktopView) {
 // and the scale it is shown at, and what protects the connection.
 func (state *State) desktopStripLeft(view *desktopView, session *Session) string {
 	m := state.messages.Desktop
+	if fill := view.otpFill; fill != nil {
+		if fill.timer != nil {
+			return m.OTPWaiting
+		}
+		return m.OTPSending
+	}
 	var parts []string
 	if view.width > 0 {
 		size := fmt.Sprintf(m.StripSizeFmt, view.width, view.height)

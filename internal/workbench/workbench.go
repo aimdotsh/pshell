@@ -2444,6 +2444,9 @@ func (state *State) setActiveSession(id uint32) {
 	if state.activeSessionID == id {
 		return
 	}
+	if previous, ok := state.sessionByIDPointer(state.activeSessionID); ok && previous.desk != nil {
+		previous.desk.cancelOTPFill()
+	}
 	state.activeSessionID = id
 	state.removeDesktopClipboardOtherSessions(id)
 }

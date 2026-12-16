@@ -233,29 +233,37 @@ func (state *State) hostDialogOTPHost() (Host, bool) {
 	return state.hostByID(state.hostDialogID)
 }
 
+func (state *State) savedOTPSecret(host Host) (otp.Secret, string) {
+	m := state.messages.Tools
+	vaultFile := state.secrets.vault
+	switch {
+	case vaultFile == nil || vaultFile.Len() == 0:
+		return otp.Secret{}, m.ErrOTPNoVault
+	case vaultFile.NeedsConversion():
+		return otp.Secret{}, m.ErrOTPLocked
+	}
+	value, found, err := vaultFile.Get(otpName(host))
+	switch {
+	case errors.Is(err, vault.ErrNeedsConversion):
+		return otp.Secret{}, m.ErrOTPLocked
+	case err != nil || !found:
+		return otp.Secret{}, m.ErrOTPNoVault
+	}
+	secret, err := otp.Parse(value)
+	if err != nil {
+		return otp.Secret{}, m.ErrOTPInvalid
+	}
+	return secret, ""
+}
+
 // currentOTPCode reads a host's saved secret and gives the code for now with the
 // seconds it stays valid, and whether it follows the clock at all. It is a pure
 // read: it never advances an HOTP counter and never writes the vault. Viewing a
 // code must not use it up.
 func (state *State) currentOTPCode(host Host, now time.Time) (code string, remaining int, ticking bool, failure string) {
-	m := state.messages.Tools
-	vaultFile := state.secrets.vault
-	switch {
-	case vaultFile == nil || vaultFile.Len() == 0:
-		return "", 0, false, m.ErrOTPNoVault
-	case vaultFile.NeedsConversion():
-		return "", 0, false, m.ErrOTPLocked
-	}
-	value, found, err := vaultFile.Get(otpName(host))
-	switch {
-	case errors.Is(err, vault.ErrNeedsConversion):
-		return "", 0, false, m.ErrOTPLocked
-	case err != nil || !found:
-		return "", 0, false, m.ErrOTPNoVault
-	}
-	secret, err := otp.Parse(value)
-	if err != nil {
-		return "", 0, false, m.ErrOTPInvalid
+	secret, failure := state.savedOTPSecret(host)
+	if failure != "" {
+		return "", 0, false, failure
 	}
 	// An HOTP code has no period: it stands until it is used, and the clock has
 	// nothing to count down.
