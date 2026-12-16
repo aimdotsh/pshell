@@ -19,7 +19,7 @@ import (
 // Where the project and its community are. A moved group or site is changed in
 // one place, so the page and its help text cannot drift apart.
 const (
-	aboutSiteURL     = "https://pshell.liups.com"
+	aboutSiteURL     = "https://pshell.app"
 	aboutHelpURL     = aboutSiteURL + "/zh/docs/"
 	aboutIssuesURL   = "https://github.com/aimdotsh/pshell/issues"
 	aboutRepoURL     = "https://github.com/aimdotsh/pshell"

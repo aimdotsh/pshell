@@ -143,7 +143,7 @@ func TestAboutWebsiteIsSearchableAndOpensFromTheCard(t *testing.T) {
 			for _, hit := range canvas.Hits() {
 				if hit.Label == label {
 					state.Click(hit.ID)
-					if opened != aboutSiteURL {
+					if opened != "https://pshell.app" {
 						t.Fatalf("website card opened %q", opened)
 					}
 					return
@@ -202,7 +202,7 @@ func TestTheUpdateSectionOpensTheOfficialDownloadPageWithoutChecking(t *testing.
 		t.Fatalf("the download entry says %q, want %q", hit.Label, about.UpdateDownloadAction)
 	}
 	state.Click(hitSettingsUpdateDownloadSite)
-	if !reflect.DeepEqual(opened, []string{aboutSiteURL + "/zh/download/"}) {
+	if !reflect.DeepEqual(opened, []string{"https://pshell.app/zh/download/"}) {
 		t.Fatalf("opened %v, want the official download page", opened)
 	}
 	// The serial counts the checks that were started and never goes back, so
