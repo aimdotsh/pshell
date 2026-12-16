@@ -863,3 +863,11 @@ html[data-theme="dark"] .group-fix .change-group-head  { color: #fcd34d; backgro
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
 }
+
+.download-archive { margin-top: 2rem; }
+.download-archive h2 { margin-bottom: .75rem; font-size: 1.25rem; }
+.release-download { border-top: 1px solid var(--line); }
+.release-download summary { padding: 1rem 0; cursor: pointer; font-weight: 600; }
+.download-archive p { margin: .75rem 0 1rem; }
+.download-archive a:not(.package-choices a), .platform > a { color: var(--accent-strong); text-decoration: underline; }
+.release-download:target { scroll-margin-top: 6rem; }

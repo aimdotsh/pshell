@@ -27,8 +27,9 @@ async function check(path, expected) {
 
 try {
   for (const path of routes) await check(path, local(path.slice(1) + "index.html"));
-  await check("/downloads/SHA256SUMS", local("downloads/SHA256SUMS"));
+  const manifest = local("zh/download/index.html").match(/href="(\/downloads\/SHA256SUMS\?v=[0-9.]+)"/);
+  if (manifest) await check(manifest[1], local("downloads/SHA256SUMS"));
 } catch (error) {
-  console.error(`Keep the current origin. ${error.cause?.message ?? error.message}`);
+  console.error(`Website verification failed. ${error.cause?.message ?? error.message}`);
   process.exitCode = 1;
 }

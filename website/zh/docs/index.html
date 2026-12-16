@@ -120,7 +120,7 @@
             <h2 id="install-title">安装与升级</h2>
             <p>在<a href="/zh/download/">下载页</a>选择对应系统和处理器的安装包。先下载 <code>SHA256SUMS</code>，按下载页的命令核对文件校验和。</p>
             <ul>
-              <li><strong>macOS</strong> 暂停下载。请查看<a href="/zh/download/#macos-title">签名问题及处理说明</a>。
+              <li><strong>macOS</strong> 暂停下载。 <a href="/zh/download/#macos-title">签名说明</a></li>
               <li><strong>Windows</strong> 上，选 EXE 安装包，或解压 ZIP 后运行 <code>pshell.exe</code>。更新便携版时保留 <code>pshell-data</code> 目录。</li>
               <li><strong>Linux</strong> 上，Debian 和 Ubuntu 可用 DEB。其他发行版可解压 <code>tar.gz</code> 后启动。</li>
             </ul>
@@ -188,6 +188,8 @@
               <li>画面过亮、过暗或偏灰时，可以在远程桌面中调整显示色阶。</li>
               <li>需要复制和粘贴时，可在主机配置里开启剪贴板共享。可用方向和内容取决于远端策略。</li>
             </ul>
+            <h3 id="rdp-otp">手动填写 RDP 验证码</h3>
+            <p>从 v0.5.17 起，给 RDP 主机保存一次性验证码密钥后，先点击远程登录页的验证码输入框，再点顶栏“输入验证码”。窄窗口显示“OTP”。pshell 会填入验证码并按回车。验证码即将过期时会短暂等待，切换会话可取消。此功能无需后台 OCR。</p>
             <h3 id="clipboard">选择剪贴板授权范围</h3>
             <p>开启共享后，自动传输默认逐次确认。只想传这一次就选单次允许。“本会话允许”在断开连接后失效。“本主机允许”会保存到主机配置，重启后仍有效。后两项都同时适用于发送和接收。</p>
             <p>在工具栏或主机编辑器中关闭共享，会停止当前窗口内这台主机所有标签的共享，并取消待确认的传输。要让下次开启时重新询问，请在编辑主机时一并取消剪贴板旁的长期授权。</p>

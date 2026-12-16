@@ -1,0 +1,42 @@
+name: Sync website downloads
+on:
+  workflow_call:
+  workflow_dispatch:
+  release:
+    types: [published, released, unpublished, deleted]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pshell-website-releases
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'aimdotsh/pshell' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Refresh public downloads and bilingual pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          node scripts/sync-downloads.mjs
+          node scripts/sync-website-chrome.mjs --check
+          gh release view --json tagName,isDraft,isPrerelease,assets > "$RUNNER_TEMP/latest.json"
+          node scripts/check-website-downloads.mjs "$RUNNER_TEMP/latest.json"
+      - name: Publish verified files to Pages via main
+        run: |
+          git add -- website
+          git diff --cached --check
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "release(site): refresh the latest three verified pshell downloads"
+          git push origin HEAD:main
