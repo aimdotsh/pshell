@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vivaui/viva/gfx"
+
 	"pshell/internal/desktop"
 	"pshell/internal/otp"
 	"pshell/internal/vault"
@@ -269,5 +271,49 @@ func TestDesktopFillOTPNoWaitForHOTP(t *testing.T) {
 	s.fillDesktopOTP(session)
 	if len(remote.texts) != 1 || remote.texts[0] != testOTPCode || len(remote.keys) != 2 || session.desk.otpFill != nil {
 		t.Fatal("counter-based code should be sent immediately")
+	}
+}
+
+func TestDesktopFillOTPCompactToolbar(t *testing.T) {
+	state, session := fileDesktopState(t, newCapturableDesktop(1024, 768), false, Options{})
+	session.host.CatalogID = "rdp-otp-host"
+	if err := state.secrets.vault.Set(otpName(session.host), testOTPSeed); err != nil {
+		t.Fatal(err)
+	}
+	waitOTPIndex(t, state)
+	paint := func(width float32) (gfx.Hit, bool) {
+		var canvas gfx.Canvas
+		canvas.BeginFrame()
+		state.Paint(&canvas, gfx.Size{Width: width, Height: 700})
+		canvas.EndFrame()
+		return hitByID(&canvas, hitDesktopFillOTP)
+	}
+	for _, width := range []float32{320, 420, 600, 759, 760, 1024} {
+		hit, ok := paint(width)
+		if !ok || hit.Disabled || hit.Bounds.Width <= 0 || hit.Bounds.X < 0 || hit.Bounds.X+hit.Bounds.Width > width || hit.Label != state.messages.Desktop.FillOTP {
+			t.Errorf("width %g: OTP available=%t bounds=%+v label=%q", width, ok, hit.Bounds, hit.Label)
+		}
+	}
+	session.desk.otpFill = &desktopOTPFill{}
+	if hit, ok := paint(600); ok && !hit.Disabled {
+		t.Error("enabled OTP during a send")
+	}
+	session.desk.otpFill = nil
+	session.desk.ended = true
+	if hit, ok := paint(600); ok && !hit.Disabled {
+		t.Error("enabled OTP after disconnect")
+	}
+	session.desk.ended = false
+	session.host.Protocol = protocolVNC
+	if _, ok := paint(600); ok {
+		t.Error("offered OTP in VNC")
+	}
+	session.host.Protocol = protocolRDP
+	if err := state.secrets.vault.Delete(otpName(session.host)); err != nil {
+		t.Fatal(err)
+	}
+	waitOTPIndex(t, state)
+	if _, ok := paint(600); ok {
+		t.Error("offered OTP after deleting seed")
 	}
 }

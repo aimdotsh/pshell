@@ -131,9 +131,7 @@ type desktopView struct {
 	width, height int
 	// resizer is the session when its server can change the picture's size to
 	// follow the pane, nil for one that cannot (VNC).
-	resizer desktop.Resizer
-	// hasOTPSeed 缓存当前桌面主机是否配置了 OTP 密钥，供顶栏快捷按钮按需显示。
-	hasOTPSeed bool
+	resizer    desktop.Resizer
 	otpFill    *desktopOTPFill
 	otpRetryAt time.Duration
 	// pointerKind, pointerShape and pointerVersion are what the remote last
@@ -601,7 +599,6 @@ func (state *State) openDesktop(session *Session) {
 	}
 	session.desk = newDesktopView(remote, session.host.Clipboard)
 	session.desk.sessionID = session.ID
-	session.desk.hasOTPSeed = state.hostHasOTPSeed(session.host)
 	state.applyDesktopClipboardSettings(session)
 	if _, fixed := session.host.fixedDesktopSize(); fixed {
 		// A host with a chosen resolution keeps it: the server is never asked
@@ -1876,15 +1873,19 @@ func (state *State) declareDesktopInfoBar(c ui.C, session *Session, view *deskto
 func (state *State) declareDesktopTools(c ui.C, session *Session, view *desktopView, bounds gfx.Rect) {
 	m := state.messages.Desktop
 	ui.Row(c).Gap(state.theme.Metrics.GapItem).Shrink(0).Items(ui.Center).Children(func() {
-		if bounds.Width >= 760 {
-			if session.host.Protocol == protocolRDP && view.hasOTPSeed {
-				// Keep the hit area stable during a double click. The status strip
-				// shows progress without shifting Ctrl+Alt+Del under the pointer.
-				otpBtn := ui.Button(c, m.FillOTP).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopFillOTP), m.FillOTP)
-				if view.ended || view.otpFill != nil {
-					otpBtn = otpBtn.Disabled(true)
-				}
+		if session.host.Protocol == protocolRDP && state.hostHasOTPSeedCached(session.host) {
+			// Keep the same hit area while sending. In compact panes shorten only
+			// the visible label, retaining the localized accessible action.
+			label := m.FillOTP
+			if bounds.Width < 760 {
+				label = "OTP"
 			}
+			button := ui.Button(c, label).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopFillOTP), m.FillOTP)
+			if view.ended || view.otpFill != nil {
+				button = button.Disabled(true)
+			}
+		}
+		if bounds.Width >= 760 {
 			label := m.CtrlAltDel
 			button := ui.Button(c, label).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopCtrlAltDel), label)
 			if view.ended {
