@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +29,7 @@ func otpName(host Host) string { return hostSecretName(host.CatalogID, hostOTPPa
 
 // otpProtocol reports whether a protocol's hosts can keep a one-time code
 // secret. SSH asks for the code as its own question; an RDP server may want it
-// at its own login screen, which pshell cannot fill but can show and copy.
+// at its own login screen, where the user can request manual entry.
 func otpProtocol(protocol hostProtocol) bool {
 	return protocol == protocolSSH || protocol == protocolRDP
 }
@@ -40,7 +39,7 @@ func otpProtocol(protocol hostProtocol) bool {
 func (state *State) prepareOTPState(host Host) {
 	editor, vaultFile := &state.editor, state.secrets.vault
 	editor.otpSaved, editor.otpRemove = false, false
-	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() || !otpProtocol(host.Protocol) {
+	if vaultFile == nil || !otpProtocol(host.Protocol) {
 		return
 	}
 	_, editor.otpSaved, _ = vaultFile.Get(otpName(host))
@@ -236,11 +235,8 @@ func (state *State) hostDialogOTPHost() (Host, bool) {
 func (state *State) savedOTPSecret(host Host) (otp.Secret, string) {
 	m := state.messages.Tools
 	vaultFile := state.secrets.vault
-	switch {
-	case vaultFile == nil || vaultFile.Len() == 0:
+	if vaultFile == nil {
 		return otp.Secret{}, m.ErrOTPNoVault
-	case vaultFile.NeedsConversion():
-		return otp.Secret{}, m.ErrOTPLocked
 	}
 	value, found, err := vaultFile.Get(otpName(host))
 	switch {
@@ -284,7 +280,7 @@ func (state *State) hostHasOTPSeed(host Host) bool {
 		return false
 	}
 	vaultFile := state.secrets.vault
-	if vaultFile == nil || vaultFile.Len() == 0 || vaultFile.NeedsConversion() {
+	if vaultFile == nil {
 		return false
 	}
 	_, found, err := vaultFile.Get(otpName(host))
@@ -424,67 +420,70 @@ type hostOTPPopup struct {
 	refresh chan struct{}
 }
 
-// refreshOTPSeeds reads the vault once and remembers which hosts have a
-// one-time code secret saved. The vault opens every record to answer, so the
-// answer is kept and the vault is read again only once it has changed, or once
-// the host directory has.
-func (state *State) refreshOTPSeeds() {
-	vaultFile := state.secrets.vault
-	if vaultFile == nil {
-		state.otpSeeds = nil
-		state.otpSeedsRead = false
-		return
-	}
-	if state.otpSeedsRead && state.otpSeedsRevision == vaultFile.Revision() {
-		return
-	}
-	// The names and the revision they belong to must come from one state of
-	// the vault: a secret saved between the two reads would otherwise be left
-	// out until the next change. A retry settles the ordinary case, and a last
-	// read that still moved is read again on the next paint.
-	var names []string
-	var revision uint64
-	consistent := false
-	for attempt := 0; attempt < 3; attempt++ {
-		before := vaultFile.Revision()
-		read, err := vaultFile.Names()
-		if err != nil {
-			// The vault cannot be opened, so no host has a code to show. The
-			// revision is kept, so the vault is read again once it changes.
-			state.otpSeedsRevision, state.otpSeedsRead = vaultFile.Revision(), true
-			clear(state.otpSeeds)
-			return
-		}
-		names = read
-		revision = vaultFile.Revision()
-		if revision == before {
-			consistent = true
-			break
-		}
-	}
-	state.otpSeedsRevision, state.otpSeedsRead = revision, consistent
-	seeds := state.otpSeeds
-	if seeds == nil {
-		seeds = make(map[uint32]bool, len(state.hosts))
-		state.otpSeeds = seeds
-	}
-	clear(seeds)
-	for _, host := range state.hosts {
-		if !otpProtocol(host.Protocol) {
-			continue
-		}
-		// The vault lists its names sorted, the same order this search takes.
-		if _, found := slices.BinarySearch(names, otpName(host)); found {
-			seeds[host.ID] = true
-		}
-	}
+// Cache only the catalog identities of OTP entries. Directory edits and row
+// reordering need no vault scan, and row IDs can safely be reused.
+type otpSeedIndex struct {
+	source         *vault.Vault
+	revision       uint64
+	ready, pending bool
+	hosts          map[string]bool
 }
 
-// hostHasOTPSeedCached reports whether a host has a one-time code secret
-// saved, from what the vault said last. It asks the vault nothing, so a row
-// may ask on every paint.
+func readOTPIndex(source *vault.Vault) otpSeedIndex {
+	names, revision, err := source.NamesAtRevision()
+	index := otpSeedIndex{source: source, revision: revision, ready: true}
+	if err != nil {
+		return index // retry after a vault change
+	}
+	index.hosts = make(map[string]bool)
+	for _, name := range names {
+		id, host := strings.CutPrefix(name, "host:")
+		id, seed := strings.CutSuffix(id, ":"+hostOTPPart)
+		if host && seed && id != "" {
+			index.hosts[id] = true
+		}
+	}
+	return index
+}
+
+// Paint never waits for a busy vault or decrypts the inventory. Each active index
+// has at most one scan in flight. A late result cannot cross profiles.
+func (state *State) refreshOTPSeeds() {
+	source := state.secrets.vault
+	index := &state.otpSeeds
+	if source != index.source {
+		*index = otpSeedIndex{source: source}
+		state.hideHostOTP()
+	}
+	if source == nil || index.pending {
+		return
+	}
+	revision, empty, ok := source.TryInventory()
+	if ok && index.ready && index.revision == revision {
+		return
+	}
+	if ok && empty {
+		*index = otpSeedIndex{source: source, revision: revision, ready: true}
+		return
+	}
+	index.pending = true
+	invalidate := state.options.Invalidate
+	go func() {
+		next := readOTPIndex(source)
+		state.aiPostWithInvalidator(func(s *State) {
+			if s.otpSeeds.source != source {
+				return
+			}
+			s.otpSeeds.pending = false
+			if revision, _, ok := source.TryInventory(); s.secrets.vault == source && ok && revision == next.revision {
+				s.otpSeeds = next
+			}
+		}, invalidate)
+	}()
+}
+
 func (state *State) hostHasOTPSeedCached(host Host) bool {
-	return otpProtocol(host.Protocol) && state.otpSeeds[host.ID]
+	return otpProtocol(host.Protocol) && state.otpSeeds.hosts[host.CatalogID]
 }
 
 // hostOTPRoom is the room a host's one-time code button takes in its row. A
