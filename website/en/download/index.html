@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="For macOS, Windows, and Linux. Choose the processor architecture that matches your device.">
+  <meta name="description" content="Windows and Linux packages. Mac downloads are paused.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -73,15 +73,14 @@
   <main class="section container resource-page" id="main">
     <div class="section-heading">
       <h1>Download pshell v0.5.16</h1>
-      <p>Release packages are available for macOS, Windows, and Linux. Choose the processor architecture that matches your device.</p>
+      <p>Choose a Windows or Linux package for your processor. Mac downloads are paused.</p>
     </div>
     <div class="platform-grid resource-packages">
       <article class="platform" id="download-mac">
         <h2>macOS <span class="platform-match" hidden>Your system</span></h2>
-        <ul class="package-choices">
-          <li><strong>Apple silicon (ARM64)</strong><div><a href="/downloads/pshell-0.5.16-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.16-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.16-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.16-darwin-amd64.zip">ZIP</a></div></li>
-        </ul>
+        <p><strong>Downloads paused</strong></p>
+        <p>The Mac apps in v0.5.14–v0.5.16 have incomplete signatures. Please wait for a corrected build.</p>
+        <a href="#macos-title">Already downloaded a copy?</a>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>Your system</span></h2>
@@ -106,12 +105,12 @@
       </section>
       <section aria-labelledby="install-title">
         <h2 id="install-title">Package notes</h2>
-        <p>On macOS, choose the DMG. On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
-        <p>GitHub Actions built all three platforms from the same tag. The macOS packages lack Developer ID signing and notarization. Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
+        <p>On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
+        <p>Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
       </section>
       <section aria-labelledby="macos-title">
         <h2 id="macos-title">When macOS blocks pshell</h2>
-        <p>Check the download source and compare the SHA-256 digest below. If it differs, discard the installer and download it again. A matching digest only confirms the file matches the published copy.</p>
+        <p>If you downloaded one of these Mac builds, cancel installation and keep system protections enabled. A matching checksum cannot repair the signature.</p>
         <ul>
           <li><strong>“pshell.app is damaged”</strong>. Cancel the installation. The macOS apps in v0.5.14 through v0.5.16 lack a complete bundle signature. Downloading that version again may give the same warning. Wait for a corrected build. For other versions, report the macOS version and filename.</li>
           <li><strong>“The developer cannot be verified”</strong>. Ad hoc signing checks app integrity without establishing publisher identity. macOS may still block downloads without Apple notarization. Keep system protections enabled and see <a href="https://support.apple.com/en-us/102445">Apple’s guide to app security alerts</a>.</li>
@@ -122,9 +121,8 @@
         <p>Download <a href="/downloads/SHA256SUMS?v=0.5.16">SHA256SUMS</a> and find the line for your package. Replace the file name below with the file you downloaded, run the matching command, and compare the output.</p>
         <p>Compare with the <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.16/SHA256SUMS">versioned manifest on GitHub</a> or see the <a href="https://github.com/aimdotsh/pshell/blob/v0.5.16/docs/release.md#verify-a-tagged-build">build provenance instructions</a>.</p>
         <ul>
-          <li>macOS<div class="code-block"><pre><code>shasum -a 256 pshell-0.5.16-darwin-arm64.dmg</code></pre><button type="button" class="code-copy" data-copy="shasum -a 256 pshell-0.5.16-darwin-arm64.dmg">Copy</button></div></li>
           <li>Windows PowerShell <code>Get-FileHash pshell-0.5.16-windows-amd64-setup.exe</code></li>
-          <li>Linux <code>sha256sum pshell_0.5.16_amd64.deb</code></li>
+          <li>Linux<div class="code-block"><pre><code>sha256sum pshell_0.5.16_amd64.deb</code></pre><button type="button" class="code-copy" data-copy="sha256sum pshell_0.5.16_amd64.deb">Copy</button></div></li>
         </ul>
         <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.16">All release files (including Arch packaging metadata)</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>
       </section>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="适用于 macOS、Windows 和 Linux。请选择与你的设备匹配的处理器架构。">
+  <meta name="description" content="提供 Windows 和 Linux 安装包。macOS 下载已暂停。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -73,15 +73,14 @@
   <main class="section container resource-page" id="main">
     <div class="section-heading">
       <h1>下载 pshell v0.5.16</h1>
-      <p>正式版适用于 macOS、Windows 和 Linux。请选择与你的设备匹配的处理器架构。</p>
+      <p>正式版提供 Windows 和 Linux 安装包。macOS 下载已暂停。</p>
     </div>
     <div class="platform-grid resource-packages">
       <article class="platform" id="download-mac">
         <h2>macOS <span class="platform-match" hidden>当前系统</span></h2>
-        <ul class="package-choices">
-          <li><strong>Apple 芯片（ARM64）</strong><div><a href="/downloads/pshell-0.5.16-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.16-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel（x64）</strong><div><a href="/downloads/pshell-0.5.16-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.16-darwin-amd64.zip">ZIP</a></div></li>
-        </ul>
+        <p><strong>暂停下载</strong></p>
+        <p>v0.5.14 至 v0.5.16 的 Mac 应用签名不完整，请等待修复版。</p>
+        <a href="#macos-title">已下载的安装包如何处理？</a>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>当前系统</span></h2>
@@ -106,12 +105,12 @@
       </section>
       <section aria-labelledby="install-title">
         <h2 id="install-title">安装包说明</h2>
-        <p>macOS 通常选择 DMG。Windows 可以选择 EXE 安装包或 ZIP 便携版，升级便携版时请保留 <code>pshell-data</code> 目录。Debian 和 Ubuntu 可用 DEB，其他 Linux 发行版可选 tar.gz。</p>
-        <p>三平台安装包均由 GitHub Actions 从同一版本标签构建。本版 macOS 未使用 Developer ID 签名或公证，Windows 未做发行签名。请核对下载文件的 SHA-256。</p>
+        <p>Windows 可以选择 EXE 安装包或 ZIP 便携版，升级便携版时请保留 <code>pshell-data</code> 目录。Debian 和 Ubuntu 可用 DEB，其他 Linux 发行版可选 tar.gz。</p>
+        <p>Windows 安装包未经发行签名。下载后请核对 SHA-256。</p>
       </section>
       <section aria-labelledby="macos-title">
         <h2 id="macos-title">macOS 阻止打开 pshell 时怎么办？</h2>
-        <p>请先确认下载来源，按下方步骤核对 SHA-256。校验值不一致时，请删除安装包并重新下载。校验值一致只说明文件与发布的版本相同。</p>
+        <p>如果已经下载上述版本，请取消安装，保留系统安全保护。文件校验一致也无法修复签名。</p>
         <ul>
           <li><strong>“已损坏，无法打开”</strong>。请取消并停止安装。v0.5.14 至 v0.5.16 的 macOS 应用包缺少完整签名，重新下载同一版本可能仍有此提示。请等待修复版。其他版本遇到此提示，请反馈系统版本和文件名。</li>
           <li><strong>“无法验证开发者”</strong>。本地临时签名只用于检查应用完整性，无法证明开发者身份。未通过 Apple 公证的下载仍可能被系统拦截。请保留系统保护并参阅 <a href="https://support.apple.com/zh-cn/102445">Apple 的应用安全提示说明</a>。</li>
@@ -122,9 +121,8 @@
         <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.16">SHA256SUMS</a>，找到与安装包同名的一行。把下面的文件名替换为实际下载的文件，运行对应命令并核对输出。</p>
         <p>可在 GitHub 对照<a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.16/SHA256SUMS">同版本校验清单</a>，或查看<a href="https://github.com/aimdotsh/pshell/blob/v0.5.16/docs/release.md#verify-a-tagged-build">构建来源验证步骤</a>。</p>
         <ul>
-          <li>macOS<div class="code-block"><pre><code>shasum -a 256 pshell-0.5.16-darwin-arm64.dmg</code></pre><button type="button" class="code-copy" data-copy="shasum -a 256 pshell-0.5.16-darwin-arm64.dmg">复制</button></div></li>
           <li>Windows PowerShell <code>Get-FileHash pshell-0.5.16-windows-amd64-setup.exe</code></li>
-          <li>Linux <code>sha256sum pshell_0.5.16_amd64.deb</code></li>
+          <li>Linux<div class="code-block"><pre><code>sha256sum pshell_0.5.16_amd64.deb</code></pre><button type="button" class="code-copy" data-copy="sha256sum pshell_0.5.16_amd64.deb">复制</button></div></li>
         </ul>
         <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.16">全部发布文件（含 Arch 打包元数据）</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
       </section>
