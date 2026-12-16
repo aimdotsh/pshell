@@ -84,6 +84,7 @@
           <li><strong>Apple 芯片（ARM64）</strong><div><a href="/downloads/pshell-0.5.17-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-arm64.zip">ZIP</a></div></li>
           <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-amd64.zip">ZIP</a></div></li>
         </ul>
+        <a class="mac-guide-link" href="#macos-title">macOS 图文安装教程 ↓</a>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>当前系统</span></h2>
@@ -163,17 +164,44 @@
         <p>Windows 可以选择 EXE 安装包或 ZIP 便携版，升级便携版时请保留 <code>pshell-data</code> 目录。Debian 和 Ubuntu 可用 DEB，其他 Linux 发行版可选 tar.gz。</p>
         <p>Windows 安装包未经发行签名。下载后请核对 SHA-256。</p>
       </section>
-      <section aria-labelledby="macos-title">
-        <h2 id="macos-title">macOS 阻止打开 pshell 时怎么办？</h2>
-        <p>请先核对下载来源和 SHA-256。若 macOS 阻止打开应用，请保留系统保护，并按提示类型处理。</p>
-        <ul>
-          <li><strong>“已损坏，无法打开”</strong>。请取消并停止安装。v0.5.14 至 v0.5.16 的 macOS 应用包缺少完整签名，重新下载同一版本可能仍有此提示。请勿安装这三个版本。其他版本遇到此提示，请反馈系统版本和文件名。</li>
-          <li><strong>“无法验证开发者”</strong>。本地临时签名只用于检查应用完整性，无法证明开发者身份。未通过 Apple 公证的下载仍可能被系统拦截。请保留系统保护并参阅 <a href="https://support.apple.com/zh-cn/102445">Apple 的应用安全提示说明</a>。</li>
-        </ul>
+      <section class="mac-guide" aria-labelledby="macos-title">
+        <h2 id="macos-title">macOS 图文安装教程</h2>
+        <p>在左上角的苹果菜单中打开「关于本机」，查看芯片类型，下载对应的 DMG，先<a href="#verify-title">核对 SHA-256</a>。下图以 v0.5.17 Apple 芯片版为例，点击截图可放大。</p>
+        <p class="mac-caution"><strong>何时停止安装</strong>　如果校验值不符、来源不明，或系统提示「已损坏」「将损坏你的电脑」，请停止安装。临时签名和校验值都无法证明发布者身份。</p>
+        <ol class="mac-steps">
+          <li>
+            <h3>打开安装包</h3>
+            <a class="mac-visual" href="/assets/mac-not-opened.png">
+              <img src="/assets/mac-not-opened.png" width="478" height="562" loading="lazy" alt="放大查看首次提示，Apple 无法验证 DMG，底部有「完成」按钮">
+            </a>
+            <p>双击 DMG。如果安装窗口已打开，直接看第 3 步。如果提示 Apple 无法验证文件是否含恶意软件，先点<strong>「完成」（Done）</strong>。</p>
+          </li>
+          <li>
+            <h3>确认要打开的文件</h3>
+            <a class="mac-visual" href="/assets/mac-open-anyway.png">
+              <img src="/assets/mac-open-anyway.png" width="676" height="884" loading="lazy" alt="放大查看第二次确认，文件名下方有「仍要打开」按钮">
+            </a>
+            <p>仅在你信任来源并确认文件未被改动时，前往<strong>系统设置 → 隐私与安全性 → 安全性</strong>，找到刚才的文件，点「仍要打开」。再次核对文件名，按提示点<strong>「仍要打开」（Open Anyway）</strong>或「打开」。</p>
+          </li>
+          <li>
+            <h3>安装或替换旧版</h3>
+            <div class="mac-visual mac-drag" aria-hidden="true">
+              <div>
+                <span><img src="/assets/pshell-icon.svg" width="64" height="64" alt="">pshell.app</span>
+                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h33m-9-9 9 9-9 9"/></svg>
+                <span><svg width="72" height="64" viewBox="0 0 72 64" fill="#64bafa"><path d="M2 13a6 6 0 0 1 6-6h18l7 6h31a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill="#2689cf"/><rect x="2" y="18" width="68" height="39" rx="5"/><path d="M25 47 37 26m-2 0 12 21M23 40h26" stroke="#17689b" stroke-width="4" stroke-linecap="round"/></svg>Applications</span>
+              </div>
+            </div>
+            <p>升级前请保存工作并退出旧版。将 <strong>pshell.app 拖到「应用程序」</strong>，如提示同名文件，选「替换」。从「应用程序」启动 pshell，在「设置 → 关于」核对版本号。</p>
+          </li>
+        </ol>
+        <p>如果下载的是 ZIP，解压后按第 3 步安装。若首次启动 pshell.app 时再次提示「无法验证」，确认来源可信、文件未被改动后，可对 pshell.app 重复第 1、2 步的确认操作。详见 <a href="https://support.apple.com/zh-cn/102445">Apple 的安全提示说明</a>。</p>
+        <p>v0.5.14 至 v0.5.16 的 Mac 应用包签名不完整，官网已暂停提供这些版本的 Mac 下载。其他版本遇到「已损坏」时，请<a href="https://github.com/aimdotsh/pshell/issues">反馈系统版本和文件名</a>。</p>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">校验 SHA-256</h2>
-        <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a>，找到与安装包同名的一行。把下面的文件名替换为实际下载的文件，运行对应命令并核对输出。</p>
+        <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a>，找到与安装包同名的一行。在安装包所在目录运行对应命令，把示例文件名换成实际文件名，核对全部 64 位字符。</p>
+        <p>Mac 用户也可以打开「终端」，输入 <code>shasum -a 256</code>，加一个空格，将下载的文件拖入终端后按回车。核对一致后<a href="#macos-title">返回安装教程</a>。</p>
         <p>可在 GitHub 对照<a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.17/SHA256SUMS">同版本校验清单</a>，或查看<a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#verify-a-tagged-build">构建来源验证步骤</a>。</p>
         <ul>
           <li>macOS <code>shasum -a 256 pshell-0.5.17-darwin-arm64.dmg</code></li>

@@ -595,7 +595,53 @@ h1 {
   background: var(--accent-soft); color: var(--accent-strong); font-size: .88rem; font-weight: 600;
 }
 .package-choices a:hover { text-decoration: underline; }
-.resource-notes { margin-top: 2rem; }
+.resource-notes { margin-top: 2rem; max-width: none; }
+.resource-notes > section:not(.mac-guide) { max-width: 48rem; }
+.mac-guide-link { display: inline-block; margin-top: 1rem; font-weight: 600; text-underline-offset: .2em; }
+.mac-guide .mac-caution {
+  margin-top: 1rem; padding: .75rem 1rem; border-left: 3px solid #de8b24;
+  background: color-mix(in srgb, #de8b24 9%, var(--surface)); border-radius: 0 8px 8px 0;
+}
+.mac-guide strong { color: var(--ink); }
+.mac-guide .mac-steps {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem;
+  list-style: none; padding: 0; margin: 1.25rem 0; counter-reset: step;
+}
+.mac-steps > li {
+  margin: 0; padding: 1.1rem; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; counter-increment: step;
+}
+.mac-steps li + li { margin-top: 0; }
+.mac-steps h3 { display: flex; align-items: center; gap: .65rem; margin: 0 0 1rem; font-size: 1.1rem; }
+.mac-steps h3::before {
+  content: counter(step); display: grid; place-items: center; width: 1.85rem; height: 1.85rem;
+  background: var(--accent-soft); color: var(--accent-strong); border-radius: 50%; font: 700 1rem var(--mono);
+}
+.mac-steps p { margin: 1rem 0 0; }
+.mac-visual {
+  display: grid; place-items: center; height: 21rem; border-radius: 10px; background: var(--surface-alt);
+}
+a.mac-visual { cursor: zoom-in; }
+.mac-visual > img { width: 100%; height: 21rem; object-fit: contain; }
+.mac-drag { background: linear-gradient(145deg, var(--accent-soft), var(--surface-alt)); }
+.mac-drag > div {
+  width: 94%; max-width: 21rem; padding: 2rem .25rem; display: flex; justify-content: space-evenly;
+  color: var(--accent-strong); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 20px #0b142012;
+}
+.mac-drag > div > svg { margin-top: 20px; width: 13%; }
+.mac-drag span { display: grid; justify-items: center; gap: .45rem; color: var(--ink); font-size: .85rem; }
+@media (max-width: 980px) {
+  .mac-guide .mac-steps { grid-template-columns: 1fr; }
+  .mac-steps > li { display: grid; grid-template-columns: 42% 1fr; column-gap: 1.25rem; align-content: center; }
+  .mac-visual { grid-column: 1; grid-row: 1 / 3; }
+  .mac-steps h3 { align-self: end; margin-bottom: 0; }
+}
+@media (max-width: 640px) {
+  .mac-steps > li { display: block; padding: .9rem; }
+  .mac-steps h3 { margin-bottom: 1rem; }
+  .mac-drag { height: 12rem; }
+}
 .get-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
 
 /* Product Changelog Shell (Timeline + Filters + Category Badges) */

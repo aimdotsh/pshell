@@ -84,6 +84,7 @@
           <li><strong>Apple silicon (ARM64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-arm64.zip">ZIP</a></div></li>
           <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-amd64.zip">ZIP</a></div></li>
         </ul>
+        <a class="mac-guide-link" href="#macos-title">Mac installation guide ↓</a>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>Your system</span></h2>
@@ -163,17 +164,44 @@
         <p>On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
         <p>Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
       </section>
-      <section aria-labelledby="macos-title">
-        <h2 id="macos-title">When macOS blocks pshell</h2>
-        <p>Check the source and SHA-256 digest. If macOS blocks the app, keep system protections enabled and check which warning appeared.</p>
-        <ul>
-          <li><strong>“pshell.app is damaged”</strong>. Cancel the installation. The macOS apps in v0.5.14 through v0.5.16 lack a complete bundle signature. Downloading that version again may give the same warning. Do not install those three versions. For other versions, report the macOS version and filename.</li>
-          <li><strong>“The developer cannot be verified”</strong>. Ad hoc signing checks app integrity without establishing publisher identity. macOS may still block downloads without Apple notarization. Keep system protections enabled and see <a href="https://support.apple.com/en-us/102445">Apple’s guide to app security alerts</a>.</li>
-        </ul>
+      <section class="mac-guide" aria-labelledby="macos-title">
+        <h2 id="macos-title">Install pshell on macOS</h2>
+        <p>Check your chip in the Apple menu under About This Mac. Download the matching DMG and <a href="#verify-title">verify its SHA-256</a>. The screenshots show v0.5.17 on Apple silicon. Select a screenshot to enlarge it.</p>
+        <p class="mac-caution"><strong>When to stop</strong>　Stop if the checksum differs, the source is uncertain, or macOS says the file is damaged or will damage your computer. Neither a matching checksum nor an ad hoc signature verifies the publisher.</p>
+        <ol class="mac-steps">
+          <li>
+            <h3>Open the disk image</h3>
+            <a class="mac-visual" href="/assets/mac-not-opened.png">
+              <img src="/assets/mac-not-opened.png" width="478" height="562" loading="lazy" alt="Enlarge the first alert showing the Done button below Move to Trash">
+            </a>
+            <p>Double-click the DMG. If the installer window opens, skip to step 3. If Apple cannot verify that the file is free of malware, select <strong>Done</strong>.</p>
+          </li>
+          <li>
+            <h3>Confirm the file</h3>
+            <a class="mac-visual" href="/assets/mac-open-anyway.png">
+              <img src="/assets/mac-open-anyway.png" width="676" height="884" loading="lazy" alt="Enlarge the confirmation dialog showing the filename and Open Anyway button">
+            </a>
+            <p>Only if you trust the source and have verified the file, go to <strong>System Settings → Privacy &amp; Security → Security</strong>. Find the blocked file and click <strong>Open Anyway</strong>. Check the filename again and confirm with Open Anyway or Open.</p>
+          </li>
+          <li>
+            <h3>Install or upgrade</h3>
+            <div class="mac-visual mac-drag" aria-hidden="true">
+              <div>
+                <span><img src="/assets/pshell-icon.svg" width="64" height="64" alt="">pshell.app</span>
+                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h33m-9-9 9 9-9 9"/></svg>
+                <span><svg width="72" height="64" viewBox="0 0 72 64" fill="#64bafa"><path d="M2 13a6 6 0 0 1 6-6h18l7 6h31a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill="#2689cf"/><rect x="2" y="18" width="68" height="39" rx="5"/><path d="M25 47 37 26m-2 0 12 21M23 40h26" stroke="#17689b" stroke-width="4" stroke-linecap="round"/></svg>Applications</span>
+              </div>
+            </div>
+            <p>Save your work and quit any older copy. <strong>Drag pshell.app to Applications</strong> and choose Replace if prompted. Launch pshell from Applications and check the version in Settings → About.</p>
+          </li>
+        </ol>
+        <p>For ZIP downloads, extract the app and follow step 3. If macOS cannot verify pshell.app on first launch, repeat the confirmations in steps 1 and 2 for pshell.app only if you trust the source and have verified the file. See <a href="https://support.apple.com/en-us/102445">Apple’s security guidance</a>.</p>
+        <p>Mac downloads for v0.5.14 through v0.5.16 were withdrawn due to incomplete bundle signatures. For a damaged file warning on other versions, <a href="https://github.com/aimdotsh/pshell/issues">report the macOS version and filename</a>.</p>
       </section>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>
-        <p>Download <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a> and find the line for your package. Replace the file name below with the file you downloaded, run the matching command, and compare the output.</p>
+        <p>Download <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a> and find the line for your package. Run the command in the download folder using the actual filename and compare all 64 characters.</p>
+        <p>On Mac, you can also type <code>shasum -a 256</code> followed by a space in Terminal, drag the downloaded file into the window, and press Return. If the digest matches, <a href="#macos-title">return to the installation guide</a>.</p>
         <p>Compare with the <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.17/SHA256SUMS">versioned manifest on GitHub</a> or see the <a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#verify-a-tagged-build">build provenance instructions</a>.</p>
         <ul>
           <li>macOS <code>shasum -a 256 pshell-0.5.17-darwin-arm64.dmg</code></li>

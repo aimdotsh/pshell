@@ -22,6 +22,12 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
     for (const lang of ["zh", "en"]) {
       const html = load(lang);
       assert.match(html, /pshell-0\.5\.17-darwin-arm64\.dmg/);
+      assert.equal(html.match(/class="mac-guide-link" href="#macos-title"/g)?.length, 1);
+      assert.equal(html.match(/id="macos-title"/g)?.length, 1);
+      for (const image of ["mac-not-opened.png", "mac-open-anyway.png"]) {
+        assert(html.includes(`src="/assets/${image}"`));
+        assert(readFileSync("website/assets/" + image).length > 0);
+      }
       assert.match(html, /pshell-0\.5\.16-windows-amd64-setup\.exe/);
       assert.match(html, /pshell_0\.5\.15_arm64\.deb/);
       assert.doesNotMatch(html, /pshell-0\.5\.1[56]-darwin|\/downloads\/pshell[-_]0\.5\.14/);

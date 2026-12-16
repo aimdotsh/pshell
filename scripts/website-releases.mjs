@@ -35,9 +35,11 @@ function cards(tag, lang, primary, mirrored = true) {
     const body = mac && withdrawn(tag)
       ? `<p>${t("此版本签名不完整，已停止提供 Mac 安装包。", "Mac packages withdrawn due to incomplete signatures.")}</p><a href="#macos-title">${t("查看说明", "Details")}</a>`
       : `<ul class="package-choices">\n${rows.join("\n")}\n        </ul>`;
+    const guide = primary && mac && !withdrawn(tag)
+      ? `\n        <a class="mac-guide-link" href="#macos-title">${t("macOS 图文安装教程", "Mac installation guide")} ↓</a>` : "";
     return `      <article class="platform"${id}>
         <h2>${name}${badge}</h2>
-        ${body}
+        ${body}${guide}
       </article>`;
   }).join("\n");
 }
