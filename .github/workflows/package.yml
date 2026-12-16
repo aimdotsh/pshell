@@ -142,3 +142,34 @@ jobs:
           name: verified-checksums-${{ github.ref_name }}
           path: verified/SHA256SUMS
           if-no-files-found: error
+
+  publish:
+    name: Publish verified stable release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'aimdotsh/pshell'
+    needs: provenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: pshell-stable-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: ${{ runner.temp }}/incoming
+      - name: Verify tag and digests, then publish
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish_tag.sh
+
+  website:
+    needs: publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sync-downloads.yml

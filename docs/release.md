@@ -37,7 +37,7 @@ For signed builds, configure platform signing in Viva. This is separate from the
 
 ## GitHub Actions packages
 
-In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Pushing a version tag also starts it. The tag must match the version in `viva.toml`.
+In the repository's **Actions** tab, select **Package pshell** and run the workflow on the branch you want to build. Manual runs only build artifacts. Pushing a version tag starts a **public release**, as described below.
 
 Download the macOS, Windows and Linux packages from the run's **Artifacts** section. Each platform archive includes its own `SHA256SUMS`. These builds use the same Viva pin as the Go tests. Manual builds use an ad hoc signature for macOS and skip Windows publisher signing. Tagged builds use the following optional signing controls.
 
@@ -61,28 +61,25 @@ shasum -a 256 -c SHA256SUMS
 
 This verifies the build workflow and file digests. Platform signing and Apple notarization are separate checks.
 
-## GitHub draft
+## Automated release
 
-Write release notes in `docs/releases/<version>.md`. The notes must include one line in the form `Built against vivaui/viva` followed by the full commit SHA in backticks and a period. Keep the versions in `viva.toml` and `internal/update/update.go` in sync. Review the checks for the exact release commit before tagging.
+1. Update `viva.toml`, `internal/update/update.go` and `docs/releases/<version>.md`. Include exactly one line with the pinned Viva commit, following the previous notes. Add bilingual summaries in `docs/releases/<version>.json` using the v0.5.17 example. Supported categories are `feat`, `fix`, `perf` and `sec`.
+2. Merge to main and verify Go tests for the release commit. Push a fresh `vX.Y.Z` tag on that commit only when ready to release. Do not move an existing release tag.
+3. **Package pshell** builds all three platforms and attests the files. It rechecks the tag against main, versions, notes and checksums before creating a draft. It uploads missing files only, compares every GitHub asset digest, then publishes the stable release. Conflicting assets, a public release or a preview draft stop publication. After a transient error, rerun the failed job with the original artifacts.
+4. The final job invokes **Sync website downloads** directly. The same workflow also handles external GitHub publications and can be run manually from main to repair a failed site sync without rebuilding. The bot commits only the website to main. If main advances during the push, rerun the site sync.
 
-Build each platform from the same pshell and Viva commits. With release access, use `--upload v<version> --notes docs/releases/<version>.md` to add the packages to a draft. The default GitHub repository is `aimdotsh/pshell`. In GitHub Actions, the workflow repository supplies the target.
+The default download follows GitHub Latest. The site mirrors the three most recently published version tags, including labelled previews. Older downloads go to GitHub Releases. The Mac packages for v0.5.14 through v0.5.16 are withdrawn. Their local checksum lists omit the withdrawn files. Unfiltered releases keep the original manifest bytes.
 
-After all platforms have uploaded their assets, run `--sums v<version> --expect-viva <sha>` to validate the full set and add the combined manifest. Run `--verify v<version> --expect-viva <sha>` before publishing the draft. pshell users install updates by downloading a package from GitHub Releases.
+## Website verification
 
-## Website and download checks
-
-Use the latest stable GitHub release for the default download cards. Keep pre-releases labelled in both changelogs. Exclude withdrawn packages from the mirror and its checksum list. Compare each mirrored file with the corresponding GitHub asset digest before deployment.
+Run from a clean checkout. The sync command regenerates pages and replaces the contents of `website/downloads` after checking the release matrix. It does not push changes.
 
 ```sh
 mkdir -p tmp
+node scripts/sync-downloads.mjs
 gh release view --json tagName,isDraft,isPrerelease,assets > tmp/website-release.json
 node scripts/check-website-downloads.mjs tmp/website-release.json
 node scripts/sync-website-chrome.mjs --check
-(cd website/downloads && shasum -a 256 -c SHA256SUMS)
 ```
 
-### Move the website to pshell.app
-
-1. Keep the current domain serving the site. Bind `pshell.app` to the existing [EdgeOne Pages project](https://edgeone.cloud.tencent.com/pages/document/175191784523485184), use the DNS records assigned to the new domain, and wait for valid DNSSEC and HTTPS.
-2. From the checkout deployed to both domains, run `node scripts/check-website-origin.mjs`. This reads the home page, all six localized pages and the mirrored checksum list without accepting redirects.
-3. After the check succeeds, change `aboutSiteURL` in `internal/workbench/settings_about.go` and the website links in both READMEs together. Keep the original domain available to installed clients. Verify legacy paths, query strings and download checksums before enabling any redirect.
+After Pages deploys main, run `node scripts/check-website-origin.mjs` to verify HTTPS on [pshell.app](https://pshell.app/), the localized pages and the published checksum list. Keep the legacy host available for installed clients.
