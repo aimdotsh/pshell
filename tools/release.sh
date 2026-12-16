@@ -4,9 +4,9 @@
 #   tools/release.sh [--ref REF] [--viva-dir PATH] [--viva-ref REF]
 #                    [--out DIR] [--platforms mac,linux,windows] [--no-sign | --notarize]
 #                    [--installer FILE] [--upload TAG [--notes FILE]]
-#   tools/release.sh --check-dir DIR --version V [--platforms LIST] [--pubkey KEY]
-#   tools/release.sh --sums TAG --expect-viva SHA [--pubkey KEY]
-#   tools/release.sh --verify TAG --expect-viva SHA [--pubkey KEY]
+#   tools/release.sh --check-dir DIR --version V [--platforms LIST] [--pubkey KEY] [--notarize]
+#   tools/release.sh --sums TAG --expect-viva SHA [--pubkey KEY] [--notarize]
+#   tools/release.sh --verify TAG --expect-viva SHA [--pubkey KEY] [--notarize]
 #
 # Local builds write SHA256SUMS for their selected platforms. A draft can
 # receive packages from multiple build machines, then --sums checks the full
@@ -49,6 +49,16 @@ done
 if [ "$no_sign" = 1 ] && [ "$notarize" = 1 ]; then
 	echo "--no-sign and --notarize are incompatible" >&2
 	exit 2
+fi
+if [ "$notarize" = 1 ]; then
+	case ",${platforms:-mac,linux,windows}," in
+	*,mac,*) ;;
+	*) echo "--notarize requires the mac platform" >&2; exit 2 ;;
+	esac
+	if [ "$(uname -s)" != Darwin ]; then
+		echo "--notarize requires macOS to verify Apple tickets" >&2
+		exit 2
+	fi
 fi
 for platform in ${platforms//,/ }; do
 	case "$platform" in
@@ -133,6 +143,14 @@ check_release_dir() {
 	elif [ -n "$key" ]; then
 		echo "   --pubkey requires a SIGNATURES manifest" >&2
 		return 1
+	fi
+	# Existing packages bypass the build loop. Never report a checksum-only
+	# result when the caller explicitly requested Gatekeeper and ticket checks.
+	if [ "$notarize" = 1 ] && [ -n "$check_dir$verify_tag$sums_tag" ]; then
+		local arch
+		for arch in arm64 amd64; do
+			bash "$here/tools/verify_macos_package.sh" "$dir" "$version" "$arch" 1 || return 1
+		done
 	fi
 	echo "   verified $dir ($selected, pshell $version)"
 }
@@ -221,10 +239,6 @@ if [ -z "$platforms" ]; then
 	if [ "$(uname -s)" = Darwin ]; then platforms=mac,linux,windows; else platforms=linux,windows; fi
 fi
 want() { case ",$platforms," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
-if [ "$notarize" = 1 ] && ! want mac; then
-	echo "--notarize requires the mac platform" >&2
-	exit 2
-fi
 if want mac && [ "$(uname -s)" != Darwin ]; then
 	echo "the macOS packages are built on macOS; this is $(uname -s). Use --platforms linux,windows here" >&2
 	exit 1

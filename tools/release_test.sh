@@ -20,6 +20,16 @@ check() {
 	bash "$root/tools/release.sh" --check-dir "$fixture" --version 0.4.41 --platforms mac
 }
 check
+# Names and digests match, but none of the fixtures has a ticket. A strict
+# verification must fail even on a machine without Apple's tools.
+if bash "$root/tools/release.sh" --check-dir "$fixture" --version 0.4.41 --platforms mac --notarize >/dev/null 2>&1; then
+	echo "accepted checksum-only fixtures as notarized" >&2
+	exit 1
+fi
+if bash "$root/tools/release.sh" --check-dir "$fixture" --version 0.4.41 --platforms linux --notarize >/dev/null 2>&1; then
+	echo "accepted notarization without a macOS target" >&2
+	exit 1
+fi
 
 package=pshell-0.4.41-darwin-arm64.zip
 mv "$package" motty-0.4.41-darwin-arm64.zip
