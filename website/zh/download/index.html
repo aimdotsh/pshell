@@ -84,7 +84,7 @@
           <li><strong>Apple 芯片（ARM64）</strong><div><a href="/downloads/pshell-0.5.17-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-arm64.zip">ZIP</a></div></li>
           <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-amd64.zip">ZIP</a></div></li>
         </ul>
-        <a class="mac-guide-link" href="#macos-title">macOS 图文安装教程 ↓</a>
+        <div class="mac-links"><a class="mac-guide-link" href="#macos-title">图文安装教程 ↓</a> <a href="#macos-build">从源码打包 ↓</a></div>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>当前系统</span></h2>
@@ -164,8 +164,8 @@
         <p>Windows 可以选择 EXE 安装包或 ZIP 便携版，升级便携版时请保留 <code>pshell-data</code> 目录。Debian 和 Ubuntu 可用 DEB，其他 Linux 发行版可选 tar.gz。</p>
         <p>Windows 安装包未经发行签名。下载后请核对 SHA-256。</p>
       </section>
-      <section class="mac-guide" aria-labelledby="macos-title">
-        <h2 id="macos-title">macOS 图文安装教程</h2>
+      <details class="mac-guide" id="macos-title">
+        <summary>macOS 图文安装教程</summary>
         <p>在左上角的苹果菜单中打开「关于本机」，查看芯片类型，下载对应的 DMG，先<a href="#verify-title">核对 SHA-256</a>。下图以 v0.5.17 Apple 芯片版为例，点击截图可放大。</p>
         <p class="mac-caution"><strong>何时停止安装</strong>　如果校验值不符、来源不明，或系统提示「已损坏」「将损坏你的电脑」，请停止安装。临时签名和校验值都无法证明发布者身份。</p>
         <ol class="mac-steps">
@@ -197,7 +197,29 @@
         </ol>
         <p>如果下载的是 ZIP，解压后按第 3 步安装。若首次启动 pshell.app 时再次提示「无法验证」，确认来源可信、文件未被改动后，可对 pshell.app 重复第 1、2 步的确认操作。详见 <a href="https://support.apple.com/zh-cn/102445">Apple 的安全提示说明</a>。</p>
         <p>v0.5.14 至 v0.5.16 的 Mac 应用包签名不完整，官网已暂停提供这些版本的 Mac 下载。其他版本遇到「已损坏」时，请<a href="https://github.com/aimdotsh/pshell/issues">反馈系统版本和文件名</a>。</p>
-      </section>
+      </details>
+      <details class="mac-build" id="macos-build" open>
+        <summary>在 Mac 上从源码打包</summary>
+        <p>pshell 的 Mac 版采用临时签名，目前没有使用 Apple Developer ID 正式签名的计划。若您希望自行核对软件来源，可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">当前版本的源代码</a>及其依赖，并在自己的 Mac 上完成打包。</p>
+        <h3>方式一 · 请 AI 协助打包</h3>
+        <p>将下面的提示词交给能在您 Mac 上运行终端命令的 AI 助手。</p>
+        <div class="code-block">
+          <pre><code>请在我的 Mac 上新建一个空目录，从 https://github.com/aimdotsh/pshell/tree/v0.5.17 获取源码并打包。先核对版本、依赖和构建脚本，说明要执行的命令。使用 scripts/bootstrap.sh 指定的 Viva 版本，为本机架构生成临时签名的 pshell.app 和 DMG。用 codesign 验证应用签名，告诉我结果和文件路径。不要关闭系统安全保护、上传文件或替换已安装的应用。</code></pre>
+          <button type="button" class="code-copy">复制提示词</button>
+        </div>
+        <h3>方式二 · 在终端手动打包</h3>
+        <p>准备好 Git、Go 1.26.11 或更高版本和 Xcode 命令行工具。在空目录中运行以下命令，首次构建需要联网下载依赖。</p>
+        <div class="code-block">
+          <pre><code>git clone --depth 1 --branch v0.5.17 https://github.com/aimdotsh/pshell.git &amp;&amp;
+cd pshell &amp;&amp;
+bash scripts/bootstrap.sh &amp;&amp;
+go build -C ../viva -o ../viva-cli ./cmd/viva &amp;&amp;
+APPLE_CERTIFICATE="" ../viva-cli package --sign-identity=- --format app,dmg -o build/local/pshell.app &amp;&amp;
+codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre>
+          <button type="button" class="code-copy">复制命令</button>
+        </div>
+        <p>全部命令成功后，在 <code>pshell/build/local/</code> 中查看适用于本机的 <code>pshell.app</code> 和 DMG。临时签名用于检查应用完整性，无法验证发布者身份。请在运行前检查构建脚本和依赖。<a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#local-packages">查看完整打包说明</a></p>
+      </details>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">校验 SHA-256</h2>
         <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a>，找到与安装包同名的一行。在安装包所在目录运行对应命令，把示例文件名换成实际文件名，核对全部 64 位字符。</p>

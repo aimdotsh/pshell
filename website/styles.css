@@ -597,7 +597,16 @@ h1 {
 .package-choices a:hover { text-decoration: underline; }
 .resource-notes { margin-top: 2rem; max-width: none; }
 .resource-notes > section:not(.mac-guide) { max-width: 48rem; }
-.mac-guide-link { display: inline-block; margin-top: 1rem; font-weight: 600; text-underline-offset: .2em; }
+.mac-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; }
+.mac-links a { color: var(--accent-strong); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.mac-guide summary, .mac-build summary {
+  cursor: pointer; font-size: clamp(1.2rem, 3vw, 1.45rem); color: var(--ink); font-weight: 700;
+}
+.mac-guide summary::marker, .mac-build summary::marker { color: var(--accent-strong); }
+.mac-build .code-block { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.mac-build .code-block pre { border: none; white-space: pre-wrap; line-height: 1.55; padding: 1rem; }
+.mac-build pre code { overflow-wrap: anywhere; }
+.mac-build .code-copy { position: static; display: block; margin: 0 1rem 1rem auto; font: inherit; font-size: .9rem; }
 .mac-guide .mac-caution {
   margin-top: 1rem; padding: .75rem 1rem; border-left: 3px solid #de8b24;
   background: color-mix(in srgb, #de8b24 9%, var(--surface)); border-radius: 0 8px 8px 0;

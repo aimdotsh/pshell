@@ -84,7 +84,7 @@
           <li><strong>Apple silicon (ARM64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-arm64.zip">ZIP</a></div></li>
           <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.17-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.17-darwin-amd64.zip">ZIP</a></div></li>
         </ul>
-        <a class="mac-guide-link" href="#macos-title">Mac installation guide ↓</a>
+        <div class="mac-links"><a class="mac-guide-link" href="#macos-title">Install guide ↓</a> <a href="#macos-build">Build from source ↓</a></div>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>Your system</span></h2>
@@ -164,8 +164,8 @@
         <p>On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
         <p>Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
       </section>
-      <section class="mac-guide" aria-labelledby="macos-title">
-        <h2 id="macos-title">Install pshell on macOS</h2>
+      <details class="mac-guide" id="macos-title">
+        <summary>Install pshell on macOS</summary>
         <p>Check your chip in the Apple menu under About This Mac. Download the matching DMG and <a href="#verify-title">verify its SHA-256</a>. The screenshots show v0.5.17 on Apple silicon. Select a screenshot to enlarge it.</p>
         <p class="mac-caution"><strong>When to stop</strong>　Stop if the checksum differs, the source is uncertain, or macOS says the file is damaged or will damage your computer. Neither a matching checksum nor an ad hoc signature verifies the publisher.</p>
         <ol class="mac-steps">
@@ -197,7 +197,29 @@
         </ol>
         <p>For ZIP downloads, extract the app and follow step 3. If macOS cannot verify pshell.app on first launch, repeat the confirmations in steps 1 and 2 for pshell.app only if you trust the source and have verified the file. See <a href="https://support.apple.com/en-us/102445">Apple’s security guidance</a>.</p>
         <p>Mac downloads for v0.5.14 through v0.5.16 were withdrawn due to incomplete bundle signatures. For a damaged file warning on other versions, <a href="https://github.com/aimdotsh/pshell/issues">report the macOS version and filename</a>.</p>
-      </section>
+      </details>
+      <details class="mac-build" id="macos-build" open>
+        <summary>Build pshell from source on your Mac</summary>
+        <p>We have no plans to sign pshell for macOS with an Apple Developer ID. You can ask AI to help review the <a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">source for this release</a> and its dependencies, then build it on your Mac. A local build lets you check which code and tools you use, but it cannot guarantee safety.</p>
+        <h3>Option 1 · Ask AI to help</h3>
+        <p>Copy this prompt into an AI assistant that can run commands on your Mac.</p>
+        <div class="code-block">
+          <pre><code>Build https://github.com/aimdotsh/pshell/tree/v0.5.17 in a new folder on my Mac. First review the release, dependencies and build scripts and explain the commands. Use the Viva revision selected by scripts/bootstrap.sh to produce an ad hoc signed pshell.app and a DMG for this Mac. Verify the app with codesign and report the result and file paths. Keep system protections enabled. Do not upload files or replace my installed app.</code></pre>
+          <button type="button" class="code-copy">Copy prompt</button>
+        </div>
+        <h3>Option 2 · Build in Terminal</h3>
+        <p>Install Git, Go 1.26.11 or later and Xcode Command Line Tools. Run these commands in an empty directory with an internet connection to fetch dependencies.</p>
+        <div class="code-block">
+          <pre><code>git clone --depth 1 --branch v0.5.17 https://github.com/aimdotsh/pshell.git &amp;&amp;
+cd pshell &amp;&amp;
+bash scripts/bootstrap.sh &amp;&amp;
+go build -C ../viva -o ../viva-cli ./cmd/viva &amp;&amp;
+APPLE_CERTIFICATE="" ../viva-cli package --sign-identity=- --format app,dmg -o build/local/pshell.app &amp;&amp;
+codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre>
+          <button type="button" class="code-copy">Copy commands</button>
+        </div>
+        <p>After all commands succeed, find <code>pshell.app</code> and the DMG for your Mac in <code>pshell/build/local/</code>. The ad hoc signature checks bundle integrity without verifying the publisher. <a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#local-packages">Full packaging guide</a></p>
+      </details>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>
         <p>Download <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a> and find the line for your package. Run the command in the download folder using the actual filename and compare all 64 characters.</p>

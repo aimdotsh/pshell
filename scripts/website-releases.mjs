@@ -36,7 +36,7 @@ function cards(tag, lang, primary, mirrored = true) {
       ? `<p>${t("此版本签名不完整，已停止提供 Mac 安装包。", "Mac packages withdrawn due to incomplete signatures.")}</p><a href="#macos-title">${t("查看说明", "Details")}</a>`
       : `<ul class="package-choices">\n${rows.join("\n")}\n        </ul>`;
     const guide = primary && mac && !withdrawn(tag)
-      ? `\n        <a class="mac-guide-link" href="#macos-title">${t("macOS 图文安装教程", "Mac installation guide")} ↓</a>` : "";
+      ? `\n        <div class="mac-links"><a class="mac-guide-link" href="#macos-title">${t("图文安装教程", "Install guide")} ↓</a> <a href="#macos-build">${t("从源码打包", "Build from source")} ↓</a></div>` : "";
     return `      <article class="platform"${id}>
         <h2>${name}${badge}</h2>
         ${body}${guide}
@@ -82,7 +82,7 @@ ${others}
   const start = page.indexOf('    <div class="section-heading">'), end = page.indexOf('      <section aria-labelledby="install-title">');
   assert(start > 0 && end > start);
   const tail = page.slice(end)
-    .replace(/(pshell[-_]|\/releases\/tag\/v|\/releases\/download\/v|\/blob\/v)\d+\.\d+\.\d+/g, "$1" + v)
+    .replace(/(pshell[-_]|\/releases\/tag\/v|\/releases\/download\/v|\/blob\/v|\/tree\/v|--branch v)\d+\.\d+\.\d+/g, "$1" + v)
     .replace(/href="[^"]*\/SHA256SUMS\?v=[^"]+"/, `href="${checksum}"`)
     .replace(/^          <li>macOS <code>.*\n/m, "")
     .replace("          <li>Windows PowerShell", (mac ? `          <li>macOS <code>shasum -a 256 pshell-${v}-darwin-arm64.dmg</code></li>\n` : "") + "          <li>Windows PowerShell");

@@ -24,6 +24,9 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.match(html, /pshell-0\.5\.17-darwin-arm64\.dmg/);
       assert.equal(html.match(/class="mac-guide-link" href="#macos-title"/g)?.length, 1);
       assert.equal(html.match(/id="macos-title"/g)?.length, 1);
+      assert.match(html, /<details class="mac-guide" id="macos-title">/);
+      assert.match(html, /<details class="mac-build" id="macos-build" open>/);
+      assert.match(html, /href="#macos-build"/);
       for (const image of ["mac-not-opened.png", "mac-open-anyway.png"]) {
         assert(html.includes(`src="/assets/${image}"`));
         assert(readFileSync("website/assets/" + image).length > 0);
@@ -37,6 +40,14 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.match(notes, /release-entry is-latest" id="v0\.5\.17"/);
       sync();
       assert.equal(load(lang), html);
+    }
+    const next = {tag_name: "v0.5.18", prerelease: false, published_at: "2026-12-18T00:00:00Z"};
+    renderReleases(next.tag_name, [next, ...releases.slice(0, 2)], [next, ...releases]);
+    for (const lang of ["zh", "en"]) {
+      const build = load(lang).match(/<details class="mac-build"[^>]*>([\s\S]*?)<\/details>/)[1];
+      assert.match(build, /git clone --depth 1 --branch v0\.5\.18 /);
+      assert.equal(build.match(/pshell\/tree\/v0\.5\.18/g)?.length, 2);
+      assert.doesNotMatch(build, /0\.5\.17/);
     }
   } finally {
     process.chdir(root);

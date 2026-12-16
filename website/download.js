@@ -20,20 +20,23 @@
     card.querySelector(".platform-match").hidden = false;
   }
 
-  // A changelog deep link should reveal the selected version without hiding
-  // the default platform cards or breaking native details interaction.
-  function revealVersion() {
-    const entry = document.getElementById(location.hash.slice(1));
-    if (entry?.matches("details.release-download")) entry.open = true;
+  // Open linked instructions or archived releases, including a repeat click
+  // after the reader collapsed the section without changing the URL.
+  function reveal(hash) {
+    const entry = document.getElementById(hash.slice(1));
+    if (entry?.matches("details")) entry.open = true;
   }
-  revealVersion();
-  window.addEventListener("hashchange", revealVersion);
+  reveal(location.hash);
+  window.addEventListener("hashchange", () => reveal(location.hash));
+  document.querySelectorAll('a[href^="#"]').forEach(link => {
+    link.addEventListener("click", () => reveal(link.hash));
+  });
 
   const copiedLabel = document.documentElement.lang.startsWith("en") ? "Copied" : "已复制";
   document.querySelectorAll(".code-copy").forEach((button) => {
     const label = button.textContent;
     button.addEventListener("click", async () => {
-      const text = button.dataset.copy || "";
+      const text = button.dataset.copy ?? button.closest(".code-block").querySelector("code").textContent;
       try {
         await navigator.clipboard.writeText(text);
       } catch {
