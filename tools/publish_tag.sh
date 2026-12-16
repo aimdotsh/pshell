@@ -24,16 +24,29 @@ done
 cp "$RUNNER_TEMP/incoming/verified-checksums-$tag/SHA256SUMS" "$packages/"
 bash tools/release.sh --check-dir "$packages" --version "$version"
 # Never replace an existing public release, a preview draft, or conflicting bytes.
-releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --slurp)
-release=$(jq -c --arg tag "$tag" 'add | map(select(.tag_name == $tag)) | first' <<<"$releases")
+find_release() {
+  gh api --paginate "repos/$GH_REPO/releases?per_page=100" --slurp |
+    jq -c --arg tag "$tag" 'add | map(select(.tag_name == $tag)) | first'
+}
+release=$(find_release)
 if [[ $release == null ]]; then
   gh release create "$tag" --verify-tag --draft --title "pshell $tag" --notes-file "$notes"
-  release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --slurp |
-    jq -ec --arg tag "$tag" 'add | map(select(.tag_name == $tag)) | first')
+  # GitHub may not list a draft immediately. Retry reads, never creation.
+  for delay in 1 2 4 8 16; do
+    sleep "$delay"
+    release=$(find_release)
+    if [[ $release != null ]]; then break; fi
+  done
 fi
-jq -e --arg name "pshell $tag" '.draft and (.prerelease | not) and .name == $name' <<<"$release" >/dev/null
+if ! jq -e --arg name "pshell $tag" '.draft and (.prerelease | not) and .name == $name' <<<"$release" >/dev/null; then
+  echo "Expected a visible stable draft for $tag. Check GitHub before retrying." >&2
+  exit 1
+fi
 id=$(jq -er .id <<<"$release")
-[[ $(gh release view "$tag" --json body --jq .body | tr -d '\r') == "$(cat "$notes")" ]]
+if [[ $(jq -r .body <<<"$release" | tr -d '\r') != "$(cat "$notes")" ]]; then
+  echo "Draft release notes do not match $notes" >&2
+  exit 1
+fi
 cd "$packages"
 missing=()
 for file in *; do
