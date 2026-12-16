@@ -68,3 +68,21 @@ Write release notes in `docs/releases/<version>.md`. The notes must include one 
 Build each platform from the same pshell and Viva commits. With release access, use `--upload v<version> --notes docs/releases/<version>.md` to add the packages to a draft. The default GitHub repository is `aimdotsh/pshell`. In GitHub Actions, the workflow repository supplies the target.
 
 After all platforms have uploaded their assets, run `--sums v<version> --expect-viva <sha>` to validate the full set and add the combined manifest. Run `--verify v<version> --expect-viva <sha>` before publishing the draft. pshell users install updates by downloading a package from GitHub Releases.
+
+## Website and download checks
+
+Use the latest stable GitHub release for the default download cards. Keep pre-releases labelled in both changelogs. Exclude withdrawn packages from the mirror and its checksum list. Compare each mirrored file with the corresponding GitHub asset digest before deployment.
+
+```sh
+mkdir -p tmp
+gh release view --json tagName,isDraft,isPrerelease,assets > tmp/website-release.json
+node scripts/check-website-downloads.mjs tmp/website-release.json
+node scripts/sync-website-chrome.mjs --check
+(cd website/downloads && shasum -a 256 -c SHA256SUMS)
+```
+
+### Move the website to pshell.app
+
+1. Keep the current domain serving the site. Bind `pshell.app` to the existing [EdgeOne Pages project](https://edgeone.cloud.tencent.com/pages/document/175191784523485184), use the DNS records assigned to the new domain, and wait for valid DNSSEC and HTTPS.
+2. From the checkout deployed to both domains, run `node scripts/check-website-origin.mjs`. This reads the home page, all six localized pages and the mirrored checksum list without accepting redirects.
+3. After the check succeeds, change `aboutSiteURL` in `internal/workbench/settings_about.go` and the website links in both READMEs together. Keep the original domain available to installed clients. Verify legacy paths, query strings and download checksums before enabling any redirect.
