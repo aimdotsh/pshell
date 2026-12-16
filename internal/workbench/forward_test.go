@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -298,8 +300,10 @@ func TestSOCKS5ForwardPersistsAndUsesSSHRemoteDial(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	writeForwardTestBytes(t, client, []byte{5, 1, 0})
-	readForwardTestBytes(t, client, []byte{5, 0})
+	writeForwardTestBytes(t, client, []byte{5, 1, 2})
+	readForwardTestBytes(t, client, []byte{5, 2})
+	writeForwardTestBytes(t, client, []byte{1, 5, 'p', 'r', 'o', 'x', 'y', 6, 's', '3', 'c', 'r', 'e', 't'})
+	readForwardTestBytes(t, client, []byte{1, 0})
 	domain := []byte("echo.internal")
 	request := []byte{5, 1, 0, 3, byte(len(domain))}
 	request = append(request, domain...)
@@ -357,7 +361,7 @@ func TestHTTPConnectForwardPersistsAndUsesSSHRemoteDial(t *testing.T) {
 	}
 	defer client.Close()
 	destination := "echo.remote.test:8443"
-	request := "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\nthrough ssh"
+	request := "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\nProxy-Authorization: Basic cHJveHk6czNjcmV0\r\n\r\nthrough ssh"
 	if _, err := io.WriteString(client, request); err != nil {
 		t.Fatal(err)
 	}
@@ -607,6 +611,9 @@ func TestForwardDialogModesShowDestinationsAndSupportKeyboard(t *testing.T) {
 	if hasHit(canvas, hitForwardDialogDestination) || hasHit(canvas, hitForwardDialogDestinationPort) || !contains(texts, state.messages.ForwardSOCKS5Hint) {
 		t.Fatalf("SOCKS5 dialog texts=%v hits=%+v", texts, canvas.Hits())
 	}
+	if !hasHit(canvas, hitForwardDialogAuthUser) || !hasHit(canvas, hitForwardDialogAuthPassword) || !hasHit(canvas, hitForwardDialogAllowTargets) {
+		t.Fatalf("SOCKS5 dialog is missing the proxy policy fields: %+v", canvas.Hits())
+	}
 	press(socks, connect, gfx.KeyRight, portforward.ModeHTTPConnect)
 	canvas, texts = paintedTexts(state)
 	if hasHit(canvas, hitForwardDialogDestination) || hasHit(canvas, hitForwardDialogDestinationPort) || !contains(texts, state.messages.ForwardHTTPConnectHint) {
@@ -614,6 +621,7 @@ func TestForwardDialogModesShowDestinationsAndSupportKeyboard(t *testing.T) {
 	}
 	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
 	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	fillForwardProxyPolicy(t, state, "echo.remote.test:8443")
 	if got := state.forwardEditor.validate(state); got != "" {
 		t.Fatalf("HTTP CONNECT validation = %q", got)
 	}
@@ -1739,12 +1747,22 @@ func addForwardRuleOnHost(t testing.TB, state *State, label string, localPort ui
 	}
 }
 
+// fillForwardProxyPolicy gives the open dialog the client login and allowlist a
+// dynamic proxy now needs.
+func fillForwardProxyPolicy(t testing.TB, state *State, targets ...string) {
+	t.Helper()
+	replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+	replaceForwardField(state, hitForwardDialogAuthPassword, "s3cret")
+	replaceForwardField(state, hitForwardDialogAllowTargets, strings.Join(targets, ", "))
+}
+
 func addSOCKS5ForwardRule(t testing.TB, state *State, label string, localPort uint16) {
 	t.Helper()
 	openForwardEditor(t, state)
 	clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
 	replaceForwardField(state, hitForwardDialogLabel, label)
 	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(localPort))
+	fillForwardProxyPolicy(t, state, "echo.internal:4321")
 	if result := windowKeyRoutes(state, gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitForwardDialogLocalPort}); !result.Handled {
 		t.Fatal("Enter did not submit the SOCKS5 forward dialog")
 	}
@@ -1799,6 +1817,7 @@ func addHTTPConnectForwardRule(t testing.TB, state *State, label string, localPo
 	clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
 	replaceForwardField(state, hitForwardDialogLabel, label)
 	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(localPort))
+	fillForwardProxyPolicy(t, state, "echo.remote.test:8443")
 	if result := windowKeyRoutes(state, gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitForwardDialogLocalPort}); !result.Handled {
 		t.Fatal("Enter did not submit the HTTP CONNECT forward dialog")
 	}
@@ -2336,5 +2355,542 @@ func TestRemoteForwardRefusedShowsLocalizedWarning(t *testing.T) {
 	}
 	if len(state.fileNotices.items) != 1 || state.fileNotices.items[0].detail != state.messages.ForwardRemoteRefusedHint {
 		t.Fatalf("notices = %+v, want remote forward refused warning", state.fileNotices.items)
+	}
+}
+
+func TestDynamicProxyForwardWithoutPolicyExplainsWhatToEdit(t *testing.T) {
+	for _, mode := range []portforward.Mode{portforward.ModeSOCKS5, portforward.ModeHTTPConnect} {
+		t.Run(modeName(mode), func(t *testing.T) {
+			world, options := newWorld(t)
+			state := newTestState(t, options)
+			fake := connect(t, state, world)
+			fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+			state.Wake()
+			localPort := freePort(t)
+			if mode == portforward.ModeSOCKS5 {
+				addSOCKS5ForwardRule(t, state, "Old Proxy", localPort)
+			} else {
+				addHTTPConnectForwardRule(t, state, "Old Proxy", localPort)
+			}
+			forward := &state.forwards[0]
+			// A rule saved before this hardening has no login or allowlist.
+			forward.AuthUser, forward.AuthSecret, forward.AllowTargets = "", "", nil
+			state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+			if forward.runner != nil || forward.pending || forward.starting {
+				t.Fatalf("an unprotected proxy started: %+v", *forward)
+			}
+			if forward.lastError != state.messages.ForwardProxyPolicyMissing {
+				t.Fatalf("error = %q, want %q", forward.lastError, state.messages.ForwardProxyPolicyMissing)
+			}
+			fake.mu.Lock()
+			dials := append([]fakeDialCall(nil), fake.dialCalls...)
+			fake.mu.Unlock()
+			if len(dials) != 0 {
+				t.Fatalf("an unprotected proxy dialed %+v", dials)
+			}
+		})
+	}
+}
+
+func TestDynamicProxiesRejectUnauthenticatedClientsWithoutDialing(t *testing.T) {
+	t.Run("SOCKS5", func(t *testing.T) {
+		world, options := newWorld(t)
+		state := newTestState(t, options)
+		fake := connect(t, state, world)
+		fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+		state.Wake()
+		addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+		state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+		forward := &state.forwards[0]
+		if forward.runner == nil {
+			t.Fatal("SOCKS5 forward did not start")
+		}
+		client, err := net.Dial("tcp", forward.runner.Status().ListenAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		writeForwardTestBytes(t, client, []byte{5, 1, 0})
+		readForwardTestBytes(t, client, []byte{5, 0xff})
+		fake.mu.Lock()
+		dials := len(fake.dialCalls)
+		fake.mu.Unlock()
+		if dials != 0 {
+			t.Fatalf("an unauthenticated SOCKS5 client dialed %d destinations", dials)
+		}
+	})
+
+	t.Run("HTTP CONNECT", func(t *testing.T) {
+		world, options := newWorld(t)
+		state := newTestState(t, options)
+		fake := connect(t, state, world)
+		fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+		state.Wake()
+		addHTTPConnectForwardRule(t, state, "Proxy", freePort(t))
+		state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+		forward := &state.forwards[0]
+		if forward.runner == nil {
+			t.Fatal("HTTP CONNECT forward did not start")
+		}
+		client, err := net.Dial("tcp", forward.runner.Status().ListenAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer client.Close()
+		if _, err := io.WriteString(client, "CONNECT echo.remote.test:8443 HTTP/1.1\r\nHost: echo.remote.test:8443\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+		readForwardHTTPConnectResponse(t, bufio.NewReader(client), "HTTP/1.1 407 Proxy Authentication Required")
+		fake.mu.Lock()
+		dials := len(fake.dialCalls)
+		fake.mu.Unlock()
+		if dials != 0 {
+			t.Fatalf("an unauthenticated HTTP CONNECT client dialed %d destinations", dials)
+		}
+	})
+}
+
+func TestDynamicProxiesRejectWrongCredentialsWithoutDialing(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+
+	addSOCKS5ForwardRule(t, state, "SOCKS Proxy", freePort(t))
+	addHTTPConnectForwardRule(t, state, "HTTP Proxy", freePort(t))
+	for index := range state.forwards {
+		forward := &state.forwards[index]
+		state.selectedForwardID = forward.ID
+		state.Click(hitForwardRowToggleList.At(int(forward.ID)))
+		if forward.runner == nil {
+			t.Fatalf("%s forward did not start", modeName(forward.Mode))
+		}
+	}
+
+	socksForward := &state.forwards[0]
+	socksClient, err := net.Dial("tcp", socksForward.runner.Status().ListenAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socksClient.Close()
+	writeForwardTestBytes(t, socksClient, []byte{5, 1, 2})
+	readForwardTestBytes(t, socksClient, []byte{5, 2})
+	writeForwardTestBytes(t, socksClient, []byte{1, 5, 'p', 'r', 'o', 'x', 'y', 5, 'w', 'r', 'o', 'n', 'g'})
+	readForwardTestBytes(t, socksClient, []byte{1, 1})
+
+	httpForward := &state.forwards[1]
+	httpClient, err := net.Dial("tcp", httpForward.runner.Status().ListenAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer httpClient.Close()
+	if _, err := io.WriteString(httpClient, "CONNECT echo.remote.test:8443 HTTP/1.1\r\nHost: echo.remote.test:8443\r\nProxy-Authorization: Basic cHJveHk6d3Jvbmc=\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	readForwardHTTPConnectResponse(t, bufio.NewReader(httpClient), "HTTP/1.1 407 Proxy Authentication Required")
+
+	fake.mu.Lock()
+	dials := append([]fakeDialCall(nil), fake.dialCalls...)
+	fake.mu.Unlock()
+	if len(dials) != 0 {
+		t.Fatalf("wrong credentials dialed %+v", dials)
+	}
+}
+
+func TestSOCKS5ForwardRejectsTargetsOutsideTheAllowlist(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	target := forwardEchoServer(t)
+	fake.dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", target.Addr().String())
+	}
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+	forward := &state.forwards[0]
+	if forward.runner == nil {
+		t.Fatal("SOCKS5 forward did not start")
+	}
+	client, err := net.Dial("tcp", forward.runner.Status().ListenAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	writeForwardTestBytes(t, client, []byte{5, 1, 2})
+	readForwardTestBytes(t, client, []byte{5, 2})
+	writeForwardTestBytes(t, client, []byte{1, 5, 'p', 'r', 'o', 'x', 'y', 6, 's', '3', 'c', 'r', 'e', 't'})
+	readForwardTestBytes(t, client, []byte{1, 0})
+	domain := []byte("blocked.internal")
+	request := []byte{5, 1, 0, 3, byte(len(domain))}
+	request = append(request, domain...)
+	request = binary.BigEndian.AppendUint16(request, 4321)
+	writeForwardTestBytes(t, client, request)
+	readForwardTestBytes(t, client, []byte{5, 2})
+	fake.mu.Lock()
+	dials := len(fake.dialCalls)
+	fake.mu.Unlock()
+	if dials != 0 {
+		t.Fatalf("a blocked target dialed %d destinations", dials)
+	}
+}
+
+func TestDynamicProxyCredentialsStayOutOfStateAndExports(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	connect(t, state, world)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+
+	stateBytes, err := os.ReadFile(options.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(stateBytes, []byte("s3cret")) {
+		t.Fatal("the proxy secret was written to the state file")
+	}
+	vaultPath := filepath.Join(filepath.Dir(options.StatePath), "vault.json")
+	vaultBytes, err := os.ReadFile(vaultPath)
+	if err != nil {
+		t.Fatalf("vault file: %v", err)
+	}
+	if bytes.Contains(vaultBytes, []byte("s3cret")) {
+		t.Fatal("the proxy secret was written in the clear to the vault")
+	}
+
+	restarted := newTestState(t, options)
+	if len(restarted.forwards) != 1 {
+		t.Fatalf("restored forwards = %+v", restarted.forwards)
+	}
+	restored := restarted.forwards[0]
+	if restored.AuthUser != "proxy" || restored.AuthSecret == "" || len(restored.AllowTargets) != 1 {
+		t.Fatalf("restored proxy policy = %+v", restored)
+	}
+	if !restarted.forwardProxySecretExists(restored.AuthSecret) {
+		t.Fatal("the proxy secret did not survive the restart")
+	}
+}
+
+func TestDynamicProxyMustStayOnLoopback(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	openForwardEditor(t, state)
+	clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+	replaceForwardField(state, hitForwardDialogBindAddress, "0.0.0.0")
+	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	fillForwardProxyPolicy(t, state, "echo.internal:4321")
+	if got := state.forwardEditor.validate(state); got != state.messages.ErrForwardProxyBind {
+		t.Fatalf("validation = %q, want %q", got, state.messages.ErrForwardProxyBind)
+	}
+}
+
+func modeName(mode portforward.Mode) string {
+	switch mode {
+	case portforward.ModeSOCKS5:
+		return "SOCKS5"
+	case portforward.ModeHTTPConnect:
+		return "HTTP CONNECT"
+	case portforward.ModeRemote:
+		return "remote"
+	}
+	return "local"
+}
+
+func TestDynamicProxyRejectsCredentialsTheProtocolCannotCarry(t *testing.T) {
+	t.Run("SOCKS5 user name over the limit", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, strings.Repeat("a", 256))
+		replaceForwardField(state, hitForwardDialogAuthPassword, "s3cret")
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.internal:4321")
+		want := fmt.Sprintf(state.messages.ErrForwardProxyUserTooLongFmt, portforward.Socks5CredentialLimit())
+		if got := state.forwardEditor.validate(state); got != want {
+			t.Fatalf("validation = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("SOCKS5 secret over the limit", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+		replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 256))
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.internal:4321")
+		want := fmt.Sprintf(state.messages.ErrForwardProxySecretTooLongFmt, portforward.Socks5CredentialLimit())
+		if got := state.forwardEditor.validate(state); got != want {
+			t.Fatalf("validation = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("HTTP CONNECT user name with a colon", func(t *testing.T) {
+		state := newTestState(t, testOptions(t))
+		openForwardEditor(t, state)
+		clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+		replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+		replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+		replaceForwardField(state, hitForwardDialogAuthUser, "pro:xy")
+		replaceForwardField(state, hitForwardDialogAuthPassword, "s3cret")
+		replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+		if got := state.forwardEditor.validate(state); got != state.messages.ErrForwardProxyUserColon {
+			t.Fatalf("validation = %q, want %q", got, state.messages.ErrForwardProxyUserColon)
+		}
+	})
+}
+
+func TestRemovingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *testing.T) {
+	_, options := newWorld(t)
+	state := newTestState(t, options)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	forward := &state.forwards[0]
+	if forward.AuthSecret == "" {
+		t.Fatal("the proxy has no secret to keep")
+	}
+	secretName := forwardProxySecretName(forward.AuthSecret)
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret in the vault: found=%t err=%v", found, err)
+	}
+	// The store refuses the write, so the rule and its credential must both stay.
+	state.saveBlocked = true
+	state.Click(hitForwardRowRemoveList.At(int(forward.ID)))
+	if len(state.forwards) != 1 {
+		t.Fatalf("forwards after a failed removal = %+v", state.forwards)
+	}
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret after a failed removal: found=%t err=%v", found, err)
+	}
+}
+
+func TestEditingAProxyKeepsItsCredentialWhenTheConfigurationCannotBeSaved(t *testing.T) {
+	_, options := newWorld(t)
+	state := newTestState(t, options)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	forward := &state.forwards[0]
+	secretName := forwardProxySecretName(forward.AuthSecret)
+	state.saveBlocked = true
+	state.openEditForwardID(forward.ID)
+	replaceForwardField(state, hitForwardDialogAuthPassword, "another-secret")
+	state.Click(hitForwardDialogSubmit)
+	if state.modal == modalNone {
+		t.Fatal("the dialog closed although the configuration could not be saved")
+	}
+	if state.forwardDialogError == "" {
+		t.Fatal("no error was reported for the failed save")
+	}
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret after a failed save: found=%t err=%v", found, err)
+	}
+	if value, found, err := state.secrets.vault.Get(secretName); err == nil && found && value != "s3cret" {
+		t.Fatalf("the credential was overwritten by a save that failed (length %d)", len(value))
+	}
+}
+
+func TestARotatedCredentialStopsTheListenerOfAnotherWindow(t *testing.T) {
+	world, options := newWorld(t)
+	group := NewGroup()
+	options.Group = group
+	options.WindowID = 1
+	first := newTestState(t, options)
+	secondOptions := options
+	secondOptions.WindowID = 2
+	second := newTestState(t, secondOptions)
+	group.join(first)
+	group.join(second)
+
+	fake := connect(t, first, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	first.Wake()
+	addSOCKS5ForwardRule(t, first, "Proxy", freePort(t))
+	forwardID := first.forwards[0].ID
+	oldSecret := first.forwards[0].AuthSecret
+	first.Click(hitForwardRowToggleList.At(int(first.selectedForwardID)))
+	if first.forwards[0].runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	// The other window reads the shared record and rotates the credential.
+	if err := second.reloadSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if len(second.forwards) != 1 {
+		t.Fatalf("the second window's forwards = %+v", second.forwards)
+	}
+	second.openEditForwardID(second.forwards[0].ID)
+	replaceForwardField(second, hitForwardDialogAuthPassword, "rotated-secret")
+	second.Click(hitForwardDialogSubmit)
+	if second.modal != modalNone || second.forwardDialogError != "" {
+		t.Fatalf("rotation submit modal=%d error=%q", second.modal, second.forwardDialogError)
+	}
+
+	// The rotation changed the credential reference in the configuration, so
+	// this window hears the change and stops the listener that still holds the
+	// old secret. The list is rebuilt by the reload, so the record is read
+	// again rather than through the pointer taken before it.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if updated, _ := first.forwardByID(forwardID); updated.runner == nil {
+			break
+		}
+		first.Wake()
+		time.Sleep(time.Millisecond)
+	}
+	updated, ok := first.forwardByID(forwardID)
+	if !ok {
+		t.Fatalf("the forward is gone from the first window: %+v", first.forwards)
+	}
+	if updated.runner != nil {
+		t.Fatal("the listener kept running with the rotated-away credential")
+	}
+	if updated.AuthSecret == oldSecret {
+		t.Fatal("the credential reference did not change in the configuration")
+	}
+	if _, found, err := second.secrets.vault.Get(forwardProxySecretName(oldSecret)); err == nil && found {
+		t.Fatal("the rotated-away credential is still in the vault")
+	}
+	if value, found, err := second.secrets.vault.Get(forwardProxySecretName(updated.AuthSecret)); err != nil || !found || value != "rotated-secret" {
+		t.Fatalf("the rotated credential is not in the vault: found=%t err=%v", found, err)
+	}
+}
+
+func TestAProxyCommitThatLosesAConflictRollsItsCredentialBack(t *testing.T) {
+	_, options := newWorld(t)
+	group := NewGroup()
+	first := newTestState(t, options)
+	second := newTestState(t, options)
+	options.Group = group
+	group.join(first)
+	group.join(second)
+
+	addSOCKS5ForwardRule(t, first, "Proxy", freePort(t))
+	if err := second.reloadSettings(); err != nil {
+		t.Fatal(err)
+	}
+	// The first window advances the shared records again, so the second
+	// window's next write is built on a base the store no longer has.
+	addSOCKS5ForwardRule(t, first, "Proxy 2", freePort(t))
+
+	target := &second.forwards[0]
+	oldSecret := target.AuthSecret
+	second.openEditForwardID(target.ID)
+	replaceForwardField(second, hitForwardDialogAuthPassword, "rotated-secret")
+	second.Click(hitForwardDialogSubmit)
+	if second.modal == modalNone || second.forwardDialogError == "" {
+		t.Fatalf("a conflicting save was reported as modal=%d error=%q", second.modal, second.forwardDialogError)
+	}
+	if target.AuthSecret != oldSecret {
+		t.Fatal("the lost commit still changed the credential reference")
+	}
+	if value, found, err := second.secrets.vault.Get(forwardProxySecretName(oldSecret)); err != nil || !found || value != "s3cret" {
+		t.Fatalf("the committed credential changed: found=%t err=%v", found, err)
+	}
+	entries := 0
+	names, err := second.secrets.vault.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if isForwardProxySecret(name) {
+			entries++
+		}
+	}
+	if entries != 2 {
+		t.Fatalf("proxy secrets in the vault after a rolled-back commit = %d, want the 2 committed ones", entries)
+	}
+}
+
+func TestAFailedSaveKeepsARunningForwardRunning(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	addForwardRule(t, state, "Web", freePort(t), "web.internal", 8080)
+	state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+	forward := &state.forwards[0]
+	if forward.runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	state.saveBlocked = true
+	state.openEditForwardID(forward.ID)
+	replaceForwardField(state, hitForwardDialogLabel, "Renamed")
+	state.Click(hitForwardDialogSubmit)
+	if state.modal == modalNone || state.forwardDialogError == "" {
+		t.Fatalf("a failed save was reported as modal=%d error=%q", state.modal, state.forwardDialogError)
+	}
+	if forward.runner == nil || forward.runner.Status().Closed {
+		t.Fatalf("the running forward did not survive the failed save: %+v", *forward)
+	}
+	if forward.Label != "Web" {
+		t.Fatalf("the failed save changed the record: %+v", forward)
+	}
+}
+
+func TestAFailedRemovalKeepsARunningForwardRunning(t *testing.T) {
+	world, options := newWorld(t)
+	state := newTestState(t, options)
+	fake := connect(t, state, world)
+	fake.set(func(status *sshconn.Status) { status.Phase = sshconn.PhaseConnected })
+	state.Wake()
+	addForwardRule(t, state, "Web", freePort(t), "web.internal", 8080)
+	state.Click(hitForwardRowToggleList.At(int(state.selectedForwardID)))
+	forward := &state.forwards[0]
+	if forward.runner == nil {
+		t.Fatal("the forward did not start")
+	}
+
+	state.saveBlocked = true
+	state.Click(hitForwardRowRemoveList.At(int(forward.ID)))
+	if len(state.forwards) != 1 {
+		t.Fatalf("forwards after a failed removal = %+v", state.forwards)
+	}
+	if forward.runner == nil || forward.runner.Status().Closed {
+		t.Fatalf("the running forward did not survive the failed removal: %+v", *forward)
+	}
+}
+
+func TestKeepingACredentialAcrossAProtocolSwitchChecksTheStoredValue(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	openForwardEditor(t, state)
+	clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+	replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 1000))
+	replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+	if result := windowKeyRoutes(state, gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitForwardDialogAllowTargets}); !result.Handled {
+		t.Fatal("Enter did not submit the HTTP CONNECT forward dialog")
+	}
+	if state.modal != modalNone || state.forwardDialogError != "" {
+		t.Fatalf("submit modal=%d error=%q", state.modal, state.forwardDialogError)
+	}
+
+	// Keeping the saved credential while switching to SOCKS5 has to check the
+	// value the vault holds against the new protocol's limit.
+	state.openEditForwardID(state.forwards[0].ID)
+	clickSettingsChoice(t, state, state.messages.ForwardModeSOCKS5)
+	want := fmt.Sprintf(state.messages.ErrForwardProxySecretTooLongFmt, portforward.Socks5CredentialLimit())
+	if got := state.forwardEditor.validate(state); got != want {
+		t.Fatalf("validation = %q, want %q", got, want)
+	}
+}
+
+func TestTheDialogRefusesCredentialsThatCannotFitAnAuthenticationHeader(t *testing.T) {
+	state := newTestState(t, testOptions(t))
+	openForwardEditor(t, state)
+	clickSettingsChoice(t, state, state.messages.ForwardModeHTTPConnect)
+	replaceForwardField(state, hitForwardDialogLabel, "Proxy")
+	replaceForwardField(state, hitForwardDialogLocalPort, fmt.Sprint(freePort(t)))
+	replaceForwardField(state, hitForwardDialogAuthUser, "proxy")
+	replaceForwardField(state, hitForwardDialogAuthPassword, strings.Repeat("a", 3200))
+	replaceForwardField(state, hitForwardDialogAllowTargets, "echo.remote.test:8443")
+	want := fmt.Sprintf(state.messages.ErrForwardProxyHeaderFmt, portforward.HTTPConnectCredentialLimit())
+	if got := state.forwardEditor.validate(state); got != want {
+		t.Fatalf("validation = %q, want %q", got, want)
 	}
 }

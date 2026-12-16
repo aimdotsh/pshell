@@ -17,6 +17,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/keymap"
+	"pshell/internal/backup"
 	"pshell/internal/configstore"
 )
 
@@ -234,7 +235,7 @@ func TestOldBackupLeavesDeviceShortcutsUntouched(t *testing.T) {
 
 func TestABackupDoesNotCarryTheLoginsToTheBackupItself(t *testing.T) {
 	state, _, _ := backupTestState(t)
-	for _, name := range []string{legacyWebDAVSecret, legacyBackupSecret, "aikey:a@b:22"} {
+	for _, name := range []string{legacyWebDAVSecret, legacyBackupSecret, "aikey:a@b:22", forwardProxySecretName("fwd_1234")} {
 		if err := state.secrets.vault.Set(name, "value-"+name); err != nil {
 			t.Fatal(err)
 		}
@@ -337,4 +338,40 @@ func TestTheBackupPageAndTheFormPaintTheirControls(t *testing.T) {
 	state.form.dialogError = "a problem"
 	canvas = gfx.Canvas{}
 	state.Paint(&canvas, size)
+}
+
+func TestABackupDoesNotCarryTheLocalProxyCredential(t *testing.T) {
+	state, _, _ := backupTestState(t)
+	addSOCKS5ForwardRule(t, state, "Proxy", freePort(t))
+	if len(state.forwards) != 1 || state.forwards[0].AuthSecret == "" {
+		t.Fatalf("forwards = %+v", state.forwards)
+	}
+	secretName := forwardProxySecretName(state.forwards[0].AuthSecret)
+	if _, found, err := state.secrets.vault.Get(secretName); err != nil || !found {
+		t.Fatalf("secret in the vault: found=%t err=%v", found, err)
+	}
+	document, err := state.backupDocument()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range document.Secrets {
+		if secret.Name == secretName {
+			t.Fatalf("the proxy credential is in the backup document: %v", secret.Name)
+		}
+	}
+	// The exported file is what leaves this computer: open the sealed backup and
+	// look for the credential there too.
+	sealed, err := backup.Seal(document, testBackupPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := backup.Open(sealed, testBackupPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range opened.Secrets {
+		if secret.Name == secretName {
+			t.Fatalf("the proxy credential is in the sealed backup: %v", secret.Name)
+		}
+	}
 }
