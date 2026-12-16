@@ -109,6 +109,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node scripts/sync-website-chrome.mjs --check
+      - run: node scripts/check-website-downloads.mjs
       - run: sha256sum --strict -c SHA256SUMS
         working-directory: website/downloads
 
