@@ -44,6 +44,13 @@ for (const lang of ["zh", "en"]) {
   assert(page.includes(`pshell ${tag}</h1>`));
   const links = new Set([...page.matchAll(/href="\/downloads\/([^"?]+)/g)].map(m => m[1]));
   assert.deepEqual(links, new Set(files.filter(file => !/\.(PKGBUILD|SRCINFO)$/.test(file))), lang);
+  const displayed = new Map([...page.matchAll(/<option data-sha256="([a-f0-9]{64})">([^<]+)<\/option>/g)]
+    .map(([, digest, name]) => [name, digest]));
+  const packages = [...page.matchAll(/href="[^"]+\/(pshell[-_][0-9][^"/]+)"/g)].map(m => m[1]);
+  assert.deepEqual(new Set(displayed.keys()), new Set(packages), lang + " checksum choices");
+  for (const [name, {digest}] of hashes) {
+    if (links.has(name)) assert.equal(displayed.get(name), digest, lang + " " + name);
+  }
   if (!mirrored.has(tag)) assert(page.includes(`/releases/download/${tag}/`));
   for (const path of ["", ...["docs", "download", "changelog"].map(p => lang + "/" + p + "/")]) {
     assert(read(path + "index.html").includes(`rel="canonical" href="https://pshell.app/${path}"`));

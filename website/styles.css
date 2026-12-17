@@ -600,6 +600,33 @@ h1 {
 .mac-advice { margin-top: 1rem; border-left: 3px solid var(--accent-border); padding-left: 1rem; }
 .section-heading .mac-advice p { font-size: .94rem; line-height: 1.75; }
 .mac-advice a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: .2em; }
+.verify-link { font-size: .88rem; white-space: nowrap; color: var(--accent-strong); }
+.verify-link:hover { text-decoration: underline; }
+.resource-content .checksum-commands { padding: 0; margin: 1rem 0; list-style: none; }
+.checksum-commands li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .8rem; align-items: center;
+  padding: 1rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+}
+.checksum-commands li + li { margin-top: 1rem; }
+.checksum-commands label { font-weight: 650; color: var(--ink); }
+.checksum-commands select {
+  justify-self: end; max-width: 100%; padding: .45rem; border: 1px solid var(--line);
+  border-radius: 7px; color: var(--body); background: var(--surface); font: .84rem var(--mono);
+}
+.checksum-commands li > div { grid-column: 1 / -1; }
+.checksum-commands span { color: var(--muted); font-size: .85rem; }
+.checksum-commands .code-block {
+  display: flex; align-items: center; gap: .5rem; margin: 0; padding: .6rem .8rem;
+  background: var(--surface-alt); border-radius: 8px;
+}
+.checksum-commands .code-block:first-child { margin-bottom: .5rem; }
+.checksum-commands .code-block pre { flex: 1; padding: 0; border: 0; background: none; white-space: pre-wrap; }
+.checksum-commands pre code { overflow-wrap: anywhere; }
+.checksum-commands .code-copy { position: static; font-size: .84rem; background: var(--surface); }
+@media (max-width: 640px) {
+  .checksum-commands li { grid-template-columns: minmax(0, 1fr); }
+  .checksum-commands select { width: 100%; }
+}
 .mac-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .75rem; }
 .mac-links a { color: var(--muted); font-size: .875rem; line-height: 1.5; padding-block: .3rem; }
 .mac-links a:is(:hover, :focus-visible) { color: var(--accent-strong); text-decoration: underline; text-underline-offset: .2em; }

@@ -15,19 +15,25 @@ function notes(tag, lang) {
   return { summary, feat: summary };
 }
 
-function cards(tag, lang, primary, mirrored = true) {
+function packagesFor(tag, lang) {
   const t = tr(lang), v = tag.slice(1);
-  const base = mirrored ? "/downloads/" : github + "/download/" + tag + "/";
-  const systems = [
+  return [
     ["mac", "macOS", a => [[`pshell-${v}-darwin-${a}.dmg`, "DMG"], [`pshell-${v}-darwin-${a}.zip`, "ZIP"]]],
     ["windows", "Windows", a => [[`pshell-${v}-windows-${a}-setup.exe`, t("EXE 安装包", "EXE installer")], [`pshell-${v}-windows-${a}.zip`, t("ZIP 便携版", "Portable ZIP")]]],
     ["linux", "Linux", a => [[`pshell_${v}_${a}.deb`, "DEB"], [`pshell-${v}-linux-${a}.tar.gz`, "tar.gz"]]],
   ];
-  return systems.map(([key, name, packages]) => {
+}
+
+const architectures = key => key === "mac" ? ["arm64", "amd64"] : ["amd64", "arm64"];
+
+function cards(tag, lang, primary, mirrored = true) {
+  const t = tr(lang);
+  const base = mirrored ? "/downloads/" : github + "/download/" + tag + "/";
+  return packagesFor(tag, lang).map(([key, name, packages]) => {
     const id = primary ? ` id="download-${key}"` : "";
     const badge = primary ? ` <span class="platform-match" hidden>${t("当前系统", "Your system")}</span>` : "";
     const mac = key === "mac";
-    const rows = (mac ? ["arm64", "amd64"] : ["amd64", "arm64"]).map(arch => {
+    const rows = architectures(key).map(arch => {
       const label = arch === "arm64" ? (mac ? t("Apple 芯片（ARM64）", "Apple silicon (ARM64)") : "ARM64") : mac ? "Intel (x64)" : "x64";
       const links = packages(arch).map(([file, title]) => `<a href="${base}${file}">${title}</a>`).join(" ");
       return `          <li><strong>${label}</strong><div>${links}</div></li>`;
@@ -44,7 +50,45 @@ function cards(tag, lang, primary, mirrored = true) {
   }).join("\n");
 }
 
-function downloadPage(tag, lang, recent, summary) {
+// GitHub supplies the digest before the staged downloads replace the old mirror.
+// Build every option from the same filenames as the download buttons.
+function checksumCommands(lang, versions) {
+  const t = tr(lang);
+  const commands = { mac: "shasum -a 256", windows: "Get-FileHash", linux: "sha256sum" };
+  const groups = new Map();
+  for (const {tag_name: tag, assets} of versions) {
+    const hashes = new Map(assets.map(a => [a.name, a.digest]));
+    for (const [key, title, packages] of packagesFor(tag, lang)) {
+      if (key === "mac" && withdrawn(tag)) continue;
+      if (!groups.has(key)) groups.set(key, { title, files: [] });
+      for (const [file] of architectures(key).flatMap(packages)) {
+        const digest = hashes.get(file);
+        assert(/^sha256:[a-f0-9]{64}$/.test(digest), "Missing SHA-256 for " + file);
+        groups.get(key).files.push([file, digest.slice(7)]);
+      }
+    }
+  }
+  return [...groups].map(([key, { title, files }]) => {
+    const label = key === "windows" ? "Windows PowerShell" : title;
+    const options = files.map(([file, hash]) =>
+      `              <option data-sha256="${hash}">${file}</option>`).join("\n");
+    const [[file, hash]] = files;
+    const block = (text, name) => `<div class="code-block"><pre><code>${text}</code></pre><button type="button" class="code-copy" aria-label="${t("复制", "Copy")} ${name}">${t("复制", "Copy")}</button></div>`;
+    return `          <li data-command="${commands[key]}">
+            <label for="package-${key}">${label}</label>
+            <select id="package-${key}" hidden>
+${options}
+            </select>
+            <div aria-live="polite">
+              ${block(commands[key] + " " + file, label + t(" 命令", " command"))}
+              <span>${t("预期 SHA-256", "Expected SHA-256")}</span>
+              ${block(hash, label + " SHA-256")}
+            </div>
+          </li>`;
+  }).join("\n");
+}
+
+function downloadPage(tag, lang, recent, summary, current) {
   const t = tr(lang), v = tag.slice(1), mac = !withdrawn(tag);
   const file = lang + "/download/index.html";
   const mirrored = recent.some(r => r.tag_name === tag);
@@ -67,7 +111,7 @@ ${cards(other, lang, false)}
   const title = t("下载 pshell ", "Download pshell ") + tag;
   const main = `    <div class="section-heading">
       <h1>${title}</h1>
-      <p>${intro}</p>${mac ? `
+      <p>${intro} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>${mac ? `
       <div class="mac-advice">
         <p>${signing}</p>
         <p>${advice}</p>
@@ -93,9 +137,11 @@ ${others}
   assert(start > 0 && end > start);
   const tail = page.slice(end)
     .replace(/(pshell[-_]|\/releases\/tag\/v|\/releases\/download\/v|\/blob\/v|\/tree\/v|--branch v)\d+\.\d+\.\d+/g, "$1" + v)
-    .replace(/href="[^"]*\/SHA256SUMS\?v=[^"]+"/, `href="${checksum}"`)
-    .replace(/^          <li>macOS <code>.*\n/m, "")
-    .replace("          <li>Windows PowerShell", (mac ? `          <li>macOS <code>shasum -a 256 pshell-${v}-darwin-arm64.dmg</code></li>\n` : "") + "          <li>Windows PowerShell");
+    .replace(/href="[^"]*\/SHA256SUMS(?:\?v=[^"]+)?"/, `href="${checksum}"`)
+    .replace(/<ul class="checksum-commands">[\s\S]*?<\/ul>/, () => {
+      const versions = [current, ...recent.filter(r => r.tag_name !== tag)];
+      return `<ul class="checksum-commands">\n${checksumCommands(lang, versions)}\n        </ul>`;
+    });
   page = page.slice(0, start).replace(/<title>.*<\/title>/, `<title>${title} · pshell</title>`)
     .replace(/<meta name="description".*>/, `<meta name="description" content="${intro}${mac ? " " + signing : ""}">`) + main + tail;
   save(file, page);
@@ -167,7 +213,7 @@ function changelog(tag, lang, recent, releases) {
 export function renderReleases(tag, recent, releases) {
   for (const lang of ["zh", "en"]) {
     const data = notes(tag, lang);
-    downloadPage(tag, lang, recent, data.summary);
+    downloadPage(tag, lang, recent, data.summary, releases.find(r => r.tag_name === tag));
     changelog(tag, lang, recent, releases);
     const file = lang + "/docs/index.html";
     const mac = withdrawn(tag) ? tr(lang)("暂停下载。", "Downloads paused.") : tr(lang)("Apple 芯片选 ARM64，Intel 选 x64。", "Choose ARM64 for Apple silicon or x64 for Intel.");

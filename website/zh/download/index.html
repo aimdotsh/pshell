@@ -75,7 +75,7 @@
   <main class="section container resource-page" id="main">
     <div class="section-heading">
       <h1>下载 pshell v0.5.17</h1>
-      <p>请选择与您的操作系统和处理器匹配的安装包。</p>
+      <p>请选择与您的操作系统和处理器匹配的安装包。 <a class="verify-link" href="#verify-title">校验 SHA-256 ↓</a></p>
       <div class="mac-advice">
         <p>Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。</p>
         <p>建议您在自己的 Mac 上<a href="#macos-build">从源码打包</a>。打包前，您可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">当前版本的源代码</a>及其依赖。</p>
@@ -225,14 +225,69 @@ codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre
       </details>
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">校验 SHA-256</h2>
-        <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a>，找到与安装包同名的一行。在安装包所在目录运行对应命令，把示例文件名换成实际文件名，核对全部 64 位字符。</p>
-        <p>Mac 用户也可以打开「终端」，输入 <code>shasum -a 256</code>，加一个空格，将下载的文件拖入终端后按回车。核对一致后<a href="#macos-title">返回安装教程</a>。</p>
-        <p>可在 GitHub 对照<a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.17/SHA256SUMS">同版本校验清单</a>，或查看<a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#verify-a-tagged-build">构建来源验证步骤</a>。</p>
-        <ul>
-          <li>macOS <code>shasum -a 256 pshell-0.5.17-darwin-arm64.dmg</code></li>
-          <li>Windows PowerShell <code>Get-FileHash pshell-0.5.17-windows-amd64-setup.exe</code></li>
-          <li>Linux<div class="code-block"><pre><code>sha256sum pshell_0.5.17_amd64.deb</code></pre><button type="button" class="code-copy" data-copy="sha256sum pshell_0.5.17_amd64.deb">复制</button></div></li>
+        <p>选择实际下载的文件，在安装包所在目录运行对应命令。请逐位核对下方完整的 SHA-256，字母大小写不影响结果。若不一致，请停止安装。</p>
+        <ul class="checksum-commands">
+          <li data-command="shasum -a 256">
+            <label for="package-mac">macOS</label>
+            <select id="package-mac" hidden>
+              <option data-sha256="13e2c2ab14823a94cae3a1b33a6279cc27eff0e313fb0a7293907a6be94d1b3d">pshell-0.5.17-darwin-arm64.dmg</option>
+              <option data-sha256="010563e533c2f07acf0ca7fb88c2aa41748ca8517b4d9e388726884a9306365d">pshell-0.5.17-darwin-arm64.zip</option>
+              <option data-sha256="571df6aa30bd46a2fe2a7011377b4a8c55dea66e5d8228ebb386e3ec62a9184e">pshell-0.5.17-darwin-amd64.dmg</option>
+              <option data-sha256="b863ef84669f91d253a7163d3e2499159d913526dae8c0ed8aabcab1dfad3f83">pshell-0.5.17-darwin-amd64.zip</option>
+            </select>
+            <div aria-live="polite">
+              <div class="code-block"><pre><code>shasum -a 256 pshell-0.5.17-darwin-arm64.dmg</code></pre><button type="button" class="code-copy" aria-label="复制 macOS 命令">复制</button></div>
+              <span>预期 SHA-256</span>
+              <div class="code-block"><pre><code>13e2c2ab14823a94cae3a1b33a6279cc27eff0e313fb0a7293907a6be94d1b3d</code></pre><button type="button" class="code-copy" aria-label="复制 macOS SHA-256">复制</button></div>
+            </div>
+          </li>
+          <li data-command="Get-FileHash">
+            <label for="package-windows">Windows PowerShell</label>
+            <select id="package-windows" hidden>
+              <option data-sha256="5f0c563defd7fb194982fc9ceb1628ad54abef12583c21346ceccff23e253342">pshell-0.5.17-windows-amd64-setup.exe</option>
+              <option data-sha256="3cbec9c3584a110306ecf65b863069905b0a51bc0322c390c919835e7cc85368">pshell-0.5.17-windows-amd64.zip</option>
+              <option data-sha256="d1affbfc88ce02b8687ff05ee0301731602ef1dd1438c6c3381ae51bfbad1e10">pshell-0.5.17-windows-arm64-setup.exe</option>
+              <option data-sha256="3b68d1f5cfe21c865fb6e022a7180b6ce283a3061f5939aa0d341925658458fe">pshell-0.5.17-windows-arm64.zip</option>
+              <option data-sha256="8d25b5f3558ce1b42c7bbd85e25785a025133f41f86db481d689280d7ecee793">pshell-0.5.16-windows-amd64-setup.exe</option>
+              <option data-sha256="df7b05d4befb9f7a1c363913a16973fd0a1c6f4de443336fd6e0c4b2c9744b2e">pshell-0.5.16-windows-amd64.zip</option>
+              <option data-sha256="f865debdfab95c69f84b76fd0ba2801d9e3f39e09354da3c88b14cab65989a42">pshell-0.5.16-windows-arm64-setup.exe</option>
+              <option data-sha256="4aba2cb930680822d837782fb1266ba296b7ca9295f6dfb3ddb0106e973d326f">pshell-0.5.16-windows-arm64.zip</option>
+              <option data-sha256="b153453029a68fb83494663abeccab828a90db4069f44d513876f4c4e466530e">pshell-0.5.15-windows-amd64-setup.exe</option>
+              <option data-sha256="386f532712426a24595c53b2022b04a641222e1f27bd8360a4e9e98f7bf3f109">pshell-0.5.15-windows-amd64.zip</option>
+              <option data-sha256="8bc61503c41aeab9210e44648e9211e2961f2bf4f58cb5f1e021734cb5dfe391">pshell-0.5.15-windows-arm64-setup.exe</option>
+              <option data-sha256="962cba4b1e21f77f68cd6ecf3dbce1e4c6b5f4bc93f64170b45dd2e6e5703527">pshell-0.5.15-windows-arm64.zip</option>
+            </select>
+            <div aria-live="polite">
+              <div class="code-block"><pre><code>Get-FileHash pshell-0.5.17-windows-amd64-setup.exe</code></pre><button type="button" class="code-copy" aria-label="复制 Windows PowerShell 命令">复制</button></div>
+              <span>预期 SHA-256</span>
+              <div class="code-block"><pre><code>5f0c563defd7fb194982fc9ceb1628ad54abef12583c21346ceccff23e253342</code></pre><button type="button" class="code-copy" aria-label="复制 Windows PowerShell SHA-256">复制</button></div>
+            </div>
+          </li>
+          <li data-command="sha256sum">
+            <label for="package-linux">Linux</label>
+            <select id="package-linux" hidden>
+              <option data-sha256="fe90882f5a6463271b00b6ab6bd95673bbfb1807740bccd93e16de96cd353a19">pshell_0.5.17_amd64.deb</option>
+              <option data-sha256="20fc3b2f9f3855e5c15ae757e5d3998a36ddb8eefe0b504f77a343b0d8c69fed">pshell-0.5.17-linux-amd64.tar.gz</option>
+              <option data-sha256="da7a28bb5169ec01b2c4b18bee00e99b42eb3f17e780ca801d2a9d5af36ef92d">pshell_0.5.17_arm64.deb</option>
+              <option data-sha256="de4e1c1d96c6bf00e5f7938d8294d36932759ad4de11a4fffa81bf08aab8b2b8">pshell-0.5.17-linux-arm64.tar.gz</option>
+              <option data-sha256="60990d5e7b5d063e55ae55326549493d99917a44e1ca88379d908341510ef497">pshell_0.5.16_amd64.deb</option>
+              <option data-sha256="e54138b83e4f86cbc06bf5ff40825197c972b8db5ce13c14f0778f65ca06356a">pshell-0.5.16-linux-amd64.tar.gz</option>
+              <option data-sha256="95a9b59b25a691b3cf77babbb6fd78c3fc892283d985fc3a55b9295f75203e83">pshell_0.5.16_arm64.deb</option>
+              <option data-sha256="2dedc26ae239d97806bad2219c3bdfa68382f3140553d9e3384fe37c34fe16cc">pshell-0.5.16-linux-arm64.tar.gz</option>
+              <option data-sha256="031f873842bef9ca6c12a759b091863b85931be4568ba2ec6fb94085f64db405">pshell_0.5.15_amd64.deb</option>
+              <option data-sha256="f6219d8db433efd0529141bef25a8768b17a3880aceb3eecee1145504643182e">pshell-0.5.15-linux-amd64.tar.gz</option>
+              <option data-sha256="06943c98a4e6cd940ab84127b84bc55a3f69287558139cdf5db0b205466f87a8">pshell_0.5.15_arm64.deb</option>
+              <option data-sha256="a3957d0bb05f5d06a7a2e2b6cecc352be42a4827ee750b397f126e866d08da65">pshell-0.5.15-linux-arm64.tar.gz</option>
+            </select>
+            <div aria-live="polite">
+              <div class="code-block"><pre><code>sha256sum pshell_0.5.17_amd64.deb</code></pre><button type="button" class="code-copy" aria-label="复制 Linux 命令">复制</button></div>
+              <span>预期 SHA-256</span>
+              <div class="code-block"><pre><code>fe90882f5a6463271b00b6ab6bd95673bbfb1807740bccd93e16de96cd353a19</code></pre><button type="button" class="code-copy" aria-label="复制 Linux SHA-256">复制</button></div>
+            </div>
+          </li>
         </ul>
+        <p>Mac 用户也可以打开「终端」，输入 <code>shasum -a 256</code>，加一个空格，将下载的文件拖入终端后按回车。核对一致后<a href="#macos-title">返回安装教程</a>。</p>
+        <p>下载 <a href="/downloads/SHA256SUMS?v=0.5.17">SHA256SUMS</a>，在 GitHub 对照<a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.17/SHA256SUMS">同版本校验清单</a>，或查看<a href="https://github.com/aimdotsh/pshell/blob/v0.5.17/docs/release.md#verify-a-tagged-build">构建来源验证步骤</a>。</p>
         <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.17">全部发布文件（含 Arch 打包元数据）</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
       </section>
     </div>

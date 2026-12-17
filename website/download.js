@@ -32,22 +32,53 @@
     link.addEventListener("click", () => reveal(link.hash));
   });
 
-  const copiedLabel = document.documentElement.lang.startsWith("en") ? "Copied" : "已复制";
+  const packages = new Map();
+  for (const row of document.querySelectorAll(".checksum-commands li")) {
+    const select = row.querySelector("select");
+    const [command, digest] = row.querySelectorAll("code");
+    function update() {
+      const option = select.selectedOptions[0];
+      command.textContent = row.dataset.command + " " + option.value;
+      digest.textContent = option.dataset.sha256;
+    }
+    for (const option of select.options) {
+      packages.set(option.value, () => {
+        select.value = option.value;
+        update();
+      });
+    }
+    select.hidden = false;
+    select.addEventListener("change", update);
+    window.addEventListener("pageshow", update);
+    update();
+  }
+  document.querySelectorAll(".package-choices a").forEach(link => {
+    const choose = packages.get(link.pathname.split("/").pop());
+    if (choose) link.addEventListener("click", choose);
+  });
+
+  const english = document.documentElement.lang.startsWith("en");
+  const copiedLabel = english ? "Copied" : "已复制";
   document.querySelectorAll(".code-copy").forEach((button) => {
     const label = button.textContent;
     button.addEventListener("click", async () => {
       const text = button.dataset.copy ?? button.closest(".code-block").querySelector("code").textContent;
+      let copied = false;
       try {
         await navigator.clipboard.writeText(text);
+        copied = true;
       } catch {
         const area = document.createElement("textarea");
         area.value = text;
         document.body.append(area);
         area.select();
-        document.execCommand("copy");
-        area.remove();
+        try {
+          copied = document.execCommand("copy");
+        } finally {
+          area.remove();
+        }
       }
-      button.textContent = copiedLabel;
+      button.textContent = copied ? copiedLabel : (english ? "Copy failed" : "复制失败");
       setTimeout(() => { button.textContent = label; }, 1600);
     });
   });

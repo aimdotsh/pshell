@@ -5,6 +5,15 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { renderReleases } from "./website-releases.mjs";
 
+function fakeAssets(n) {
+  const v = "0.5." + n;
+  return ["amd64", "arm64"].flatMap(a => [
+    `pshell-${v}-darwin-${a}.dmg`, `pshell-${v}-darwin-${a}.zip`,
+    `pshell-${v}-windows-${a}-setup.exe`, `pshell-${v}-windows-${a}.zip`,
+    `pshell_${v}_${a}.deb`, `pshell-${v}-linux-${a}.tar.gz`,
+  ]).map((name, i) => ({name, digest: "sha256:" + String(n * 100 + i).padStart(64, "0")}));
+}
+
 test("stable promotion, preview retention, withdrawal and idempotent refresh", () => {
   const root = process.cwd();
   mkdirSync("tmp", {recursive: true});
@@ -14,6 +23,7 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
     cpSync("docs/releases", dir + "/docs/releases", {recursive: true});
     process.chdir(dir);
     const releases = [17, 16, 15, 14].map(n => ({
+      assets: fakeAssets(n),
       tag_name: "v0.5." + n, prerelease: [16, 15].includes(n), published_at: "2026-12-" + n + "T00:00:00Z",
     }));
     const load = lang => readFileSync("website/" + lang + "/download/index.html", "utf8");
@@ -27,6 +37,8 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.match(html, /<details class="mac-guide" id="macos-title">/);
       assert.match(html, /<details class="mac-build" id="macos-build" open>/);
       assert.match(html, /href="#macos-build"/);
+      assert.equal(html.match(/<option data-sha256=/g)?.length, 28);
+      assert.equal(html.match(/<li data-command=/g)?.length, 3);
       for (const image of ["mac-not-opened.png", "mac-open-anyway.png"]) {
         assert(html.includes(`src="/assets/${image}"`));
         assert(readFileSync("website/assets/" + image).length > 0);
@@ -41,7 +53,7 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       sync();
       assert.equal(load(lang), html);
     }
-    const next = {tag_name: "v0.5.18", prerelease: false, published_at: "2026-12-18T00:00:00Z"};
+    const next = {tag_name: "v0.5.18", assets: fakeAssets(18), prerelease: false, published_at: "2026-12-18T00:00:00Z"};
     renderReleases(next.tag_name, [next, ...releases.slice(0, 2)], [next, ...releases]);
     for (const lang of ["zh", "en"]) {
       const build = load(lang).match(/<details class="mac-build"[^>]*>([\s\S]*?)<\/details>/)[1];
@@ -52,7 +64,11 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.match(intro, /href="https:\/\/github\.com\/aimdotsh\/pshell\/tree\/v0\.5\.18"/);
       assert.doesNotMatch(build, /Apple Developer ID/);
       assert.doesNotMatch(build, /0\.5\.17/);
+      assert(load(lang).includes(`<code>${next.assets[6].digest.slice(7)}</code>`));
+      assert.doesNotMatch(load(lang), /pshell-0\.5\.15-/);
     }
+    next.assets[0].digest = null;
+    assert.throws(() => renderReleases(next.tag_name, [next], [next]), /Missing SHA-256/);
   } finally {
     process.chdir(root);
     rmSync(dir, {recursive: true, force: true});
