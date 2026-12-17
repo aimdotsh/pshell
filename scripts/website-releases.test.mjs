@@ -39,8 +39,10 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.match(html, /href="#macos-build"/);
       assert.equal(html.match(/<option data-sha256=/g)?.length, 28);
       assert.equal(html.match(/<li data-command=/g)?.length, 3);
-      for (const image of ["mac-not-opened.png", "mac-open-anyway.png"]) {
-        assert(html.includes(`src="/assets/${image}"`));
+      assert.equal(html.match(/class="mac-sketch"/g)?.length, 2);
+      assert.doesNotMatch(html, /mac-(not-opened|open-anyway)\.png/);
+      for (const image of ["mac-warning.svg", "mac-mark.svg"]) {
+        assert(readFileSync("website/styles.css", "utf8").includes("/assets/" + image));
         assert(readFileSync("website/assets/" + image).length > 0);
       }
       assert.match(html, /pshell-0\.5\.16-windows-amd64-setup\.exe/);

@@ -659,11 +659,29 @@ h1 {
 }
 .mac-steps p { margin: 1rem 0 0; }
 .mac-visual {
-  display: grid; place-items: center; height: 21rem; border-radius: 10px; background: var(--surface-alt);
+  display: grid; place-items: center; height: 12.5rem; border-radius: 10px;
+  background: radial-gradient(var(--line) .8px, transparent .9px) 0 0 / 12px 12px,
+              linear-gradient(145deg, var(--accent-soft), var(--surface-alt));
 }
-a.mac-visual { cursor: zoom-in; }
-.mac-visual > img { width: 100%; height: 21rem; object-fit: contain; }
-.mac-drag { background: linear-gradient(145deg, var(--accent-soft), var(--surface-alt)); }
+.mac-sketch {
+  width: min(12.75rem, 80%); padding: .55rem .75rem .8rem; color: #253246; background: #fffefa;
+  border: 2px solid #283648; border-radius: 23px 18px 24px 17px / 15px 20px 14px 25px;
+  box-shadow: 3px 4px 0 #24354830; transform: rotate(-1deg); text-align: center;
+  font-size: .82rem; line-height: 1.45;
+}
+.mac-steps li:nth-child(2) .mac-sketch { transform: rotate(1deg); }
+.mac-sketch b::before {
+  content: ""; display: block; height: 2.4rem; margin-bottom: .2rem;
+  background: url("/assets/mac-warning.svg") center / contain no-repeat;
+}
+.mac-sketch span, .mac-sketch strong {
+  display: block; padding: .17rem; margin-top: .33rem; border-radius: 9px; background: #eef1f5;
+}
+.mac-sketch strong { position: relative; color: #075744; background: #d5f7e9; }
+.mac-sketch strong::after {
+  content: ""; position: absolute; inset: -.7rem -2.6rem -.7rem -1rem;
+  background: url("/assets/mac-mark.svg") center / 100% 100% no-repeat;
+}
 .mac-drag > div {
   width: 94%; max-width: 21rem; padding: 2rem .25rem; display: flex; justify-content: space-evenly;
   color: var(--accent-strong); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
@@ -680,7 +698,6 @@ a.mac-visual { cursor: zoom-in; }
 @media (max-width: 640px) {
   .mac-steps > li { display: block; padding: .9rem; }
   .mac-steps h3 { margin-bottom: 1rem; }
-  .mac-drag { height: 12rem; }
 }
 .get-actions { display: flex; flex-wrap: wrap; gap: .7rem; }
 

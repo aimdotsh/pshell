@@ -170,21 +170,30 @@
       </section>
       <details class="mac-guide" id="macos-title">
         <summary>macOS 图文安装教程</summary>
-        <p>在左上角的苹果菜单中打开「关于本机」，查看芯片类型，下载对应的 DMG，先<a href="#verify-title">核对 SHA-256</a>。下图以 v0.5.17 Apple 芯片版为例，点击截图可放大。</p>
+        <p>在左上角的苹果菜单中打开「关于本机」，查看芯片类型，下载对应的 DMG，先<a href="#verify-title">核对 SHA-256</a>。下图为操作示意，按钮名称可能随系统版本变化。</p>
         <p class="mac-caution"><strong>何时停止安装</strong>　如果校验值不符、来源不明，或系统提示「已损坏」「将损坏你的电脑」，请停止安装。临时签名和校验值都无法证明发布者身份。</p>
         <ol class="mac-steps">
           <li>
             <h3>打开安装包</h3>
-            <a class="mac-visual" href="/assets/mac-not-opened.png">
-              <img src="/assets/mac-not-opened.png" width="478" height="562" loading="lazy" alt="放大查看首次提示，Apple 无法验证 DMG，底部有「完成」按钮">
-            </a>
+            <div class="mac-visual" aria-hidden="true">
+              <div class="mac-sketch">
+                <b>无法验证此安装包</b>
+                <span>移到废纸篓</span>
+                <strong>完成</strong>
+              </div>
+            </div>
             <p>双击 DMG。如果安装窗口已打开，直接看第 3 步。如果提示 Apple 无法验证文件是否含恶意软件，先点<strong>「完成」（Done）</strong>。</p>
           </li>
           <li>
             <h3>确认要打开的文件</h3>
-            <a class="mac-visual" href="/assets/mac-open-anyway.png">
-              <img src="/assets/mac-open-anyway.png" width="676" height="884" loading="lazy" alt="放大查看第二次确认，文件名下方有「仍要打开」按钮">
-            </a>
+            <div class="mac-visual" aria-hidden="true">
+              <div class="mac-sketch">
+                <b>要打开此安装包吗？</b>
+                <span>移到废纸篓</span>
+                <strong>仍要打开</strong>
+                <span>完成</span>
+              </div>
+            </div>
             <p>仅在你信任来源并确认文件未被改动时，前往<strong>系统设置 → 隐私与安全性 → 安全性</strong>，找到刚才的文件，点「仍要打开」。再次核对文件名，按提示点<strong>「仍要打开」（Open Anyway）</strong>或「打开」。</p>
           </li>
           <li>
@@ -192,7 +201,7 @@
             <div class="mac-visual mac-drag" aria-hidden="true">
               <div>
                 <span><img src="/assets/pshell-icon.svg" width="64" height="64" alt="">pshell.app</span>
-                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h33m-9-9 9 9-9 9"/></svg>
+                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16Q18 4 37 10M28 2Q33 7 37 10L26 18"/></svg>
                 <span><svg width="72" height="64" viewBox="0 0 72 64" fill="#64bafa"><path d="M2 13a6 6 0 0 1 6-6h18l7 6h31a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill="#2689cf"/><rect x="2" y="18" width="68" height="39" rx="5"/><path d="M25 47 37 26m-2 0 12 21M23 40h26" stroke="#17689b" stroke-width="4" stroke-linecap="round"/></svg>Applications</span>
               </div>
             </div>
