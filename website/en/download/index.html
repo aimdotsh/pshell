@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/en/download/">
   <meta property="og:url" content="https://pshell.app/en/download/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Choose your system and processor. The Mac build is ad hoc signed and not notarized.">
+  <meta name="description" content="Choose the package for your operating system and processor. The Mac build is ad hoc signed and not notarized by Apple. We have no plans to sign it with an Apple Developer ID.">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -75,7 +75,11 @@
   <main class="section container resource-page" id="main">
     <div class="section-heading">
       <h1>Download pshell v0.5.17</h1>
-      <p>Choose your system and processor. The Mac build is ad hoc signed and not notarized.</p>
+      <p>Choose the package for your operating system and processor.</p>
+      <div class="mac-advice">
+        <p>The Mac build is ad hoc signed and not notarized by Apple. We have no plans to sign it with an Apple Developer ID.</p>
+        <p>We recommend <a href="#macos-build">building on your Mac</a>. You can ask AI to help review the <a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">source for this release</a> and its dependencies first.</p>
+      </div>
     </div>
     <div class="platform-grid resource-packages" id="v0.5.17">
       <article class="platform" id="download-mac">
@@ -200,7 +204,6 @@
       </details>
       <details class="mac-build" id="macos-build" open>
         <summary>Build pshell from source on your Mac</summary>
-        <p>We have no plans to sign pshell for macOS with an Apple Developer ID. You can ask AI to help review the <a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">source for this release</a> and its dependencies, then build it on your Mac. A local build lets you check which code and tools you use, but it cannot guarantee safety.</p>
         <h3>Option 1 · Ask AI to help</h3>
         <p>Copy this prompt into an AI assistant that can run commands on your Mac.</p>
         <div class="code-block">

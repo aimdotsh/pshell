@@ -597,8 +597,12 @@ h1 {
 .package-choices a:hover { text-decoration: underline; }
 .resource-notes { margin-top: 2rem; max-width: none; }
 .resource-notes > section:not(.mac-guide) { max-width: 48rem; }
-.mac-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; }
-.mac-links a { color: var(--accent-strong); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.mac-advice { margin-top: 1rem; border-left: 3px solid var(--accent-border); padding-left: 1rem; }
+.section-heading .mac-advice p { font-size: .94rem; line-height: 1.75; }
+.mac-advice a { color: var(--accent-strong); text-decoration: underline; text-underline-offset: .2em; }
+.mac-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .75rem; }
+.mac-links a { color: var(--muted); font-size: .875rem; line-height: 1.5; padding-block: .3rem; }
+.mac-links a:is(:hover, :focus-visible) { color: var(--accent-strong); text-decoration: underline; text-underline-offset: .2em; }
 .mac-guide summary, .mac-build summary {
   cursor: pointer; font-size: clamp(1.2rem, 3vw, 1.45rem); color: var(--ink); font-weight: 700;
 }

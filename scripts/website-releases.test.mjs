@@ -46,7 +46,11 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
     for (const lang of ["zh", "en"]) {
       const build = load(lang).match(/<details class="mac-build"[^>]*>([\s\S]*?)<\/details>/)[1];
       assert.match(build, /git clone --depth 1 --branch v0\.5\.18 /);
-      assert.equal(build.match(/pshell\/tree\/v0\.5\.18/g)?.length, 2);
+      assert.match(build, /pshell\/tree\/v0\.5\.18/);
+      const intro = load(lang).split('<div class="platform-grid')[0];
+      assert.match(intro, /Apple Developer ID/);
+      assert.match(intro, /href="https:\/\/github\.com\/aimdotsh\/pshell\/tree\/v0\.5\.18"/);
+      assert.doesNotMatch(build, /Apple Developer ID/);
       assert.doesNotMatch(build, /0\.5\.17/);
     }
   } finally {

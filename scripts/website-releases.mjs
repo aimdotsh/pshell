@@ -49,8 +49,14 @@ function downloadPage(tag, lang, recent, summary) {
   const file = lang + "/download/index.html";
   const mirrored = recent.some(r => r.tag_name === tag);
   const checksum = mirrored ? "/downloads/SHA256SUMS?v=" + v : github + "/download/" + tag + "/SHA256SUMS";
-  const intro = mac ? t("选择与你的系统和处理器匹配的安装包。Mac 版采用临时签名，未经 Apple 公证。", "Choose your system and processor. The Mac build is ad hoc signed and not notarized.")
+  const intro = mac ? t("请选择与您的操作系统和处理器匹配的安装包。", "Choose the package for your operating system and processor.")
     : t("正式版提供 Windows 和 Linux 安装包。macOS 下载已暂停。", "Stable release for Windows and Linux. Mac downloads are paused.");
+  const source = `https://github.com/aimdotsh/pshell/tree/${tag}`;
+  const signing = t("Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。",
+    "The Mac build is ad hoc signed and not notarized by Apple. We have no plans to sign it with an Apple Developer ID.");
+  const advice = t(
+    `建议您在自己的 Mac 上<a href="#macos-build">从源码打包</a>。打包前，您可以请 AI 协助审查<a href="${source}">当前版本的源代码</a>及其依赖。`,
+    `We recommend <a href="#macos-build">building on your Mac</a>. You can ask AI to help review the <a href="${source}">source for this release</a> and its dependencies first.`);
   const others = recent.filter(r => r.tag_name !== tag).map(({tag_name: other, prerelease}) => `      <details class="release-download" id="${other}">
         <summary>${other} · ${prerelease ? t("预发布版", "Pre-release") : t("正式版", "Stable")}</summary>
         <div class="platform-grid resource-packages">
@@ -61,7 +67,11 @@ ${cards(other, lang, false)}
   const title = t("下载 pshell ", "Download pshell ") + tag;
   const main = `    <div class="section-heading">
       <h1>${title}</h1>
-      <p>${intro}</p>
+      <p>${intro}</p>${mac ? `
+      <div class="mac-advice">
+        <p>${signing}</p>
+        <p>${advice}</p>
+      </div>` : ""}
     </div>
     <div class="platform-grid resource-packages" id="${tag}">
 ${cards(tag, lang, true, mirrored)}
@@ -87,7 +97,7 @@ ${others}
     .replace(/^          <li>macOS <code>.*\n/m, "")
     .replace("          <li>Windows PowerShell", (mac ? `          <li>macOS <code>shasum -a 256 pshell-${v}-darwin-arm64.dmg</code></li>\n` : "") + "          <li>Windows PowerShell");
   page = page.slice(0, start).replace(/<title>.*<\/title>/, `<title>${title} · pshell</title>`)
-    .replace(/<meta name="description".*>/, `<meta name="description" content="${intro}">`) + main + tail;
+    .replace(/<meta name="description".*>/, `<meta name="description" content="${intro}${mac ? " " + signing : ""}">`) + main + tail;
   save(file, page);
 }
 

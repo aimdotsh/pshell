@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/download/">
   <meta property="og:url" content="https://pshell.app/zh/download/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="选择与你的系统和处理器匹配的安装包。Mac 版采用临时签名，未经 Apple 公证。">
+  <meta name="description" content="请选择与您的操作系统和处理器匹配的安装包。 Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -75,7 +75,11 @@
   <main class="section container resource-page" id="main">
     <div class="section-heading">
       <h1>下载 pshell v0.5.17</h1>
-      <p>选择与你的系统和处理器匹配的安装包。Mac 版采用临时签名，未经 Apple 公证。</p>
+      <p>请选择与您的操作系统和处理器匹配的安装包。</p>
+      <div class="mac-advice">
+        <p>Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。</p>
+        <p>建议您在自己的 Mac 上<a href="#macos-build">从源码打包</a>。打包前，您可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">当前版本的源代码</a>及其依赖。</p>
+      </div>
     </div>
     <div class="platform-grid resource-packages" id="v0.5.17">
       <article class="platform" id="download-mac">
@@ -200,7 +204,6 @@
       </details>
       <details class="mac-build" id="macos-build" open>
         <summary>在 Mac 上从源码打包</summary>
-        <p>pshell 的 Mac 版采用临时签名，目前没有使用 Apple Developer ID 正式签名的计划。若您希望自行核对软件来源，可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.17">当前版本的源代码</a>及其依赖，并在自己的 Mac 上完成打包。</p>
         <h3>方式一 · 请 AI 协助打包</h3>
         <p>将下面的提示词交给能在您 Mac 上运行终端命令的 AI 助手。</p>
         <div class="code-block">
