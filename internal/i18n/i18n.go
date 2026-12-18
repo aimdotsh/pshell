@@ -582,6 +582,12 @@ type Messages struct {
 	AuthAllKeys             string
 	AuthKeyUnavailable      string
 	AuthImportKey           string
+	AuthKeyPath             string
+	KeyPathLabel            string
+	KeyPathHint             string
+	KeyPathInvalid          string
+	KeyPathNoFingerprint    string
+	KeyPathSubmit           string
 	FieldVNCPassword        string
 	HostPasswordShared      string
 	HostPasswordNotCarried  string

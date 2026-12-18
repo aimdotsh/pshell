@@ -5,6 +5,7 @@ import (
 
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/text"
 )
 
 // hostAuth is the authentication policy of one SSH host. The zero value keeps
@@ -31,6 +32,7 @@ var (
 	hitDialogIdentityAll      = tree.ID(hostAuthUiHits, "dialog-identity-all")
 	hitDialogIdentityHelp     = tree.ID(hostAuthUiHits, "dialog-identity-help")
 	hitDialogIdentityImport   = tree.ID(hostAuthUiHits, "dialog-identity-import")
+	hitDialogIdentityPath     = tree.ID(hostAuthUiHits, "dialog-identity-path")
 	hitDialogIdentityItemList = tree.Sub(hostAuthUiHits, tree.Name("dialog-identity-item"))
 )
 
@@ -105,7 +107,7 @@ func (state *State) paintHostIdentityChoice(canvas *gfx.Canvas, bounds gfx.Rect)
 	state.rememberHostControl(hitDialogIdentity, content)
 	portal := state.beginHostFormPopup(canvas, editor.identityOpen)
 	defer state.endHostFormPopup(canvas, portal)
-	rows := min(len(state.identities)+2, 6)
+	rows := min(len(state.identities)+3, 6)
 	list := state.hostAuthListBounds(content, rows)
 	var scroll *components.MenuScroll
 	if editor.identityOpen {
@@ -131,6 +133,7 @@ func (state *State) paintHostIdentityChoice(canvas *gfx.Canvas, bounds gfx.Rect)
 		})
 	}
 	selectControl.AddItem(components.SelectItem{ID: hitDialogIdentityImport, Label: state.messages.AuthImportKey})
+	selectControl.AddItem(components.SelectItem{ID: hitDialogIdentityPath, Label: state.messages.AuthKeyPath})
 }
 
 func (state *State) hostAuthListBounds(content gfx.Rect, rows int) gfx.Rect {
@@ -148,23 +151,27 @@ func (state *State) clickHostAuthentication(id gfx.ID) bool {
 	case id == hitDialogIdentityDismiss:
 		editor.identityOpen = false
 	case id == hitDialogIdentityAll:
-		editor.identity = ""
+		state.chooseHostKey("")
 		editor.identityOpen = false
+	case id == hitDialogIdentityPath:
+		editor.identityOpen = false
+		state.openHostKeyPath()
+		return true
 	case id == hitDialogIdentityImport:
 		before := len(state.identities)
 		state.importKeys()
 		if len(state.identities) > before {
 			if identity, ok := state.identityByID(state.selectedIdentityID); ok {
-				editor.identity = identity.Fingerprint
+				state.chooseHostKey(identity.Fingerprint)
 			}
 		}
 		editor.identityOpen = false
 	case id.Scope() == hitDialogIdentityItemList:
 		identity, ok := state.identityByID(uint32(item(id)))
-		if !ok || identity.Error != "" {
+		if !ok || identity.Error != "" || identity.Fingerprint == "" {
 			return false
 		}
-		editor.identity = identity.Fingerprint
+		state.chooseHostKey(identity.Fingerprint)
 		editor.identityOpen = false
 	default:
 		return false
@@ -172,6 +179,15 @@ func (state *State) clickHostAuthentication(id gfx.ID) bool {
 	state.dialogError = ""
 	state.prefillKeyPassphrase()
 	return true
+}
+
+// Never carry the previous key's passphrase to a different identity.
+func (state *State) chooseHostKey(fingerprint string) {
+	editor := &state.editor
+	if editor.identity != fingerprint {
+		editor.passphrase, editor.passphraseFor = text.Editor{}, ""
+		editor.identity = fingerprint
+	}
 }
 
 // hostKeyNeedsPassphrase reports whether connecting with the key pinned by

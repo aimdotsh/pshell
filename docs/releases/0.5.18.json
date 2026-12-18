@@ -1,0 +1,12 @@
+{
+  "zh": {
+    "summary": "添加或编辑 SSH 主机时，可以直接粘贴本地私钥路径。",
+    "feat": "在私钥下拉菜单中选择「输入私钥路径…」，支持以 ~/ 开头的路径和绝对路径。确认后自动选中密钥，已导入的同一把密钥会直接复用。",
+    "fix": "切换私钥时清空上一把密钥的口令，避免误用。"
+  },
+  "en": {
+    "summary": "Paste a local private key path when adding or editing an SSH host.",
+    "feat": "Choose Enter key path… in the private key menu. Enter an absolute path or one starting with ~/. pshell selects the imported key and reuses a matching key already in your keychain.",
+    "fix": "Switching keys clears the previous key’s passphrase from the host form."
+  }
+}

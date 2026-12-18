@@ -238,8 +238,7 @@ func (state *State) importKeyFiles(paths []string) {
 		return
 	}
 	added := 0
-	hadError := false
-	certificateAttached := false
+	notified := false
 	for _, path := range paths {
 		if path == "" {
 			continue
@@ -248,83 +247,114 @@ func (state *State) importKeyFiles(paths []string) {
 		if err != nil {
 			absolute = filepath.Clean(path)
 		}
-		name := filepath.Base(absolute)
-		data, err := keyidentity.ReadFile(absolute)
-		var info keyidentity.Info
-		if err == nil {
-			info, err = keyidentity.InspectData(name, data)
-		}
+		result, err := state.importKeyFile(absolute, false)
 		if err != nil {
-			hadError = true
-			state.showActionFailure(m.KeyImportTitle, err, fmt.Sprintf(m.ActionFeedback.ImportPrivateKeyFailedFmt, elideMiddleRunes(name, 64)))
+			state.showActionFailure(m.KeyImportTitle, err, result.problem)
+			notified = true
 			continue
 		}
-		known := slices.IndexFunc(state.identities, func(identity identityRecord) bool {
-			return !identity.Stored && identity.Path == absolute ||
-				identity.Error == "" && info.Fingerprint != "" && identity.Fingerprint == info.Fingerprint
-		})
-		var certificate string
-		if !info.SecurityKey {
-			var certificateErr error
-			certificate, certificateErr = companionCertificate(absolute, info.PublicKey)
-			if certificateErr != nil {
-				// The key is still worth importing; the certificate it came
-				// with is reported so the user can attach a good one.
-				hadError = true
-				state.showActionFailure(m.KeyImportTitle, certificateErr, fmt.Sprintf(m.KeyCertificateIgnoredFmt, name))
-			}
-		}
-		if known >= 0 && state.identities[known].Stored {
-			// The key is already kept. A certificate beside the file it came from
-			// fills a gap, but never replaces one the user attached here.
-			if certificate != "" && !state.identities[known].Certificate {
-				if err := state.storeCertificate(state.identities[known].Path, certificate); err != nil {
-					state.showActionFailure(m.KeyImportTitle, err, fmt.Sprintf(m.VaultSaveFailedFmt, state.vaultErrorText(err)))
-					continue
-				}
-				state.identities[known].Certificate = true
-				state.identities[known].refreshCells(state.keyMessages())
-				state.showActionInfo(m.KeyCertificate, fmt.Sprintf(m.KeyCertificateAttachedFmt, state.identities[known].Name))
-				certificateAttached = true
-			}
-			continue
-		}
-		if known >= 0 && info.SecurityKey {
-			continue // already listed
-		}
-		if info.SecurityKey {
-			record := inspectIdentity(state.nextIdentityID, absolute, state.keyMessages())
-			state.identities = append(state.identities, record)
-			state.selectedIdentityID = record.ID
-			state.nextIdentityID++
+		notified = notified || result.notified
+		if result.added {
+			state.selectedIdentityID = result.identity.ID
 			added++
-			continue
 		}
+	}
+	if added > 0 {
+		state.finishKeyImport(added)
+	} else if !notified {
+		state.showActionInfo(m.KeyImportTitle, m.KeyNothingImported)
+	}
+}
+
+func (state *State) finishKeyImport(added int) {
+	state.refreshIdentityCount()
+	state.status = fmt.Sprintf(state.messages.KeyImportedFmt, added)
+	state.save()
+}
+
+type keyFileResult struct {
+	identity        identityRecord
+	added, notified bool
+	problem         string
+}
+
+// Both import routes use the same bytes for inspection and storage. A host
+// needs a fingerprint even if the key already exists in the local vault.
+func (state *State) importKeyFile(absolute string, requireFingerprint bool) (result keyFileResult, err error) {
+	m := state.messages
+	name := filepath.Base(absolute)
+	data, err := keyidentity.ReadFile(absolute)
+	defer clear(data)
+	var info keyidentity.Info
+	if err == nil {
+		info, err = keyidentity.InspectData(name, data)
+	}
+	if err != nil {
+		result.problem = fmt.Sprintf(m.ActionFeedback.ImportPrivateKeyFailedFmt, elideMiddleRunes(name, 64))
+		return result, err
+	}
+	if requireFingerprint && info.Fingerprint == "" {
+		result.problem = m.KeyPathNoFingerprint
+		return result, errors.New("cannot pin an SSH key without a fingerprint")
+	}
+	known := slices.IndexFunc(state.identities, func(identity identityRecord) bool {
+		return !identity.Stored && identity.Path == absolute ||
+			identity.Error == "" && info.Fingerprint != "" && identity.Fingerprint == info.Fingerprint
+	})
+	var certificate string
+	if !info.SecurityKey {
+		var certificateErr error
+		certificate, certificateErr = companionCertificate(absolute, info.PublicKey)
+		if certificateErr != nil {
+			// A bad companion certificate does not invalidate the key itself.
+			result.notified = true
+			state.showActionFailure(m.KeyImportTitle, certificateErr, fmt.Sprintf(m.KeyCertificateIgnoredFmt, name))
+		}
+	}
+	if known >= 0 && state.identities[known].Stored {
+		// Fill a gap, but never replace a deliberately attached certificate.
+		if certificate != "" && !state.identities[known].Certificate {
+			if err := state.storeCertificate(state.identities[known].Path, certificate); err != nil {
+				result.problem = fmt.Sprintf(m.VaultSaveFailedFmt, state.vaultErrorText(err))
+				return result, err
+			}
+			state.identities[known].Certificate = true
+			state.identities[known].refreshCells(state.keyMessages())
+			state.showActionInfo(m.KeyCertificate, fmt.Sprintf(m.KeyCertificateAttachedFmt, state.identities[known].Name))
+			result.notified = true
+		}
+		result.identity = state.identities[known]
+		return result, nil
+	}
+	if info.SecurityKey {
+		if known >= 0 {
+			result.identity = state.identities[known]
+			return result, nil
+		}
+		result.identity = inspectIdentity(state.nextIdentityID, absolute, state.keyMessages())
+		if result.identity.Error != "" || result.identity.Fingerprint != info.Fingerprint {
+			result.problem = m.AuthKeyUnavailable
+			return result, errors.New("security key file changed during import")
+		}
+		state.nextIdentityID++
+	} else {
 		var replaces *identityRecord
 		if known >= 0 {
 			replaces = &state.identities[known]
 		}
-		record, err := state.sealStoredKey(storedKey{Name: name, Key: string(data), Certificate: certificate}, replaces)
+		result.identity, err = state.sealStoredKey(storedKey{Name: name, Key: string(data), Certificate: certificate}, replaces)
 		if err != nil {
-			hadError = true
-			state.showActionFailure(m.KeyImportTitle, err, fmt.Sprintf(m.VaultSaveFailedFmt, state.vaultErrorText(err)))
-			continue
+			result.problem = fmt.Sprintf(m.VaultSaveFailedFmt, state.vaultErrorText(err))
+			return result, err
 		}
-		if known >= 0 {
-			state.identities[known] = record
-		} else {
-			state.identities = append(state.identities, record)
-		}
-		state.selectedIdentityID = record.ID
-		added++
 	}
-	if added > 0 {
-		state.refreshIdentityCount()
-		state.status = fmt.Sprintf(m.KeyImportedFmt, added)
-		state.save()
-	} else if !hadError && !certificateAttached {
-		state.showActionInfo(m.KeyImportTitle, m.KeyNothingImported)
+	if known >= 0 {
+		state.identities[known] = result.identity
+	} else {
+		state.identities = append(state.identities, result.identity)
 	}
+	result.added = true
+	return result, nil
 }
 
 // companionCertificate is the OpenSSH user certificate beside an imported key,
