@@ -5,11 +5,12 @@ package workbench
 import (
 	"errors"
 	"fmt"
-	"github.com/vivaui/viva/gfx"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/gfx"
 	"pshell/internal/i18n"
 	"pshell/internal/keyidentity"
 	"pshell/internal/sshconfig"
@@ -68,7 +69,31 @@ func (state *State) importSSHConfig() {
 		state.showActionFailure(state.messages.SSHConfigPickerTitle, err, state.messages.ActionFeedback.FilePickerFailed)
 		return
 	}
-	parsed, err := sshconfig.ParseFile(paths[0])
+	state.importSSHConfigFile(paths[0])
+}
+
+// This is a one-time import from the local account, independent of the
+// optional bidirectional sync and any custom file it points at.
+func (state *State) importDefaultSSHConfig() {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		state.showActionError(state.messages.SSHConfigDefaultImport, state.messages.SSHConfigDefaultMissing)
+		return
+	}
+	path := filepath.Join(home, ".ssh", "config")
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist), err == nil && !info.Mode().IsRegular():
+		state.showActionError(state.messages.SSHConfigDefaultImport, state.messages.SSHConfigDefaultMissing)
+	case err != nil:
+		state.showFileReadFailure(state.messages.SSHConfigDefaultImport, err, state.messages.ActionFeedback.ImportSSHConfigFailed)
+	default:
+		state.importSSHConfigFile(path)
+	}
+}
+
+func (state *State) importSSHConfigFile(path string) {
+	parsed, err := sshconfig.ParseFile(path)
 	if err != nil {
 		state.showFileReadFailure(state.messages.SSHConfigPickerTitle, err, state.messages.ActionFeedback.ImportSSHConfigFailed)
 		return

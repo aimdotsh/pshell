@@ -232,12 +232,12 @@ func mustHostLabel(t testing.TB, state *State, label string) Host {
 	return Host{}
 }
 
-// The toolbar has one Import button; its menu holds the three sources, and a
+// The toolbar has one Import button; its menu holds all sources, and a
 // press anywhere else, or Escape, closes it without running one.
 func TestImportMenuOpensListsEverySourceAndCloses(t *testing.T) {
 	state := newTestState(t, testOptions(t))
 	m := state.messages
-	sources := []string{m.Tools.ImportSessions, m.ImportCatalog, m.SSHConfigImport, m.ExportHosts}
+	sources := []string{m.Tools.ImportSessions, m.ImportCatalog, m.SSHConfigDefaultImport, m.SSHConfigImport, m.ExportHosts}
 	canvas, _ := paintedTexts(state)
 	for _, label := range sources {
 		if canvasHasMenuRow(canvas, label) {
@@ -249,7 +249,7 @@ func TestImportMenuOpensListsEverySourceAndCloses(t *testing.T) {
 		t.Fatal("the Import button did not open its menu")
 	}
 	canvas, _ = paintedTexts(state)
-	for _, label := range sources[:3] {
+	for _, label := range sources[:len(sources)-1] {
 		if !canvasHasMenuRow(canvas, label) {
 			t.Fatalf("menu source %q is not listed", label)
 		}
@@ -274,5 +274,69 @@ func TestImportMenuOpensListsEverySourceAndCloses(t *testing.T) {
 	clickPageMenuRow(t, state, m.Tools.ImportSessions)
 	if state.importMenu || state.modal != modalImportSessions {
 		t.Fatalf("choosing a source: menu=%v modal=%d", state.importMenu, state.modal)
+	}
+}
+
+func TestImportDefaultSSHConfigUsesLocalHomeWithoutSyncOrPicker(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, ".ssh")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(dir, "config")
+	const original = "Include work.conf\n"
+	if err := os.WriteFile(config, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "work.conf"), []byte("Host work\n HostName remote.test\n User ops\n Port 2201\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	options := freshOptions(t)
+	options.SSHConfigPath = writeWorkbenchSSHConfig(t, "Host unrelated\n HostName other.test\n")
+	options.OpenFiles = func(app.OpenFileOptions) ([]string, error) {
+		t.Fatal("default import opened a picker")
+		return nil, nil
+	}
+	state := newTestState(t, options)
+	state.Click(hitImportMenu)
+	if len(state.hosts) != 0 {
+		t.Fatal("opening the menu imported the config")
+	}
+	clickPageMenuRow(t, state, state.messages.SSHConfigDefaultImport)
+	for i := 0; i < 2; i++ {
+		if state.modal != modalHostImportResult || len(state.hosts) != 1 || state.hosts[0].Address != "remote.test" || state.hosts[0].Port != 2201 {
+			t.Fatalf("import %d: modal=%d hosts=%+v", i, state.modal, state.hosts)
+		}
+		state.Click(hitHostImportDone)
+		if i == 0 {
+			state.Click(hitImportHomeSSHConfig)
+		}
+	}
+	if state.sshSyncOn() || state.sshConfigPath() != options.SSHConfigPath {
+		t.Fatal("one-time import changed sync settings")
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != original {
+		t.Fatalf("config changed: %q, %v", data, err)
+	}
+}
+
+func TestImportDefaultSSHConfigMissingOrDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	state := newTestState(t, freshOptions(t))
+	for _, directory := range []bool{false, true} {
+		if directory {
+			if err := os.MkdirAll(filepath.Join(home, ".ssh", "config"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		state.status = ""
+		state.Click(hitImportHomeSSHConfig)
+		if state.status != state.messages.SSHConfigDefaultMissing || len(state.hosts) != 0 || state.modal != modalNone {
+			t.Fatalf("directory=%v status=%q hosts=%d modal=%d", directory, state.status, len(state.hosts), state.modal)
+		}
 	}
 }

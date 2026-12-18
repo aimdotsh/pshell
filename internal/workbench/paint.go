@@ -1969,13 +1969,14 @@ func (state *State) declareImportMenu(c ui.C, anchor ui.Box) {
 	m := state.messages
 	ui.PopupLayer(c, dialogLayer)
 	ui.Menu(c, anchor, &state.importMenu, func(menu *ui.MenuItems) {
-		menu.WidthRange(200, 200)
+		menu.WidthRange(236, 236)
 		for _, source := range [...]struct {
 			id    gfx.ID
 			label string
 		}{
 			{hitImportSessions, m.Tools.ImportSessions},
 			{hitImportHostCatalog, m.ImportCatalog},
+			{hitImportHomeSSHConfig, m.SSHConfigDefaultImport},
 			{hitImportSSHConfig, m.SSHConfigImport},
 		} {
 			if menu.Item(source.label).Clicked() {

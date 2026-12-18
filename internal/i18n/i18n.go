@@ -538,6 +538,8 @@ type Messages struct {
 
 	// OpenSSH config import.
 	SSHConfigImport             string
+	SSHConfigDefaultImport      string
+	SSHConfigDefaultMissing     string
 	SSHConfigPickerTitle        string
 	SSHConfigImportCanceled     string
 	SSHConfigImportFailedFmt    string

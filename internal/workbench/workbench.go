@@ -49,6 +49,7 @@ var (
 	hitConnect               = tree.ID(shellHits, "connect")
 	hitAddHost               = tree.ID(shellHits, "add-host")
 	hitAddHostEmpty          = tree.ID(shellHits, "add-host-empty")
+	hitImportHomeSSHConfig   = tree.ID(shellHits, "import-default-ssh-config")
 	hitImportSSHConfig       = tree.ID(shellHits, "import-ssh-config")
 	hitEditHost              = tree.ID(shellHits, "edit-host")
 	hitCopyHost              = tree.ID(shellHits, "copy-host")
@@ -2281,6 +2282,8 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		state.connectTyped()
 	case id == hitAddHost || id == hitAddHostEmpty:
 		state.openHostDialog()
+	case id == hitImportHomeSSHConfig:
+		state.importDefaultSSHConfig()
 	case id == hitImportSSHConfig:
 		state.importSSHConfig()
 	case id == hitLocalTerminal || id == hitWindowLocalTerminal:
