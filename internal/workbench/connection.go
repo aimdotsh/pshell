@@ -21,6 +21,7 @@ import (
 	"pshell/internal/ai/store"
 	"pshell/internal/aiproviderimport"
 	"pshell/internal/buildinfo"
+	"pshell/internal/configpicker"
 	"pshell/internal/diag"
 	"pshell/internal/linkwatch"
 	"pshell/internal/localshell"
@@ -245,6 +246,10 @@ type Options struct {
 	// OpenDirectory chooses one local directory for recursive transfers. Nil
 	// uses app.OpenDirectory.
 	OpenDirectory func(app.OpenDirectoryOptions) (string, error)
+	// Config imports also show hidden items on macOS. Explicit picker
+	// overrides apply to these callers too, including headless tests.
+	openConfigFiles     func(app.OpenFileOptions) ([]string, error)
+	openConfigDirectory func(app.OpenDirectoryOptions) (string, error)
 	// Raise brings this window to the front, for a request from outside (a link,
 	// or a second launch). Nil leaves the window where it is.
 	Raise func()
@@ -445,9 +450,15 @@ func (options Options) withDefaults() Options {
 	}
 	if options.OpenFiles == nil {
 		options.OpenFiles = app.OpenFiles
+		options.openConfigFiles = configpicker.OpenFiles
+	} else if options.openConfigFiles == nil {
+		options.openConfigFiles = options.OpenFiles
 	}
 	if options.OpenDirectory == nil {
 		options.OpenDirectory = app.OpenDirectory
+		options.openConfigDirectory = configpicker.OpenDirectory
+	} else if options.openConfigDirectory == nil {
+		options.openConfigDirectory = options.OpenDirectory
 	}
 	if options.OpenPath == nil {
 		options.OpenPath = app.OpenPath

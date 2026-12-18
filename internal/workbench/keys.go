@@ -205,7 +205,7 @@ func (state *State) selectIdentity(id uint32) {
 }
 
 func (state *State) importKeys() {
-	paths, err := state.options.OpenFiles(app.OpenFileOptions{
+	paths, err := state.options.openConfigFiles(app.OpenFileOptions{
 		Title: state.messages.KeyImportTitle, AllowMultiple: true,
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
@@ -384,7 +384,7 @@ func (state *State) chooseCertificate() {
 		return
 	}
 	m := state.messages
-	paths, err := state.options.OpenFiles(app.OpenFileOptions{Title: m.KeyCertificateTitle})
+	paths, err := state.options.openConfigFiles(app.OpenFileOptions{Title: m.KeyCertificateTitle})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		return
 	}

@@ -108,7 +108,7 @@ func (state *State) aiImportUseSource(index int) {
 // portable copy or a non-standard data directory still works.
 func (state *State) aiImportChooseFile() {
 	cfg, m := &state.ai.cfg, state.messages.AISettings
-	paths, err := state.options.OpenFiles(app.OpenFileOptions{Title: m.ImportChooseTitle})
+	paths, err := state.options.openConfigFiles(app.OpenFileOptions{Title: m.ImportChooseTitle})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		return
 	}

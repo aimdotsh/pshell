@@ -60,7 +60,7 @@ type hostImportBuilder struct {
 }
 
 func (state *State) importSSHConfig() {
-	paths, err := state.options.OpenFiles(app.OpenFileOptions{Title: state.messages.SSHConfigPickerTitle})
+	paths, err := state.options.openConfigFiles(app.OpenFileOptions{Title: state.messages.SSHConfigPickerTitle})
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		state.status = state.messages.SSHConfigImportCanceled
 		return

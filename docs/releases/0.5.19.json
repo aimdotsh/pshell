@@ -1,10 +1,12 @@
 {
   "zh": {
     "summary": "从本机一键导入 OpenSSH 配置。",
-    "feat": "在主机列表的「导入」菜单中选择「导入 ~/.ssh/config」。也可以选择其他 SSH 配置文件。一次性导入不会开启双向同步。"
+    "feat": "在主机列表的「导入/导出」菜单中选择「导入 ~/.ssh/config」。也可以选择其他 SSH 配置文件。一次性导入不会开启双向同步。",
+    "fix": "macOS 在选择 SSH 配置、私钥、用户证书、第三方会话或 AI 服务商配置时直接显示隐藏文件和文件夹。"
   },
   "en": {
     "summary": "Import the local OpenSSH configuration in one click.",
-    "feat": "Choose Import ~/.ssh/config in the Hosts import menu, or select a different SSH config file. A one-time import leaves two-way sync settings unchanged."
+    "feat": "Choose Import ~/.ssh/config in the Hosts Import/Export menu, or select a different SSH config file. A one-time import leaves two-way sync settings unchanged.",
+    "fix": "On macOS, pickers for SSH configuration, private keys, user certificates, third-party sessions and AI provider settings show hidden files and folders."
   }
 }
