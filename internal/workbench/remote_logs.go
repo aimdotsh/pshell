@@ -51,7 +51,7 @@ func restoreRemoteLogPaths(paths []remoteLogPath) []remoteLogPath {
 	return restored
 }
 
-func remoteLogCommand(path string) string {
+func remoteLogExactCommand(path string) string {
 	// A leading empty line acknowledges that the initial file is readable.
 	// Keep tail as the session process so canceling can signal it directly.
 	file := shellQuote(path)
@@ -65,6 +65,51 @@ func remoteLogCommand(path string) string {
 		"printf '%s\\n' 'Log path is missing or is not a regular file.'; exit 1; fi; " +
 		"if [ ! -r " + file + " ]; then printf '%s\\n' 'Permission denied.'; exit 1; fi; " +
 		"printf '\\n'; exec tail -n 200 -F -- " + file + "; } 2>&1"
+}
+
+// A literal path wins even when it contains a wildcard. Only the filename
+// can be expanded, and the shell never interprets the value as source.
+// Recheck the newest regular file while following it so dated filenames
+// switch without reconnecting. Reap the old tail before starting a new one.
+func remoteLogCommand(pattern string) string {
+	slash := strings.LastIndexByte(pattern, '/')
+	if slash < 0 || !strings.ContainsAny(pattern[slash+1:], "*?[") {
+		return remoteLogExactCommand(pattern)
+	}
+	return `{ dir=` + shellQuote(pattern[:slash+1]) + `; name=` + shellQuote(pattern[slash+1:]) + `
+if [ -f "$dir$name" ]; then ` + remoteLogExactCommand(pattern) + `; exit; fi
+if [ -d "$dir" ] && [ ! -x "$dir" ]; then printf '%s\n' 'Permission denied.'; exit 1; fi
+IFS=
+choose() {
+ newest=
+ for file in "$dir"$name; do
+  [ -f "$file" ] && [ ! -L "$file" ] || continue
+  if [ -z "$newest" ] || [ "$file" -nt "$newest" ]; then newest=$file; fi
+ done
+}
+choose
+if [ -z "$newest" ]; then printf '%s\n' 'No log file matches the pattern.'; exit 1; fi
+if [ ! -r "$newest" ]; then printf '%s\n' 'Permission denied.'; exit 1; fi
+printf '\n'
+child=
+stop_tail() {
+ if [ -n "$child" ]; then kill "$child" 2>/dev/null; wait "$child" 2>/dev/null; child=; fi
+}
+trap 'stop_tail; exit' HUP INT TERM
+while :; do
+ current=$newest
+ printf '%s\n' "$current"
+ tail -n 200 -F -- "$current" &
+ child=$!
+ while :; do
+  sleep 3
+  if ! kill -0 "$child" 2>/dev/null; then wait "$child"; exit $?; fi
+  choose
+  if [ -n "$newest" ] && [ "$current" != "$newest" ] && [ -r "$newest" ]; then break; fi
+ done
+ stop_tail
+done
+} 2>&1`
 }
 
 // remoteLogBuffer is owned by one stream. The window sees immutable snapshots
