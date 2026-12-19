@@ -35,7 +35,15 @@ func (state *State) declareHistoryBody(c ui.C) {
 	h := &state.history
 	m := state.messages.History
 	ui.Column(c).Fill().Children(func() {
-		ui.Row(c).Height(36).Gap(8).Shrink(0).Children(func() {
+		header := ui.Row(c).Height(36).Gap(8).Shrink(0)
+		if h.pinned {
+			header = ui.Column(c).Height(80).Gap(6).Shrink(0)
+		}
+		header.Children(func() {
+			if !h.pinned {
+				label := state.noteText("Pin to sidebar", "固定到侧栏")
+				ui.Button(c, label).Icon(lucideIcons[iconPin]).IconOnly().Ghost().Size(32, 32).Hit(hitHistoryPin, label)
+			}
 			ui.TextField(c, &h.field, m.Title, m.Placeholder, ui.WithID(hitHistorySearch)).
 				Grow(1).Height(36).NavigationKeys()
 			ui.Slot(c).Width(210).Height(36).Self(ui.Center).Children(func() {
@@ -47,7 +55,7 @@ func (state *State) declareHistoryBody(c ui.C) {
 				}
 			})
 		})
-		count := min(len(h.ranked)-h.top, historyVisibleRows)
+		count := min(len(h.ranked)-h.top, h.rows())
 		count = max(count, 0)
 		// The pointer on a row makes it the current one, so the row the keyboard
 		// chose does not stay lit beside it.
@@ -68,7 +76,11 @@ func (state *State) declareHistoryBody(c ui.C) {
 		}
 		// The hint sits under the results, where it does not push them down.
 		defer func() {
-			ui.Text(c, m.Hint).FontSize(metrics.FontSizeS).Color(state.pal.faint).LineHeight(18).Ellipsis().Shrink(0)
+			hint := m.Hint
+			if h.pinned {
+				hint = state.noteText("Select to insert without running", "选择命令填入终端，不自动执行")
+			}
+			ui.Text(c, hint).FontSize(metrics.FontSizeS).Color(state.pal.faint).LineHeight(18).Ellipsis().Shrink(0)
 		}()
 		if count == 0 {
 			ui.Text(c, empty).FontSize(metrics.FontSizeM).Color(state.pal.muted).LineHeight(20).TextCenter().MarginSides(36, 0, 0, 0).Grow(1)
@@ -109,4 +121,44 @@ func (state *State) historyScopeLabel(all bool) string {
 		return state.messages.History.ScopeAll
 	}
 	return state.messages.History.ScopeHost
+}
+
+func (h *historyUI) rows() int {
+	if h.pinned {
+		return max(1, int(h.panel.Height-164)/32)
+	}
+	return historyVisibleRows
+}
+
+func (state *State) declareHistoryPanel(c ui.C) {
+	h := &state.history
+	if !h.pinned {
+		return
+	}
+	s, ok := state.sessionByIDPointer(state.activeSessionID)
+	if !ok || s.term == nil {
+		h.panel = gfx.Rect{}
+		return
+	}
+	if h.sessionID != s.ID || h.host != historyKey(s) {
+		h.sessionID, h.host, h.all, h.dirty = s.ID, historyKey(s), false, true
+	}
+	if h.dirty {
+		h.dirty = false
+		state.loadHistory()
+	}
+	state.rankHistory()
+	b := state.baseWorkspacePixelBounds(state.viewport)
+	b.X += b.Width
+	b.Width = min(380, b.Width*.55/.45)
+	h.panel = b
+	state.moveHistorySelection(0)
+	ui.Column(c).Absolute().Left(b.X).Top(b.Y).Width(b.Width).Height(b.Height).Pad(10).Gap(6).Background(state.pal.workspace).Children(func() {
+		ui.Row(c).Height(30).Items(ui.Center).Children(func() {
+			ui.Text(c, state.messages.History.Title+" · "+s.host.Label).Grow(1).Ellipsis()
+			label := state.noteText("Close", "关闭")
+			ui.Button(c, label).Icon(lucideIcons[iconClose]).IconOnly().Ghost().Size(28, 28).Hit(hitHistoryClose, label)
+		})
+		ui.Slot(c).Grow(1).Children(func() { state.declareHistoryBody(c) })
+	})
 }

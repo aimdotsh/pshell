@@ -510,3 +510,23 @@ func TestClearingHistoryReportsCompletionAndDropsDerivedCaches(t *testing.T) {
 		t.Fatalf("status %q does not report the failure", state.status)
 	}
 }
+
+func TestHistoryPinnedInsertsWithoutExecution(t *testing.T) {
+	h := pickerWorld(t)
+	s := h.state
+	s.openHistory(&s.sessions[0])
+	s.Click(hitHistoryPin)
+	s.Paint(&gfx.Canvas{}, gfx.Size{Width: 1400, Height: 900})
+	if s.modal != modalNone || !s.history.pinned || s.history.panel.Width == 0 {
+		t.Fatal("missing sidebar")
+	}
+	n := len(h.shell.input)
+	s.Click(hitHistoryItems.At(0))
+	if got := string(h.shell.input[n:]); got != "docker ps" || !s.history.pinned {
+		t.Fatalf("sidebar inserted %q", got)
+	}
+	s.Click(hitHistoryClose)
+	if s.history.pinned {
+		t.Fatal("sidebar still pinned")
+	}
+}

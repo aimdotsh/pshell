@@ -712,6 +712,14 @@ func (state *State) scrollWindow(event gfx.ScrollEvent) gfx.EventResult {
 	// The notes panel's preview is an overlay of the panes: its scroll area is
 	// laid out outside the page's flow, so the wheel is applied here to keep it
 	// where the pointer is.
+	if h := &state.history; h.pinned && state.modal == modalNone && state.terminalPage() && h.sessionID == state.activeSessionID && pointInRect(event.X, event.Y, h.panel) {
+		if event.DeltaY > 0 {
+			state.moveHistorySelection(1)
+		} else if event.DeltaY < 0 {
+			state.moveHistorySelection(-1)
+		}
+		return gfx.EventResult{Handled: true, Repaint: true}
+	}
 	if state.noteSidebarVisible() {
 		if result, handled := state.noteSidebarWheel(event); handled {
 			return result
@@ -804,6 +812,7 @@ func (state *State) declareShell(c ui.C) {
 			state.declareContextPanel(c)
 			state.declareHostsPanel(c)
 			state.declareNoteSidebar(c)
+			state.declareHistoryPanel(c)
 		} else {
 			// The file-manager tab is part of the page like the panes.
 			state.declareSFTPTab(c)

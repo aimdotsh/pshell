@@ -121,6 +121,7 @@ func (state *State) startHistoryClear(store *cmdhistory.Queue) {
 func (state *State) historyChanged(key, command string, used time.Time) {
 	for _, peer := range state.historyPeers() {
 		peer.completion.generation++
+		peer.history.dirty = true
 		if command == "" {
 			peer.history.ghost = nil
 		} else {

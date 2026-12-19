@@ -50,8 +50,12 @@ const (
 
 // historyUI is the command history's state: the switch, the file, and the
 // picker.
+var hitHistoryPin = tree.ID(historyHits, "pin")
+
 type historyUI struct {
-	on bool
+	pinned, dirty bool
+	panel         gfx.Rect
+	on            bool
 
 	// clear carries the result of a background Clear; nil when none is running.
 	clear     *historyClearJob
@@ -279,6 +283,7 @@ func (state *State) openHistory(session *Session) {
 		h.bound = true
 	}
 	h.query = "\x00" // never equal to a typed query, so the first refresh ranks
+	h.pinned = false
 	state.modal = modalHistory
 	state.loadHistory()
 	state.rankHistory()
@@ -287,6 +292,7 @@ func (state *State) openHistory(session *Session) {
 func (state *State) closeHistoryPicker() {
 	h := &state.history
 	h.entries, h.ranked = nil, nil
+	h.pinned = false
 	h.search = text.Editor{}
 	h.query = ""
 	h.selected, h.top = 0, 0
@@ -371,8 +377,8 @@ func (state *State) moveHistorySelection(delta int) {
 	if h.selected < h.top {
 		h.top = h.selected
 	}
-	if h.selected >= h.top+historyVisibleRows {
-		h.top = h.selected - historyVisibleRows + 1
+	if h.selected >= h.top+h.rows() {
+		h.top = h.selected - h.rows() + 1
 	}
 }
 
@@ -388,7 +394,15 @@ func (state *State) chooseHistory(run bool) {
 	}
 	session, found := state.sessionByIDPointer(h.sessionID)
 	key := h.host
-	state.closeHistoryPicker()
+	if h.pinned {
+		if h.sessionID != state.activeSessionID || !state.terminalPage() || !found || session.term == nil || historyKey(session) != key {
+			return
+		}
+		run = false
+		state.pendingFocus = state.activeTerminalFocusHit()
+	} else {
+		state.closeHistoryPicker()
+	}
 	if !found || session.term == nil {
 		state.showActionWarning(m.Title, m.StatusNoTerminal)
 		return
@@ -450,6 +464,11 @@ func (state *State) deleteHistorySelection() {
 func (state *State) clickHistory(id gfx.ID) {
 	h := &state.history
 	switch id {
+	case hitHistoryPin:
+		h.pinned = true
+		state.modal = modalNone
+		state.pendingFocus = hitHistorySearch
+		state.fitTerminals()
 	case hitHistoryDismiss, hitHistoryClose:
 		state.closeHistoryPicker()
 	default:
@@ -461,7 +480,8 @@ func (state *State) clickHistory(id gfx.ID) {
 }
 
 func (state *State) historyKey(event gfx.KeyEvent) (gfx.EventResult, bool) {
-	if state.modal != modalHistory {
+	_, item := event.Target.In(hitHistoryItems)
+	if state.modal != modalHistory && !(state.modal == modalNone && state.history.pinned && (event.Target == hitHistorySearch || item)) {
 		return gfx.EventResult{}, false
 	}
 	state.rankHistory()

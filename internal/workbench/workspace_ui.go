@@ -50,6 +50,12 @@ func (state *State) toolbarDockContentBounds(size gfx.Size, includeTerminal bool
 			bounds.X += sidebar
 		}
 		bounds.Width = max(bounds.Width-sidebar, 0)
+		if state.history.pinned {
+			if s, ok := state.sessionByIDPointer(state.activeSessionID); ok && s.term != nil {
+				w := min(float32(380), bounds.Width*.55)
+				bounds.Width -= w
+			}
+		}
 	}
 	return bounds
 }

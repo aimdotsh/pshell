@@ -1890,6 +1890,12 @@ func (state *State) Click(id gfx.ID) {
 // not make on the control itself, such as a command palette entry standing for a
 // sidebar row: that row's icon stays still, because the row was not chosen.
 func (state *State) click(id gfx.ID, feedback bool) {
+	if state.history.pinned && state.modal == modalNone {
+		if _, row := id.In(hitHistoryItems); row || id == hitHistoryClose {
+			state.clickHistory(id)
+			return
+		}
+	}
 	if state.clickWorkspaceInline(id) {
 		return
 	}
