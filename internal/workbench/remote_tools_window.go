@@ -186,6 +186,7 @@ func (w *remoteToolsWindow) dispose() {
 	w.ui.remote.serial++
 	w.ui.cancelRemoteProcessCommand()
 	w.ui.cancelRemoteProcessEnvironment()
+	w.ui.remote.containerDetails.files.stop()
 	w.ui.cancelRemoteContainerEnvironment()
 	w.ui.cancelRemoteContainerInspect()
 	w.cancel()

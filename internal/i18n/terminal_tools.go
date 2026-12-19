@@ -899,6 +899,11 @@ type ToolsMessages struct {
 	RemoteProcessEnvironmentUnreadable  string
 	RemoteContainerDetails              string
 	RemoteContainerDetailsTitle         string
+	ContainerReadFailed                 string
+	ContainerTooLarge                   string
+	ContainerSaved                      string
+	ContainerEmpty                      string
+	ContainerOpen                       string
 	RemoteContainerOverview             string
 	RemoteContainerEnvironmentEmpty     string
 	RemoteContainerConfiguration        string

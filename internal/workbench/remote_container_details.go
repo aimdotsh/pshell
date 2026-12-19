@@ -16,6 +16,7 @@ import (
 )
 
 var (
+	hitRemoteContainerFiles              = tree.ID(remoteToolsHits, "remote-container-files")
 	hitRemoteContainerDetails            = tree.ID(remoteToolsHits, "remote-container-details")
 	hitRemoteContainerDetailsDismiss     = tree.ID(remoteToolsHits, "remote-container-details-dismiss")
 	hitRemoteContainerDetailsClose       = tree.ID(remoteToolsHits, "remote-container-details-close")
@@ -26,6 +27,7 @@ var (
 )
 
 type remoteContainerDetails struct {
+	files              containerBrowser
 	open               bool
 	container          remotetools.Container
 	tab                gfx.ID
@@ -75,6 +77,7 @@ func (state *State) cancelRemoteContainerEnvironment() {
 
 func (state *State) openRemoteContainerDetails(container remotetools.Container) {
 	state.closeRemoteProcessDetails()
+	state.remote.containerDetails.files.stop()
 	state.cancelRemoteContainerEnvironment()
 	state.cancelRemoteContainerInspect()
 	state.remote.containerDetailsSerial++
@@ -90,6 +93,7 @@ func (state *State) openRemoteContainerDetails(container remotetools.Container) 
 }
 
 func (state *State) closeRemoteContainerDetails() {
+	state.remote.containerDetails.files.stop()
 	state.cancelRemoteContainerEnvironment()
 	state.cancelRemoteContainerInspect()
 	state.remote.containerDetails = remoteContainerDetails{}
@@ -122,27 +126,22 @@ func (state *State) declareRemoteContainerMenuItems(menu *ui.MenuItems, after fu
 
 func (state *State) selectRemoteContainerDetailTab(tab gfx.ID) {
 	details := &state.remote.containerDetails
-	if !details.open || tab != hitRemoteContainerDetailsOverview && tab != hitRemoteContainerDetailsEnvironment {
+	if !details.open || tab != hitRemoteContainerFiles && tab != hitRemoteContainerDetailsOverview && tab != hitRemoteContainerDetailsEnvironment {
 		return
 	}
-	if details.tab == tab {
-		if tab == hitRemoteContainerDetailsEnvironment {
-			state.loadRemoteContainerEnvironment()
-		} else {
-			state.loadRemoteContainerInspect()
-		}
-		return
-	}
-	if details.tab == hitRemoteContainerDetailsEnvironment {
+	if tab != details.tab {
+		details.files.stop()
 		state.cancelRemoteContainerEnvironment()
-	} else {
 		state.cancelRemoteContainerInspect()
+		details.tab = tab
+		details.text.reset()
 	}
-	details.tab = tab
-	details.text.reset()
-	if tab == hitRemoteContainerDetailsEnvironment {
+	switch tab {
+	case hitRemoteContainerFiles:
+		state.browseContainer(details.files.dir)
+	case hitRemoteContainerDetailsEnvironment:
 		state.loadRemoteContainerEnvironment()
-	} else {
+	default:
 		state.loadRemoteContainerInspect()
 	}
 }
@@ -294,10 +293,13 @@ func (state *State) clickRemoteContainerDetails(id gfx.ID) bool {
 }
 
 // remoteContainerDetailTabIDs are the dialog's tabs, in order.
-var remoteContainerDetailTabIDs = [2]gfx.ID{hitRemoteContainerDetailsOverview, hitRemoteContainerDetailsEnvironment}
+var remoteContainerDetailTabIDs = [3]gfx.ID{hitRemoteContainerDetailsOverview, hitRemoteContainerDetailsEnvironment, hitRemoteContainerFiles}
 
 func (state *State) remoteContainerDetailTabLabel(tab gfx.ID) string {
 	m := state.messages.Tools
+	if tab == hitRemoteContainerFiles {
+		return state.messages.SFTPFiles
+	}
 	if tab == hitRemoteContainerDetailsEnvironment {
 		return m.RemoteProcessEnvironment
 	}
@@ -305,6 +307,9 @@ func (state *State) remoteContainerDetailTabLabel(tab gfx.ID) string {
 }
 
 func (state *State) remoteContainerDetailTab() gfx.ID {
+	if state.remote.containerDetails.tab == hitRemoteContainerFiles {
+		return hitRemoteContainerFiles
+	}
 	if state.remote.containerDetails.tab == hitRemoteContainerDetailsEnvironment {
 		return hitRemoteContainerDetailsEnvironment
 	}
@@ -445,14 +450,22 @@ func (state *State) declareRemoteContainerDetailsDialog(c ui.C) {
 	dialog.Body(func() {
 		ui.Column(c).Fill().Pad(8).Gap(8).Children(func() {
 			tab := state.remoteContainerDetailTab()
-			strip := ui.Tabs(c, &tab, remoteContainerDetailTabIDs[:], state.remoteContainerDetailTabLabel).Width(min(float32(320), viewport.Width)).Height(34).Shrink(0)
+			tabs := remoteContainerDetailTabIDs[:2]
+			if _, ok := state.containerFileSession(); ok || tab == hitRemoteContainerFiles {
+				tabs = remoteContainerDetailTabIDs[:]
+			}
+			strip := ui.Tabs(c, &tab, tabs, state.remoteContainerDetailTabLabel).Width(min(float32(410), contentWidth-32)).Height(34).Shrink(0)
 			// A click on the active tab asks for that read again, as it does for
 			// the process details.
-			if index, clicked := strip.TabClicked(); clicked && index >= 0 && index < len(remoteContainerDetailTabIDs) {
+			if index, clicked := strip.TabClicked(); clicked && index >= 0 && index < len(tabs) {
 				id := remoteContainerDetailTabIDs[index]
 				c.After(func() { state.selectRemoteContainerDetailTab(id) })
 			}
-			state.declareRemoteContainerDetailsText(c, contentWidth-32)
+			if details.tab == hitRemoteContainerFiles {
+				state.declareContainerFiles(c)
+			} else {
+				state.declareRemoteContainerDetailsText(c, contentWidth-32)
+			}
 		})
 	})
 	dialog.Footer(func() {

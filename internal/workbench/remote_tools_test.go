@@ -98,6 +98,14 @@ func (server *remoteServer) run(_ context.Context, command string, _ int) ([]byt
 	command = dockerFixtureCommand(command)
 	server.commands = append(server.commands, command)
 	switch {
+	case strings.HasPrefix(command, "docker exec 0f1e2d3c4b5a /bin/sh"):
+		if strings.Contains(command, "head -c") {
+			return []byte("fixture\x00payload"), nil
+		}
+		if strings.HasSuffix(command, " pshell /etc") {
+			return []byte("fexample.conf\x00"), nil
+		}
+		return []byte("detc\x00"), nil
 	case strings.HasPrefix(command, "# pshell-process-identities\n"):
 		if server.identities != "" {
 			return []byte(server.identities), nil

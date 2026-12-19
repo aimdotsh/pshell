@@ -289,6 +289,7 @@ func (state *State) openRemoteToolsTab(session *Session, tab remoteTab, switchTa
 	containerDetailsSerial := state.remote.containerDetailsSerial
 	state.cancelRemoteProcessCommand()
 	state.cancelRemoteProcessEnvironment()
+	state.remote.containerDetails.files.stop()
 	state.cancelRemoteContainerEnvironment()
 	state.cancelRemoteContainerInspect()
 	state.remote = remoteToolsView{
