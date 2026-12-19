@@ -30,6 +30,12 @@ func TestCodexAppServerHelper(t *testing.T) {
 	rest := os.Args[i+1:]
 	mode := rest[0]
 	if slices.Contains(rest, "mcp") && slices.Contains(rest, "list") {
+		if mode == "probe-hang" {
+			if err := os.WriteFile(os.Getenv("PSHELL_CODEX_LOG"), []byte("probing"), 0600); err != nil {
+				os.Exit(2)
+			}
+			time.Sleep(time.Minute)
+		}
 		fmt.Println("[]")
 		os.Exit(0)
 	}
@@ -89,6 +95,7 @@ func TestCodexAppServerHelper(t *testing.T) {
 			turnID := fmt.Sprintf("turn-%d", turns)
 			reply(map[string]any{"turn": map[string]any{"id": turnID}})
 			if mode == "hang" {
+				notify("item/agentMessage/delta", map[string]any{"threadId": threadID, "turnId": turnID, "itemId": "item-1", "delta": "started"})
 				time.Sleep(time.Minute)
 				continue
 			}
@@ -277,16 +284,23 @@ func TestCodexSessionCancellationEndsPromptly(t *testing.T) {
 	base := codexHelperCommand(t, "hang", logPath)
 	sid := "hang-" + t.Name()
 	key := "fake-codex\x00" + sid
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	// Start the cancellation clock only once the app server is streaming.
+	// Under -race the helper's MCP probe alone may take over a second.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	req := llm.Request{SessionID: sid, Messages: []llm.Message{{Role: llm.RoleUser, Text: "hi"}}}
-	start := time.Now()
+	var started time.Time
 	err := serveCodexSession(ctx, store.KindCodexCLI, "fake-codex", base, req,
-		func(context.Context, llm.ToolCall) gate.Result { return gate.Result{} }, func(llm.Event) {})
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v", err)
+		func(context.Context, llm.ToolCall) gate.Result { return gate.Result{} }, func(e llm.Event) {
+			if e.Kind == llm.EventText && e.Text == "started" {
+				started = time.Now()
+				cancel()
+			}
+		})
+	if started.IsZero() || !errors.Is(err, context.Canceled) {
+		t.Fatalf("stream did not cancel: %v", err)
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Fatalf("cancellation took %v", elapsed)
 	}
 	if s := codexLookup(key); s != nil {
@@ -342,5 +356,36 @@ func TestCodexSessionRemovesAttachmentsAndRejectsEditedImages(t *testing.T) {
 	msgs[0].Images[0].Data = append(slices.Clone(testPNG), 0)
 	if _, ok := codexContinuable(s.lastReq, msgs); ok {
 		t.Fatal("stale attachment reused")
+	}
+}
+
+func TestCodexSessionCancellationDuringProbe(t *testing.T) {
+	logPath := t.TempDir() + "/started"
+	cmd := codexHelperCommand(t, "probe-hang", logPath)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := newCodexSession(ctx, store.KindCodexCLI, cmd, llm.Request{}, codexSetup{}, "")
+		done <- err
+	}()
+	limit := time.After(20 * time.Second)
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+			if _, err := os.Stat(logPath); err == nil {
+				cancel()
+				tick.Stop()
+			}
+		case err := <-done:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled probe returned %v", err)
+			}
+			return
+		case <-limit:
+			t.Fatal("probe did not stop")
+		}
 	}
 }

@@ -456,8 +456,14 @@ func codexMCPOverrides(foreign []string, url, server string, names []string) []s
 }
 
 func newCodexSession(parent context.Context, kind string, base command, req llm.Request, setup codexSetup, key string) (*codexSession, error) {
+	if err := parent.Err(); err != nil {
+		return nil, err
+	}
 	if base.version == "" {
 		if err := probe(parent, kind, &base); err != nil {
+			if parent.Err() != nil {
+				return nil, parent.Err()
+			}
 			return nil, err
 		}
 	}
@@ -478,6 +484,9 @@ func newCodexSession(parent context.Context, kind string, base command, req llm.
 		return nil, err
 	}
 	foreign, err := foreignMCP(parent, kind, base, dir)
+	if parent.Err() != nil {
+		return fail(parent.Err())
+	}
 	if err != nil {
 		return fail(err)
 	}
