@@ -11,7 +11,6 @@ import (
 	"pshell/internal/ai/llm"
 	"pshell/internal/ai/store"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -520,13 +519,8 @@ func buildCommand(kind string, c command, req llm.Request, dir, url, token strin
 	case store.KindCodexCLI:
 		// Root tables merge with user layers. Explicitly disable each inherited
 		// server rather than assuming mcp_servers={} replaces the lower table.
-		entries := make([]string, 0, len(foreign)+1)
-		for _, n := range foreign {
-			entries = append(entries, strconv.Quote(n)+"={enabled=false}")
-		}
-		entries = append(entries, strconv.Quote(server)+"={url="+strconv.Quote(url)+`,bearer_token_env_var="PSHELL_CLI_TOKEN",required=true,default_tools_approval_mode="approve",enabled_tools=`+jsonString(names)+",tool_timeout_sec=900}")
 		c.args = append(c.args, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only")
-		c.args = withOverrides(c.args, append(append([]string{}, codexControls...), "mcp_servers={"+strings.Join(entries, ",")+"}"))
+		c.args = withOverrides(c.args, codexMCPOverrides(foreign, url, server, names))
 		// --image takes any number of values, so each is joined to its flag and
 		// cannot swallow the prompt placeholder that ends the arguments.
 		for _, file := range images {

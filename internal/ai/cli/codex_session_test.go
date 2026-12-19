@@ -316,3 +316,31 @@ func TestCodexSessionEvictionIsProfileScoped(t *testing.T) {
 		t.Fatal("worker still open")
 	}
 }
+
+func TestCodexSessionRemovesAttachmentsAndRejectsEditedImages(t *testing.T) {
+	req := imageConversation()
+	req.Messages = req.Messages[:1]
+	req.SessionID = t.Name()
+	key := "fixture\x00" + req.SessionID
+	defer CloseCodexSessions("fixture")
+	cmd := codexHelperCommand(t, "stream", t.TempDir()+"/log")
+	if err := serveCodexSession(t.Context(), store.KindCodexCLI, "fixture", cmd, req, nil, func(llm.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	s := codexLookup(key)
+	if s == nil {
+		t.Fatal("missing session")
+	}
+	contents, err := os.ReadDir(s.dir)
+	if err != nil || len(contents) != 0 {
+		t.Fatalf("turn left files: %v %v", contents, err)
+	}
+	msgs := imageConversation().Messages
+	if _, ok := codexContinuable(s.lastReq, msgs); !ok {
+		t.Fatal("same image rejected")
+	}
+	msgs[0].Images[0].Data = append(slices.Clone(testPNG), 0)
+	if _, ok := codexContinuable(s.lastReq, msgs); ok {
+		t.Fatal("stale attachment reused")
+	}
+}
