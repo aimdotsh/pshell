@@ -633,6 +633,11 @@ func (state *State) hostFromCatalogEntry(entry savedHost) (Host, bool) {
 	if !host.applyTransport(entry.savedTransport) {
 		return Host{}, false
 	}
+	// A proxy command from an imported catalog would run locally on this
+	// computer; keep it unconfirmed until the user reviews and saves it here.
+	if host.Proxy != nil && host.Proxy.kind == sshconn.ProxyCommand {
+		host.Proxy.unconfirmed = true
+	}
 	if entry.Label == "" || !validEndpoint(host.Protocol, entry.Address) || !validCatalogID(entry.ID) {
 		return Host{}, false
 	}
