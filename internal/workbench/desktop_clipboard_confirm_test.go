@@ -1977,6 +1977,11 @@ func TestRevokedPasteWithSuppliesInFlight(t *testing.T) {
 		{"sharing off", func(state *State, session *Session) {
 			state.setDesktopQuality(session, func(host *Host) { host.Clipboard = false })
 		}, false},
+		{"window deactivation", func(state *State, session *Session) {
+			cfg := state.WindowConfig(app.Config{})
+			cfg.OnDeactivate()
+			cfg.OnActivate()
+		}, true},
 		{"session switch", func(state *State, session *Session) {
 			state.setActiveSession(999)
 		}, true},

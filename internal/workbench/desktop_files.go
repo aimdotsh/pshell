@@ -615,7 +615,9 @@ func (state *State) finishFileOffers(view *desktopView) {
 			// supply newer than the bound one that was queued or started
 			// overwrites the remote clipboard, so the chord is refused rather
 			// than pressed.
-			if !overridden && result.request.seq >= files.latestSeq && result.err == nil && view.clipboard && view.clipboardVersion == share {
+			active, ok := state.sessionByIDPointer(state.activeSessionID)
+			if !overridden && result.request.seq >= files.latestSeq && result.err == nil && view.clipboard &&
+				view.clipboardVersion == share && ok && active.desk == view && !state.appAccessBlocked() && state.desktopHoldsTheKeyboard() {
 				view.pasteChord()
 			}
 		}

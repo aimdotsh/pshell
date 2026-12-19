@@ -565,6 +565,13 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 	}
 	deactivate := config.OnDeactivate
 	config.OnDeactivate = func() gfx.EventResult {
+		// A file offer may finish after focus moves to another application.
+		// Never replay its paste chord, even if focus has since returned.
+		for i := range state.sessions {
+			if view := state.sessions[i].desk; view != nil {
+				view.files.revokePaste()
+			}
+		}
 		state.discardBlurredStartupText(gfx.ID{})
 		if deactivate != nil {
 			return deactivate()
