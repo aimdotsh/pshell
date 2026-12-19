@@ -20,6 +20,7 @@ import (
 // other, so each must be named here or in the record tables.
 func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 	ownDevice := map[string]bool{
+		"interface_zoom": true, "terminal_command_blocks": true,
 		"notes_view": true, "note_sidebars": true, "recent_connect_sort": true, "recent_connections": true,
 		"monitor_panels": true, "monitor_active": true,
 		"language": true, "theme": true, "corners": true, "terminal_transparency": true, "icon_color": true, "network_proxy": true, "terminal_font_size": true, "text_scale": true, "interface_text_size": true, "interface_font": true, "interface_font_main_weight": true, "interface_font_bold_weight": true, "terminal_font_face": true, "terminal_font_family": true, "terminal_font_main_weight": true, "terminal_font_bold_weight": true, "terminal_font_fallbacks": true,
@@ -671,5 +672,33 @@ func BenchmarkSaveOneDeviceValue(b *testing.B) {
 	for index := 0; b.Loop(); index++ {
 		state.ai.panelWidth = 300 + float32(index%2)
 		state.save()
+	}
+}
+
+func TestZoomAndCommandBlocksStayOnThisDevice(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "state.db")
+	saved := richState()
+	saved.InterfaceZoom = 120
+	saved.TerminalCommandBlocks = true
+	if err := saveState(db, saved); err != nil {
+		t.Fatal(err)
+	}
+	got, report, err := loadState(db)
+	if err != nil || report.outcome != loadOK || got.InterfaceZoom != 120 || !got.TerminalCommandBlocks {
+		t.Fatalf("local settings after restart: zoom=%d blocks=%v outcome=%v err=%v", got.InterfaceZoom, got.TerminalCommandBlocks, report.outcome, err)
+	}
+	store, err := configstore.Open(db, configFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	records, err := store.Records()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range records {
+		if r.Kind == kindSetting && (r.ID == "interface_zoom" || r.ID == "terminal_command_blocks") {
+			t.Fatalf("unexpected shared setting %s", r.ID)
+		}
 	}
 }
