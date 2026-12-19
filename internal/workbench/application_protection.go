@@ -254,6 +254,7 @@ func (s *State) sealProfile() {
 		w.syncMenuBar()
 		w.invalidateWindow()
 	}
+	s.closeCodexSessions()
 }
 
 func (s *State) resumeApplication(windows []*State) {

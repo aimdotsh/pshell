@@ -234,6 +234,9 @@ func (state *State) closeAI() {
 		state.ai.run.cancel()
 		state.ai.run.backend.releaseDesktops()
 	}
+	if len(state.profileWindows()) == 0 {
+		state.closeCodexSessions()
+	}
 	state.cancelAIHistoryRead()
 	state.aiStopCLILogin()
 	for _, check := range state.ai.authChecks {

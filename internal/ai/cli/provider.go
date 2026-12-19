@@ -159,6 +159,9 @@ func (p *provider) RunSession(parent context.Context, req llm.Request, call func
 	if err != nil {
 		return err
 	}
+	if p.Kind == store.KindCodexCLI && req.SessionID != "" && p.CodexHome != "" {
+		return serveCodexSession(ctx, p.Kind, p.CodexHome+"\x00"+p.Path, c, req, call, emit)
+	}
 	if err = probe(ctx, p.Kind, &c); err != nil {
 		return err
 	}

@@ -114,6 +114,10 @@ func (s *State) aiCheckCLIAuth(p store.Provider) {
 		})
 	}()
 }
+func (s *State) closeCodexSessions() {
+	cli.CloseCodexSessions(s.aiCLIProfile(store.Provider{Kind: store.KindCodexCLI}).CodexHome)
+}
+
 func (s *State) aiStartCLILogin(id string, device bool) {
 	if s.ai.login != nil {
 		return
@@ -121,6 +125,9 @@ func (s *State) aiStartCLILogin(id string, device bool) {
 	p, ok := s.aiProviderByID(id)
 	if !ok || !store.IsCLIKind(p.Kind) {
 		return
+	}
+	if p.Kind == store.KindCodexCLI {
+		s.closeCodexSessions()
 	}
 	s.aiCloseDialog()
 	ctx, cancel := context.WithCancel(context.Background())
