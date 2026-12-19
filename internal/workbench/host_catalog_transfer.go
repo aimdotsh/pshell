@@ -99,7 +99,7 @@ func (state *State) runExportEncryptedHostCatalog(form *formDialog) string {
 	if err != nil {
 		return state.backupErrorText(err)
 	}
-	state.writeExportedHostCatalog(sealed, len(document.Hosts), encryptedHostCatalogName)
+	state.writeExportedHostCatalog(sealed, len(document.Hosts), state.hostCatalogExportFile(encryptedHostCatalogName))
 	return ""
 }
 
@@ -119,27 +119,48 @@ func (state *State) exportPlainHostCatalog() {
 		return
 	}
 	data = append(data, '\n')
-	state.writeExportedHostCatalog(data, len(document.Hosts), plainHostCatalogName)
+	state.writeExportedHostCatalog(data, len(document.Hosts), state.hostCatalogExportFile(plainHostCatalogName))
+}
+
+// hostExportFile is how an exported host file is saved: the picker's title, the
+// name it offers, and the extension and filter it accepts.
+type hostExportFile struct {
+	title         string
+	suggestedName string
+	extension     string
+	filterName    string
+	filterPattern string
+}
+
+// hostCatalogExportFile is the JSON catalog's way of saving, under name.
+func (state *State) hostCatalogExportFile(name string) hostExportFile {
+	return hostExportFile{
+		title:         state.messages.ExportHosts,
+		suggestedName: name,
+		extension:     "json",
+		filterName:    "pshell host catalog",
+		filterPattern: "*.json",
+	}
 }
 
 // writeExportedHostCatalog asks where to save an export and writes it there
-// privately; suggestedName is the file name offered.
-func (state *State) writeExportedHostCatalog(data []byte, count int, suggestedName string) {
+// privately.
+func (state *State) writeExportedHostCatalog(data []byte, count int, file hostExportFile) {
 	path, err := state.options.SaveFile(app.SaveFileOptions{
-		Title:            state.messages.ExportHosts,
-		SuggestedName:    suggestedName,
-		DefaultExtension: "json",
-		Filters:          []app.FileFilter{{Name: "pshell host catalog", Pattern: "*.json"}},
+		Title:            file.title,
+		SuggestedName:    file.suggestedName,
+		DefaultExtension: file.extension,
+		Filters:          []app.FileFilter{{Name: file.filterName, Pattern: file.filterPattern}},
 	})
 	if errors.Is(err, app.ErrCanceled) || err == nil && path == "" {
 		return
 	}
 	if err != nil {
-		state.showActionFailure(state.messages.ExportHosts, err, state.messages.ActionFeedback.FilePickerFailed)
+		state.showActionFailure(file.title, err, state.messages.ActionFeedback.FilePickerFailed)
 		return
 	}
 	if err := writePrivateAtomic(path, data); err != nil {
-		state.showFileSaveFailure(state.messages.ExportHosts, err)
+		state.showFileSaveFailure(file.title, err)
 		return
 	}
 	state.status = fmt.Sprintf(state.messages.HostCatalogExportedFmt, count, path)
@@ -648,6 +669,10 @@ func (state *State) hostFromCatalogEntry(entry savedHost) (Host, bool) {
 		return Host{}, false
 	}
 	host.CatalogID, host.Label, host.Group, host.Icon = entry.ID, entry.Label, strings.TrimSpace(entry.Group), icon
+	host.Notes = strings.ReplaceAll(strings.ReplaceAll(entry.Notes, "\r\n", "\n"), "\r", "\n")
+	if len(host.Notes) > 64<<10 || strings.ContainsFunc(host.Notes, func(r rune) bool { return unicode.IsControl(r) && r != '\t' && r != '\n' }) {
+		return Host{}, false
+	}
 	host.Color = color
 	host.Address, host.User, host.Port, host.System = entry.Address, entry.User, entry.Port, sshconn.ParseRemoteSystem(entry.System)
 	if !validWSLEndpoint(host) {

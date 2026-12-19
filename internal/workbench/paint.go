@@ -2018,6 +2018,7 @@ func (state *State) declareImportMenu(c ui.C, anchor ui.Box) {
 			{hitImportSessions, m.Tools.ImportSessions},
 			{hitImportHostCatalog, m.ImportCatalog},
 			{hitImportHomeSSHConfig, m.SSHConfigDefaultImport},
+			{hitImportHostCatalogExcel, m.ImportCatalogExcel},
 			{hitImportSSHConfig, m.SSHConfigImport},
 		} {
 			if menu.Item(source.label).Clicked() {
@@ -2029,6 +2030,11 @@ func (state *State) declareImportMenu(c ui.C, anchor ui.Box) {
 		menu.Separator()
 		if menu.Item(m.ExportHosts).Disabled(len(state.hosts) == 0).Clicked() {
 			c.After(func() { state.click(hitExportHosts, true) })
+		}
+		// The sheet is also the template for adding hosts in bulk, so it stays
+		// available with no host saved yet.
+		if menu.Item(m.ExportHostsExcel).Clicked() {
+			c.After(func() { state.click(hitExportHostsExcel, true) })
 		}
 	})
 }
