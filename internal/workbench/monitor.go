@@ -62,6 +62,7 @@ func (state *State) syncMonitorTarget() {
 
 type monitorDiskText struct {
 	path, capacity, percent string
+	read, write             string
 	value                   float64
 	virtual                 bool
 }
@@ -531,7 +532,11 @@ func (state *State) formatMonitor(v *remoteStatsView) {
 	p.intervalText = fmt.Sprintf(m.IntervalFmt, p.interval)
 	p.disks = p.disks[:0]
 	for _, d := range p.data.Disks {
-		p.disks = append(p.disks, monitorDiskText{path: d.Path, capacity: monitorCapacity(d.Used, d.Total), percent: fmt.Sprintf("%.0f%%", d.Percent), value: d.Percent, virtual: d.Virtual})
+		read, write := "—", "—"
+		if d.HasIO {
+			read, write = monitorBytes(d.ReadBytesPerSecond)+"/s", monitorBytes(d.WriteBytesPerSecond)+"/s"
+		}
+		p.disks = append(p.disks, monitorDiskText{path: d.Path, capacity: monitorCapacity(d.Used, d.Total), percent: fmt.Sprintf("%.0f%%", d.Percent), read: read, write: write, value: d.Percent, virtual: d.Virtual})
 	}
 	diskIdentity := ""
 	p.diskAvailable = false

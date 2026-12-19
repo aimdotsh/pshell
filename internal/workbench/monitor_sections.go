@@ -16,6 +16,10 @@ const monitorControlsHeight = float32(44)
 const monitorTileHeight = float32(128)
 const monitorLowerTileHeight = float32(128)
 const monitorGap = float32(10)
+
+// monitorDiskRowHeight is one mounted volume: its path and capacity, then its
+// read/write throughput, then its usage bar.
+const monitorDiskRowHeight = float32(56)
 const monitorHostSummaryHeight = float32(112)
 const monitorHardwareHeaderHeight = float32(32)
 const monitorHardwareFactHeight = float32(22)
@@ -125,7 +129,7 @@ func monitorDisksHeight(p *monitorView) float32 {
 	if p.disksCollapsed {
 		return 32
 	}
-	h := float32(32 + 8 + max(1, monitorDiskCount(p))*43 + 4)
+	h := float32(32+8+4) + float32(max(1, monitorDiskCount(p)))*monitorDiskRowHeight
 	if p.page != 1 && (p.disksOpen || monitorDiskCount(p) < len(p.disks)) {
 		h += 26
 	}
@@ -413,9 +417,12 @@ func (s *State) paintMonitorDisks(c *gfx.Canvas, p *monitorView, b, viewport gfx
 		if p.page != 1 && !p.disksOpen && (d.virtual || shown >= 3) {
 			continue
 		}
-		if monitorRowVisible(viewport, y, 36) {
-			monitorLabel(c, d.path, gfx.Rect{X: x, Y: y, Width: w * .36, Height: 18}, 11, colors.text, gfx.WeightMedium)
-			monitorRight(c, d.capacity, gfx.Rect{X: x + w*.36, Y: y, Width: w * .64, Height: 18}, 10, colors.muted, gfx.WeightRegular)
+		if monitorRowVisible(viewport, y, monitorDiskRowHeight-8) {
+			monitorLabel(c, d.path, gfx.Rect{X: x, Y: y, Width: w * .48, Height: 18}, 11, colors.text, gfx.WeightMedium)
+			monitorRight(c, d.capacity, gfx.Rect{X: x + w*.48, Y: y, Width: w * .52, Height: 18}, 10, colors.muted, gfx.WeightRegular)
+			if !d.virtual {
+				monitorLabel(c, m.Read+" "+d.read+"   "+m.Write+" "+d.write, gfx.Rect{X: x, Y: y + 17, Width: w, Height: 16}, 10, colors.muted, gfx.WeightRegular)
+			}
 			tint := colors.cpu
 			if d.value >= 70 {
 				tint = colors.disk
@@ -423,10 +430,10 @@ func (s *State) paintMonitorDisks(c *gfx.Canvas, p *monitorView, b, viewport gfx
 			if d.value >= 95 {
 				tint = s.pal.danger
 			}
-			dashboardBar(c, gfx.Rect{X: x, Y: y + 24, Width: w - 30, Height: 5}, d.value, tint, colors.track)
-			monitorRight(c, d.percent, gfx.Rect{X: x + w - 28, Y: y + 17, Width: 28, Height: 18}, 10, colors.muted, gfx.WeightMedium)
+			dashboardBar(c, gfx.Rect{X: x, Y: y + 40, Width: w - 30, Height: 5}, d.value, tint, colors.track)
+			monitorRight(c, d.percent, gfx.Rect{X: x + w - 28, Y: y + 33, Width: 28, Height: 18}, 10, colors.muted, gfx.WeightMedium)
 		}
-		y += 43
+		y += monitorDiskRowHeight
 		shown++
 	}
 	if p.page != 1 && (p.disksOpen || shown < len(p.disks)) {

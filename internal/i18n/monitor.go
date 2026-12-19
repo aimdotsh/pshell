@@ -22,6 +22,7 @@ type MonitorMessages struct {
 	Collapse                                                                          string
 	Logins, LoginsHint, NoLogins, LoginsUnavailable, LoginsTruncated, CurrentSSHLogin string
 	AddressCopied, AddressCopyFailed, AddressCopy                                     string
+	Read, Write                                                                       string
 }
 
 var chineseMonitor = MonitorMessages{
@@ -46,6 +47,7 @@ var chineseMonitor = MonitorMessages{
 	Collapse:      "收起",
 	AddressCopied: "地址已复制", AddressCopyFailed: "复制地址失败", AddressCopy: "复制地址",
 	Logins: "当前登录用户", LoginsHint: "当前通过终端或远程连接登录到主机的用户", NoLogins: "当前没有终端登录会话", LoginsUnavailable: "无法读取登录会话", LoginsTruncated: "仅显示前 32 条会话", CurrentSSHLogin: "当前 SSH 连接",
+	Read: "读取", Write: "写入",
 }
 
 var englishMonitor = MonitorMessages{
@@ -70,4 +72,5 @@ var englishMonitor = MonitorMessages{
 	Collapse:      "Collapse",
 	AddressCopied: "Address copied", AddressCopyFailed: "Could not copy address", AddressCopy: "Copy address",
 	Logins: "Active login sessions", LoginsHint: "Users currently signed in through a terminal or remote connection", NoLogins: "No active terminal login sessions", LoginsUnavailable: "Login sessions unavailable", LoginsTruncated: "Showing the first 32 sessions", CurrentSSHLogin: "Current SSH connection",
+	Read: "Read", Write: "Write",
 }
