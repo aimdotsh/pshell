@@ -55,6 +55,7 @@ type AutofillMessages struct {
 	ConfirmSendsFmt string
 	ConfirmLine     string
 	ConfirmAllow    string
+	WaitTOTP        string
 	StatusFiredFmt  string
 	StatusNoSecret  string
 	StatusLockedFmt string

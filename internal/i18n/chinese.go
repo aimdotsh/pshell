@@ -3129,6 +3129,7 @@ var chineseAutofill = AutofillMessages{
 	ConfirmSendsFmt: "将发送%s。每个会话只询问一次。",
 	ConfirmLine:     "提示",
 	ConfirmAllow:    "发送",
+	WaitTOTP:        "正在等候下一轮动态验证码，手动输入可取消。",
 	StatusFiredFmt:  "自动填充规则 %q 已回答提示。",
 	StatusNoSecret:  "自动填充规则 %q 已匹配,但这台主机没有可发送的已保存内容。",
 	StatusLockedFmt: "自动填充规则 %q 已匹配,但保险库已锁定。",

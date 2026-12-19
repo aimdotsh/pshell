@@ -3128,6 +3128,7 @@ var traditionalAutofill = AutofillMessages{
 	ConfirmSendsFmt: "將傳送%s。每個工作階段只詢問一次。",
 	ConfirmLine:     "提示",
 	ConfirmAllow:    "傳送",
+	WaitTOTP:        "正在等候下一輪動態驗證碼，手動輸入可取消。",
 	StatusFiredFmt:  "自動填入規則 %q 已回答提示。",
 	StatusNoSecret:  "自動填入規則 %q 已符合，但這台主機沒有可傳送的已儲存內容。",
 	StatusLockedFmt: "自動填入規則 %q 已符合，但保險庫已鎖定。",

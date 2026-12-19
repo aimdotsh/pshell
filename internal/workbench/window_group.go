@@ -19,6 +19,7 @@ import (
 
 // Group is the windows of a process.
 type Group struct {
+	totp             totpWindows
 	protection       *applicationProtection
 	mu               sync.Mutex
 	members          []*State

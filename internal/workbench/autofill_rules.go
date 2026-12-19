@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"pshell/internal/autofill"
-	"pshell/internal/otp"
+
 	"pshell/internal/vault"
 
 	"github.com/vivaui/viva/components"
@@ -63,6 +63,7 @@ var (
 // autofillUI is the state of the rules, of the dialog that edits one, and of the
 // question before one first sends.
 type autofillUI struct {
+	totp  totpWindows
 	rules []*autofill.Rule
 	// armed is whether any rule is on, so a terminal with none watches nothing.
 	armed bool
@@ -255,7 +256,10 @@ func (state *State) sendAutofill(session *Session, rule *autofill.Rule) {
 		if session.endpoint.Host == "" {
 			result = vaultMissing
 		} else {
-			value, result = state.takeOTP(session)
+			result = state.sendOTPAnswer(session, rule, nil)
+			if result == vaultFound {
+				return
+			}
 		}
 	case autofill.SendText:
 		value, result = state.vaultSecret(autofillSecretName(rule))
@@ -269,13 +273,19 @@ func (state *State) sendAutofill(session *Session, rule *autofill.Rule) {
 		state.status = fmt.Sprintf(m.StatusNoSecret, rule.Name)
 		return
 	}
+	state.writeAutofill(session, rule, value)
+}
+func (state *State) writeAutofill(session *Session, rule *autofill.Rule, value string) bool {
+	m := state.messages.Autofill
 	payload := []byte(value)
 	if rule.Enter {
 		payload = append(payload, '\r')
 	}
 	if session.term.sendSecret(payload) {
 		state.status = fmt.Sprintf(m.StatusFiredFmt, rule.Name)
+		return true
 	}
+	return false
 }
 
 type vaultResult uint8
@@ -301,27 +311,6 @@ func (state *State) vaultSecret(name string) (string, vaultResult) {
 		return "", vaultMissing
 	}
 	return value, vaultFound
-}
-
-// takeOTP is the current code of an account's secret. A counter-based secret
-// moves on with every code used, or the next one would repeat.
-func (state *State) takeOTP(session *Session) (string, vaultResult) {
-	name := state.otpSecretName(session)
-	value, result := state.vaultSecret(name)
-	if result != vaultFound {
-		return "", result
-	}
-	secret, err := otp.Parse(value)
-	if err != nil {
-		return "", vaultMissing
-	}
-	code := secret.Code(state.options.WallNow())
-	if secret.Kind == otp.HOTP {
-		if err := state.secrets.vault.Set(name, secret.Next().String()); err != nil {
-			state.status = fmt.Sprintf(state.messages.VaultSaveFailedFmt, state.vaultErrorText(err))
-		}
-	}
-	return code, vaultFound
 }
 
 // ---------------------------------------------------------------------------

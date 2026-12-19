@@ -249,6 +249,7 @@ type terminal struct {
 	keyedSincePrompt bool
 	// autofill is what the autofill rules need to know of this terminal.
 	autofill autofill.Watcher
+	totpWait *totpWait
 	// passwordHint is the recognised account password prompt: set
 	// while that line is still under the cursor and nothing was sent since.
 	passwordHint string
@@ -899,6 +900,7 @@ func (t *terminal) sendLogicalInput(p, logical []byte, drain, typing, unknown bo
 		t.selection.clear()
 		t.screen.ScrollToBottom()
 	}
+	t.cancelTOTPWait()
 	if unknown {
 		t.autofill.UnknownInput()
 	} else if len(logical) > 0 {
@@ -1425,6 +1427,13 @@ func (state *State) pumpFor(session *Session, budget time.Duration) {
 		state.applyOutput(session, chunk, wasExec)
 		if !sliced || time.Since(started) >= budget {
 			break
+		}
+	}
+	if t.totpWait != nil {
+		if hidden || finished {
+			t.cancelTOTPWait()
+		} else if consumed == len(data) {
+			state.advanceTOTPWait(session)
 		}
 	}
 	if !hidden && (state.autofillRules.armed || state.passwordAssistOn()) {

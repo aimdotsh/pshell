@@ -3129,6 +3129,7 @@ var englishAutofill = AutofillMessages{
 	ConfirmSendsFmt: "It will send the %s. This is asked once per session.",
 	ConfirmLine:     "Prompt",
 	ConfirmAllow:    "Send",
+	WaitTOTP:        "Waiting for a fresh code. Type to cancel.",
 	StatusFiredFmt:  "Autofill rule %q answered a prompt.",
 	StatusNoSecret:  "Autofill rule %q matched, but nothing is saved to send for this host.",
 	StatusLockedFmt: "Autofill rule %q matched, but the vault is locked.",
