@@ -159,6 +159,7 @@ type desktopView struct {
 	// pixelScale is the device pixels per logical pixel as last painted, and area
 	// where the picture was shown, in the page's coordinates.
 	pixelScale float32
+	windowZoom float32 // window points per layout unit for the native cursor
 	area       gfx.Rect
 	// asked is the size and scale the server was last given, or had when the
 	// picture first came; pending is a different one the pane has taken, waiting
@@ -409,6 +410,14 @@ func (view *desktopView) cursorImageAt(at gfx.Point) *gfx.CursorImage {
 	if pixelScale <= 0 {
 		pixelScale = 1
 	}
+	// Viva asks for the cursor in window points. Sampling the framebuffer
+	// uses layout units, while the system cursor uses the physical display DPI.
+	zoom := view.windowZoom
+	if zoom <= 0 {
+		zoom = 1
+	}
+	at.X /= zoom
+	at.Y /= zoom
 	origin, scale := view.place(view.area)
 	if scale <= 0 {
 		scale = 1
@@ -442,10 +451,10 @@ func (view *desktopView) cursorImageAt(at gfx.Point) *gfx.CursorImage {
 			pixels[at4], pixels[at4+1], pixels[at4+2], pixels[at4+3] = 255-blue, 255-green, 255-red, 255
 		}
 	}
-	if view.cursorInverted != nil && bytes.Equal(pixels, view.cursorInverted.Pixels()) {
+	if view.cursorInverted != nil && view.cursorInverted.Scale() == pixelScale/zoom && bytes.Equal(pixels, view.cursorInverted.Pixels()) {
 		return view.cursorInverted
 	}
-	image, err := gfx.NewCursorImage(shape.Width, shape.Height, hotX, hotY, pixelScale, pixels)
+	image, err := gfx.NewCursorImage(shape.Width, shape.Height, hotX, hotY, pixelScale/zoom, pixels)
 	if err != nil {
 		return nil
 	}
@@ -2067,7 +2076,8 @@ func (state *State) paintDesktopPicture(d *ui.DrawContext, session *Session) {
 	canvas.Unclip()
 
 	name := fmt.Sprintf(m.Desktop.AccessibleFmt, session.Address)
-	cursor, cursorImage := view.pointerCursor(view.pixelScale)
+	view.windowZoom = state.zoomFactor()
+	cursor, cursorImage := view.pointerCursor(view.pixelScale / view.windowZoom)
 	var cursorAt gfx.CursorImageFunc
 	if view.inverted {
 		// The remote's shape takes its colour from the picture under it, so the

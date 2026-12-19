@@ -154,7 +154,11 @@ func (state *State) declareSettingsWorkspace(c ui.C) {
 	}
 
 	view.controls, view.actions, view.colors = view.controls[:0], view.actions[:0], view.colors[:0]
-	page := settingsPage{state: state, c: c, width: min(settingsColumnMax, max(areaWidth-64, 0)), rowHeight: settingsRowHeight}
+	margin := float32(32)
+	if areaWidth < 450 {
+		margin = 12
+	}
+	page := settingsPage{state: state, c: c, width: min(settingsColumnMax, max(areaWidth-2*margin, 0)), rowHeight: settingsRowHeight}
 	// The wheel in settings.go owns the targets; each area starts at the value
 	// the page shows on the way to one, and the paint clamps the target
 	// afterwards.
@@ -170,7 +174,7 @@ func (state *State) declareSettingsWorkspace(c ui.C) {
 				ScrollbarIDs(hitSettingsPageBar, gfx.ID{}).ScrollbarLabels(title, "").
 				HitWith(hitSettingsViewport, title, gfx.HitOptions{Role: gfx.RoleGroup, SkipTab: true})
 			page.scroll.Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(settingsColumnMax).MarginSides(settingsPageTop, 32, settingsPageBottom, 32).Children(func() {
+				ui.Column(c).FillWidth().MaxWidth(settingsColumnMax).MarginSides(settingsPageTop, margin, settingsPageBottom, margin).Children(func() {
 					page.header(title, searching)
 					if searching {
 						state.paintSettingsResults(&page)
@@ -382,6 +386,10 @@ func (state *State) paintAppearanceSettings(page *settingsPage) {
 	messages := state.messages
 	page.groups(func() {
 		page.group("", func() {
+			page.actionRow(messages.SettingsZoom, messages.SettingsZoomDescription, false,
+				components.ButtonAction{ID: hitSettingsZoomDown, Label: "−", Variant: components.ButtonOutline},
+				components.ButtonAction{ID: hitSettingsZoomReset, Label: strconv.Itoa(normalizeZoom(state.interfaceZoom)) + "%", Variant: components.ButtonGhost},
+				components.ButtonAction{ID: hitSettingsZoomUp, Label: "+", Variant: components.ButtonOutline})
 			settingsChoiceRow(page, messages.SettingsAppearance, "", &state.appearanceMode, settingsAppearanceChoices[:], state.settingsAppearanceLabel,
 				func() { state.chooseAppearanceMode(state.appearanceMode); state.save() }, nil)
 			if state.terminalTransparent() {
@@ -639,28 +647,53 @@ func (page *settingsPage) lineWrapFor(labelFor gfx.ID, label, description string
 	return page.lineForLines(labelFor, label, description, controlWidth, 0, inside)
 }
 
+// At high zoom the window can be narrower than two columns of controls.
+// Stack the label above its control so the full setting remains reachable.
+func (page *settingsPage) stacked() bool { return page.width < 380 }
+
+func (page *settingsPage) maxControlWidth() float32 {
+	if page.stacked() {
+		return max(page.width-24, 0)
+	}
+	return max(page.width-60, 0)
+}
+
 // lineForLines is lineFor with a limit on the description's lines: a positive
 // count ends a longer text with an ellipsis in a row of the card's normal
 // height, and zero takes as many lines as the words need, growing the row.
 func (page *settingsPage) lineForLines(labelFor gfx.ID, label, description string, controlWidth float32, descLines int, inside func()) ui.Box {
 	c, pal := page.c, page.state.pal
-	controlWidth = min(controlWidth, max(page.width-60, 0))
+	controlWidth = min(controlWidth, page.maxControlWidth())
 	var control ui.Box
 	var row ui.Box
-	if descLines == 0 {
+	if page.stacked() {
+		page.separator()
+		row = ui.Column(c).PadX(12).PadY(10).Gap(6)
+	} else if descLines == 0 {
 		row = page.growRow()
 	} else {
 		row = page.rowOf(page.rowHeight)
 	}
 	page.matchAnchor(label, row, 0)
-	row.PadX(18).Gap(24).Children(func() {
-		words := ui.Column(c).Grow(1).Children(func() {
+	if !page.stacked() {
+		row.PadX(18).Gap(24)
+	}
+	row.Children(func() {
+		words := ui.Column(c)
+		if page.stacked() {
+			words.FillWidth()
+		} else {
+			words.Grow(1)
+		}
+		words.Children(func() {
 			ui.Text(c, label).FontSize(metrics.FontSizeM).Weight(gfx.WeightMedium).Color(pal.text).LineHeight(21)
 			ui.Paragraph(c, description, descLines).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(15).MarginSides(1, 0, 0, 0)
 		})
 		page.labels(labelFor, words, label, false)
 		control = ui.Row(c).Height(34).Shrink(0).Justify(ui.End).Items(ui.Center)
-		if controlWidth > 0 {
+		if page.stacked() {
+			control.FillWidth()
+		} else if controlWidth > 0 {
 			control.Width(controlWidth)
 		} else {
 			control.MaxWidth(page.width * 0.6) // the buttons' own width, as far as the words allow
@@ -705,7 +738,7 @@ func settingsChoiceRow[T comparable](page *settingsPage, label, description stri
 	// own labels need less, and fills it: the options are equal shares of the
 	// control, so a narrow control squeezes the widest label out of its share.
 	controlWidth := max(min(float32(300), max(float32(190), page.width*0.40)), need)
-	controlWidth = min(controlWidth, max(page.width-60, 0))
+	controlWidth = min(controlWidth, page.maxControlWidth())
 	page.lineWith(label, description, controlWidth, func() {
 		choice := ui.Choice(page.c, value, choices, name).Width(controlWidth)
 		if choice.Changed() {
@@ -726,7 +759,7 @@ func settingsChoiceRow[T comparable](page *settingsPage, label, description stri
 // may give the select a hint or a placeholder.
 func settingsSelectRow[T comparable](page *settingsPage, label, description string, value *T, choices []T, name func(T) string, dress func(ui.Box) ui.Box, changed func()) {
 	controlWidth := max(min(float32(300), max(float32(190), page.width*0.40)), 0)
-	controlWidth = min(controlWidth, max(page.width-60, 0))
+	controlWidth = min(controlWidth, page.maxControlWidth())
 	page.lineWith(label, description, controlWidth, func() {
 		selector := ui.Select(page.c, value, choices, name).Label(label).Width(controlWidth)
 		if dress != nil {

@@ -33,34 +33,18 @@ func normalizeTerminalFontSize(value float32) float32 {
 	return min(max(float32(math.Round(float64(value))), terminalFontSizeMin), terminalFontSizeMax)
 }
 
-// zoomTerminal changes the font size by delta points, or back to the default
-// when reset is set, and tells the user which size it is now. A keyboard step
-// saves at once; a wheel gesture defers its save and calls applyZoom instead.
-func (state *State) zoomTerminal(delta float32, reset bool) {
-	if state.applyZoom(delta, reset) {
+// Keyboard and menu steps save immediately. Wheel bursts share one deferred save.
+func (state *State) zoomInterface(steps int, reset bool) {
+	if state.applyZoom(steps, reset) {
 		state.save()
 	}
 }
 
-// applyZoom moves the terminal font size and writes the status line, reporting
-// whether the size actually changed. It saves nothing, so a primary+wheel burst
-// can coalesce its many steps into one write once the gesture settles.
-func (state *State) applyZoom(delta float32, reset bool) bool {
-	size := state.terminalFontSize + delta
-	if reset {
-		size = terminalFontSizeDefault
-	}
-	size = min(max(size, terminalFontSizeMin), terminalFontSizeMax)
-	changed := state.setTerminalFontSize(size)
-	state.status = fmt.Sprintf(state.messages.Tools.StatusFontSizeFmt, int(state.terminalFontSize))
-	return changed
-}
-
-// terminalZoomSaveDelay is how long the font size holds still after the last
+// terminalZoomSaveDelay is how long the zoom level holds still after the last
 // wheel notch before it is written to disk, so a burst of wheeling saves once.
 const terminalZoomSaveDelay = 400 * time.Millisecond
 
-// scheduleTerminalZoomSave writes the wheel's font-size change once the gesture
+// scheduleTerminalZoomSave writes the wheel's zoom change once the gesture
 // settles. Each notch re-arms one timer, so a wheel saves on its last notch rather
 // than on every notch. The size is applied in memory at once, so the screen and
 // Close()'s own save already carry it if the window quits before this fires.
@@ -727,6 +711,12 @@ func (state *State) clickSettings(id gfx.ID) bool {
 		changed = state.setVerticalTabsAutoHide(!state.verticalTabs.autoHide)
 	case hitSettingsVerticalTabsGrouping:
 		changed = state.setVerticalTabsGrouping(!state.verticalTabs.grouping)
+	case hitSettingsZoomDown:
+		changed = state.applyZoom(-1, false)
+	case hitSettingsZoomUp:
+		changed = state.applyZoom(1, false)
+	case hitSettingsZoomReset:
+		changed = state.applyZoom(0, true)
 	case hitSettingsTextSizeDown:
 		changed = state.setInterfaceTextSize(state.interfaceTextSize - interfaceTextSizeStep)
 	case hitSettingsTextSizeUp:

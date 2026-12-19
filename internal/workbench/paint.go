@@ -10,6 +10,7 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/keymap"
 	"github.com/vivaui/viva/ui"
 	"pshell/internal/sshconn"
 	"pshell/internal/workbench/icons"
@@ -162,6 +163,10 @@ func (state *State) paintsHostsPage() bool {
 
 // Paint renders the application from state using stable hit identities.
 func (state *State) Paint(canvas *gfx.Canvas, size gfx.Size) {
+	state.zoomFrame.paint(canvas, size, state.zoomFactor(), state.paintWorkbench)
+}
+
+func (state *State) paintWorkbench(canvas *gfx.Canvas, size gfx.Size) {
 	state.discardBlurredStartupText(canvas.Focused())
 	defer state.devEndPaint(canvas, size)
 	canvas.SetTree(&tree)
@@ -639,7 +644,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		}
 		return native
 	}
-	return config
+	return zoomInput(config, state.zoomFactor)
 }
 
 // scrollWindow gives the wheel to the assistant's panel first, then to the
@@ -649,6 +654,11 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 func (state *State) scrollWindow(event gfx.ScrollEvent) gfx.EventResult {
 	if state.appAccessBlocked() {
 		return gfx.EventResult{Handled: true}
+	}
+	// Terminal panes route their own wheel, including mouse-reporting programs
+	// and remote desktops. Other pages can zoom without a connected session.
+	if state.modal == modalNone && state.activeSection != sectionTerminal && event.Modifiers == keymap.Primary && event.DeltaY != 0 {
+		return state.terminalZoomScroll(nil, event)
 	}
 	if state.hostGroupMenu {
 		// The move picker and its backdrop own the wheel over the host list.
@@ -1522,15 +1532,30 @@ func (state *State) declareNavigation(c ui.C) {
 	ui.Column(c).Width(navigationWidth).Shrink(0).Children(func() {
 		// The product wordmark is painted into this slot after layout.
 		state.chrome.lockup = ui.Slot(c).Size(lockupSize, lockupSize).MarginSides(10, 0, 13, 0).Self(ui.Center)
-		for _, item := range sidebarPages {
-			if state.hiddenNav.has(item.page) {
-				continue
+		vertical := state.tabOrientation == tabsVertical && len(state.workspaceTabs) > 0
+		pages := func() {
+			for _, item := range sidebarPages {
+				if state.hiddenNav.has(item.page) {
+					continue
+				}
+				state.navigationItem(c, item.id, item.icon, state.navPageLabel(item.page), state.activeSection == item.section, 4)
 			}
-			state.navigationItem(c, item.id, item.icon, state.navPageLabel(item.page), state.activeSection == item.section, 4)
 		}
-		if state.tabOrientation == tabsVertical && len(state.workspaceTabs) > 0 {
-			state.declareVerticalTabsNav(c)
+		// Zoom can make the logical viewport shorter than the native window
+		// minimum. Keep Settings and the local shell pinned below the list.
+		compact := state.viewport.Height < MinimumWindowHeight
+		if compact {
+			list := ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Basis(0).Scrollbars()
+			if vertical {
+				list.MaxHeight(state.viewport.Height * 0.35)
+			}
+			list.Children(pages)
 		} else {
+			pages()
+		}
+		if vertical {
+			state.declareVerticalTabsNav(c)
+		} else if !compact {
 			ui.Spacer(c)
 		}
 		// A shell on this computer needs no host, so its way in is always at hand:

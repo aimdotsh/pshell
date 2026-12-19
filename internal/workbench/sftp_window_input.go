@@ -115,7 +115,8 @@ func (w *sftpWindow) trackFileDrag(event gfx.PointerEvent) {
 	}
 	if peer := w.owner.fileDropWindowAt(w.drag.screen, w); peer != nil {
 		if frame, ok := peer.frame(); ok {
-			if local, target, row, valid := peer.dropTargetAny(w.drag.screen.X-frame.X, w.drag.screen.Y-frame.Y); valid && !(w.drag.fromLocal && local) {
+			point := peer.owner.windowPoint(w.drag.screen, frame)
+			if local, target, row, valid := peer.dropTargetAny(point.X, point.Y); valid && !(w.drag.fromLocal && local) {
 				w.setDragPeerHighlight(peer, w.drag.fromLocal, local, target, row)
 				w.drag.target = sftpDragTarget{kind: sftpDragPeer, peer: peer, local: local, dir: target, row: row}
 				return

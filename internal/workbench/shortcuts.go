@@ -927,11 +927,11 @@ func (state *State) executeShortcut(action shortcutAction) gfx.EventResult {
 			state.Click(hitSFTPOpen)
 		}
 	case shortcutZoomIn:
-		state.zoomTerminal(1, false)
+		state.zoomInterface(1, false)
 	case shortcutZoomOut:
-		state.zoomTerminal(-1, false)
+		state.zoomInterface(-1, false)
 	case shortcutZoomReset:
-		state.zoomTerminal(0, true)
+		state.zoomInterface(0, true)
 	case shortcutHistory:
 		if hasSession && session.term != nil {
 			state.openHistory(session)

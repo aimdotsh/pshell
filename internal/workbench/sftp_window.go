@@ -174,7 +174,7 @@ func (w *sftpWindow) config() app.Config {
 	config.Paint = base.Paint
 	config.OnScroll = w.scrollWindow
 	config.OnActivate = w.activate
-	return config
+	return zoomChildWindow(config, func() *State { return w.owner })
 }
 
 func (w *sftpWindow) connected() bool {

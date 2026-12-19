@@ -358,7 +358,7 @@ func (state *State) showForeignDrag(from *tabDrag, screen gfx.Point) {
 	state.foreign = tabDrag{active: true, title: from.title, color: from.color, host: from.host, hasHost: from.hasHost, panes: from.panes, outside: true}
 	state.foreign.drop = state.foreignDropAt(screen, from.panes)
 	if frame, ok := state.frame(); ok {
-		state.foreign.at = gfx.Point{X: screen.X - frame.X, Y: screen.Y - frame.Y}
+		state.foreign.at = state.windowPoint(screen, frame)
 	}
 	if state.options.Invalidate != nil {
 		state.options.Invalidate()
@@ -381,7 +381,7 @@ func (state *State) foreignDropAt(screen gfx.Point, panes int) tabDrop {
 	if !ok {
 		return tabDrop{}
 	}
-	at := gfx.Point{X: screen.X - frame.X, Y: screen.Y - frame.Y}
+	at := state.windowPoint(screen, frame)
 	if drop := state.tabDropAt(at, 0, panes, nil); drop.kind != dropNone {
 		return drop
 	}

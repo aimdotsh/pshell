@@ -293,6 +293,8 @@ type Messages struct {
 	SettingsIconViolet                     string
 	SettingsIconOrange                     string
 	SettingsIconGraphite                   string
+	SettingsZoom                           string
+	SettingsZoomDescription                string
 	SettingsTextSize                       string
 	SettingsTextSizeDescription            string
 	SettingsInterfaceFont                  string

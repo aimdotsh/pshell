@@ -1,0 +1,10 @@
+{
+  "zh": {
+    "summary": "新增整体界面缩放，菜单、按钮、图标和终端同步调整。",
+    "feat": "在「设置 → 外观 → 界面缩放」选择 80% 到 150%。使用 ⌘ 或 Ctrl 搭配加减键缩放，搭配 0 恢复 100%。界面文字和终端字号仍可单独设置。"
+  },
+  "en": {
+    "summary": "Zoom menus, buttons, icons and terminals together.",
+    "feat": "Choose 80% to 150% under Settings → Appearance → Interface zoom. Use Command or Ctrl with plus or minus to zoom, or with 0 to reset. Separate interface and terminal font preferences are preserved."
+  }
+}

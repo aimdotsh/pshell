@@ -71,6 +71,7 @@ type savedState struct {
 	SSHAgentPath               string                  `json:"ssh_agent_path,omitempty"`
 	TerminalFontSize           int                     `json:"terminal_font_size,omitempty"`
 	TextScale                  string                  `json:"text_scale,omitempty"` // read only: before the size was kept in pixels
+	InterfaceZoom              int                     `json:"interface_zoom,omitempty"`
 	InterfaceTextSize          int                     `json:"interface_text_size,omitempty"`
 	InterfaceFont              string                  `json:"interface_font,omitempty"`
 	InterfaceFontMain          int                     `json:"interface_font_main_weight,omitempty"`
@@ -599,6 +600,7 @@ func (state *State) snapshot() savedState {
 		SSHAgentPath:               savedAgentPath,
 		TerminalFontSize:           int(state.terminalFontSize),
 		InterfaceTextSize:          int(state.interfaceTextSize),
+		InterfaceZoom:              normalizeZoom(state.interfaceZoom),
 		InterfaceFont:              state.uiFont.family,
 		InterfaceFontMain:          state.uiFont.main,
 		InterfaceFontBold:          state.uiFont.bold,
@@ -1696,6 +1698,7 @@ func (state *State) restoreWindowAppearance(saved savedState) {
 	state.syncNativeAppearance()
 	// The theme setAppearance builds copies the metrics by value, so the saved
 	// text size must be in effect before it runs.
+	state.setInterfaceZoom(normalizeZoom(saved.InterfaceZoom))
 	state.interfaceTextSize = normalizeInterfaceTextSize(saved.InterfaceTextSize)
 	if saved.InterfaceTextSize == 0 {
 		// A state from before the size was kept in pixels names one of three

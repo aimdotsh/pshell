@@ -292,7 +292,8 @@ func (state *State) fileDragTabAt(at gfx.Point, exclude *sftpWindow) (*State, ui
 		if !ok || !pointInRect(at.X, at.Y, frame) {
 			continue
 		}
-		if id, ok := member.fileTabAtWindowPoint(at.X-frame.X, at.Y-frame.Y); ok {
+		local := member.windowPoint(at, frame)
+		if id, ok := member.fileTabAtWindowPoint(local.X, local.Y); ok {
 			if w := member.sftpWindows[id]; w != nil && w != exclude {
 				return member, id, true
 			}

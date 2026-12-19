@@ -16,40 +16,44 @@ func zoomChord(key string, shift bool) gfx.KeyEvent {
 	return gfx.KeyEvent{Modifiers: modifiers, Text: key}
 }
 
-func TestZoomShortcutsStepTheFontSizeWithinItsRangeAndAreKept(t *testing.T) {
+func TestZoomShortcutsStepTheInterfaceWithinItsRangeAndAreKept(t *testing.T) {
 	options := freshOptions(t)
 	options.Keystore = &memKeys{}
 	state := newTestState(t, options)
+	font := state.terminalFontSize
 	for _, test := range []struct {
 		event gfx.KeyEvent
-		want  float32
+		want  int
 	}{
-		{zoomChord("=", false), 14},
-		{zoomChord("+", true), 15}, // Command+Shift+= types a plus
-		{zoomChord("-", false), 14},
-		{zoomChord("0", false), 13},
+		{zoomChord("=", false), 110},
+		{zoomChord("+", true), 120}, // Command+Shift+= types a plus
+		{zoomChord("-", false), 110},
+		{zoomChord("0", false), 100},
 	} {
-		if result := state.Shortcut(test.event); !result.Handled || state.terminalFontSize != test.want {
-			t.Fatalf("%q: handled %v, size %v, want %v", test.event.Text, result.Handled, state.terminalFontSize, test.want)
+		if result := state.Shortcut(test.event); !result.Handled || state.interfaceZoom != test.want {
+			t.Fatalf("%q: handled %v, size %v, want %v", test.event.Text, result.Handled, state.interfaceZoom, test.want)
 		}
 	}
 	for range 40 {
 		state.Shortcut(zoomChord("=", false))
 	}
-	if state.terminalFontSize != terminalFontSizeMax {
-		t.Fatalf("zoomed in without end: %v", state.terminalFontSize)
+	if state.interfaceZoom != zoomMax {
+		t.Fatalf("zoomed in without end: %v", state.interfaceZoom)
 	}
 	for range 40 {
 		state.Shortcut(zoomChord("-", false))
 	}
-	if state.terminalFontSize != terminalFontSizeMin {
-		t.Fatalf("zoomed out without end: %v", state.terminalFontSize)
+	if state.interfaceZoom != zoomMin {
+		t.Fatalf("zoomed out without end: %v", state.interfaceZoom)
 	}
-	if state.status != "Terminal font size 9." {
+	if state.terminalFontSize != font {
+		t.Fatal("zoom overwrote terminal font preference")
+	}
+	if state.status != "Interface zoom 80%" {
 		t.Fatalf("status = %q", state.status)
 	}
-	if restored := newTestState(t, options); restored.terminalFontSize != terminalFontSizeMin {
-		t.Fatalf("restored size %v", restored.terminalFontSize)
+	if restored := newTestState(t, options); restored.interfaceZoom != zoomMin {
+		t.Fatalf("restored size %v", restored.interfaceZoom)
 	}
 }
 
@@ -63,10 +67,11 @@ func TestAZoomChangeRefitsTheTerminalToTheNewGrid(t *testing.T) {
 	before, _ := state.sessions[0].term.screen.Size()
 	state.Shortcut(zoomChord("=", false))
 	state.Shortcut(zoomChord("=", false))
+	canvas.Reset()
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
 	after, _ := state.sessions[0].term.screen.Size()
 	if after >= before {
-		t.Fatalf("columns %d then %d: a larger font should fit fewer", before, after)
+		t.Fatalf("columns %d then %d: a larger interface should fit fewer", before, after)
 	}
 }
 
@@ -116,45 +121,45 @@ func TestZoomShortcutsAreCustomisableLikeTheOthers(t *testing.T) {
 }
 
 // A primary+wheel (Command on macOS, Control on Windows and Linux) resizes the
-// terminal's font, the same change the primary+/- shortcuts make: a wheel notch is
-// one point, a trackpad gesture accumulates before it steps, primary+Shift stays
+// whole interface, the same change the primary+/- shortcuts make: a wheel notch is
+// one step, a trackpad gesture accumulates before it steps, primary+Shift stays
 // with the terminal's scrolling, and the ends of the range and the saved state are
 // shared with the keyboard path.
-func TestPrimaryWheelResizesTheTerminalFont(t *testing.T) {
+func TestPrimaryWheelZoomsTheInterface(t *testing.T) {
 	state := newTestState(t, testOptions(t))
 	state.sessions = append(state.sessions, Session{ID: 1, term: newTerminal(80, 24)})
 	state.activeSessionID = 1
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
 	session := &state.sessions[0]
-	start := state.terminalFontSize
+	start := state.interfaceZoom
 
 	if result := state.terminalScroll(session, gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: -120}); !result.Handled || !result.Repaint {
 		t.Fatalf("wheel up: %+v", result)
 	}
-	if state.terminalFontSize != start+1 {
-		t.Fatalf("after wheel up = %v, want %v", state.terminalFontSize, start+1)
+	if state.interfaceZoom != start+zoomStep {
+		t.Fatalf("after wheel up = %v, want %v", state.interfaceZoom, start+zoomStep)
 	}
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: 120})
-	if state.terminalFontSize != start {
-		t.Fatalf("after wheel down = %v, want %v", state.terminalFontSize, start)
+	if state.interfaceZoom != start {
+		t.Fatalf("after wheel down = %v, want %v", state.interfaceZoom, start)
 	}
 
 	// Half a precise unit does nothing; a full one steps a single point.
 	session.term.zoomWheel = 0
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: -30, Precise: true})
-	if state.terminalFontSize != start {
-		t.Fatalf("half a unit already zoomed to %v", state.terminalFontSize)
+	if state.interfaceZoom != start {
+		t.Fatalf("half a unit already zoomed to %v", state.interfaceZoom)
 	}
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: -30, Precise: true})
-	if state.terminalFontSize != start+1 {
-		t.Fatalf("a full precise unit did not zoom: %v, want %v", state.terminalFontSize, start+1)
+	if state.interfaceZoom != start+zoomStep {
+		t.Fatalf("a full precise unit did not zoom: %v, want %v", state.interfaceZoom, start+zoomStep)
 	}
 
 	// Primary+Shift+wheel scrolls the terminal, it does not zoom.
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: keymap.Primary | gfx.ModifierShift, DeltaY: -120})
-	if state.terminalFontSize != start+1 {
-		t.Fatalf("primary+Shift changed the size to %v, want %v", state.terminalFontSize, start+1)
+	if state.interfaceZoom != start+zoomStep {
+		t.Fatalf("primary+Shift changed the size to %v, want %v", state.interfaceZoom, start+zoomStep)
 	}
 
 	options := freshOptions(t)
@@ -164,17 +169,17 @@ func TestPrimaryWheelResizesTheTerminalFont(t *testing.T) {
 	bounded.activeSessionID = 1
 	var frame gfx.Canvas
 	bounded.Paint(&frame, gfx.Size{Width: 1400, Height: 900})
-	saved := bounded.terminalFontSize
+	saved := bounded.interfaceZoom
 	for range 40 {
 		bounded.terminalScroll(&bounded.sessions[0], gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: -120})
 	}
-	if bounded.terminalFontSize != terminalFontSizeMax {
-		t.Fatalf("zoomed in without end: %v", bounded.terminalFontSize)
+	if bounded.interfaceZoom != zoomMax {
+		t.Fatalf("zoomed in without end: %v", bounded.interfaceZoom)
 	}
 	// The gesture is still going. A burst writes once the wheel settles rather than
 	// on every notch, so forty notches have cost the store nothing yet.
-	if restored := newTestState(t, options); restored.terminalFontSize != saved {
-		t.Fatalf("a wheel burst wrote mid-gesture: %v, want the saved %v", restored.terminalFontSize, saved)
+	if restored := newTestState(t, options); restored.interfaceZoom != saved {
+		t.Fatalf("a wheel burst wrote mid-gesture: %v, want the saved %v", restored.interfaceZoom, saved)
 	}
 	// Once it settles the single write lands, with the window still open.
 	deadline := time.Now().Add(5 * time.Second)
@@ -185,15 +190,15 @@ func TestPrimaryWheelResizesTheTerminalFont(t *testing.T) {
 		bounded.Wake()
 		time.Sleep(20 * time.Millisecond)
 	}
-	if restored := newTestState(t, options); restored.terminalFontSize != terminalFontSizeMax {
-		t.Fatalf("the settled size never reached the store: %v", restored.terminalFontSize)
+	if restored := newTestState(t, options); restored.interfaceZoom != zoomMax {
+		t.Fatalf("the settled size never reached the store: %v", restored.interfaceZoom)
 	}
 }
 
 // The wheel is keyed on the application's own modifier alone, so the other one is
 // left to whatever the platform does with it: a bare Control+wheel on macOS stays
 // the system's zoom gesture, and a Command+wheel on Windows or Linux stays the
-// shell's. Neither one resizes this terminal's font.
+// shell's. Neither one scales this interface.
 func TestWheelWithTheOtherModifierDoesNotResize(t *testing.T) {
 	other := gfx.ModifierMeta
 	if keymap.Primary == gfx.ModifierMeta {
@@ -205,12 +210,12 @@ func TestWheelWithTheOtherModifierDoesNotResize(t *testing.T) {
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
 	session := &state.sessions[0]
-	start := state.terminalFontSize
+	start := state.interfaceZoom
 
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: other, DeltaY: -120})
 	state.terminalScroll(session, gfx.ScrollEvent{Modifiers: other, DeltaY: -120, Precise: true})
-	if state.terminalFontSize != start {
-		t.Fatalf("%v+wheel resized the font to %v, want %v", other, state.terminalFontSize, start)
+	if state.interfaceZoom != start {
+		t.Fatalf("%v+wheel changed the zoom to %v, want %v", other, state.interfaceZoom, start)
 	}
 	// Nothing of the zoom happened: no write pending.
 	if state.terminalZoomSaveTimer != nil {
@@ -226,17 +231,17 @@ func TestTrackpadZoomTravelDoesNotCarryToAnotherPane(t *testing.T) {
 	state.activeSessionID = 1
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 900})
-	start := state.terminalFontSize
+	start := state.interfaceZoom
 	half := gfx.ScrollEvent{Modifiers: keymap.Primary, DeltaY: -terminalZoomTrackpadUnit / 2, Precise: true}
 
 	state.terminalScroll(&state.sessions[0], half)
 	state.terminalScroll(&state.sessions[1], half)
-	if state.terminalFontSize != start {
-		t.Fatalf("half a step in each of two panes zoomed to %v, want %v", state.terminalFontSize, start)
+	if state.interfaceZoom != start {
+		t.Fatalf("half a step in each of two panes zoomed to %v, want %v", state.interfaceZoom, start)
 	}
 	state.terminalScroll(&state.sessions[1], half)
-	if state.terminalFontSize != start+1 {
-		t.Fatalf("a full step in one pane zoomed to %v, want %v", state.terminalFontSize, start+1)
+	if state.interfaceZoom != start+zoomStep {
+		t.Fatalf("a full step in one pane zoomed to %v, want %v", state.interfaceZoom, start+zoomStep)
 	}
 }
 

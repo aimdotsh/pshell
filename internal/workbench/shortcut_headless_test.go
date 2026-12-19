@@ -113,11 +113,11 @@ func TestHeadlessFlexibleShortcutLeavesUnboundKeysWithARealLocalShell(t *testing
 		t.Fatal(err)
 	}
 	defer view.Close()
-	before := state.terminalFontSize
+	before := state.interfaceZoom
 	if err := view.Keys("x"); err != nil {
 		t.Fatal(err)
 	}
-	if state.terminalFontSize != before+1 {
+	if state.interfaceZoom != before+zoomStep {
 		t.Fatal("the plain X binding did not trigger")
 	}
 	// If X leaked to the real shell this becomes xprintf and never prints the marker.

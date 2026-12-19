@@ -126,7 +126,7 @@ func (w *remoteToolsWindow) config() app.Config {
 	// page must not have this handler as its fallback, or a wheel no area under
 	// the pointer uses would come back here from Page.Wheel forever.
 	config.OnScroll = w.scroll
-	return config
+	return zoomChildWindow(config, func() *State { return w.owner })
 }
 
 func (w *remoteToolsWindow) bind(owner *State, source *Session) {

@@ -343,9 +343,16 @@ func TestTheInvertingPointerPictureSamplesThePictureUnderIt(t *testing.T) {
 	view.pointerShape = desktop.PointerShape{Width: 2, Height: 1, Invert: []bool{true, true},
 		BGRA: make([]byte, 2*4)}
 
-	image := view.cursorImageAt(gfx.Point{X: 6, Y: 8})
-	if image == nil {
-		t.Fatal("the pointer has no picture")
+	original := view.cursorImageAt(gfx.Point{X: 6, Y: 8})
+	if original == nil {
+		t.Fatal("missing remote cursor")
+	}
+	// The same remote pixel under a zoomed page is at a different window point.
+	view.windowZoom = 1.5
+	view.pixelScale = 1.5
+	image := view.cursorImageAt(gfx.Point{X: 9, Y: 12})
+	if image == nil || image.Scale() != 1 || image != original {
+		t.Fatal("zoom changed the remote cursor at the same pixel")
 	}
 	if width, height := image.Size(); width != 2 || height != 1 {
 		t.Fatalf("picture %dx%d, want 2x1", width, height)

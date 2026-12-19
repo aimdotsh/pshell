@@ -234,6 +234,9 @@ var (
 // Settings: its explicit choices.
 var (
 	hitTerminalTransparency    = tree.ID(settingsHits, "terminal-transparency")
+	hitSettingsZoomDown        = tree.ID(settingsHits, "settings-zoom-down")
+	hitSettingsZoomReset       = tree.ID(settingsHits, "settings-zoom-reset")
+	hitSettingsZoomUp          = tree.ID(settingsHits, "settings-zoom-up")
 	hitSettingsTextSizeDown    = tree.ID(settingsHits, "settings-text-size-down")
 	hitSettingsTextSizeReset   = tree.ID(settingsHits, "settings-text-size-reset")
 	hitSettingsTextSizeUp      = tree.ID(settingsHits, "settings-text-size-up")
@@ -834,6 +837,9 @@ type State struct {
 	// the size the whole window's text is drawn at, apart from the terminal's own
 	// font size.
 	interfaceTextSize   interfaceTextSize
+	interfaceZoom       int
+	zoomFrame           zoomFrame
+	zoomWheel           float32
 	terminalCursorStyle terminalCursorStyle
 	// terminalCursorProgram records whether a program may change the cursor
 	// shape with DECSCUSR. Zero keeps the user's shape, so the block PowerShell
@@ -1351,6 +1357,7 @@ func New(options Options) *State {
 		status:             messages.StatusReadyIdle,
 		viewport:           gfx.Size{Width: 1400, Height: 900},
 		terminalFontSize:   termFontSize,
+		interfaceZoom:      zoomDefault,
 		terminalScrollback: scrollbackLines,
 		terminalFindPrefs:  defaultTerminalFindPreferences,
 		tabTitleMode:       tabTitleConnection,

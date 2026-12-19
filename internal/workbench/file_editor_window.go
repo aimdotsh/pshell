@@ -376,7 +376,7 @@ func (m *fileWindowManager) configWithClosed(onClosed func()) app.Config {
 	base.WindowBorderColor = func() app.Color { return windowClearColor(m.ownerTheme()) }
 	config := ui.Configure(m.editPage(m.pageTheme(), m.pageEditMenu()), base)
 	config.Paint = base.Paint
-	return config
+	return zoomChildWindow(config, m.pageOwner)
 }
 
 func (m *fileWindowManager) discardPendingDocuments() {

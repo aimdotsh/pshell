@@ -189,7 +189,7 @@ type terminal struct {
 	paintSpinner, paintLight                  ui.Box
 
 	// zoomWheel is the precise (trackpad) primary+wheel travel of this pane not yet
-	// worth one font-size point; see terminalZoomScroll. It is the pane's own, like
+	// worth one zoom step; see terminalZoomScroll. It is the pane's own, like
 	// wheelX and wheelY, so half a step in one pane does not complete in another.
 	zoomWheel float32
 
@@ -2646,7 +2646,7 @@ func (state *State) scroll(event gfx.ScrollEvent) gfx.EventResult {
 
 // terminalScroll turns the wheel into scrollback, or mouse reports, or arrow
 // keys on the alternate screen, where a pager or editor owns the display and
-// has no scrollback. A primary-modifier wheel instead resizes the terminal's font,
+// has no scrollback. A primary-modifier wheel instead zooms the interface,
 // except where a program is reporting the mouse and has asked for the gesture.
 func (state *State) terminalScroll(session *Session, event gfx.ScrollEvent) gfx.EventResult {
 	t := session.term
@@ -2656,7 +2656,7 @@ func (state *State) terminalScroll(session *Session, event gfx.ScrollEvent) gfx.
 	// forwarded with the pointer's modifiers, so a primary-modifier wheel reaches
 	// vim or tmux as an xterm-encoded gesture instead of being spent here. Only
 	// when nothing is reporting does the primary modifier plus the wheel resize
-	// the terminal's font, the same change the primary+/- shortcuts make: Command
+	// the whole interface, the same change the primary+/- shortcuts make: Command
 	// on macOS, Control on Windows and Linux. It is keyed on keymap.Primary alone,
 	// so a bare Ctrl+wheel on macOS stays the system's own zoom gesture and Win+wheel
 	// on Windows stays the shell's, rather than this window stealing either.
@@ -2696,20 +2696,23 @@ func (state *State) terminalScroll(session *Session, event gfx.ScrollEvent) gfx.
 }
 
 // terminalZoomTrackpadUnit is how far a precise (trackpad) primary+wheel gesture
-// must travel, in logical pixels, to change the terminal font size by one point.
+// must travel, in logical pixels, to change the interface zoom by one step.
 const terminalZoomTrackpadUnit = float32(60)
 
-// terminalZoomScroll turns a primary-modifier wheel into a font-size step, the
+// terminalZoomScroll turns a primary-modifier wheel into an interface zoom step, the
 // same change the primary+/- shortcuts make: applyZoom clamps it to the size
-// range. A classic wheel moves one point per notch; a precise trackpad gesture
+// range. A classic wheel moves one step per notch; a precise trackpad gesture
 // accumulates and steps once it has travelled far enough, so the size never races
-// ahead of the fingers. Scrolling up enlarges the text. Like the shortcuts, each step
+// ahead of the fingers. Scrolling up enlarges the interface. Like the shortcuts, each step
 // reports the size now in effect on the status line, and the write to disk waits
 // until the gesture settles so a burst of wheeling saves once.
 func (state *State) terminalZoomScroll(session *Session, event gfx.ScrollEvent) gfx.EventResult {
 	steps := float32(0)
 	if event.Precise {
-		wheel := &session.term.zoomWheel
+		wheel := &state.zoomWheel
+		if session != nil {
+			wheel = &session.term.zoomWheel
+		}
 		*wheel += -event.DeltaY / terminalZoomTrackpadUnit
 		steps = float32(int(*wheel))
 		*wheel -= steps
@@ -2722,7 +2725,7 @@ func (state *State) terminalZoomScroll(session *Session, event gfx.ScrollEvent) 
 	if steps == 0 {
 		return gfx.EventResult{Handled: true}
 	}
-	changed := state.applyZoom(steps, false)
+	changed := state.applyZoom(int(steps), false)
 	if changed {
 		state.scheduleTerminalZoomSave()
 	}

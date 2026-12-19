@@ -222,7 +222,7 @@ type ToolsMessages struct {
 	ZoomIn                     string
 	ZoomOut                    string
 	ZoomReset                  string
-	StatusFontSizeFmt          string
+	StatusZoomFmt              string
 	PaddingRow                 string
 	PaddingCompact             string
 	PaddingNormal              string
