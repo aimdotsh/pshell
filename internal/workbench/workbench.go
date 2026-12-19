@@ -839,6 +839,7 @@ type State struct {
 	interfaceTextSize   interfaceTextSize
 	interfaceZoom       int
 	zoomFrame           zoomFrame
+	zoomGesture         wheelZoomGesture
 	zoomWheel           float32
 	terminalCursorStyle terminalCursorStyle
 	// terminalCursorProgram records whether a program may change the cursor

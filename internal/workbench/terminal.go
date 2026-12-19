@@ -191,7 +191,8 @@ type terminal struct {
 	// zoomWheel is the precise (trackpad) primary+wheel travel of this pane not yet
 	// worth one zoom step; see terminalZoomScroll. It is the pane's own, like
 	// wheelX and wheelY, so half a step in one pane does not complete in another.
-	zoomWheel float32
+	zoomGesture wheelZoomGesture
+	zoomWheel   float32
 
 	// gutterDigits is the high-water digit width reserved for this terminal's
 	// line numbers; see gutterNumberChars.
@@ -2660,10 +2661,11 @@ func (state *State) terminalScroll(session *Session, event gfx.ScrollEvent) gfx.
 	// on macOS, Control on Windows and Linux. It is keyed on keymap.Primary alone,
 	// so a bare Ctrl+wheel on macOS stays the system's own zoom gesture and Win+wheel
 	// on Windows stays the shell's, rather than this window stealing either.
+	zoom := t.zoomGesture.allow(state.now(), event.Modifiers&keymap.Primary != 0 && event.Modifiers&gfx.ModifierShift == 0, &t.zoomWheel)
 	if modes.Mouse != term.MouseOff && event.Target == session.term.controlID && event.Modifiers&gfx.ModifierShift == 0 {
 		return state.terminalMouseScroll(session, event)
 	}
-	if event.Modifiers&keymap.Primary != 0 && event.Modifiers&gfx.ModifierShift == 0 {
+	if zoom {
 		return state.terminalZoomScroll(session, event)
 	}
 	if modes.AltScreen {
@@ -2775,4 +2777,21 @@ func (state *State) sessionByIDPointer(id uint32) (*Session, bool) {
 		}
 	}
 	return nil, false
+}
+
+// A modifier pressed during momentum scrolling cannot start a zoom until
+// the next gesture. Keep fractional motion local to the gesture and pane.
+type wheelZoomGesture struct {
+	last             time.Duration
+	started, enabled bool
+}
+
+func (g *wheelZoomGesture) allow(now time.Duration, held bool, remainder *float32) bool {
+	if !g.started || now-g.last > terminalZoomSaveDelay {
+		g.enabled = held
+		*remainder = 0
+	}
+	g.started, g.last = true, now
+	g.enabled = g.enabled && held
+	return g.enabled
 }

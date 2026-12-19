@@ -276,3 +276,37 @@ func TestTheTerminalCellFollowsTheFontTheWindowMeasures(t *testing.T) {
 		t.Fatalf("columns %d then %d: a narrower font should fit more", referenceColumns, columns)
 	}
 }
+
+func TestWheelZoomModifierMustPrecedeScroll(t *testing.T) {
+	for _, terminal := range []bool{false, true} {
+		state := newTestState(t, testOptions(t))
+		now := time.Second
+		state.options.Now = func() time.Duration { return now }
+		s := &Session{ID: 1, term: newTerminal(80, 24)}
+		state.activeSection = sectionSettings
+		send := func(held bool) {
+			e := gfx.ScrollEvent{DeltaY: -120}
+			if held {
+				e.Modifiers = keymap.Primary
+			}
+			if terminal {
+				state.terminalScroll(s, e)
+			} else {
+				state.scrollWindow(e)
+			}
+		}
+		start := state.interfaceZoom
+		send(false)
+		send(true)
+		if state.interfaceZoom != start {
+			t.Fatalf("late modifier changed zoom, terminal=%v", terminal)
+		}
+		now += terminalZoomSaveDelay + time.Millisecond
+		send(true)
+		send(false)
+		send(true)
+		if state.interfaceZoom != start+zoomStep {
+			t.Fatalf("zoom = %v, terminal=%v", state.interfaceZoom, terminal)
+		}
+	}
+}

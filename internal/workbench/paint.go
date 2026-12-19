@@ -657,7 +657,7 @@ func (state *State) scrollWindow(event gfx.ScrollEvent) gfx.EventResult {
 	}
 	// Terminal panes route their own wheel, including mouse-reporting programs
 	// and remote desktops. Other pages can zoom without a connected session.
-	if state.modal == modalNone && state.activeSection != sectionTerminal && event.Modifiers == keymap.Primary && event.DeltaY != 0 {
+	if state.modal == modalNone && state.activeSection != sectionTerminal && state.zoomGesture.allow(state.now(), event.Modifiers == keymap.Primary, &state.zoomWheel) && event.DeltaY != 0 {
 		return state.terminalZoomScroll(nil, event)
 	}
 	if state.hostGroupMenu {
