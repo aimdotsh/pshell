@@ -1125,6 +1125,7 @@ type State struct {
 	snippetSend      snippetSender
 	snippetPrompt    snippetPromptState
 	snippetVarValues map[string]map[string]string
+	panels           [panelCount]*panelWindow
 	history          historyUI
 	completion       completionUI
 	// broadcast is the tab whose panes type together, or zero.
@@ -1263,6 +1264,9 @@ func (state *State) Close() {
 	}
 	state.callbacksClosed.Store(true)
 	state.closed = true
+	for kind := range state.panels {
+		state.dockPanel(panelKind(kind))
+	}
 	state.closeTabPreview()
 	state.remote.auto.enabled = false
 	state.closeRemoteProcessDetails()

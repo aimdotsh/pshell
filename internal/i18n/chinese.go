@@ -2865,6 +2865,8 @@ var chineseTools = ToolsMessages{
 	ContainerSaved:                      "已保存",
 	ContainerEmpty:                      "空目录",
 	ContainerOpen:                       "打开",
+	PanelDetach:                         "在独立窗口打开",
+	PanelDock:                           "收回主窗口",
 	RemoteContainerOverview:             "概览",
 	RemoteContainerEnvironmentEmpty:     "该容器没有配置环境变量。",
 	RemoteContainerConfiguration:        "配置",

@@ -198,6 +198,7 @@ func (state *State) paintWorkbench(canvas *gfx.Canvas, size gfx.Size) {
 	state.lockUI.active = false
 	state.autosaveNotes(canvas)
 	state.syncNoteWindows()
+	state.syncPanelWindows()
 	state.workspaceCardRegions = state.workspaceCardRegions[:0]
 	state.pixelScale = canvas.PixelScale()
 	state.titlebarLeading, state.titlebarTrailing = canvas.TitlebarInsets()
@@ -712,7 +713,7 @@ func (state *State) scrollWindow(event gfx.ScrollEvent) gfx.EventResult {
 	// The notes panel's preview is an overlay of the panes: its scroll area is
 	// laid out outside the page's flow, so the wheel is applied here to keep it
 	// where the pointer is.
-	if h := &state.history; h.pinned && state.modal == modalNone && state.terminalPage() && h.sessionID == state.activeSessionID && pointInRect(event.X, event.Y, h.panel) {
+	if h := &state.history; h.pinned && state.panels[historyPanel] == nil && state.modal == modalNone && state.terminalPage() && h.sessionID == state.activeSessionID && pointInRect(event.X, event.Y, h.panel) {
 		if event.DeltaY > 0 {
 			state.moveHistorySelection(1)
 		} else if event.DeltaY < 0 {

@@ -132,9 +132,16 @@ func (h *historyUI) rows() int {
 
 func (state *State) declareHistoryPanel(c ui.C) {
 	h := &state.history
-	if !h.pinned {
+	if !h.pinned || state.panels[historyPanel] != nil {
 		return
 	}
+	b := state.baseWorkspacePixelBounds(state.viewport)
+	b.X += b.Width
+	b.Width = min(380, b.Width*.55/.45)
+	state.declareHistoryAt(c, b)
+}
+func (state *State) declareHistoryAt(c ui.C, b gfx.Rect) {
+	h := &state.history
 	s, ok := state.sessionByIDPointer(state.activeSessionID)
 	if !ok || s.term == nil {
 		h.panel = gfx.Rect{}
@@ -148,14 +155,15 @@ func (state *State) declareHistoryPanel(c ui.C) {
 		state.loadHistory()
 	}
 	state.rankHistory()
-	b := state.baseWorkspacePixelBounds(state.viewport)
-	b.X += b.Width
-	b.Width = min(380, b.Width*.55/.45)
 	h.panel = b
 	state.moveHistorySelection(0)
 	ui.Column(c).Absolute().Left(b.X).Top(b.Y).Width(b.Width).Height(b.Height).Pad(10).Gap(6).Background(state.pal.workspace).Children(func() {
 		ui.Row(c).Height(30).Items(ui.Center).Children(func() {
 			ui.Text(c, state.messages.History.Title+" · "+s.host.Label).Grow(1).Ellipsis()
+			state.panelButton(c, historyPanel)
+			if state.panels[historyPanel] != nil {
+				return
+			}
 			label := state.noteText("Close", "关闭")
 			ui.Button(c, label).Icon(lucideIcons[iconClose]).IconOnly().Ghost().Size(28, 28).Hit(hitHistoryClose, label)
 		})

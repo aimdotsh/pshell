@@ -46,7 +46,7 @@ func (state *State) monitorBaseBounds(size gfx.Size) (gfx.Rect, bool) {
 // paintIndependentMonitor paints only the divider of a docked monitor; its
 // panel is the page's. Drawer mode draws nothing here.
 func (state *State) paintIndependentMonitor(canvas *gfx.Canvas, size gfx.Size) {
-	if !state.monitorShown(state.deck.ActiveWorkspace()) || state.monitorDrawer(size) {
+	if state.panels[monitorPanel] != nil || !state.monitorShown(state.deck.ActiveWorkspace()) || state.monitorDrawer(size) {
 		return
 	}
 	base := state.monitorRect
@@ -68,7 +68,7 @@ func (state *State) paintIndependentMonitor(canvas *gfx.Canvas, size gfx.Size) {
 // declareIndependentMonitor declares the monitor panel in the workbench page:
 // a drawer at narrow widths, otherwise a fixed region beside the panes.
 func (state *State) declareIndependentMonitor(c ui.C) {
-	if state.activeSection != sectionTerminal || !state.monitorShown(state.deck.ActiveWorkspace()) {
+	if state.panels[monitorPanel] != nil || state.activeSection != sectionTerminal || !state.monitorShown(state.deck.ActiveWorkspace()) {
 		return
 	}
 	size := state.viewport
@@ -160,6 +160,10 @@ func (state *State) declareMonitorContent(c ui.C, width, height float32) {
 				}
 				state.declareIconButton(c, hitMonitorPause, pause, hint, false, iconButtonQuiet).Size(24, 24).MarginLeft(4)
 				ui.Spacer(c)
+			}
+			state.panelButton(c, monitorPanel)
+			if state.panels[monitorPanel] != nil {
+				return
 			}
 			context, _ := state.deck.Context(state.deck.ActiveWorkspace())
 			moveIcon, moveHint := uint8(iconChevronRight), m.MoveRight

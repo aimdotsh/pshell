@@ -171,6 +171,9 @@ func (state *State) aiPreferredWidth(size gfx.Size) float32 {
 // monitorAndAICanCoexist reports whether the workspace has room to dock both the
 // resource monitor and the assistant beside the terminal and context panels.
 func (state *State) monitorAndAICanCoexist(workspace layoutcore.WorkspaceID, size gfx.Size) bool {
+	if state.panels[monitorPanel] != nil {
+		return true
+	}
 	if size.Width < contextDrawerAt || size.Width < aiDockAt {
 		return false
 	}
@@ -186,7 +189,7 @@ func (state *State) monitorAndAICanCoexist(workspace layoutcore.WorkspaceID, siz
 }
 
 func (state *State) independentMonitorReserve(workspace layoutcore.WorkspaceID, size gfx.Size) float32 {
-	if !state.monitorShown(workspace) || size.Width < contextDrawerAt {
+	if state.panels[monitorPanel] != nil || !state.monitorShown(workspace) || size.Width < contextDrawerAt {
 		return 0
 	}
 	c, _ := state.deck.Context(workspace)
@@ -208,7 +211,7 @@ func (state *State) independentMonitorReserve(workspace layoutcore.WorkspaceID, 
 	return width + 1
 }
 func (state *State) monitorDrawer(size gfx.Size) bool {
-	return state.monitorShown(state.deck.ActiveWorkspace()) && state.independentMonitorReserve(state.deck.ActiveWorkspace(), size) == 0
+	return state.panels[monitorPanel] == nil && state.monitorShown(state.deck.ActiveWorkspace()) && state.independentMonitorReserve(state.deck.ActiveWorkspace(), size) == 0
 }
 
 func (state *State) ensureMonitor(session *Session) {
@@ -263,6 +266,7 @@ func (state *State) showMonitor() {
 }
 
 func (state *State) closeMonitor() {
+	state.dockPanel(monitorPanel)
 	id := state.deck.ActiveWorkspace()
 	c, _ := state.deck.Context(id)
 	c.MonitorOpen = false

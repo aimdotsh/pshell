@@ -264,6 +264,10 @@ func (state *State) openHistoryActive() {
 }
 
 func (state *State) openHistory(session *Session) {
+	if w := state.panels[historyPanel]; w != nil && w.window != nil {
+		w.window.Show()
+		return
+	}
 	if state.historyClearing() {
 		state.status = state.messages.History.StatusClearing
 		return

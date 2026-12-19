@@ -2864,6 +2864,8 @@ var traditionalTools = ToolsMessages{
 	ContainerSaved:                      "已儲存",
 	ContainerEmpty:                      "空目錄",
 	ContainerOpen:                       "開啟",
+	PanelDetach:                         "在獨立視窗開啟",
+	PanelDock:                           "收回主視窗",
 	RemoteContainerOverview:             "概覽",
 	RemoteContainerEnvironmentEmpty:     "該容器沒有設定環境變數。",
 	RemoteContainerConfiguration:        "設定",

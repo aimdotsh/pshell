@@ -904,6 +904,8 @@ type ToolsMessages struct {
 	ContainerSaved                      string
 	ContainerEmpty                      string
 	ContainerOpen                       string
+	PanelDetach                         string
+	PanelDock                           string
 	RemoteContainerOverview             string
 	RemoteContainerEnvironmentEmpty     string
 	RemoteContainerConfiguration        string

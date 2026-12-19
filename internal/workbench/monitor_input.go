@@ -27,6 +27,9 @@ type monitorScrollGeometry struct {
 
 func (state *State) monitorScrollArea(p *monitorView) monitorScroll {
 	b := state.monitorRect
+	if w := state.panels[monitorPanel]; w != nil {
+		b = w.bounds
+	}
 	b.Y += infoBarHeight + monitorControlsHeight
 	b.Height = max(0, b.Height-infoBarHeight-monitorControlsHeight-24)
 	return monitorScroll{body: b, content: p.contentHeight}

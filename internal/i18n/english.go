@@ -2865,6 +2865,8 @@ var englishTools = ToolsMessages{
 	ContainerSaved:                      "Saved",
 	ContainerEmpty:                      "Empty directory",
 	ContainerOpen:                       "Open",
+	PanelDetach:                         "Open in separate window",
+	PanelDock:                           "Return to main window",
 	RemoteContainerOverview:             "Overview",
 	RemoteContainerEnvironmentEmpty:     "This container has no configured environment variables.",
 	RemoteContainerConfiguration:        "Configuration",
