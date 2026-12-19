@@ -28,6 +28,8 @@ import (
 
 // highlightRule is a rule the user wrote.
 type highlightRule struct {
+	Notify        bool
+	HostID        string
 	Pattern       string
 	Regex         bool
 	CaseSensitive bool
@@ -47,6 +49,8 @@ var (
 	hitSettingsHighlightImport = tree.ID(highlightUiHits, "settings-highlight-import")
 	hitHighlightPattern        = tree.ID(highlightUiHits, "highlight-pattern")
 	hitHighlightRegex          = tree.ID(highlightUiHits, "highlight-regex")
+	hitHighlightNotify         = tree.ID(highlightUiHits, "highlight-notify")
+	hitHighlightHost           = tree.ID(highlightUiHits, "highlight-host")
 	hitHighlightCase           = tree.ID(highlightUiHits, "highlight-case")
 	hitHighlightSubmit         = tree.ID(highlightUiHits, "highlight-submit")
 	hitHighlightCancel         = tree.ID(highlightUiHits, "highlight-cancel")
@@ -61,6 +65,9 @@ var (
 
 // highlightUI is the state of the rules and of the dialog that adds one.
 type highlightUI struct {
+	notify     bool
+	notifyHost string
+	triggers   []outputTrigger
 	builtinOff bool // zero value: the built-in rules are on
 	rules      []highlightRule
 
@@ -92,6 +99,7 @@ func (state *State) recompileHighlights() {
 		rules = append(rules, highlight.Builtin()...)
 	}
 	state.highlights = highlight.Compile(rules)
+	state.compileOutputRules()
 	state.rebuildTerminalLook()
 }
 
@@ -106,6 +114,7 @@ func (state *State) setBuiltinHighlight(on bool) bool {
 
 func (state *State) openHighlightDialog() {
 	form := &state.highlighting
+	form.notify, form.notifyHost = false, ""
 	form.isEditing = false
 	form.pattern = text.Editor{}
 	form.regex, form.folded = false, false
@@ -125,6 +134,7 @@ func (state *State) openHighlightEdit(index int) {
 	rule := form.rules[index]
 	form.editing, form.editRule, form.isEditing = index, rule, true
 	form.pattern.Insert(rule.Pattern)
+	form.notify, form.notifyHost = rule.Notify, rule.HostID
 	form.regex, form.folded, form.color = rule.Regex, rule.CaseSensitive, rule.Color
 	form.colorValue = state.ruleColor(rule.Color)
 }
@@ -139,6 +149,14 @@ func (state *State) clickHighlightDialog(id gfx.ID) {
 	case id == hitHighlightRegex:
 		form.regex = !form.regex
 		form.dialogError = ""
+	case id == hitHighlightNotify:
+		form.notify = !form.notify
+	case id == hitHighlightHost:
+		if form.notifyHost != "" {
+			form.notifyHost = ""
+		} else if session, ok := state.sessionByIDPointer(state.activeSessionID); ok {
+			form.notifyHost = session.host.CatalogID
+		}
 	case id == hitHighlightCase:
 		form.folded = !form.folded
 	}
@@ -147,7 +165,7 @@ func (state *State) clickHighlightDialog(id gfx.ID) {
 func (state *State) submitHighlightRule() {
 	form, m := &state.highlighting, state.messages.Tools
 	rule := highlightRule{
-		Pattern: strings.TrimSpace(form.pattern.String()), Regex: form.regex, CaseSensitive: form.folded, Color: form.color,
+		Notify: form.notify, HostID: form.notifyHost, Pattern: strings.TrimSpace(form.pattern.String()), Regex: form.regex, CaseSensitive: form.folded, Color: form.color,
 	}
 	if !form.isEditing && len(form.rules) >= maxCustomHighlightRules {
 		form.dialogError = m.HighlightErrorTooMany
@@ -344,7 +362,7 @@ func (state *State) declareHighlightDialog(c ui.C) {
 		title, save = state.messages.RuleManagement.HighlightEditTitle, state.messages.Autofill.Save
 	}
 	viewport := dialogViewport(c)
-	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 520, "", withError(136+dialogRowHeight(c.Theme()), form.dialogError)) // the pattern, two boxes and the colors
+	height := dialogContentHeight(c.Canvas(), *c.Theme(), viewport, 520, "", withError(212+dialogRowHeight(c.Theme()), form.dialogError)) // the pattern, two boxes and the colors
 	// No scrim dismiss: a press beside the form must not discard its input.
 	dialog := ui.Dialog(c, ui.DialogSpec{
 		Title: title, Width: 520, Height: height, Layer: dialogLayer,
@@ -379,6 +397,21 @@ func (state *State) declareHighlightDialogBody(c ui.C) {
 		})
 		state.declareDialogCheck(c, hitHighlightRegex, m.HighlightRegex, form.regex, 11, 0)
 		state.declareDialogCheck(c, hitHighlightCase, m.HighlightCase, form.folded, 12, 0)
+		state.declareDialogCheck(c, hitHighlightNotify, state.noteText("Notify on match (hide output)", "匹配时发送系统通知（隐藏输出内容）"), form.notify, 10, 0)
+		if s, ok := state.sessionByIDPointer(state.activeSessionID); form.notifyHost != "" || (ok && s.host.CatalogID != "") {
+			id := form.notifyHost
+			if id == "" {
+				id = s.host.CatalogID
+			}
+			name := id
+			for _, host := range state.hosts {
+				if host.CatalogID == id {
+					name = host.Label
+					break
+				}
+			}
+			state.declareDialogCheck(c, hitHighlightHost, state.noteText("Notify only for ", "仅对此主机通知 · ")+name, form.notifyHost != "", 10, 0)
+		}
 		ui.Text(c, m.HighlightColor).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(pal.muted).LineHeight(18).MarginSides(19, 0, 4, 2)
 		ui.Row(c).Gap(8).Items(ui.Center).MarginSides(0, 0, 0, 2).Children(func() {
 			for index, color := range colors {
@@ -450,7 +483,7 @@ func (state *State) restoreTerminalTools(saved savedState) {
 	clear(state.highlighting.rules)
 	state.highlighting.rules = state.highlighting.rules[:0]
 	for _, entry := range saved.Highlights {
-		rule := highlightRule{Pattern: entry.Pattern, Regex: entry.Regex, CaseSensitive: entry.CaseSensitive, Color: highlight.ColorFromName(entry.Color)}
+		rule := highlightRule{Notify: entry.Notify, HostID: entry.HostID, Pattern: entry.Pattern, Regex: entry.Regex, CaseSensitive: entry.CaseSensitive, Color: highlight.ColorFromName(entry.Color)}
 		if len(state.highlighting.rules) == maxCustomHighlightRules ||
 			highlight.Validate(highlight.Rule{Pattern: rule.Pattern, Regex: rule.Regex, CaseSensitive: rule.CaseSensitive, Color: rule.Color}) != nil {
 			continue

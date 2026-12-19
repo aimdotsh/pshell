@@ -249,8 +249,9 @@ type terminal struct {
 	// inputLine cannot (it only changes for control keys and drives prediction).
 	keyedSincePrompt bool
 	// autofill is what the autofill rules need to know of this terminal.
-	autofill autofill.Watcher
-	totpWait *totpWait
+	autofill    autofill.Watcher
+	totpWait    *totpWait
+	outputWatch outputWatch
 	// passwordHint is the recognised account password prompt: set
 	// while that line is still under the cursor and nothing was sent since.
 	passwordHint string
@@ -1584,6 +1585,7 @@ func (state *State) applyOutput(session *Session, data []byte, wasExec bool) {
 		return
 	}
 	state.receiveBackgroundOutput(session)
+	state.observeOutputRules(session, data)
 	t.recording.append(state.now(), terminalRecordingOutput, data)
 	if t.sshLog != nil {
 		t.sshLog.append(data, state.wallNow())

@@ -279,6 +279,8 @@ type savedOutboundProxy struct {
 }
 
 type savedHighlight struct {
+	Notify        bool   `json:"notify,omitempty"`
+	HostID        string `json:"notify_host,omitempty"`
 	Pattern       string `json:"pattern"`
 	Regex         bool   `json:"regex,omitempty"`
 	CaseSensitive bool   `json:"case_sensitive,omitempty"`
@@ -719,7 +721,7 @@ func (state *State) snapshot() savedState {
 		saved.HighlightBuiltin = "off"
 	}
 	for _, rule := range state.highlighting.rules {
-		saved.Highlights = append(saved.Highlights, savedHighlight{
+		saved.Highlights = append(saved.Highlights, savedHighlight{Notify: rule.Notify, HostID: rule.HostID,
 			Pattern: rule.Pattern, Regex: rule.Regex, CaseSensitive: rule.CaseSensitive, Color: rule.Color.Name(),
 		})
 	}
