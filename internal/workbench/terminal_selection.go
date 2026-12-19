@@ -5,6 +5,8 @@ package workbench
 import (
 	"math"
 	"runtime"
+
+	"strings"
 	"time"
 
 	"github.com/vivaui/viva/gfx"
@@ -270,6 +272,91 @@ func (selection terminalSelection) text(screen *term.Terminal) string {
 	return screen.SelectedRange(selection.anchor, selection.focus)
 }
 
+// visibleText returns the ordinary selected range minus rows hidden by folded
+// command output. Splitting at hidden rows keeps the terminal's own tab,
+// wide-cell and soft-wrap extraction inside each visible run.
+func (selection terminalSelection) visibleText(t *terminal) string {
+	if t == nil {
+		return ""
+	}
+	if !t.commandBlocksActive() || len(t.commandView.collapsed) == 0 {
+		return selection.text(t.screen)
+	}
+	_, rowCount := t.screen.Size()
+	rows := t.commandLayout(rowCount)
+	if len(rows.hidden) == 0 {
+		return selection.text(t.screen)
+	}
+	start, end := selection.anchor, selection.focus
+	if selection.block {
+		if start.Line > end.Line {
+			start.Line, end.Line = end.Line, start.Line
+		}
+		if start.Column > end.Column {
+			start.Column, end.Column = end.Column, start.Column
+		}
+	} else if start.Line > end.Line || (start.Line == end.Line && start.Column > end.Column) {
+		start, end = end, start
+	}
+	base, ok := t.screen.RetainedFrom()
+	if !ok {
+		return ""
+	}
+	from, to := start.Line-base, end.Line-base
+	type visibleRange struct{ first, last int }
+	var ranges []visibleRange
+	cursor := int(from)
+	for _, hidden := range rows.hidden {
+		if hidden.to <= cursor {
+			continue
+		}
+		if hidden.from > int(to) {
+			break
+		}
+		if hidden.from > cursor {
+			ranges = append(ranges, visibleRange{first: cursor, last: min(hidden.from-1, int(to))})
+		}
+		cursor = max(cursor, hidden.to)
+		if cursor > int(to) {
+			break
+		}
+	}
+	if cursor <= int(to) {
+		ranges = append(ranges, visibleRange{first: cursor, last: int(to)})
+	}
+	cols, _ := t.screen.Size()
+	var parts []string
+	for _, span := range ranges {
+		first := max(span.first, int(from))
+		last := min(span.last, int(to))
+		if last < first || last < 0 || first > int(to) {
+			continue
+		}
+		pointStart := term.Point{Line: base + uint64(first), Column: 0}
+		pointEnd := term.Point{Line: base + uint64(last), Column: cols - 1}
+		if selection.block {
+			pointStart.Column, pointEnd.Column = start.Column, end.Column
+		} else {
+			if first == int(from) {
+				pointStart.Column = start.Column
+			}
+			if last == int(to) {
+				pointEnd.Column = end.Column
+			}
+		}
+		text := ""
+		if selection.block {
+			text = t.screen.BlockRange(pointStart, pointEnd)
+		} else {
+			text = t.screen.SelectedRange(pointStart, pointEnd)
+		}
+		if text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
 // span is the part of one displayed row the selection covers; lineNumber is the
 // buffer line that row shows.
 func (selection terminalSelection) span(lineNumber uint64, line term.Row, cols int) (int, int, bool) {
@@ -305,6 +392,14 @@ func (selection terminalSelection) span(lineNumber uint64, line term.Row, cols i
 
 func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gfx.EventResult {
 	terminal := session.term
+	if event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonPrimary {
+		if block := state.commandFoldAt(session, event.X, event.Y); block != 0 {
+			if state.toggleCommandBlock(session, block) {
+				terminal.links.clear()
+				return gfx.EventResult{Handled: true, Repaint: true}
+			}
+		}
+	}
 	terminal.screen.SetWordSeparators(state.terminalWordSeparators)
 	selection := &terminal.selection
 	position := state.terminalPositionAt(session, event.X, event.Y)
@@ -375,7 +470,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
 			selection.beginUnit(terminal.screen, terminal.screen.PointAt(position), unit)
 			result := gfx.EventResult{Handled: true, Repaint: true}
 			if state.terminalCopyOnSelect {
-				result.ClipboardText = selection.text(terminal.screen)
+				result.ClipboardText = selection.visibleText(terminal)
 				selection.copied = result.ClipboardText
 			}
 			return result
@@ -393,6 +488,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
 		// rectangle and the drag that continues it keeps the same mode; a press
 		// that never moves is still a click, links included.
 		if chord := terminalBlockModifiers(); event.Modifiers&chord == chord {
+			state.expandTerminalCommands(terminal)
 			if linksEnabled && event.Button == gfx.PointerButtonPrimary {
 				linkChanged = terminal.links.press(terminal.screen, linkPosition) || linkChanged
 			}
@@ -460,7 +556,7 @@ func (state *State) terminalPointer(session *Session, event gfx.PointerEvent) gf
 		}
 		result := gfx.EventResult{Handled: true, Repaint: changed}
 		if state.terminalCopyOnSelect && selection.selected {
-			result.ClipboardText = selection.text(terminal.screen)
+			result.ClipboardText = selection.visibleText(terminal)
 			selection.copied = result.ClipboardText
 		}
 		return result
@@ -476,13 +572,18 @@ func (state *State) armSelectionScroll(session *Session, event gfx.PointerEvent,
 	selection := &session.term.selection
 	geometry := state.terminalWindowLayout(session.ID)
 	_, rows := session.term.screen.Size()
+	scrollback, offset := session.term.screen.Scrollback(), session.term.screen.ViewOffset()
+	if session.term.commandBlocksActive() {
+		_, rows = session.term.presentedSize()
+		scrollback, offset = session.term.presentedScrollback(), session.term.presentedViewOffset()
+	}
 	bottom := geometry.top + float32(rows)*state.cellHeight
 	edge := selectionEdge{column: column, last: selection.edge.last, stepped: selection.edge.stepped}
 	var distance float32
 	switch {
-	case event.Y < geometry.top && session.term.screen.ViewOffset() < session.term.screen.Scrollback():
+	case event.Y < geometry.top && offset < scrollback:
 		edge.direction, distance = 1, geometry.top-event.Y
-	case event.Y >= bottom && session.term.screen.ViewOffset() > 0:
+	case event.Y >= bottom && offset > 0:
 		edge.direction, distance = -1, event.Y-bottom
 	default:
 		selection.edge = selectionEdge{}
@@ -517,17 +618,21 @@ func (state *State) stepSelectionScroll(terminal *terminal, now time.Duration) {
 		steps = min(int(elapsed/selectionScrollInterval), selectionScrollMaxSteps)
 		next = edge.last + time.Duration(steps)*selectionScrollInterval
 	}
-	if !terminal.screen.Scroll(edge.direction * edge.lines * steps) {
+	_, visible := terminal.presentedSize()
+	if !terminal.commandScrollBy(edge.direction*edge.lines*steps, visible) {
 		selection.edge = selectionEdge{}
 		return
 	}
 	row := 0
 	if edge.direction < 0 {
 		_, rows := terminal.screen.Size()
+		if terminal.commandBlocksActive() {
+			_, rows = terminal.presentedSize()
+		}
 		row = rows - 1
 	}
 	selection.edge.last, selection.edge.stepped = next, true
-	selection.extendUnit(terminal.screen, terminal.screen.PointAt(term.Position{Row: row, Column: edge.column}))
+	selection.extendUnit(terminal.screen, terminal.pointAtPresented(row, edge.column))
 }
 
 // pointerCursor is the pointer over the grid. It is text the user selects, so
@@ -618,7 +723,7 @@ func (terminal *terminal) sendMouse(event term.MouseEvent) bool {
 	if !ok {
 		return false
 	}
-	repaint := terminal.selection.selected || terminal.screen.ViewOffset() > 0
+	repaint := terminal.selection.selected || terminal.scrolledBack()
 	terminal.send(report)
 	return repaint
 }
@@ -671,8 +776,9 @@ func (state *State) terminalPositionInGrid(terminal *terminal, geometry terminal
 	if state.cellHeight > 0 {
 		row = int(math.Floor(float64((y - geometry.top) / state.cellHeight)))
 	}
-	return term.Position{
+	position := term.Position{
 		Row:    min(max(row, 0), min(geometry.rows, rows)-1),
 		Column: min(max(column, 0), min(geometry.cols, cols)-1),
 	}
+	return terminal.bufferPositionAt(position)
 }

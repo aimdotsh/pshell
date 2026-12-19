@@ -207,13 +207,22 @@ func gutterStyles(size float32, face gfx.MonoFace, pal *palette) (number, writte
 // A row that continues the line above it shows nothing: the line keeps the number
 // and time of the row that begins it, so rewrapping leaves the strip as it was.
 func (state *State) paintGutter(canvas *gfx.Canvas, entry *rowEntry, t *terminal, geometry terminalGeometry, row int, y float32, number, written gfx.TextStyle) {
-	if !t.gutterHeads[row] {
+	var lineNumber uint64
+	if t.commandBlocksActive() {
+		item := t.presentedCommandRow(row)
+		if !item.logicalHead {
+			return
+		}
+		lineNumber = item.logicalNumber
+	} else if !t.gutterHeads[row] {
 		return
 	}
 
 	mode := state.terminalGutter
-	line := t.screen.Row(row)
-	lineNumber := t.gutterNumbers[row]
+	line := t.presentedRow(row)
+	if !t.commandBlocksActive() {
+		lineNumber = t.gutterNumbers[row]
+	}
 	cached := &entry.gutter
 	if cached.mode != mode || cached.number != lineNumber || cached.at != line.Written || (cached.line == "" && cached.written == "") {
 		cached.number, cached.at, cached.mode = lineNumber, line.Written, mode

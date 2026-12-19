@@ -545,6 +545,9 @@ func (t *Terminal) endOSC() {
 			if t.promptStartFn != nil {
 				t.promptStartFn()
 			}
+			if own {
+				t.commandMarker(commandMarkerPrompt)
+			}
 		}
 		if value == "B"+suffix {
 			t.markInputStart(own)
@@ -554,6 +557,9 @@ func (t *Terminal) endOSC() {
 		}
 		if value == "C"+suffix {
 			t.inputStartSet = false
+			if own {
+				t.commandMarker(commandMarkerStart)
+			}
 			t.promptActive, t.promptDrawing, t.promptWrote, t.promptStale = false, false, false, false
 			t.dropPromptRows()
 			if t.commandStartFn != nil {
@@ -571,6 +577,9 @@ func (t *Terminal) endOSC() {
 				}
 				if t.commandFinishedFn != nil {
 					t.commandFinishedFn(code)
+				}
+				if own {
+					t.commandMarker(commandMarkerDone)
 				}
 			}
 		}

@@ -44,6 +44,7 @@ func (t *Terminal) SetPromptStart(fn func()) { t.promptStartFn = fn }
 func (t *Terminal) SetPromptToken(token string) {
 	if token != t.promptToken {
 		t.cwd = Cwd{}
+		t.commands.reset()
 	}
 	t.promptToken = token
 }

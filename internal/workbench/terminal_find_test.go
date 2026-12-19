@@ -403,7 +403,7 @@ func TestTerminalFindStartsAtTheSelectedBufferEdge(t *testing.T) {
 			if test.origin == findViewTop || test.origin == findViewBottom {
 				screen.ScrollToBottom()
 				find.setQuery("NEEDLE")
-				find.refresh(screen, state.messages, true)
+				find.refresh(state.sessions[0].term, state.messages, true)
 				if find.active != test.want {
 					t.Fatalf("editing the query lost the starting viewport: active=%d, want %d", find.active, test.want)
 				}

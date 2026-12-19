@@ -237,7 +237,7 @@ func (prediction *terminalPrediction) input(screen *term.Terminal, input []byte,
 	case prediction.proven && !proof:
 		prediction.reset() // the line was left
 	}
-	if !predictionContextSafe(screen) {
+	if !screen.Cursor().Visible || screen.ViewOffset() != 0 || screen.Modes().AltScreen {
 		prediction.reset()
 		return wasVisible
 	}
@@ -382,9 +382,10 @@ func (prediction *terminalPrediction) rebuild() {
 	}
 }
 
-func predictionContextSafe(screen *term.Terminal) bool {
+func predictionContextSafe(t *terminal) bool {
+	screen := t.screen
 	cursor := screen.Cursor()
-	return cursor.Visible && screen.ViewOffset() == 0 && !screen.Modes().AltScreen
+	return cursor.Visible && !t.scrolledBack() && !screen.Modes().AltScreen
 }
 
 // predictionRowHash identifies the text of the cells of row y before column to.

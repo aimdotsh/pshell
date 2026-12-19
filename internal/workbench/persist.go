@@ -189,6 +189,7 @@ type savedState struct {
 	CommandHistory          bool                `json:"command_history,omitempty"`
 	CommandSuggestOff       bool                `json:"command_suggest_off,omitempty"`
 	CommandAcceptHintOff    bool                `json:"command_accept_hint_off,omitempty"`
+	TerminalCommandBlocks   bool                `json:"terminal_command_blocks,omitempty"`
 	// CommandCompletionMode is the completion mode as one value: "off", "list"
 	// (automatic) or "inline". It is absent in a file written before the modes
 	// were named; the two booleans are then read instead.
@@ -636,6 +637,7 @@ func (state *State) snapshot() savedState {
 		TerminalToolbarSize:        state.terminalToolbarSize.String(),
 		ToastPlacement:             state.toastPlacement.String(),
 		TerminalBellOff:            state.terminalBellOff,
+		TerminalCommandBlocks:      state.terminalCommandBlocks,
 		TerminalPasteConfirmOff:    state.pasteConfirmOff,
 		TerminalInputClickOff:      state.terminalInputClickOff,
 		TerminalLinkPlainClick:     state.terminalLinkPlainClick,
@@ -1308,6 +1310,7 @@ func (state *State) restoreShared(saved savedState) {
 		Y: min(max(float32(saved.FullscreenBarY), 0), 1),
 	}
 	state.terminalBellOff = saved.TerminalBellOff
+	state.terminalCommandBlocks = saved.TerminalCommandBlocks
 	state.pasteConfirmOff = saved.TerminalPasteConfirmOff
 	state.terminalInputClickOff = saved.TerminalInputClickOff
 	state.terminalLinkPlainClick = saved.TerminalLinkPlainClick

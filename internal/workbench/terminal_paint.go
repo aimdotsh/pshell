@@ -456,6 +456,12 @@ func (state *State) paintGridWithID(canvas *gfx.Canvas, session *Session, geomet
 
 func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry terminalGeometry, id gfx.ID, sensitive, focused, declareHit bool) {
 	t := session.term
+	if t != nil && t.find.open {
+		// Find continues to index the complete retained buffer. Revealing every
+		// folded block while its results are visible keeps result counts and
+		// navigation independent of which blocks happened to be closed.
+		state.expandTerminalCommands(t)
+	}
 	look := state.termPal
 	// 仅背景图实际显示时隐藏应用底色，反显、光标及选区仍独立绘制。
 	look.hideApplicationBackground = !sensitive && state.showsBackground() && state.bg.visibility.Value > 0 && state.bg.hideApplicationBackground
@@ -525,7 +531,7 @@ func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry
 	canvas.Clip(geometry.area)
 	t.cache.begin()
 	t.prepareLogicalLines()
-	if gutterShown {
+	if gutterShown && t.sync == nil && !t.commandBlocksActive() {
 		// The strip numbers logical lines, so it survives a resize's rewrap;
 		// see paintGutter.
 		t.gutterNumbers, t.gutterHeads = t.screen.LogicalLineNumbers(t.gutterNumbers, t.gutterHeads)
@@ -550,13 +556,21 @@ func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry
 		t.rowIDs[row] = line.ID
 		entry := t.cache.rowWithLogical(line, cols, column, coveredOn(covered, row == cursor.Y), pal, inactive, t.presentedLogicalLine(row))
 		y := geometry.top + float32(row)*cellHeight
+		commandRow := t.presentedCommandRow(row)
+		if commandRow.block != 0 {
+			alpha := float32(0.025)
+			if commandRow.block%2 == 0 {
+				alpha = 0.055
+			}
+			canvas.Fill(gfx.Rect{X: geometry.left, Y: y, Width: float32(cols) * cellWidth, Height: cellHeight}, withAlpha(pal.termFG, alpha))
+		}
 		for _, span := range entry.spans {
 			from := snap(geometry.left + float32(span.from)*cellWidth)
 			to := snap(geometry.left + float32(span.to)*cellWidth)
 			canvas.Fill(gfx.Rect{X: from, Y: y, Width: to - from, Height: cellHeight}, span.color)
 		}
 		if finding {
-			firstFindMatch = state.paintTerminalFindMatches(canvas, &t.find, geometry, row, t.screen.ViewLine(row), firstFindMatch, findInk, findBackground)
+			firstFindMatch = state.paintTerminalFindMatches(canvas, &t.find, geometry, row, t.presentedRetainedIndex(row), firstFindMatch, findInk, findBackground)
 		}
 	}
 	if t.sync == nil {
@@ -599,7 +613,7 @@ func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry
 			}
 			runs := entry.runs
 			if finding {
-				t.find.paintRuns, firstFindMatch = terminalFindRuns(t.find.paintRuns, entry, &t.find, t.screen.ViewLine(row), cols, firstFindMatch, findInk)
+				t.find.paintRuns, firstFindMatch = terminalFindRuns(t.find.paintRuns, entry, &t.find, t.presentedRetainedIndex(row), cols, firstFindMatch, findInk)
 				if len(t.find.paintRuns) != 0 {
 					runs = t.find.paintRuns
 				}
@@ -610,6 +624,7 @@ func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry
 			state.paintTerminalLink(canvas, t, geometry, row)
 		}
 	}
+	state.paintTerminalCommandRail(canvas, t, geometry, rows)
 	if gutterShown {
 		canvas.Fill(gfx.Rect{X: geometry.left - gutterRuleGap/2, Y: geometry.top, Width: 1, Height: float32(rows) * cellHeight}, withAlpha(pal.termFG, 0.08))
 	}

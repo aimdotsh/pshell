@@ -401,6 +401,8 @@ func (state *State) clickTerminalTools(id gfx.ID) bool {
 	case id == hitSettingsInputClick:
 		state.terminalInputClickOff = !state.terminalInputClickOff
 		state.save()
+	case id == hitSettingsCommandBlocks:
+		state.setTerminalCommandBlocks(!state.terminalCommandBlocks)
 	case id == hitSettingsBellToggle:
 		state.terminalBellOff = !state.terminalBellOff
 		state.save()

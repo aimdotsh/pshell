@@ -257,6 +257,7 @@ var (
 	hitSettingsShareToggle     = tree.ID(settingsHits, "settings-share")
 	hitSettingsVaultForget     = tree.ID(settingsHits, "settings-vault-forget")
 	hitSettingsVaultConvert    = tree.ID(settingsHits, "settings-vault-convert")
+	hitSettingsCommandBlocks   = tree.ID(settingsHits, "settings-command-blocks")
 )
 
 // Jump-host routing: its page and dialog.
@@ -997,6 +998,7 @@ type State struct {
 	// terminalInputClickOff stops a click on the line being typed from moving
 	// the shell's cursor (see moveInputCursor).
 	terminalInputClickOff bool
+	terminalCommandBlocks bool
 	// pointerHeld is true while a drag captures the pointer. The panes can change
 	// size on every motion then, and the shells are told once it is released;
 	// see resizeShell.

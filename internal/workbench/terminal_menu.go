@@ -25,13 +25,15 @@ var terminalMenuHits = tree.Feature("terminal-menu")
 
 // Two more rows of the menu, outside the range the window's other menus use.
 var (
-	hitTerminalMenuFolder       = tree.ID(terminalMenuHits, "terminal-menu-folder")
-	hitTerminalMenuSave         = tree.ID(terminalMenuHits, "terminal-menu-save")
-	hitTerminalMenuSSHLog       = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
-	hitTerminalMenuSSHLogFolder = tree.ID(terminalMenuHits, "terminal-menu-ssh-log-folder")
-	hitTerminalMenuSearch       = tree.ID(terminalMenuHits, "terminal-menu-search")
-	hitTerminalMenuHistory      = tree.ID(terminalMenuHits, "terminal-menu-history")
-	hitTerminalMenuRename       = tree.ID(terminalMenuHits, "terminal-menu-rename")
+	hitTerminalMenuFolder         = tree.ID(terminalMenuHits, "terminal-menu-folder")
+	hitTerminalMenuSave           = tree.ID(terminalMenuHits, "terminal-menu-save")
+	hitTerminalMenuSSHLog         = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
+	hitTerminalMenuSSHLogFolder   = tree.ID(terminalMenuHits, "terminal-menu-ssh-log-folder")
+	hitTerminalMenuSearch         = tree.ID(terminalMenuHits, "terminal-menu-search")
+	hitTerminalMenuHistory        = tree.ID(terminalMenuHits, "terminal-menu-history")
+	hitTerminalMenuRename         = tree.ID(terminalMenuHits, "terminal-menu-rename")
+	hitTerminalMenuCollapseBlocks = tree.ID(terminalMenuHits, "terminal-menu-collapse-commands")
+	hitTerminalMenuExpandBlocks   = tree.ID(terminalMenuHits, "terminal-menu-expand-commands")
 )
 
 // maxMenuActions bounds what the menu offers for the text under the pointer.
@@ -291,6 +293,15 @@ func (state *State) declareTerminalMenu(c ui.C) {
 	if state.canToggleSSHLog(session) {
 		rows.add(components.ContextMenuItem{ID: hitTerminalMenuSSHLog, Label: state.sshLogMenuLabel(session), Icon: icon(iconRecord)})
 		rows.add(components.ContextMenuItem{ID: hitTerminalMenuSSHLogFolder, Label: messages.SessionLogs.OpenSSHLogFolder, Icon: icon(iconFolderOpen)})
+		if state.terminalCommandBlocks && session.term.commandBlocksActive() {
+			blocks := session.term.screen.CommandBlocks()
+			foldable := false
+			for _, block := range blocks {
+				foldable = foldable || block.Foldable && block.Finished
+			}
+			rows.add(components.ContextMenuItem{ID: hitTerminalMenuCollapseBlocks, Label: messages.SettingsTerminalCollapseAll, Icon: icon(iconRows2), Disabled: !foldable})
+			rows.add(components.ContextMenuItem{ID: hitTerminalMenuExpandBlocks, Label: messages.SettingsTerminalExpandAll, Icon: icon(iconChevronDown), Disabled: len(session.term.commandView.collapsed) == 0})
+		}
 	}
 	rows.separate()
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuSplitRight, Label: messages.PaneSplitHorizontal, Icon: icon(iconColumns2)})
@@ -372,7 +383,7 @@ func (state *State) chooseTerminalMenu(id gfx.ID) {
 	switch id {
 	case hitTerminalMenuCopy:
 		if selection := session.term.selection; selection.selected {
-			if err := state.options.SetClipboardText(selection.text(session.term.screen)); err != nil {
+			if err := state.options.SetClipboardText(selection.visibleText(session.term)); err != nil {
 				state.status = err.Error()
 			}
 		}
@@ -396,6 +407,10 @@ func (state *State) chooseTerminalMenu(id gfx.ID) {
 		state.toggleSSHOutputLog(session)
 	case hitTerminalMenuSSHLogFolder:
 		state.openSSHSessionLogFolder(session)
+	case hitTerminalMenuCollapseBlocks:
+		state.collapseAllTerminalCommands(session.term)
+	case hitTerminalMenuExpandBlocks:
+		state.expandTerminalCommands(session.term)
 	case hitTerminalMenuSearch:
 		state.searchSelection(session)
 	case hitTerminalMenuHistory:
@@ -471,7 +486,7 @@ func (state *State) pasteSelectionIntoTerminal(session *Session) {
 	if session == nil || session.term == nil || session.term.shell == nil || state.modal != modalNone || !session.term.selection.selected {
 		return
 	}
-	value := session.term.selection.text(session.term.screen)
+	value := session.term.selection.visibleText(session.term)
 	if value == "" {
 		return
 	}

@@ -441,6 +441,7 @@ func (state *State) paintTerminalTransparencySetting(page *settingsPage) {
 func (state *State) paintTerminalSettings(page *settingsPage) {
 	messages := state.messages
 	page.groups(func() {
+		page.toggleRow(messages.SettingsTerminalCommandBlocks, messages.SettingsTerminalCommandBlocksDescription, state.terminalCommandBlocks, hitSettingsCommandBlocks)
 		page.group(messages.Completion.Group, func() {
 			status, _ := state.completionCatalogStatus()
 			actions := []components.ButtonAction{{ID: hitCompletionUpdate, Label: messages.Completion.Check, Variant: components.ButtonOutline}}

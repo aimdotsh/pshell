@@ -78,10 +78,11 @@ const (
 // touched only on the window thread: output arrives through Drain, input leaves
 // through Write, and neither blocks.
 type terminal struct {
-	screen *term.Terminal
-	shell  Shell
-	rx     []byte // scratch for draining output
-	sshLog *sshOutputLog
+	screen      *term.Terminal
+	shell       Shell
+	rx          []byte // scratch for draining output
+	sshLog      *sshOutputLog
+	commandView terminalCommandView
 	// shellSize is the size the shell was last told, wantCols and wantRows the
 	// grid a prompt's redraw is waiting for; see resizeShell. The pixels are
 	// computed when the size is told, so a font or display-scale change is
@@ -328,10 +329,11 @@ func (t *terminal) accessibleName(format, address string) string {
 // the visible rows, the cursor and which buffer was active. The cells and marks
 // are copies, because the live screen changes in place while the block runs.
 type terminalSync struct {
-	lines               []term.Row
-	cursor              term.Cursor
-	cols, visible, rows int
-	alt                 bool
+	scrollback, viewOffset int
+	lines                  []term.Row
+	cursor                 term.Cursor
+	cols, visible, rows    int
+	alt                    bool
 }
 
 type logicalViewRow struct {
@@ -387,6 +389,7 @@ func (t *terminal) holdSync(on bool) {
 	if _, end, ok := t.screen.LogicalLineRange(rows-1, first, last+context); ok {
 		last = end
 	}
+	held.scrollback, held.viewOffset = t.screen.Scrollback(), t.screen.ViewOffset()
 	held.visible, held.rows = t.screen.ViewLine(0)-first, rows
 	count := last - first + 1
 	if cap(held.lines) < count {
@@ -426,6 +429,11 @@ func (t *terminal) presentedSize() (cols, rows int) {
 }
 
 func (t *terminal) presentedCursor() term.Cursor {
+	if t.commandBlocksActive() {
+		_, rows := t.presentedSize()
+		cursor := t.screen.Cursor()
+		return t.commandLayout(rows).cursor(rows, cursor, t.screen.ViewLine(cursor.Y))
+	}
 	if t.sync != nil {
 		return t.sync.cursor
 	}
@@ -439,7 +447,47 @@ func (t *terminal) presentedAltScreen() bool {
 	return t.screen.Modes().AltScreen
 }
 
+// presentedScrollback reports the scrollback of the frame on screen,
+// which is the synchronized-update snapshot while one is held.
+func (t *terminal) presentedScrollback() int {
+	if t.commandBlocksActive() {
+		_, rows := t.presentedSize()
+		layout := t.commandLayout(rows)
+		return max(0, layout.total-rows)
+	}
+	if t.sync != nil {
+		return t.sync.scrollback
+	}
+	return t.screen.Scrollback()
+}
+
+// presentedViewOffset reports how far the frame on screen is scrolled
+// back from the bottom, using the snapshot while one is held.
+func (t *terminal) presentedViewOffset() int {
+	if t.commandBlocksActive() {
+		_, rows := t.presentedSize()
+		layout := t.commandLayout(rows)
+		return max(0, layout.total-rows-layout.top)
+	}
+	if t.sync != nil {
+		return t.sync.viewOffset
+	}
+	return t.screen.ViewOffset()
+}
+
+// scrolledBack reports whether the presented frame is above the bottom. The
+// command-block projection keeps its own view while the raw screen stays at
+// the bottom, so guards that ask whether the user is reading history must use
+// this rather than the raw screen offset.
+func (t *terminal) scrolledBack() bool {
+	return t.presentedViewOffset() > 0
+}
+
 func (t *terminal) presentedRow(row int) term.Row {
+	if t.commandBlocksActive() {
+		_, rows := t.presentedSize()
+		return t.commandLayout(rows).rowAt(row).row
+	}
 	if t.sync != nil {
 		if row < 0 || row >= t.sync.rows {
 			return term.Row{}
@@ -450,6 +498,9 @@ func (t *terminal) presentedRow(row int) term.Row {
 }
 
 func (t *terminal) presentedLogicalLine(row int) []term.Row {
+	if t.commandBlocksActive() {
+		return []term.Row{t.presentedRow(row)}
+	}
 	if !t.logicalReady {
 		t.prepareLogicalLines()
 	}
@@ -719,7 +770,7 @@ func (t *terminal) clearScreen(messages i18n.Messages) {
 		return
 	}
 	t.selection.clear()
-	t.find.refreshIfChanged(t.screen, messages, 0)
+	t.find.refreshIfChanged(t, messages, 0)
 	kept := t.screen.Row(0).ID
 	for id := range t.aiRows {
 		if id != kept {
@@ -898,7 +949,7 @@ func (t *terminal) sendLogicalInput(p, logical []byte, drain, typing, unknown bo
 	}
 	if typing {
 		t.selection.clear()
-		t.screen.ScrollToBottom()
+		t.scrollToBottom()
 	}
 	t.cancelTOTPWait()
 	if unknown {
@@ -959,7 +1010,7 @@ func (t *terminal) sendAssistant(p []byte) bool {
 		return false
 	}
 	t.selection.clear()
-	t.screen.ScrollToBottom()
+	t.scrollToBottom()
 	accepted := t.writeShellInput(p)
 	t.inputSent = t.inputSent || accepted
 	if accepted {
@@ -1865,7 +1916,7 @@ func (state *State) fitTerminal(session *Session) {
 		t.aiFront = t.cursorLine()
 	}
 	t.selection.clear()
-	t.find.refreshIfChanged(t.screen, state.messages, 0)
+	t.find.refreshIfChanged(t, state.messages, 0)
 	if t.shell != nil {
 		state.resizeShell(session, geometry.cols, geometry.rows)
 	}
@@ -2148,7 +2199,7 @@ func (state *State) terminalText(sessionID uint32, event app.TextEvent) app.Text
 			// The typed text is drawn at once, ahead of the server's echo; the
 			// event asks for that frame, which committed terminal text otherwise
 			// never gets.
-			redraw = t.prediction.input(t.screen, input, state.now(), t.inputLine && !session.isLocal(), t.lastInputID)
+			redraw = predictionContextSafe(t) && t.prediction.input(t.screen, input, state.now(), t.inputLine && !session.isLocal(), t.lastInputID)
 		}
 	case app.TextPaste:
 		if state.modal != modalNone {
@@ -2295,10 +2346,10 @@ func (state *State) terminalKey(session *Session, event gfx.KeyEvent) gfx.EventR
 		_, rows := t.screen.Size()
 		switch event.Key {
 		case gfx.KeyPageUp:
-			t.screen.Scroll(rows - 1)
+			t.commandScrollBy(rows-1, rows)
 			return gfx.EventResult{Handled: true, Repaint: true}
 		case gfx.KeyPageDown:
-			t.screen.Scroll(-(rows - 1))
+			t.commandScrollBy(-(rows - 1), rows)
 			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 	}
@@ -2347,7 +2398,7 @@ func (state *State) terminalKey(session *Session, event gfx.KeyEvent) gfx.EventR
 			}
 			return handled
 		}
-		scrolled := t.screen.ViewOffset() > 0
+		scrolled := t.scrolledBack()
 		logical := bytes
 		if win32Key {
 			logical = term.Win32LogicalKey(event)
@@ -2438,7 +2489,7 @@ func (state *State) copySelection(session *Session) gfx.EventResult {
 	}
 	return gfx.EventResult{
 		Handled:       true,
-		ClipboardText: selection.text(session.term.screen),
+		ClipboardText: selection.visibleText(session.term),
 	}
 }
 
@@ -2700,7 +2751,7 @@ func (state *State) terminalScroll(session *Session, event gfx.ScrollEvent) gfx.
 		}
 		return gfx.EventResult{Handled: true}
 	}
-	if t.screen.Scroll(-lines) {
+	if t.commandScrollBy(-lines, rows) {
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	return gfx.EventResult{Handled: true}
