@@ -469,3 +469,13 @@ func TestRDPRemoteAudioIsAnRDPOnlySwitch(t *testing.T) {
 		t.Fatalf("restored = %+v", restored)
 	}
 }
+
+func TestH264IsOptInAndStoredPerRDPHost(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		src := Host{Protocol: protocolRDP, H264: on}
+		var dest Host
+		if !dest.applyTransport(src.transport()) || dest.H264 != on {
+			t.Fatalf("H264 not preserved for %v", on)
+		}
+	}
+}

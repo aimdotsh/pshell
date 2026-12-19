@@ -26,6 +26,8 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/shibukawa/hwmediacodec v0.6.0
+	github.com/shibukawa/hwmediacodec/mediaformat v0.1.0 // indirect
 	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
@@ -35,3 +37,7 @@ require (
 replace github.com/vivaui/viva => ../viva
 
 replace golang.org/x/crypto => ./third_party/golang.org/x/crypto
+
+replace github.com/shibukawa/hwmediacodec => ./third_party/github.com/shibukawa/hwmediacodec
+
+replace github.com/shibukawa/hwmediacodec/mediaformat => ./third_party/github.com/shibukawa/hwmediacodec/mediaformat

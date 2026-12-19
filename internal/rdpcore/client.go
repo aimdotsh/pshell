@@ -1364,7 +1364,10 @@ func (c *Client) mcsConnect() error {
 				return c.dvc.SendData(ch.ID, data)
 			}, c.opts.Logger.With("component", "EGFX"))
 			c.egfxHandler.SetClearCodecDecoder(clearcodec.New(c.opts.Logger.With("component", "CLEARCODEC")))
-			if c.loadOnH264Frame() != nil && !c.opts.NoAVC {
+			if !c.opts.NoAVC && c.opts.H264DecoderFactory != nil {
+				c.egfxHandler.SetH264DecoderFactory(c.opts.H264DecoderFactory)
+				c.egfxHandler.SetAVCEnabled(true)
+			} else if c.loadOnH264Frame() != nil && !c.opts.NoAVC {
 				c.egfxHandler.SetAVCEnabled(true)
 				c.egfxHandler.OnH264Frame(func(f *egfx.H264Frame) {
 					c.loadOnH264Frame()(f)

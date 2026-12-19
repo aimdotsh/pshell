@@ -229,6 +229,7 @@ type savedTransport struct {
 	Console          bool `json:"console,omitempty"`
 	NoAudio          bool `json:"no_audio,omitempty"`
 	StandardSecurity bool `json:"standard_security,omitempty"`
+	H264             bool `json:"h264,omitempty"`
 	LegacyTLS        bool `json:"legacy_tls,omitempty"`
 	AllowTLSOnly     bool `json:"allow_tls_only,omitempty"`
 	Chromeless       bool `json:"chromeless,omitempty"`
@@ -281,6 +282,7 @@ func (host Host) transport() savedTransport {
 		transport.NoAudio = host.NoAudio
 		transport.StandardSecurity = host.StandardSecurity
 		transport.LegacyTLS = host.LegacyTLS
+		transport.H264 = host.H264
 		transport.AllowTLSOnly = host.AllowTLSOnly
 		transport.ColorDepth = host.ColorDepth
 		transport.Effects = host.Effects
@@ -419,6 +421,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.NoAudio = transport.NoAudio
 		host.StandardSecurity = transport.StandardSecurity
 		host.LegacyTLS = transport.LegacyTLS
+		host.H264 = transport.H264
 		host.AllowTLSOnly = transport.AllowTLSOnly
 		host.ColorDepth = rdpColorDepth(transport.ColorDepth)
 		host.Effects = transport.Effects

@@ -33,6 +33,7 @@ var (
 	hitDialogRemoteAudio          = tree.ID(hostProtocolUiHits, "dialog-remote-audio")
 	hitDialogStandardSecurity     = tree.ID(hostProtocolUiHits, "dialog-standard-security")
 	hitDialogStandardSecurityHelp = tree.ID(hostProtocolUiHits, "dialog-standard-security-help")
+	hitDialogH264                 = tree.ID(hostProtocolUiHits, "dialog-h264")
 	hitDialogLegacyTLS            = tree.ID(hostProtocolUiHits, "dialog-legacy-tls")
 	hitDialogLegacyTLSHelp        = tree.ID(hostProtocolUiHits, "dialog-legacy-tls-help")
 	hitDialogAllowTLSOnly         = tree.ID(hostProtocolUiHits, "dialog-allow-tls-only")
@@ -611,6 +612,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 		editor.noAudio = !editor.noAudio
 	case id == hitDialogStandardSecurity:
 		editor.standardSecurity = !editor.standardSecurity
+	case id == hitDialogH264:
+		editor.h264 = !editor.h264
 	case id == hitDialogLegacyTLS:
 		editor.legacyTLS = !editor.legacyTLS
 	case id == hitDialogAllowTLSOnly:
@@ -1112,7 +1115,7 @@ const vncRowsHeight = 4 + dialogCheckHeight + 3*(12+dialogCheckHeight) + 16
 
 // RDP adds console, audio, legacy TLS, TLS-only and Standard Security,
 // followed by the one-time code field and its buttons.
-const rdpRowsHeight = vncRowsHeight + 5*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
+const rdpRowsHeight = vncRowsHeight + 6*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {
@@ -1198,6 +1201,7 @@ func (state *State) declareHostVNCRows(c ui.C) {
 		if editor.protocol == protocolRDP {
 			state.declareDialogCheck(c, hitDialogConsole, m.ConsoleSession, editor.console, 12, 0)
 			state.declareDialogCheck(c, hitDialogRemoteAudio, m.RemoteAudio, !editor.noAudio, 12, 0)
+			state.declareDialogCheck(c, hitDialogH264, state.noteText("H.264 hardware decoding (experimental)", "H.264 硬件解码（试验性）"), editor.h264, 12, 0)
 			_, b.legacyTLSHelp = state.declareDialogCheckHelp(c, hitDialogLegacyTLS, m.LegacyTLS, editor.legacyTLS, 12, 0)
 			_, b.allowTLSOnlyHelp = state.declareDialogCheckHelp(c, hitDialogAllowTLSOnly, m.AllowTLSOnly, editor.allowTLSOnly, 12, 0)
 			_, b.standardSecurityHelp = state.declareDialogCheckHelp(c, hitDialogStandardSecurity, m.StandardSecurity, editor.standardSecurity, 12, 0)

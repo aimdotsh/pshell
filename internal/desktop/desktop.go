@@ -551,6 +551,7 @@ type Options struct {
 	// explicit accommodation for an old server, not a default. Modern suites
 	// stay in the offer; VNC ignores this.
 	LegacyTLS bool
+	H264      bool
 	// ColorDepth is the bits per pixel to ask the server for, to spend less
 	// bandwidth at the cost of colours: 32, 16 or 8 for VNC, 32, 24 or 16 for
 	// RDP. Zero, and any depth the protocol has no format for, is 32. An RDP

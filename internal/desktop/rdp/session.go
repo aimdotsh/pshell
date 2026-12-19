@@ -295,7 +295,10 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	config.LegacyTLS = opts.LegacyTLS
 	config.AllowTLSOnly = opts.AllowTLSOnly
 	applyQuality(config, opts)
-	config.NoAVC = true // no H.264 decoder: the server then sends RemoteFX or ClearCodec
+	config.NoAVC = !opts.H264 || !h264Supported()
+	if !config.NoAVC {
+		config.H264DecoderFactory = newH264Decoder
+	}
 	if opts.Audio {
 		// The server picks one of the PCM formats the player accepts; opening
 		// happens then, not at connect, so a session that never plays sound

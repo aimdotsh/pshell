@@ -130,3 +130,7 @@ Changed:
   record server Unicode input capability in `client.go`, and add synchronous
   `CB_FORMAT_LIST_RESPONSE` confirmation and rejection detection in
   `protocol/cliprdr/cliprdr.go`.
+
+* pshell adapts Motty 447a717b, 38deefd7, 0cfd8f78 and ebecbc0 for
+  per-surface AVC420 decoding and small-cache negotiation. Authentication
+  policy is unchanged.

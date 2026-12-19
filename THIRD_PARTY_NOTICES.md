@@ -38,3 +38,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## RDP AVC420 decoding
+
+[hwmediacodec v0.6.0](https://github.com/shibukawa/hwmediacodec) and its
+mediaformat v0.1.0 module are included under Apache-2.0, using the
+[Motty adaptation](https://github.com/t8y2/motty/tree/d23f96b/third_party/github.com/shibukawa/hwmediacodec).
+See [changes](third_party/github.com/shibukawa/hwmediacodec/MOTTY.md),
+[license](third_party/github.com/shibukawa/hwmediacodec/LICENSE) and
+[mediaformat license](third_party/github.com/shibukawa/hwmediacodec/mediaformat/LICENSE).
