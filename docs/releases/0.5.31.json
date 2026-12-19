@@ -1,0 +1,16 @@
+{
+  "zh": {
+    "summary": "命令历史和资源监控可独立开窗，RDP 新增可选的 H.264 硬件解码。支持 Excel 主机表和 Xshell 快捷命令导入。",
+    "feat": "命令历史可以固定到侧栏，点击只填入命令。启用命令块后，可折叠支持 shell 集成的终端中已完成的输出。高亮规则可按主机发送匹配通知。支持导入和导出 Excel 主机表、预览 Xshell 快捷命令、直接输入私钥路径和一键导入 ~/.ssh/config。可只读浏览运行中的容器，下载单个不超过 16 MiB 的普通文件。",
+    "perf": "可为单台 RDP 主机开启试验性 H.264 解码。资源监控显示各磁盘的读写速率，远程日志可按文件名通配符跟随最新文件。Codex CLI 可在同一配置的连续对话中复用进程，空闲 10 分钟后回收。",
+    "fix": "界面缩放覆盖菜单、按钮、图标和终端，支持 80% 至 150%。修复滚动中途按修饰键导致的误缩放、并发 SSH 会话重复填码和主机多行备注丢失。macOS 配置文件选择器可显示隐藏目录。",
+    "sec": "导入主机目录后，ProxyCommand 须在本机重新确认。RDP 窗口失焦时撤销待处理的文件粘贴。Excel 默认不导出密码，勾选后密码会以明文写入。Codex 每轮结束即清理临时图片。"
+  },
+  "en": {
+    "summary": "Open history and monitoring in separate windows, try H.264 decoding for RDP, and import Excel host lists and Xshell quick commands.",
+    "feat": "Pin history to the sidebar and click to insert a command without running it. Fold completed output in shells with integration markers. Enable host-specific notifications on highlight matches. Import and export Excel inventories, preview Xshell commands, paste private key paths and import ~/.ssh/config directly. Browse running containers in read-only mode and download regular files up to 16 MiB each.",
+    "perf": "Enable experimental H.264 decoding per RDP host. Track per-disk throughput and follow the newest log matching a filename pattern. Codex CLI reuses a worker for compatible turns in the same profile and retires it after 10 idle minutes.",
+    "fix": "Zoom menus, buttons, icons and terminals together from 80% to 150%. Prevent accidental zoom during scrolling and duplicate OTP entry across concurrent SSH sessions. Preserve multiline host notes and show hidden folders in macOS configuration pickers.",
+    "sec": "Review imported catalog ProxyCommand entries locally before use. Losing window focus cancels pending RDP file pastes. Excel omits passwords by default and writes them in plain text if selected. Codex removes temporary images after each turn."
+  }
+}
