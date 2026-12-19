@@ -444,6 +444,8 @@ func (state *State) clickSnippetsPage(id gfx.ID) bool {
 		return true
 	}
 	switch id {
+	case hitXshellImport:
+		state.pickXshellCommands()
 	case hitSnippetAdd:
 		state.startInlineSnippetDraft(form.selectedFolder)
 	case hitSnippetGroups:
@@ -565,6 +567,7 @@ func (state *State) declareSnippetsWorkspace(c ui.C) {
 					ui.Text(c, m.SnippetsTitle).FontSize(18).Weight(gfx.WeightSemibold).Color(pal.text).Ellipsis()
 					ui.Paragraph(c, m.SnippetsPageDescription, 2).FontSize(metrics.FontSizeS).Color(pal.muted)
 				})
+				ui.Button(c, state.xshellTitle()).Outline().Hit(hitXshellImport, state.xshellTitle())
 				addWidth := toolbarButtonWidth(c.Canvas(), m.SnippetAdd, true)
 				state.declareButtonSized(c, hitSnippetAdd, m.SnippetAdd, iconPlus, true, false, true, toolbarFont, false).Size(addWidth, toolbarHeight)
 			})
@@ -633,6 +636,7 @@ func (state *State) declareSnippetsTree(c ui.C, width float32) {
 	searching := form.treeSearching
 	ui.Row(c).Height(28).MarginSides(8, 8, 0, 8).Gap(2).Items(ui.Center).Children(func() {
 		ui.Text(c, m.SnippetsTitle).FontSize(13).Weight(gfx.WeightSemibold).Color(state.pal.text).Grow(1).Ellipsis().MarginSides(0, 4, 0, 4)
+		state.declareNoteToolbarButton(c, hitXshellImport, state.xshellTitle(), lucideIcons[iconDownload], false)
 		state.declareNoteToolbarButton(c, hitSnippetTreeSearchToggle, m.SnippetTreeSearch, icons.Search, false)
 		state.declareNoteToolbarButton(c, hitSnippetTreeExpandAll, expandLabel, expandIcon, len(form.groups) == 0 || searching)
 		state.declareNoteToolbarButton(c, hitSnippetGroups, m.SnippetGroupsManage, icons.FolderOpen, len(form.groups) == 0)

@@ -2069,6 +2069,11 @@ func (state *State) click(id gfx.ID, feedback bool) {
 	case modalDeleteRule:
 		state.clickDeleteRuleDialog(id)
 		return
+	case modalXshellCommands:
+		if id == hitXshellClose {
+			state.closeModal()
+		}
+		return
 	case modalSnippetDelete:
 		state.clickSnippetDeleteDialog(id)
 		return

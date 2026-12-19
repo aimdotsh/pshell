@@ -3303,6 +3303,8 @@ func (state *State) declareDialogs(c ui.C) {
 		state.declareProxyBatchDeleteConfirmDialog(c)
 	case modalXYTransfer:
 		state.declareXYDialog(c)
+	case modalXshellCommands:
+		state.declareXshellCommands(c)
 	case modalSnippetDelete:
 		state.declareSnippetDeleteDialog(c)
 	case modalSnippetGroups:

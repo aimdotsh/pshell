@@ -113,7 +113,9 @@ var (
 )
 
 type snippetsUI struct {
-	list []snippet
+	incoming []snippet
+	skipped  int
+	list     []snippet
 
 	// The page's group state: the groups there are, how many snippets each
 	// names, and the list indices visible under the active filter/search.
