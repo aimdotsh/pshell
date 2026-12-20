@@ -79,6 +79,14 @@ $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-O
 	$_.GetParameters()[0].ParameterType.Name -eq $opTypeName
 })[0]
 $asTaskOcr = $asTaskGeneric.MakeGenericMethod([Windows.Media.Ocr.OcrResult])
+$asBufferMethod = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions].GetMethod('AsBuffer', [Type[]]@([byte[]]))
+$createBmpMethod = ([Windows.Graphics.Imaging.SoftwareBitmap].GetMethods() | Where-Object {
+	$_.Name -eq 'CreateCopyFromBuffer' -and $_.GetParameters().Count -eq 5
+})[0]
+$recognizeMethod = [Windows.Media.Ocr.OcrEngine].GetMethod('RecognizeAsync', [Type[]]@([Windows.Graphics.Imaging.SoftwareBitmap]))
+if ($engine -is [psobject]) {
+	$engine = $engine.PSObject.BaseObject
+}
 
 function Read-Exact($stream, [byte[]]$buffer, [int]$count) {
 	$offset = 0
@@ -109,26 +117,34 @@ while ($true) {
 	if (-not (Read-Exact $stdin $buf $byteLen)) { break }
 
 	try {
-		$ibuf = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($buf)
-		$bmp = [Windows.Graphics.Imaging.SoftwareBitmap]::CreateCopyFromBuffer(
-			$ibuf,
-			[Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
-			$w,
-			$h,
-			[Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
-		)
+		$arr1 = New-Object object[] 1
+		$arr1[0] = $buf
+		$ibuf = $asBufferMethod.Invoke($null, $arr1)
+
+		$arr5 = New-Object object[] 5
+		$arr5[0] = $ibuf
+		$arr5[1] = [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8
+		$arr5[2] = [int]$w
+		$arr5[3] = [int]$h
+		$arr5[4] = [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
+		$bmp = $createBmpMethod.Invoke($null, $arr5)
 		try {
-			$asyncOp = $engine.RecognizeAsync($bmp)
+			if ($bmp -is [psobject]) {
+				$bmp = $bmp.PSObject.BaseObject
+			}
+			$arr1[0] = $bmp
+			$asyncOp = $recognizeMethod.Invoke($engine, $arr1)
 			if ($asyncOp -is [psobject]) {
 				$asyncOp = $asyncOp.PSObject.BaseObject
 			}
-			$invokeArgs = New-Object object[] 1
-			$invokeArgs[0] = $asyncOp
-			$task = $asTaskOcr.Invoke($null, $invokeArgs)
+			$arr1[0] = $asyncOp
+			$task = $asTaskOcr.Invoke($null, $arr1)
 			$null = $task.GetAwaiter().GetResult()
 			$res = $task.Result
 		} finally {
-			$bmp.Dispose()
+			if ($null -ne $bmp) {
+				$bmp.Dispose()
+			}
 		}
 
 		$items = New-Object System.Collections.Generic.List[object]
@@ -164,7 +180,7 @@ while ($true) {
 		[Console]::Out.WriteLine('OK:' + $json)
 		[Console]::Out.Flush()
 	} catch {
-		$msg = ($_.Exception.Message -replace '[\r\n]+', ' ')
+		$msg = ("line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -replace '[\r\n]+', ' ')
 		[Console]::Out.WriteLine('ERR:' + $msg)
 		[Console]::Out.Flush()
 	}
