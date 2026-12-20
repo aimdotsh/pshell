@@ -186,7 +186,7 @@ func countUIViewUses(root string) (count int, err error) {
 		}
 		if entry.IsDir() {
 			switch entry.Name() {
-			case ".git", ".private", "node_modules", "testdata", "vendor", "website", "artifacts", "assets":
+			case ".git", ".private", "node_modules", "testdata", "vendor", "website", "artifacts", "assets", "tmp":
 				return fs.SkipDir
 			}
 			return nil
