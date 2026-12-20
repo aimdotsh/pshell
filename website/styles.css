@@ -696,8 +696,14 @@ html[data-theme="dark"] .package-choices a.pkg-primary {
 .checksum-commands li + li { margin-top: 1rem; }
 .checksum-commands label { font-weight: 650; color: var(--ink); }
 .checksum-commands select {
-  justify-self: end; max-width: 100%; padding: .45rem; border: 1px solid var(--line);
-  border-radius: 7px; color: var(--body); background: var(--surface); font: .84rem var(--mono);
+  justify-self: start; max-width: 100%; min-height: 36px; padding: .42rem .75rem;
+  border: 1px solid var(--accent-border); border-radius: 8px;
+  color: var(--ink); background: var(--surface-alt); font: 560 .85rem var(--mono);
+  cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+}
+.checksum-commands select:hover,
+.checksum-commands select:focus-visible {
+  border-color: var(--accent-strong); background: var(--surface);
 }
 .checksum-commands li > div { grid-column: 1 / -1; }
 .checksum-commands span { color: var(--muted); font-size: .85rem; }
