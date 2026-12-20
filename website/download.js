@@ -14,10 +14,21 @@
     if (/\bLinux\b/i.test(browserInfo)) return "linux";
   }
 
-  const card = document.getElementById(`download-${downloadPlatform(navigator)}`);
+  const currentOS = downloadPlatform(navigator);
+  const card = document.getElementById(`download-${currentOS}`);
   if (card) {
     card.classList.add("is-current-platform");
     card.querySelector(".platform-match").hidden = false;
+  }
+
+  // 将当前操作系统的 SHA-256 校验卡片高亮并置顶，减少用户滚动查找。
+  const checksumList = document.querySelector(".checksum-commands");
+  if (currentOS && checksumList) {
+    const activeChecksum = checksumList.querySelector(`li[data-platform="${currentOS}"]`);
+    if (activeChecksum) {
+      activeChecksum.classList.add("is-current-platform");
+      checksumList.prepend(activeChecksum);
+    }
   }
 
   // Open linked instructions or archived releases, including a repeat click
@@ -45,6 +56,9 @@
       packages.set(option.value, () => {
         select.value = option.value;
         update();
+        row.classList.add("is-selected-file");
+        clearTimeout(row._syncTimer);
+        row._syncTimer = setTimeout(() => row.classList.remove("is-selected-file"), 4000);
       });
     }
     select.hidden = false;
