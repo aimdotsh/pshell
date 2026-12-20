@@ -614,10 +614,18 @@ h1 {
 }
 .package-choices a:active { transform: translateY(1px); }
 .package-choices a.pkg-primary {
-  background: var(--ink); border-color: var(--ink); color: var(--paper);
+  background: var(--accent-strong); border-color: var(--accent-strong); color: #ffffff;
+  box-shadow: 0 2px 8px -3px color-mix(in srgb, var(--accent-strong) 48%, transparent);
 }
-.package-choices a.pkg-primary::before { content: "↓"; font-family: var(--mono); opacity: .82; }
-.package-choices a.pkg-primary:hover { opacity: .9; text-decoration: none; }
+html[data-theme="dark"] .package-choices a.pkg-primary {
+  color: var(--paper);
+}
+.package-choices a.pkg-primary::before { content: "↓"; font-family: var(--mono); opacity: .88; }
+.package-choices a.pkg-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent-strong) 58%, transparent);
+  text-decoration: none;
+}
 .package-choices a.pkg-secondary {
   background: var(--surface-alt); border-color: var(--line); color: var(--ink);
 }
@@ -625,8 +633,42 @@ h1 {
   border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-strong); text-decoration: none;
 }
 .package-choices a:not(.pkg-primary):not(.pkg-secondary):hover { text-decoration: underline; }
-.resource-notes { margin-top: 2rem; max-width: none; }
-.resource-notes > section:not(.mac-guide) { max-width: 48rem; }
+.resource-notes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.05rem;
+  margin-top: 2.25rem; max-width: none;
+}
+.resource-notes > * + * { margin-top: 0; padding-top: 0; border-top: 0; }
+.resource-notes > section[aria-labelledby="release-title"],
+.resource-notes > section[aria-labelledby="install-title"] {
+  display: flex; flex-direction: column;
+  padding: 1.35rem; border: 1px solid var(--line); border-radius: 15px; background: var(--surface);
+  box-shadow: 0 2px 12px -6px rgba(15, 23, 42, 0.06);
+}
+.resource-notes > section[aria-labelledby="release-title"] h2,
+.resource-notes > section[aria-labelledby="install-title"] h2 {
+  font-size: 1.2rem; margin-bottom: .55rem;
+}
+.resource-notes > section[aria-labelledby="release-title"] p:last-child,
+.resource-notes > section[aria-labelledby="install-title"] p:last-child {
+  margin-top: auto; padding-top: .45rem; margin-bottom: 0;
+}
+.resource-notes > details,
+.resource-notes > section[aria-labelledby="verify-title"] {
+  grid-column: 1 / -1;
+}
+.resource-notes > details {
+  padding: 1rem 1.35rem; border: 1px solid var(--line); border-radius: 15px; background: var(--surface);
+  transition: border-color .15s ease;
+}
+.resource-notes > details:hover,
+.resource-notes > details[open] { border-color: var(--accent-border); }
+.resource-notes > details > summary { font-size: clamp(1.1rem, 2.2vw, 1.25rem); }
+.resource-notes > section[aria-labelledby="verify-title"] {
+  margin-top: .75rem; padding-top: 1.65rem; border-top: 1px solid var(--line);
+}
+@media (max-width: 820px) {
+  .resource-notes { grid-template-columns: minmax(0, 1fr); }
+}
 .mac-advice {
   margin-top: 1.25rem; padding: .95rem 1.15rem;
   border: 1px solid var(--line); border-left: 3px solid var(--accent-strong);
