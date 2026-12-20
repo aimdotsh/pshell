@@ -39,6 +39,34 @@ const winRTWorkerScript = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
+Add-Type -TypeDefinition @'
+using System;
+using System.Reflection;
+using System.Threading.Tasks;
+
+public static class PshellOcrInvoker {
+	public static object Unwrap(object x) {
+		if (x == null) return null;
+		Type t = x.GetType();
+		if (t.FullName == "System.Management.Automation.PSObject") {
+			PropertyInfo p = t.GetProperty("BaseObject");
+			if (p != null) return p.GetValue(x, null);
+		}
+		return x;
+	}
+	public static object Call1(MethodInfo m, object target, object a0) {
+		return m.Invoke(Unwrap(target), new object[] { Unwrap(a0) });
+	}
+	public static object Call5(MethodInfo m, object target, object a0, object a1, object a2, object a3, object a4) {
+		return m.Invoke(Unwrap(target), new object[] { Unwrap(a0), Unwrap(a1), Unwrap(a2), Unwrap(a3), Unwrap(a4) });
+	}
+	public static object AwaitResult(MethodInfo asTask, object asyncOp) {
+		Task task = (Task)asTask.Invoke(null, new object[] { Unwrap(asyncOp) });
+		task.GetAwaiter().GetResult();
+		return task.GetType().GetProperty("Result").GetValue(task, null);
+	}
+}
+'@
 
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Media.Ocr, ContentType = WindowsRuntime]
 $null = [Windows.Media.Ocr.OcrResult, Windows.Media.Ocr, ContentType = WindowsRuntime]
@@ -117,30 +145,19 @@ while ($true) {
 	if (-not (Read-Exact $stdin $buf $byteLen)) { break }
 
 	try {
-		$arr1 = New-Object object[] 1
-		$arr1[0] = $buf
-		$ibuf = $asBufferMethod.Invoke($null, $arr1)
-
-		$arr5 = New-Object object[] 5
-		$arr5[0] = $ibuf
-		$arr5[1] = [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8
-		$arr5[2] = [int]$w
-		$arr5[3] = [int]$h
-		$arr5[4] = [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
-		$bmp = $createBmpMethod.Invoke($null, $arr5)
+		$ibuf = [PshellOcrInvoker]::Call1($asBufferMethod, $null, $buf)
+		$bmp = [PshellOcrInvoker]::Call5(
+			$createBmpMethod,
+			$null,
+			$ibuf,
+			[Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
+			[int]$w,
+			[int]$h,
+			[Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
+		)
 		try {
-			if ($bmp -is [psobject]) {
-				$bmp = $bmp.PSObject.BaseObject
-			}
-			$arr1[0] = $bmp
-			$asyncOp = $recognizeMethod.Invoke($engine, $arr1)
-			if ($asyncOp -is [psobject]) {
-				$asyncOp = $asyncOp.PSObject.BaseObject
-			}
-			$arr1[0] = $asyncOp
-			$task = $asTaskOcr.Invoke($null, $arr1)
-			$null = $task.GetAwaiter().GetResult()
-			$res = $task.Result
+			$asyncOp = [PshellOcrInvoker]::Call1($recognizeMethod, $engine, $bmp)
+			$res = [PshellOcrInvoker]::AwaitResult($asTaskOcr, $asyncOp)
 		} finally {
 			if ($null -ne $bmp) {
 				$bmp.Dispose()

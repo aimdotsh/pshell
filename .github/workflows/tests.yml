@@ -326,6 +326,10 @@ jobs:
           restore-keys: |
             go-build-win-${{ hashFiles('pshell/go.sum') }}-
             go-build-win-
+      - name: Test Windows local desktop OCR
+        if: matrix.shard == 0
+        working-directory: pshell
+        run: go test -v ./internal/desktop/ocr -count=1 -timeout 2m
       - name: Test Logo color picker and persistence
         if: matrix.shard == 0
         working-directory: pshell
