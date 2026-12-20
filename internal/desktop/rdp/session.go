@@ -1253,12 +1253,20 @@ func (session *Session) tapScancode(code scancode) error {
 	return err
 }
 
+// SupportsUnicodeInput 返回底层 RDP 连接是否协商支持 TS_UNICODE_KEYBOARD_EVENT（可直接注入字符并绕过远端输入法组词）。
+func (session *Session) SupportsUnicodeInput() bool {
+	return session != nil && session.client != nil && session.client.SupportsUnicodeInput()
+}
+
+// SendText 发送整段文本输入；在支持 Unicode 输入的服务端优先走 TS_UNICODE_KEYBOARD_EVENT 绕过输入法，并在切换到物理功能键前留出排空窗口以兼容嵌套 mstsc 转发。
 func (session *Session) SendText(text string) error {
 	if utf8.RuneCountInString(text) > maxTyped {
 		return fmt.Errorf("rdp: text is too long to type (maximum %d characters)", maxTyped)
 	}
-	unicodeSupported := session.client.SupportsUnicodeInput()
+	unicodeSupported := session.SupportsUnicodeInput()
 	runes := []rune(text)
+	sentUnicode := false
+	scancodeBurst := 0
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
 		if r == '\r' {
@@ -1268,6 +1276,12 @@ func (session *Session) SendText(text string) error {
 			r = '\n'
 		}
 		if r == '\n' || r == '\t' {
+			if sentUnicode {
+				// 嵌套 mstsc 双跳转发下，先给前序 VK_PACKET Unicode 字符留出合成上屏窗口再发物理 Enter/Tab 扫描码，防止乱序吞尾字。
+				time.Sleep(15 * time.Millisecond)
+				sentUnicode = false
+			}
+			scancodeBurst = 0
 			key := desktop.KeyEnter
 			if r == '\t' {
 				key = desktop.KeyTab
@@ -1283,9 +1297,13 @@ func (session *Session) SendText(text string) error {
 		// 当服务端（如受限 RDP 代理或 Winlogon）未声明支持 INPUT_FLAG_UNICODE 时，ASCII 字符优先回退使用物理扫描码发送
 		if !unicodeSupported {
 			if code, ok := runeCode(r); ok {
+				if scancodeBurst > 0 && scancodeBurst%8 == 0 {
+					time.Sleep(4 * time.Millisecond)
+				}
 				if err := session.tapScancode(code); err != nil {
 					return err
 				}
+				scancodeBurst++
 				continue
 			}
 		}
@@ -1295,6 +1313,7 @@ func (session *Session) SendText(text string) error {
 		if err := session.typeRune(r, false, false); err != nil {
 			return err
 		}
+		sentUnicode = true
 	}
 	return nil
 }

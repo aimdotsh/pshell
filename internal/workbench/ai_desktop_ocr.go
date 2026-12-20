@@ -22,10 +22,11 @@ import (
 )
 
 const (
-	desktopOCRMinConfidence = 0.50
-	desktopOCRMaxLabels     = 80
-	desktopOCRMaxTextRunes  = 160
-	desktopOCRVerifyTimeout = 2 * time.Second
+	desktopOCRMinConfidence       = 0.50
+	desktopOCRMaxLabels           = 80
+	desktopOCRMaxTextRunes        = 160
+	desktopOCRVerifyTimeout       = 2 * time.Second
+	nestedDesktopOCRVerifyTimeout = 3500 * time.Millisecond
 )
 
 var errDesktopRefStale = errors.New("desktop text target is stale, moved or ambiguous; inspect the active session again")
@@ -33,10 +34,33 @@ var errDesktopRefStale = errors.New("desktop text target is stale, moved or ambi
 var _ gate.DesktopOCRBackend = (*aiBackend)(nil)
 
 type desktopInspection struct {
-	view   *desktopView
-	size   image.Point
-	region *tools.DesktopRegion
-	refs   map[string]ocr.Text
+	sessionID uint32
+	view      *desktopView
+	size      image.Point
+	region    *tools.DesktopRegion
+	refs      map[string]ocr.Text
+}
+
+// detectNestedDesktopText 根据本地 OCR 识别出的窗口标题或全屏连接栏特征判断当前画面是否运行着嵌套的 mstsc / 远程桌面会话。
+func detectNestedDesktopText(lines []ocr.Text) bool {
+	for _, line := range lines {
+		if line.Confidence < desktopOCRMinConfidence {
+			continue
+		}
+		normalized := strings.ToLower(strings.Join(strings.Fields(line.Value), " "))
+		if normalized == "" {
+			continue
+		}
+		if strings.Contains(normalized, "远程桌面连接") ||
+			strings.Contains(normalized, "remote desktop connection") ||
+			strings.Contains(normalized, "- 远程桌面") ||
+			strings.Contains(normalized, "- remote desktop") ||
+			normalized == "mstsc" ||
+			strings.Contains(normalized, "mstsc.exe") {
+			return true
+		}
+	}
+	return false
 }
 
 type desktopOCRLabel struct {
@@ -89,7 +113,12 @@ func (b *aiBackend) DesktopInspect(ctx context.Context, args tools.DesktopInspec
 	}
 	var labels []desktopOCRLabel
 	err := b.readDesktopText(ctx, args.Session, args.Region, func(frame aiDesktopFrame, text []ocr.Text) error {
-		inspection := desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height), region: args.Region, refs: make(map[string]ocr.Text)}
+		if detectNestedDesktopText(text) {
+			b.setNestedDesktop(frame.id, true)
+		} else if args.Region == nil {
+			b.setNestedDesktop(frame.id, false)
+		}
+		inspection := desktopInspection{sessionID: frame.id, view: frame.view, size: image.Pt(frame.width, frame.height), region: args.Region, refs: make(map[string]ocr.Text)}
 		prefix := rand.Text()
 		labels = make([]desktopOCRLabel, 0, min(desktopOCRMaxLabels, len(text)))
 		for _, line := range text {
@@ -245,12 +274,13 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 		return desktopOCRClickResult{Verification: "dispatch_uncertain", Detail: "Click may have been sent. Inspect before another action."}.text(), nil
 	}
 	b.noteDesktopPointer(ctx, args.Session, inspection.view, point.X, point.Y, 0)
+	nested := b.isNestedDesktop(inspection.sessionID)
 	if args.ExpectText == "" {
-		return b.verifyDesktopClick(ctx, args.Session, remote, evidence).text(), nil
+		return b.verifyDesktopClick(ctx, args.Session, remote, evidence, nested).text(), nil
 	}
 	result := desktopOCRClickResult{Dispatched: true, Verification: "already_visible", Detail: "Expected text was visible before the click. Inspect the current state before repeating the action."}
 	if !alreadyVisible {
-		result.Verification = b.verifyDesktopText(ctx, args, inspection, remote)
+		result.Verification = b.verifyDesktopText(ctx, args, inspection, remote, nested)
 		result.Detail = ""
 		if result.Verification != "confirmed" {
 			result.Detail = "Expected text was not observed. Inspect the current state before repeating the action."
@@ -259,8 +289,12 @@ func (b *aiBackend) DesktopClick(ctx context.Context, args tools.DesktopClickArg
 	return result.text(), nil
 }
 
-func (b *aiBackend) verifyDesktopText(ctx context.Context, args tools.DesktopClickArgs, inspection desktopInspection, remote desktop.Session) string {
-	verify, cancel := context.WithTimeout(ctx, desktopOCRVerifyTimeout)
+func (b *aiBackend) verifyDesktopText(ctx context.Context, args tools.DesktopClickArgs, inspection desktopInspection, remote desktop.Session, nested bool) string {
+	timeout := desktopOCRVerifyTimeout
+	if nested {
+		timeout = nestedDesktopOCRVerifyTimeout
+	}
+	verify, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := waitForDesktopInput(verify, remote); err != nil {
 		return "unconfirmed"

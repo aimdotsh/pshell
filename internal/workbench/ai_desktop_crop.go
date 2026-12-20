@@ -68,7 +68,7 @@ func (b *aiBackend) clearDesktopTargets(session string) {
 func (b *aiBackend) rememberDesktopImage(session string, frame aiDesktopFrame, bounds image.Rectangle, size image.Point, full bool) string {
 	target := desktopImageTarget{
 		ref: rand.Text(), bounds: bounds, imageSize: size,
-		frame: desktopInspection{view: frame.view, size: image.Pt(frame.width, frame.height)},
+		frame: desktopInspection{sessionID: frame.id, view: frame.view, size: image.Pt(frame.width, frame.height)},
 	}
 	if full {
 		for y := bounds.Min.Y; y < bounds.Max.Y; y += desktopTargetTileSize {
@@ -164,5 +164,5 @@ func (b *aiBackend) DesktopCropClick(ctx context.Context, args tools.DesktopMous
 		return desktopOCRClickResult{Verification: "dispatch_uncertain", Detail: "Click may have been sent. Inspect before another action."}.text(), nil
 	}
 	b.noteDesktopPointer(ctx, args.Session, target.frame.view, point.X, point.Y, 0)
-	return b.verifyDesktopClick(ctx, args.Session, remote, evidence).text(), nil
+	return b.verifyDesktopClick(ctx, args.Session, remote, evidence, b.isNestedDesktop(target.frame.sessionID)).text(), nil
 }

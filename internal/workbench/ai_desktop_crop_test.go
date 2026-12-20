@@ -59,7 +59,7 @@ func (d *cropTestDesktop) SendWheel(x, y int, wheel desktop.Wheel, _ desktop.But
 
 func TestAIDesktopOCRScrollAndApprovedCrop(t *testing.T) {
 	if !ocr.Available {
-		t.Skip("requires macOS OCR")
+		t.Skip("requires local desktop OCR")
 	}
 	for _, mode := range []string{"unchanged", "changed after click", "changed", "keyboard invalidated"} {
 		t.Run(mode, func(t *testing.T) {

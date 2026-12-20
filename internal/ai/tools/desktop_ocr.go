@@ -51,7 +51,7 @@ var desktopOCRSpecs = []Spec{
 		Description: "Read visible text from the selected RDP or VNC desktop via local OCR. Returns text, fresh refs, and boxes [x,y,width,height] in native desktop pixels. Omit region for a broad scan or use one around a menu or dialog to find small labels. Call again after every click, key, or scroll that can change the layout.",
 		Schema: json.RawMessage(`{"type":"object","properties":{
 			"session":{"type":"string","maxLength":256,"description":"Session id from list_sessions. Uses the locked primary session when omitted."},
-			"wait_ms":{"type":"integer","minimum":0,"maximum":1500,"description":"Optional wait for a recently opened menu or dialog to render."},
+			"wait_ms":{"type":"integer","minimum":0,"maximum":5000,"description":"Optional wait for a recently opened menu, dialog, or nested mstsc frame to render."},
 			"region":` + desktopRegionSchema + `
 		},"additionalProperties":false}`),
 	},
@@ -133,8 +133,8 @@ func DecodeDesktopInspect(raw []byte) (DesktopInspectArgs, error) {
 		return DesktopInspectArgs{}, err
 	}
 	id, err := session(w.Session)
-	if err == nil && (w.WaitMS < 0 || w.WaitMS > 1500) {
-		err = errors.New("wait_ms must be between 0 and 1500")
+	if err == nil && (w.WaitMS < 0 || w.WaitMS > MaxDesktopSettleMS) {
+		err = fmt.Errorf("wait_ms must be between 0 and %d", MaxDesktopSettleMS)
 	}
 	if err == nil && w.Region != nil {
 		r := w.Region

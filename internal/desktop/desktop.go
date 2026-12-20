@@ -211,6 +211,11 @@ type InputScheduler interface {
 	ScheduleInput(move bool, send func()) error
 }
 
+// UnicodeTextInput 是支持直接发送 Unicode 字符事件（如 RDP TS_UNICODE_KEYBOARD_EVENT）从而绕过远端输入法组词的桌面会话。
+type UnicodeTextInput interface {
+	SupportsUnicodeInput() bool
+}
+
 // FileClipboard is a Session that can give files from this computer to the
 // remote system's clipboard, so that the remote user pastes them: RDP does, as
 // a clipboard file transfer; VNC has no such transfer and does not implement it.

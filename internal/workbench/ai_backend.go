@@ -39,15 +39,16 @@ type aiBackend struct {
 	uploadRun      *aiRun
 	activeDesktops map[*desktopView]bool // window thread only, one hold per scoped request
 
-	mu            sync.Mutex
-	sftp          map[uint32]sftpclient.Remote // one per session, opened when first needed
-	desktopScales map[uint32]aiDesktopScale    // 每个远程桌面会话最近一次截图缩放状态
-	captureMu     sync.Mutex
-	capturePixels []byte // reused by desktop screenshot encodes in this request
-	captureTrim   *time.Timer
-	ocrMu         sync.Mutex
-	inspections   map[string]desktopInspection
-	desktopImages map[string]desktopImageTarget
+	mu             sync.Mutex
+	sftp           map[uint32]sftpclient.Remote // one per session, opened when first needed
+	desktopScales  map[uint32]aiDesktopScale    // 每个远程桌面会话最近一次截图缩放状态
+	nestedDesktops map[uint32]bool              // 每个远程桌面会话是否处于嵌套 mstsc/双跳模式
+	captureMu      sync.Mutex
+	capturePixels  []byte // reused by desktop screenshot encodes in this request
+	captureTrim    *time.Timer
+	ocrMu          sync.Mutex
+	inspections    map[string]desktopInspection
+	desktopImages  map[string]desktopImageTarget
 }
 
 type aiSessionBinding struct {

@@ -33,11 +33,22 @@ func captureDesktopClickEvidence(frame aiDesktopFrame, point image.Point) deskto
 	return desktopClickEvidence{frame: desktopInspection{view: frame.view, size: size}, area: area, hash: desktopRegionDigest(frame, area)}
 }
 
+const (
+	defaultDesktopClickVerifyTimeout = 350 * time.Millisecond
+	nestedDesktopClickVerifyTimeout  = 1100 * time.Millisecond
+)
+
 // verifyDesktopClick checks pixels around a click locally. A change is only
 // evidence of a visual response. The intended outcome still needs verification.
-func (b *aiBackend) verifyDesktopClick(ctx context.Context, session string, remote desktop.Session, before desktopClickEvidence) desktopOCRClickResult {
+func (b *aiBackend) verifyDesktopClick(ctx context.Context, session string, remote desktop.Session, before desktopClickEvidence, nested bool) desktopOCRClickResult {
 	result := desktopOCRClickResult{Dispatched: true, Verification: "unconfirmed", Detail: "No local visual response was verified. Inspect the current state before repeating the action."}
-	verify, cancel := context.WithTimeout(ctx, 350*time.Millisecond)
+	timeout := defaultDesktopClickVerifyTimeout
+	pollInterval := 90 * time.Millisecond
+	if nested {
+		timeout = nestedDesktopClickVerifyTimeout
+		pollInterval = 110 * time.Millisecond
+	}
+	verify, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if waitForDesktopInput(verify, remote) != nil {
 		return result
@@ -59,7 +70,7 @@ func (b *aiBackend) verifyDesktopClick(ctx context.Context, session string, remo
 			result.Detail = "Pixels near the click changed. Use desktop_inspect to verify the intended result."
 			break
 		}
-		if sleepWithContext(verify, 90*time.Millisecond) != nil {
+		if sleepWithContext(verify, pollInterval) != nil {
 			break
 		}
 	}
