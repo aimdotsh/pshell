@@ -215,13 +215,13 @@
 
           <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
             <h2 id="desktop-ocr-title">远程桌面本地 OCR</h2>
-            <p>这项功能适用于 macOS 版的内置 AI 助手。pshell 用 macOS Vision 识别 RDP 或 VNC 画面。远程主机使用原有的 RDP 或 VNC 服务即可。</p>
+            <p>这项功能适用于 macOS 版和 Windows 版的内置 AI 助手。pshell 在本机分别通过 macOS Vision 或 Windows 系统内置的 <code>Windows.Media.Ocr</code> 离线识别 RDP 或 VNC 画面，全程在内存中处理，远端主机只需保留原有的 RDP 或 VNC 服务。</p>
             <ol>
-              <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启。v0.5.03 起默认开启。</li>
+              <li>打开“设置 → AI 助手 → 助手行为”，确认“远程桌面本地 OCR”已开启（默认开启）。</li>
               <li>选中已连接的 RDP 或 VNC 会话，切到 Agent 模式。发一条新请求，例如“查看连接窗口的文字”。</li>
               <li>确认授权提示中的会话和接收方。批准后，助手显示“读取远程桌面文字”，模型收到识别出的文字、位置和定位编号。</li>
             </ol>
-            <p>助手点击前会核对目标位置。遇到纯图标或需要查看完整布局时，可保留 OCR 并批准分享局部或全屏截图。分享后，助手会先回到文字识别。</p>
+            <p>助手点击前会核对目标位置。若通过堡垒机/跳板机打开了内层嵌套 <code>mstsc</code> 远程桌面，助手会自动延长双跳画面稳定等待窗口、优先采用绕过中文输入法的 Unicode 文本注入，并将 <code>Win</code>、<code>Alt+Tab</code>、<code>Ctrl+Alt+Del</code> 自动映射为内层透传快捷键（<code>Alt+Home</code>、<code>Alt+PageUp</code>、<code>Ctrl+Alt+End</code>）。遇到纯图标或需要查看完整布局时，可保留 OCR 并批准分享局部或全屏截图。</p>
             <p>同一请求内，相同远程会话和截图范围可以复用授权。按范围仔细核对授权提示。</p>
             <p class="docs-links"><a href="/zh/changelog/#v0.5.06">截图与授权更新记录</a></p>
           </section>
@@ -244,7 +244,7 @@
               <dt>Skill 找不到或加载失败</dt>
               <dd>用 <code>/skills</code> 检查当前配置文件。按路径导入时，使用包含 <code>SKILL.md</code> 的文件夹或绝对文件路径。</dd>
               <dt>找不到 OCR 开关，或新请求仍显示“远程桌面截屏”</dt>
-              <dd>macOS 版从 v0.5.02 起提供 OCR 开关。在“助手行为”中开启后，发一条新请求。遇到无法识别的图标时，助手仍可请求分享截图。</dd>
+              <dd>macOS 版（v0.5.02 起）和 Windows 版（v0.5.32 起）均提供本地 OCR 开关（Windows 需系统已安装对应语言的离线 OCR 识别包）。在“助手行为”中开启后发一条新请求；遇到无法识别的纯图标时，助手仍可按需请求分享截图。</dd>
             </dl>
             <p>提交故障报告时，请附上 pshell 版本、操作系统、使用的协议、复现步骤和脱敏后的错误信息。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">报告问题</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">从源码构建</a></p>
