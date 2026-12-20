@@ -1,0 +1,16 @@
+{
+  "zh": {
+    "summary": "修复跨平台远程归档中的反斜杠文件名问题，并明确内置命令库为离线快照。",
+    "feat": "内置命令库页面移除不可用的在线更新操作，并明确说明当前使用内置离线快照。",
+    "perf": "远程归档命令仅在需要时探测 GNU tar 的反斜杠保护参数，普通归档保持原有路径。",
+    "fix": "修复 Linux GNU tar 处理包含反斜杠文件名时的转义问题，同时兼容 macOS BSD tar。",
+    "sec": "归档命令继续使用远端工具检查、临时目录和原子发布，避免不完整归档覆盖目标文件。"
+  },
+  "en": {
+    "summary": "Fix cross-platform remote archives with backslash names and clarify the built-in offline command catalog.",
+    "feat": "Remove the unavailable online update action from the command catalog and label it as a built-in offline snapshot.",
+    "perf": "Probe GNU tar backslash protection only for affected archive selections while keeping ordinary archives unchanged.",
+    "fix": "Fix Linux GNU tar handling of filenames containing backslashes while retaining macOS BSD tar compatibility.",
+    "sec": "Keep remote tool checks, staging directories and atomic publication so incomplete archives cannot replace the destination."
+  }
+}
