@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/changelog/">
   <meta property="og:url" content="https://pshell.app/zh/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.32">
+  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.33">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.32" data-text="releasePill">v0.5.32</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.33" data-text="releasePill">v0.5.33</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.32</strong> 最新正式版</li>
+        <li><strong>v0.5.33</strong> 最新正式版</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.32">
-            <span class="rail-ver"><span>v0.5.32</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.33">
+            <span class="rail-ver"><span>v0.5.33</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-20</span>
+          </a>
+          <a class="rail-link" href="#v0.5.32">
+            <span class="rail-ver"><span>v0.5.32</span></span>
             <span class="rail-date">2026-12-20</span>
           </a>
           <a class="rail-link" href="#v0.5.31">
@@ -196,13 +200,49 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.32">
+        <section class="release-entry is-latest" id="v0.5.33">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.33</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-20">2026-12-20</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.33"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">修复跨平台远程归档中的反斜杠文件名问题，并明确内置命令库为离线快照。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list"><li class="change-item">内置命令库页面移除不可用的在线更新操作，并明确说明当前使用内置离线快照。</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list"><li class="change-item">修复 Linux GNU tar 处理包含反斜杠文件名时的转义问题，同时兼容 macOS BSD tar。</li></ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">体验与性能</h3>
+              <ul class="change-list"><li class="change-item">远程归档命令仅在需要时探测 GNU tar 的反斜杠保护参数，普通归档保持原有路径。</li></ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list"><li class="change-item">归档命令继续使用远端工具检查、临时目录和原子发布，避免不完整归档覆盖目标文件。</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/#v0.5.33">下载 v0.5.33</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.33">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.32">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.32</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                <span class="release-tag">正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-20">2026-12-20</time>
@@ -295,7 +335,6 @@
               <ul class="change-list"><li class="change-item">主机列表在后台刷新验证码索引。窗口隐藏时暂停后台监控，释放空闲缓冲区。</li></ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/#v0.5.17">下载 v0.5.17</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.17">GitHub Release &amp; SHA256SUMS ↗</a>
             </footer>
           </article>

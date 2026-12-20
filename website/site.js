@@ -122,8 +122,8 @@ const english = {
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
   releaseCtaEyebrow: "Latest Stable Release · Apache-2.0 Open Source",
-  changelogTitle: "pshell v0.5.32 stable",
-  changelogSubtitle: "Add local offline Windows.Media.Ocr on Windows and harden nested mstsc double-hop timing, IME-safe typing and shortcut isolation.",
+  changelogTitle: "pshell v0.5.33 stable",
+  changelogSubtitle: "Fix cross-platform remote archives with backslash names and clarify the built-in offline command catalog.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);
