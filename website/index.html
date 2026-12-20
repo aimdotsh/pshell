@@ -103,7 +103,7 @@
           <ul class="hero-metrics" aria-label="核心架构指标" data-label="metricsLabel">
             <li><strong>0</strong> <span data-text="metricZeroCloud">云同步服务</span></li>
             <li><strong>NLA + TLS 1.2+</strong> <span data-text="metricRDP">RDP 默认启用 NLA 和现代 TLS</span></li>
-            <li><strong>AI</strong> <span data-text="metricAI">macOS 版默认使用本地 OCR</span></li>
+            <li><strong>AI</strong> <span data-text="metricAI">macOS 与 Windows 默认本地 OCR</span></li>
             <li><strong>macOS · Win · Linux</strong> <span data-text="metricPlatforms">x64 与 ARM64 全平台原生构建</span></li>
           </ul>
         </div>
@@ -278,7 +278,7 @@ Running  WinRM              Windows Remote Management</pre>
                     <div class="ai-chat-panel">
                       <div class="ai-panel-head">
                         <strong data-text="aiPanelTitle">AI 助手 · Agent 模式</strong>
-                        <span class="codex-badge" data-text="localOCRBadge">macOS 本地 OCR</span>
+                        <span class="codex-badge" data-text="localOCRBadge">macOS / Windows 本地 OCR</span>
                       </div>
                       <div class="ai-msg user-msg" data-text="aiUserPrompt">帮我打开当前会话的连接详情。</div>
 
@@ -409,7 +409,7 @@ Running  WinRM              Windows Remote Management</pre>
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">✦</div>
           <h3 data-text="f3Title">AI 桌面操控与本地 OCR</h3>
-          <p data-text="f3Desc">macOS 版优先在本机识别 RDP 和 VNC 桌面的文字。经授权后，模型收到文字和位置。遇到图标或需要看全屏时，可保留 OCR 并按需批准截图共享。远端免装组件。</p>
+          <p data-text="f3Desc">macOS 版（Vision）与 Windows 版（Windows.Media.Ocr）默认在本机离线识别 RDP 和 VNC 桌面的文字，并针对堡垒机嵌套 mstsc 双跳会话优化输入法防干扰与快捷键防串台。经授权后模型收到文字和坐标，遇到纯图标或需看全屏时再按需批准截图共享，远端免装组件。</p>
         </article>
 
         <article class="feature">

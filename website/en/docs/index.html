@@ -215,13 +215,13 @@
 
           <section id="desktop-ocr" aria-labelledby="desktop-ocr-title">
             <h2 id="desktop-ocr-title">Local OCR for remote desktops</h2>
-            <p>This feature is for the built-in AI assistant in the macOS app. pshell recognizes RDP or VNC screens with macOS Vision; the remote host only needs its usual RDP or VNC service.</p>
+            <p>This feature is available for the built-in AI assistant on macOS and Windows. pshell recognizes RDP or VNC screens locally offline using macOS Vision or Windows built-in <code>Windows.Media.Ocr</code> in memory; the remote host only needs its standard RDP or VNC service.</p>
             <ol>
-              <li>Open Settings → AI Assistant → Assistant Behavior and make sure Local OCR for Remote Desktops is on. It is on by default from v0.5.03.</li>
+              <li>Open Settings → AI Assistant → Assistant Behavior and make sure Local desktop OCR is on (enabled by default).</li>
               <li>Select a connected RDP or VNC session and switch to Agent mode. Send a new request, for example “Read the text in the connection window”.</li>
-              <li>Check the session and recipient in the authorization prompt. After approval, the assistant shows “Reading remote desktop text”, and the model receives the recognized text, positions, and reference IDs.</li>
+              <li>Check the session and recipient in the authorization prompt. After approval, the assistant shows “Read remote desktop text”, and the model receives the recognized text, positions, and reference IDs.</li>
             </ol>
-            <p>The assistant verifies the target position before clicking. For icon-only controls or full-layout questions, keep OCR on and approve sharing a cropped or full screenshot. After sharing, the assistant returns to text recognition first.</p>
+            <p>The assistant verifies the target position before clicking. When operating a nested <code>mstsc</code> window inside a Windows jump host, pshell automatically extends double-hop frame-settle timeouts, uses IME-safe Unicode text input, and maps host-captured keys (<code>Win</code>, <code>Alt+Tab</code>, <code>Ctrl+Alt+Del</code>) to inner <code>mstsc</code> shortcuts (<code>Alt+Home</code>, <code>Alt+PageUp</code>, <code>Ctrl+Alt+End</code>). For icon-only controls or full-layout questions, keep OCR on and approve sharing a cropped or full screenshot.</p>
             <p>Within one request, authorization can be reused for the same remote session and screenshot range. Read the authorization prompt’s scope carefully.</p>
             <p class="docs-links"><a href="/en/changelog/#v0.5.06">Screenshot and authorization changelog</a></p>
           </section>
@@ -244,7 +244,7 @@
               <dt>Skill not found or fails to load</dt>
               <dd>Use <code>/skills</code> to check the current profile. When importing by path, use a folder containing <code>SKILL.md</code> or an absolute file path.</dd>
               <dt>OCR switch missing, or new requests still show “Remote desktop screenshot”</dt>
-              <dd>The OCR switch is available on macOS from v0.5.02 onward. Turn it on under Assistant Behavior, then send a new request. For icons it cannot recognize, the assistant may still ask to share a screenshot.</dd>
+              <dd>The local OCR switch is available on macOS (from v0.5.02) and Windows (from v0.5.32, using installed Windows offline OCR language packs). Turn it on under Assistant Behavior, then send a new request. For icon-only controls, the assistant may still ask to share a screenshot.</dd>
             </dl>
             <p>When reporting a bug, include the pshell version, operating system, protocol used, steps to reproduce, and the error message with sensitive details removed.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/issues">Report an issue</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>

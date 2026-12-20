@@ -1,0 +1,16 @@
+{
+  "zh": {
+    "summary": "Windows 版新增本机离线 OCR，AI 远程桌面强化堡垒机嵌套 mstsc 双跳延迟补偿、中文输入法防干扰与快捷键防串台。",
+    "feat": "Windows 客户端新增基于系统内置 Windows.Media.Ocr 的本机离线桌面文字识别（默认开启，零磁盘临时文件、远端免装组件），与 macOS Vision 共享统一的语义检视与点击确认工作流，并自动紧缩中文分词空格。",
+    "perf": "针对跳板机/堡垒机内嵌套 mstsc 双跳会话自适应延长画面静默稳定窗口与点击确认超时，并在 RDP Unicode 字符输入切换物理 Enter/Tab 扫描码前留出排空窗口，避免双跳转发乱序吞尾字。",
+    "fix": "嵌套 mstsc 模式下自动采用绕过中文输入法的 Unicode 文本注入以避免内层剪贴板隔离误粘贴，并将 Win、Alt+Tab、Ctrl+Alt+Del 等系统快捷键自动映射为 mstsc 内层透传键（Alt+Home、Alt+PageUp、Ctrl+Alt+End）。",
+    "sec": "嵌套 mstsc 模式下拦截会被外层跳板机截获的 Win+<Key> 组合快捷键（如 Win+R），防止命令误在外层桌面执行；无任务闲置 60 秒后自动回收本机 Windows OCR 辅助进程。"
+  },
+  "en": {
+    "summary": "Add local offline Windows.Media.Ocr on Windows and harden nested mstsc double-hop timing, IME-safe typing and shortcut isolation.",
+    "feat": "Add built-in offline local desktop OCR on Windows via Windows.Media.Ocr (enabled by default with zero temporary disk files and zero remote software), matching the macOS Vision semantic inspect-and-click workflow with automatic CJK word-spacing cleanup.",
+    "perf": "Adaptively extend frame-settle quiet windows and click-verification timeouts for nested mstsc double-hop sessions, and drain RDP Unicode events before Enter/Tab scancodes to prevent character reordering.",
+    "fix": "Prefer IME-safe Unicode text injection in nested mstsc sessions to bypass Chinese IME composition and isolated inner clipboards, and automatically map Win, Alt+Tab and Ctrl+Alt+Del to inner mstsc shortcuts (Alt+Home, Alt+PageUp, Ctrl+Alt+End).",
+    "sec": "Block outer-intercepted Win+<Key> chords (such as Win+R) in nested mstsc mode so commands never execute on the outer jump host by mistake, and retire the idle local Windows OCR worker after 60 seconds."
+  }
+}
