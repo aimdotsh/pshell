@@ -5,8 +5,13 @@
   <link rel="canonical" href="https://pshell.app/zh/download/">
   <meta property="og:url" content="https://pshell.app/zh/download/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="请选择与您的操作系统和处理器匹配的安装包。 Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。">
+  <meta name="description" content="下载 pshell v0.5.31：面向 macOS、Windows 和 Linux（x64 / ARM64）的开源原生远程运维工作台，提供完整 SHA-256 校验清单。">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="下载 pshell v0.5.31 · pshell">
+  <meta property="og:description" content="下载 pshell v0.5.31：面向 macOS、Windows 和 Linux（x64 / ARM64）的开源原生远程运维工作台，提供完整 SHA-256 校验清单。">
+  <meta property="og:image" content="https://pshell.app/assets/og-banner.svg">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/site-chrome.js"></script>
@@ -76,34 +81,36 @@
     <div class="section-heading">
       <h1>下载 pshell v0.5.31</h1>
       <p>请选择与您的操作系统和处理器匹配的安装包。 <a class="verify-link" href="#verify-title">校验 SHA-256 ↓</a></p>
-      <div class="mac-advice">
-        <p>Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。</p>
-        <p>建议您在自己的 Mac 上<a href="#macos-build">从源码打包</a>。打包前，您可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.31">当前版本的源代码</a>及其依赖。</p>
-      </div>
     </div>
     <div class="platform-grid resource-packages" id="v0.5.31">
       <article class="platform" id="download-mac">
         <h2>macOS <span class="platform-match" hidden>当前系统</span></h2>
         <ul class="package-choices">
-          <li><strong>Apple 芯片（ARM64）</strong><div><a href="/downloads/pshell-0.5.31-darwin-arm64.dmg">DMG</a> <a href="/downloads/pshell-0.5.31-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel (x64)</strong><div><a href="/downloads/pshell-0.5.31-darwin-amd64.dmg">DMG</a> <a href="/downloads/pshell-0.5.31-darwin-amd64.zip">ZIP</a></div></li>
+          <li><strong>Apple 芯片（ARM64）</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.31-darwin-arm64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-darwin-arm64.zip">ZIP</a></div></li>
+          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.31-darwin-amd64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-darwin-amd64.zip">ZIP</a></div></li>
         </ul>
-        <div class="mac-links"><a class="mac-guide-link" href="#macos-title">图文安装教程 ↓</a> <a href="#macos-build">从源码打包 ↓</a></div>
+        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">图文安装教程 ↓</a> <a href="#macos-build">从源码打包 ↓</a></div>
       </article>
       <article class="platform" id="download-windows">
         <h2>Windows <span class="platform-match" hidden>当前系统</span></h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a href="/downloads/pshell-0.5.31-windows-amd64-setup.exe">EXE 安装包</a> <a href="/downloads/pshell-0.5.31-windows-amd64.zip">ZIP 便携版</a></div></li>
-          <li><strong>ARM64</strong><div><a href="/downloads/pshell-0.5.31-windows-arm64-setup.exe">EXE 安装包</a> <a href="/downloads/pshell-0.5.31-windows-arm64.zip">ZIP 便携版</a></div></li>
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.31-windows-amd64-setup.exe">EXE 安装包</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-windows-amd64.zip">ZIP 便携版</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.31-windows-arm64-setup.exe">EXE 安装包</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-windows-arm64.zip">ZIP 便携版</a></div></li>
         </ul>
+        <div class="platform-links"><a href="#install-title">安装包说明 ↓</a> <a href="#verify-title">校验 SHA-256 ↓</a></div>
       </article>
       <article class="platform" id="download-linux">
         <h2>Linux <span class="platform-match" hidden>当前系统</span></h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a href="/downloads/pshell_0.5.31_amd64.deb">DEB</a> <a href="/downloads/pshell-0.5.31-linux-amd64.tar.gz">tar.gz</a></div></li>
-          <li><strong>ARM64</strong><div><a href="/downloads/pshell_0.5.31_arm64.deb">DEB</a> <a href="/downloads/pshell-0.5.31-linux-arm64.tar.gz">tar.gz</a></div></li>
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.31_amd64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-linux-amd64.tar.gz">tar.gz</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.31_arm64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.31-linux-arm64.tar.gz">tar.gz</a></div></li>
         </ul>
+        <div class="platform-links"><a href="#install-title">安装包说明 ↓</a> <a href="#verify-title">校验 SHA-256 ↓</a></div>
       </article>
+    </div>
+    <div class="mac-advice">
+      <p>Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。</p>
+      <p>建议您在自己的 Mac 上<a href="#macos-build">从源码打包</a>。打包前，您可以请 AI 协助审查<a href="https://github.com/aimdotsh/pshell/tree/v0.5.31">当前版本的源代码</a>及其依赖。</p>
     </div>
     <section class="download-archive" aria-labelledby="archive-title">
       <h2 id="archive-title">其他版本</h2>
@@ -132,7 +139,10 @@
         </ul>
       </article>
         </div>
-        <p><a href="/downloads/SHA256SUMS-v0.5.17">SHA256SUMS</a> · <a href="/zh/changelog/#v0.5.17">更新日志</a></p>
+        <div class="release-footer">
+          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.17">SHA256SUMS</a>
+          <a class="release-link-pill" href="/zh/changelog/#v0.5.17">更新日志</a>
+        </div>
       </details>
       <details class="release-download" id="v0.5.16">
         <summary>v0.5.16 · 预发布版</summary>
@@ -156,7 +166,10 @@
         </ul>
       </article>
         </div>
-        <p><a href="/downloads/SHA256SUMS-v0.5.16">SHA256SUMS</a> · <a href="/zh/changelog/#v0.5.16">更新日志</a></p>
+        <div class="release-footer">
+          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.16">SHA256SUMS</a>
+          <a class="release-link-pill" href="/zh/changelog/#v0.5.16">更新日志</a>
+        </div>
       </details>
       <p><a href="https://github.com/aimdotsh/pshell/releases">前往 GitHub 下载更早版本 ↗</a></p>
     </section>
@@ -214,7 +227,7 @@
         <p>如果下载的是 ZIP，解压后按第 3 步安装。若首次启动 pshell.app 时再次提示「无法验证」，确认来源可信、文件未被改动后，可对 pshell.app 重复第 1、2 步的确认操作。详见 <a href="https://support.apple.com/zh-cn/102445">Apple 的安全提示说明</a>。</p>
         <p>v0.5.14 至 v0.5.16 的 Mac 应用包签名不完整，官网已暂停提供这些版本的 Mac 下载。其他版本遇到「已损坏」时，请<a href="https://github.com/aimdotsh/pshell/issues">反馈系统版本和文件名</a>。</p>
       </details>
-      <details class="mac-build" id="macos-build" open>
+      <details class="mac-build" id="macos-build">
         <summary>在 Mac 上从源码打包</summary>
         <h3>方式一 · 请 AI 协助打包</h3>
         <p>将下面的提示词交给能在您 Mac 上运行终端命令的 AI 助手。</p>
@@ -239,7 +252,7 @@ codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre
         <h2 id="verify-title">校验 SHA-256</h2>
         <p>选择实际下载的文件，在安装包所在目录运行对应命令。请逐位核对下方完整的 SHA-256，字母大小写不影响结果。若不一致，请停止安装。</p>
         <ul class="checksum-commands">
-          <li data-command="shasum -a 256">
+          <li data-command="shasum -a 256" data-platform="mac">
             <label for="package-mac">macOS</label>
             <select id="package-mac" hidden>
               <option data-sha256="b7c565f4eb438fe09f2dd4a5d87ca30144f09932756a0760749fd1dda2f2a253">pshell-0.5.31-darwin-arm64.dmg</option>
@@ -257,7 +270,7 @@ codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre
               <div class="code-block"><pre><code>b7c565f4eb438fe09f2dd4a5d87ca30144f09932756a0760749fd1dda2f2a253</code></pre><button type="button" class="code-copy" aria-label="复制 macOS SHA-256">复制</button></div>
             </div>
           </li>
-          <li data-command="Get-FileHash">
+          <li data-command="Get-FileHash" data-platform="windows">
             <label for="package-windows">Windows PowerShell</label>
             <select id="package-windows" hidden>
               <option data-sha256="6495f90109dd5cb44e38f07d394069ca02f9164123c7f5eca7c9e63af3fae20d">pshell-0.5.31-windows-amd64-setup.exe</option>
@@ -279,7 +292,7 @@ codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre
               <div class="code-block"><pre><code>6495f90109dd5cb44e38f07d394069ca02f9164123c7f5eca7c9e63af3fae20d</code></pre><button type="button" class="code-copy" aria-label="复制 Windows PowerShell SHA-256">复制</button></div>
             </div>
           </li>
-          <li data-command="sha256sum">
+          <li data-command="sha256sum" data-platform="linux">
             <label for="package-linux">Linux</label>
             <select id="package-linux" hidden>
               <option data-sha256="17a935741193567a3087275d1eedf0b98aed0124f177e6a8787833b20e76a124">pshell_0.5.31_amd64.deb</option>

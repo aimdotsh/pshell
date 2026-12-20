@@ -35,14 +35,20 @@ function cards(tag, lang, primary, mirrored = true) {
     const mac = key === "mac";
     const rows = architectures(key).map(arch => {
       const label = arch === "arm64" ? (mac ? t("Apple 芯片（ARM64）", "Apple silicon (ARM64)") : "ARM64") : mac ? "Intel (x64)" : "x64";
-      const links = packages(arch).map(([file, title]) => `<a href="${base}${file}">${title}</a>`).join(" ");
+      const links = packages(arch).map(([file, title], idx) => `<a class="${idx === 0 ? "pkg-primary" : "pkg-secondary"}" href="${base}${file}">${title}</a>`).join(" ");
       return `          <li><strong>${label}</strong><div>${links}</div></li>`;
     });
     const body = mac && withdrawn(tag)
       ? `<p>${t("此版本签名不完整，已停止提供 Mac 安装包。", "Mac packages withdrawn due to incomplete signatures.")}</p><a href="#macos-title">${t("查看说明", "Details")}</a>`
       : `<ul class="package-choices">\n${rows.join("\n")}\n        </ul>`;
-    const guide = primary && mac && !withdrawn(tag)
-      ? `\n        <div class="mac-links"><a class="mac-guide-link" href="#macos-title">${t("图文安装教程", "Install guide")} ↓</a> <a href="#macos-build">${t("从源码打包", "Build from source")} ↓</a></div>` : "";
+    let guide = "";
+    if (primary) {
+      if (mac && !withdrawn(tag)) {
+        guide = `\n        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">${t("图文安装教程", "Install guide")} ↓</a> <a href="#macos-build">${t("从源码打包", "Build from source")} ↓</a></div>`;
+      } else if (!mac) {
+        guide = `\n        <div class="platform-links"><a href="#install-title">${t("安装包说明", "Package notes")} ↓</a> <a href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></div>`;
+      }
+    }
     return `      <article class="platform"${id}>
         <h2>${name}${badge}</h2>
         ${body}${guide}
@@ -74,7 +80,7 @@ function checksumCommands(lang, versions) {
       `              <option data-sha256="${hash}">${file}</option>`).join("\n");
     const [[file, hash]] = files;
     const block = (text, name) => `<div class="code-block"><pre><code>${text}</code></pre><button type="button" class="code-copy" aria-label="${t("复制", "Copy")} ${name}">${t("复制", "Copy")}</button></div>`;
-    return `          <li data-command="${commands[key]}">
+    return `          <li data-command="${commands[key]}" data-platform="${key}">
             <label for="package-${key}">${label}</label>
             <select id="package-${key}" hidden>
 ${options}
@@ -106,20 +112,26 @@ function downloadPage(tag, lang, recent, summary, current) {
         <div class="platform-grid resource-packages">
 ${cards(other, lang, false)}
         </div>
-        <p><a href="/downloads/SHA256SUMS-${other}">SHA256SUMS</a> · <a href="/${lang}/changelog/#${other}">${t("更新日志", "Changelog")}</a></p>
+        <div class="release-footer">
+          <a class="release-link-pill" href="/downloads/SHA256SUMS-${other}">SHA256SUMS</a>
+          <a class="release-link-pill" href="/${lang}/changelog/#${other}">${t("更新日志", "Changelog")}</a>
+        </div>
       </details>`).join("\n");
   const title = t("下载 pshell ", "Download pshell ") + tag;
+  const metaDesc = t(
+    `下载 pshell ${tag}：面向 macOS、Windows 和 Linux（x64 / ARM64）的开源原生远程运维工作台，提供完整 SHA-256 校验清单。`,
+    `Download pshell ${tag} for macOS, Windows, and Linux (x64 / ARM64) with verified SHA-256 checksums.`);
   const main = `    <div class="section-heading">
       <h1>${title}</h1>
-      <p>${intro} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>${mac ? `
-      <div class="mac-advice">
-        <p>${signing}</p>
-        <p>${advice}</p>
-      </div>` : ""}
+      <p>${intro} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>
     </div>
     <div class="platform-grid resource-packages" id="${tag}">
 ${cards(tag, lang, true, mirrored)}
-    </div>
+    </div>${mac ? `
+    <div class="mac-advice">
+      <p>${signing}</p>
+      <p>${advice}</p>
+    </div>` : ""}
     <section class="download-archive" aria-labelledby="archive-title">
       <h2 id="archive-title">${t("其他版本", "Other versions")}</h2>
 ${others}
@@ -143,7 +155,9 @@ ${others}
       return `<ul class="checksum-commands">\n${checksumCommands(lang, versions)}\n        </ul>`;
     });
   page = page.slice(0, start).replace(/<title>.*<\/title>/, `<title>${title} · pshell</title>`)
-    .replace(/<meta name="description".*>/, `<meta name="description" content="${intro}${mac ? " " + signing : ""}">`) + main + tail;
+    .replace(/<meta name="description".*>/, `<meta name="description" content="${metaDesc}">`)
+    .replace(/<meta property="og:title".*>/, `<meta property="og:title" content="${title} · pshell">`)
+    .replace(/<meta property="og:description".*>/, `<meta property="og:description" content="${metaDesc}">`) + main + tail;
   save(file, page);
 }
 

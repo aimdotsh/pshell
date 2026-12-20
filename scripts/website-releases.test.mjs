@@ -35,7 +35,7 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert.equal(html.match(/class="mac-guide-link" href="#macos-title"/g)?.length, 1);
       assert.equal(html.match(/id="macos-title"/g)?.length, 1);
       assert.match(html, /<details class="mac-guide" id="macos-title">/);
-      assert.match(html, /<details class="mac-build" id="macos-build" open>/);
+      assert.match(html, /<details class="mac-build" id="macos-build">/);
       assert.match(html, /href="#macos-build"/);
       assert.equal(html.match(/<option data-sha256=/g)?.length, 28);
       assert.equal(html.match(/<li data-command=/g)?.length, 3);
@@ -61,9 +61,9 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       const build = load(lang).match(/<details class="mac-build"[^>]*>([\s\S]*?)<\/details>/)[1];
       assert.match(build, /git clone --depth 1 --branch v0\.5\.18 /);
       assert.match(build, /pshell\/tree\/v0\.5\.18/);
-      const intro = load(lang).split('<div class="platform-grid')[0];
-      assert.match(intro, /Apple Developer ID/);
-      assert.match(intro, /href="https:\/\/github\.com\/aimdotsh\/pshell\/tree\/v0\.5\.18"/);
+      const advice = load(lang).match(/<div class="mac-advice">([\s\S]*?)<\/div>/)[1];
+      assert.match(advice, /Apple Developer ID/);
+      assert.match(advice, /href="https:\/\/github\.com\/aimdotsh\/pshell\/tree\/v0\.5\.18"/);
       assert.doesNotMatch(build, /Apple Developer ID/);
       assert.doesNotMatch(build, /0\.5\.17/);
       assert(load(lang).includes(`<code>${next.assets[6].digest.slice(7)}</code>`));
