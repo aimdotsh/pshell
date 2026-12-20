@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/changelog/">
   <meta property="og:url" content="https://pshell.app/zh/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.31">
+  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.32">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.31" data-text="releasePill">v0.5.31</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.32" data-text="releasePill">v0.5.32</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.31</strong> 最新正式版</li>
+        <li><strong>v0.5.32</strong> 最新正式版</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.31">
-            <span class="rail-ver"><span>v0.5.31</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.32">
+            <span class="rail-ver"><span>v0.5.32</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-20</span>
+          </a>
+          <a class="rail-link" href="#v0.5.31">
+            <span class="rail-ver"><span>v0.5.31</span></span>
             <span class="rail-date">2026-12-19</span>
           </a>
           <a class="rail-link" href="#v0.5.17">
@@ -192,13 +196,49 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.31">
+        <section class="release-entry is-latest" id="v0.5.32">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.32</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-20">2026-12-20</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.32"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">Windows 版新增本机离线 OCR，AI 远程桌面强化堡垒机嵌套 mstsc 双跳延迟补偿、中文输入法防干扰与快捷键防串台。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list"><li class="change-item">Windows 客户端新增基于系统内置 Windows.Media.Ocr 的本机离线桌面文字识别（默认开启，零磁盘临时文件、远端免装组件），与 macOS Vision 共享统一的语义检视与点击确认工作流，并自动紧缩中文分词空格。</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list"><li class="change-item">嵌套 mstsc 模式下自动采用绕过中文输入法的 Unicode 文本注入以避免内层剪贴板隔离误粘贴，并将 Win、Alt+Tab、Ctrl+Alt+Del 等系统快捷键自动映射为 mstsc 内层透传键（Alt+Home、Alt+PageUp、Ctrl+Alt+End）。</li></ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">体验与性能</h3>
+              <ul class="change-list"><li class="change-item">针对跳板机/堡垒机内嵌套 mstsc 双跳会话自适应延长画面静默稳定窗口与点击确认超时，并在 RDP Unicode 字符输入切换物理 Enter/Tab 扫描码前留出排空窗口，避免双跳转发乱序吞尾字。</li></ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list"><li class="change-item">嵌套 mstsc 模式下拦截会被外层跳板机截获的 Win+&lt;Key&gt; 组合快捷键（如 Win+R），防止命令误在外层桌面执行；无任务闲置 60 秒后自动回收本机 Windows OCR 辅助进程。</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/#v0.5.32">下载 v0.5.32</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.32">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.31">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.31</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                <span class="release-tag">正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-19">2026-12-19</time>
@@ -281,7 +321,6 @@
               </ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/#v0.5.16">下载 v0.5.16</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.16" target="_blank" rel="noopener">GitHub Release &amp; SHA256SUMS ↗</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/blob/v0.5.16/docs/releases/0.5.16.md" hreflang="en">英文版本说明</a>
             </footer>
