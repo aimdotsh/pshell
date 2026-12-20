@@ -52,3 +52,5 @@ func recognize(width, height int, pixels []byte) ([]Text, error) {
 	}
 	return text, nil
 }
+
+func closeEngine() {}

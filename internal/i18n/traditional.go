@@ -1883,7 +1883,7 @@ var traditionalAISettings = AISettingsMessages{
 	ContextOff:              "關閉",
 	Redact:                  "隱藏敏感資訊",
 	DesktopOCR:              "遠端桌面本機 OCR",
-	DesktopOCRDesc:          "預設開啟。優先在此 Mac 辨識桌面文字。同一請求內只需核准一次相同連線與範圍的畫面分享。",
+	DesktopOCRDesc:          "預設開啟。優先在本機辨識桌面文字。同一請求內只需核准一次相同連線與範圍的畫面分享。",
 	RedactDesc:              "傳送給模型前，遮蓋密碼、金鑰和權杖。",
 	History:                 "儲存歷史",
 	HistoryDesc:             "對話只儲存在這台電腦。",

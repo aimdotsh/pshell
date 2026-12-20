@@ -236,6 +236,7 @@ func (state *State) closeAI() {
 	}
 	if len(state.profileWindows()) == 0 {
 		state.closeCodexSessions()
+		ocr.Close()
 	}
 	state.cancelAIHistoryRead()
 	state.aiStopCLILogin()

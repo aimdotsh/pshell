@@ -1,4 +1,4 @@
-//go:build darwin && cgo
+//go:build (darwin && cgo) || windows
 
 package workbench
 
@@ -78,7 +78,7 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 	confirmed := ocrTestFrame(t, face, 70, "Connected")
 	proof, err := ocr.Recognize(t.Context(), 640, 360, confirmed)
 	if err != nil || !desktopExpectedText(proof, "Connected") {
-		t.Fatalf("Vision could not read the verification fixture: %+v %v", proof, err)
+		t.Fatalf("native OCR could not read the verification fixture: %+v %v", proof, err)
 	}
 	for _, moved := range []bool{false, true} {
 		name := "verified click"
@@ -155,7 +155,7 @@ func TestAIDesktopOCRInspectsClicksAndVerifiesWithoutImages(t *testing.T) {
 			t.Cleanup(state.Close)
 			withModel(t, state)
 			if !state.ai.settings.desktopOCR {
-				t.Fatal("local OCR should be enabled by default on macOS")
+				t.Fatal("local OCR should be enabled by default")
 			}
 			state.aiSetAutoUpTo(risk.Medium)
 			view := newDesktopView(remote, true)
