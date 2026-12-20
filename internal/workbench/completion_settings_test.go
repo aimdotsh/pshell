@@ -15,7 +15,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vivaui/viva/app/proxy"
 	"github.com/vivaui/viva/gfx"
 	"pshell/internal/completion"
 	"pshell/internal/configstore"
@@ -716,51 +715,26 @@ func canvasHasText(canvas *gfx.Canvas, value string) bool {
 	return false
 }
 
-func TestCompletionUpdateOffersDirectRetryWhenProxyUnavailable(t *testing.T) {
+func TestCompletionSettingsHideOfflineCatalogUpdateActions(t *testing.T) {
 	w := newCompletionWorld(t)
 	state := w.state
-	c := &state.completion
 
 	state.Click(hitSettings)
 	state.selectSettingsCategory(settingsTerminal)
 	var canvas gfx.Canvas
 	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 2400})
-	if canvasHasText(&canvas, state.messages.Completion.CheckDirect) {
-		t.Fatal("direct retry button must not appear before proxy failure")
+	for _, label := range []string{state.messages.Completion.Check, state.messages.Completion.CheckDirect} {
+		if canvasHasText(&canvas, label) {
+			t.Fatalf("offline catalog update action %q is still visible", label)
+		}
 	}
-
-	// 1. Proxy unavailable failure
-	c.updateReady = make(chan completionUpdateResult, 1)
-	c.updateReady <- completionUpdateResult{err: fmt.Errorf("%w: cannot read proxy", proxy.ErrUnavailable)}
-	state.adoptCompletionUpdate()
-	if !c.proxyFailed {
-		t.Fatal("expected proxyFailed = true")
+	if _, ok := hitByID(&canvas, hitCompletionUpdate); ok {
+		t.Fatal("offline catalog update hit is still present")
 	}
-
-	// 2. Direct retry button now rendered
-	canvas.Reset()
-	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 2400})
-	if !canvasHasText(&canvas, state.messages.Completion.CheckDirect) {
-		t.Fatal("expected direct retry button to be rendered")
+	if _, ok := hitByID(&canvas, hitCompletionUpdateDirectRetry); ok {
+		t.Fatal("offline catalog direct retry hit is still present")
 	}
-
-	// 3. Click direct retry button triggers updateCompletionsDirect
-	state.Click(hitCompletionUpdateDirectRetry)
-	if !c.updating {
-		t.Fatal("expected updating = true after direct retry click")
-	}
-
-	// 4. Successful update clears proxyFailed and hides direct retry button
-	c.updateReady = make(chan completionUpdateResult, 1)
-	c.updateReady <- completionUpdateResult{installed: true}
-	state.adoptCompletionUpdate()
-	if c.proxyFailed {
-		t.Fatal("expected proxyFailed = false after success")
-	}
-
-	canvas.Reset()
-	state.Paint(&canvas, gfx.Size{Width: 1400, Height: 2400})
-	if canvasHasText(&canvas, state.messages.Completion.CheckDirect) {
-		t.Fatal("direct retry button must disappear after successful update")
+	if !canvasHasText(&canvas, state.messages.Completion.CatalogRow) {
+		t.Fatal("built-in catalog row is missing")
 	}
 }

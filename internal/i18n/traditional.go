@@ -3370,7 +3370,7 @@ var traditionalToolbars = ToolbarMessages{
 
 var traditionalCompletion = CompletionMessages{
 	Group:                  "學習與自動完成",
-	CatalogRow:             "公共指令庫",
+	CatalogRow:             "內建指令庫",
 	CatalogDescriptionFmt:  "%s · %d 個指令 · %d 個選項",
 	CatalogLoading:         "正在載入指令庫…",
 	CatalogOff:             "指令自動完成已關閉，未載入指令庫。",
@@ -3384,7 +3384,7 @@ var traditionalCompletion = CompletionMessages{
 	RecoveryStatsUnknown:   "修復與跳過統計未知",
 	CatalogProvenanceFmt:   "%s · %s · %d 個指令 · %d 個選項 · %s",
 	CatalogRepoFmt:         "%s@%s",
-	CatalogOriginBuiltin:   "內建快照",
+	CatalogOriginBuiltin:   "內建離線快照",
 	CatalogOriginInstalled: "已下載",
 	AuditWarningsFmt:       "審計：%d 個可疑項",
 	CheckFailedFmt:         "無法更新指令庫：%v",

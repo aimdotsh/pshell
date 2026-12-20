@@ -3371,7 +3371,7 @@ var englishToolbars = ToolbarMessages{
 
 var englishCompletion = CompletionMessages{
 	Group:                  "Learning and completion",
-	CatalogRow:             "Public command catalog",
+	CatalogRow:             "Built-in command catalog",
 	CatalogDescriptionFmt:  "%s · %d commands · %d options",
 	CatalogLoading:         "Loading the command catalog…",
 	CatalogOff:             "Command completion is off, so the catalog is not loaded.",
@@ -3385,7 +3385,7 @@ var englishCompletion = CompletionMessages{
 	RecoveryStatsUnknown:   "recovery statistics unavailable",
 	CatalogProvenanceFmt:   "%s · %s · %d commands · %d options · %s",
 	CatalogRepoFmt:         "%s@%s",
-	CatalogOriginBuiltin:   "built-in snapshot",
+	CatalogOriginBuiltin:   "built-in offline snapshot",
 	CatalogOriginInstalled: "downloaded",
 	AuditWarningsFmt:       "audit: %d questionable items",
 	CheckFailedFmt:         "Could not update the catalog: %v",
