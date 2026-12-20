@@ -47,24 +47,32 @@
   for (const row of document.querySelectorAll(".checksum-commands li")) {
     const select = row.querySelector("select");
     const [command, digest] = row.querySelectorAll("code");
-    function update() {
+    function update(highlight = false) {
       const option = select.selectedOptions[0];
       command.textContent = row.dataset.command + " " + option.value;
       digest.textContent = option.dataset.sha256;
+      if (highlight) {
+        // 切换安装包后触发一次鲜艳高亮动效，让用户明确感知 SHA-256 已更新。
+        row.classList.remove("is-updated");
+        void row.offsetWidth;
+        row.classList.add("is-updated");
+        clearTimeout(row._flashTimer);
+        row._flashTimer = setTimeout(() => row.classList.remove("is-updated"), 1600);
+      }
     }
     for (const option of select.options) {
       packages.set(option.value, () => {
         select.value = option.value;
-        update();
+        update(true);
         row.classList.add("is-selected-file");
         clearTimeout(row._syncTimer);
         row._syncTimer = setTimeout(() => row.classList.remove("is-selected-file"), 4000);
       });
     }
     select.hidden = false;
-    select.addEventListener("change", update);
-    window.addEventListener("pageshow", update);
-    update();
+    select.addEventListener("change", () => update(true));
+    window.addEventListener("pageshow", () => update(false));
+    update(false);
   }
   document.querySelectorAll(".package-choices a").forEach(link => {
     const choose = packages.get(link.pathname.split("/").pop());
