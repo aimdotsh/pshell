@@ -65,6 +65,30 @@ public static class PshellOcrInvoker {
 		task.GetAwaiter().GetResult();
 		return task.GetType().GetProperty("Result").GetValue(task, null);
 	}
+	public static string FormatItem(string text, double x, double y, double w, double h) {
+		if (text == null) text = "";
+		System.Text.StringBuilder sb = new System.Text.StringBuilder(text.Length + 64);
+		sb.Append("{\"Text\":\"");
+		foreach (char c in text) {
+			switch (c) {
+				case '\\': sb.Append("\\\\"); break;
+				case '"': sb.Append("\\\""); break;
+				case '\n': sb.Append("\\n"); break;
+				case '\r': sb.Append("\\r"); break;
+				case '\t': sb.Append("\\t"); break;
+				default:
+					if (c < 0x20) sb.AppendFormat("\\u{0:x4}", (int)c);
+					else sb.Append(c);
+					break;
+			}
+		}
+		sb.AppendFormat(
+			System.Globalization.CultureInfo.InvariantCulture,
+			"\",\"X\":{0},\"Y\":{1},\"W\":{2},\"H\":{3}}}",
+			x, y, w, h
+		);
+		return sb.ToString();
+	}
 }
 '@
 
@@ -164,7 +188,7 @@ while ($true) {
 			}
 		}
 
-		$items = New-Object System.Collections.Generic.List[object]
+		$parts = New-Object System.Collections.Generic.List[string]
 		foreach ($line in $res.Lines) {
 			if ($null -eq $line.Words -or $line.Words.Count -eq 0) { continue }
 			$minX = [double]::PositiveInfinity
@@ -173,27 +197,26 @@ while ($true) {
 			$maxB = 0.0
 			foreach ($word in $line.Words) {
 				$r = $word.BoundingRect
-				if ($r.X -lt $minX) { $minX = $r.X }
-				if ($r.Y -lt $minY) { $minY = $r.Y }
-				if (($r.X + $r.Width) -gt $maxR) { $maxR = $r.X + $r.Width }
-				if (($r.Y + $r.Height) -gt $maxB) { $maxB = $r.Y + $r.Height }
+				$rx = [double]$r.X
+				$ry = [double]$r.Y
+				$rw = [double]$r.Width
+				$rh = [double]$r.Height
+				if ($rx -lt $minX) { $minX = $rx }
+				if ($ry -lt $minY) { $minY = $ry }
+				if (($rx + $rw) -gt $maxR) { $maxR = $rx + $rw }
+				if (($ry + $rh) -gt $maxB) { $maxB = $ry + $rh }
 			}
 			if ($maxR -gt $minX -and $maxB -gt $minY) {
-				$items.Add(@{
-					Text = [string]$line.Text
-					X = $minX
-					Y = $minY
-					W = ($maxR - $minX)
-					H = ($maxB - $minY)
-				})
+				$parts.Add([PshellOcrInvoker]::FormatItem(
+					[string]$line.Text,
+					$minX,
+					$minY,
+					($maxR - $minX),
+					($maxB - $minY)
+				))
 			}
 		}
-		$json = ConvertTo-Json -InputObject @($items) -Compress -Depth 4
-		if ([string]::IsNullOrEmpty($json) -or $json -eq 'null') {
-			$json = '[]'
-		} elseif (-not $json.StartsWith('[')) {
-			$json = '[' + $json + ']'
-		}
+		$json = '[' + [string]::Join(',', $parts.ToArray()) + ']'
 		[Console]::Out.WriteLine('OK:' + $json)
 		[Console]::Out.Flush()
 	} catch {
