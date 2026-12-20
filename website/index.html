@@ -10,7 +10,11 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="pshell · 原生终端与远程运维工作台">
   <meta property="og:description" content="面向 macOS、Windows 和 Linux 的开源原生远程运维工作台，集成 SSH / Mosh、SFTP、端口转发、RDP / VNC 及可选的 AI 助手。">
-  <meta property="og:image" content="https://pshell.app/assets/pshell-icon.png">
+  <meta property="og:image" content="https://pshell.app/assets/og-banner.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="pshell · 原生终端与远程运维工作台">
+  <meta name="twitter:description" content="面向 macOS、Windows 和 Linux 的开源原生远程运维工作台，集成 SSH / Mosh、SFTP、端口转发、RDP / VNC 及可选的 AI 助手。">
+  <meta name="twitter:image" content="https://pshell.app/assets/og-banner.svg">
   <link rel="icon" type="image/svg+xml" href="assets/pshell-icon.svg">
   <link rel="stylesheet" href="styles.css">
   <title>pshell · 原生终端与远程运维工作台</title>
@@ -392,14 +396,14 @@ Running  WinRM              Windows Remote Management</pre>
       <div class="features-grid">
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">&gt;_</div>
-          <h3 data-text="f1Title">SSH / Mosh 与十余种配置导入</h3>
-          <p data-text="f1Desc">支持多级跳板机、真彩色连字、Kitty 键盘协议与 Mosh 漫游重连。支持一键离线导入 OpenSSH、Xshell、SecureCRT、FinalShell、Termius、Tabby、WindTerm、MobaXterm 与 .rdp 主机。</p>
+          <h3 data-text="f1Title">SSH / Mosh、容器与全生态导入</h3>
+          <p data-text="f1Desc">支持多级跳板机、Mosh 漫游、命令输出折叠、SSH 浏览 Docker / Podman 容器，以及主机列表内置 TOTP 验证码。支持离线导入 ~/.ssh/config、Excel 主机表及 Xshell / SecureCRT / FinalShell 等十余种配置。</p>
         </article>
 
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">▣</div>
-          <h3 data-text="f2Title">纯 Go RDP / VNC 与实时显示色阶</h3>
-          <p data-text="f2Desc">RDP 和 VNC 支持 SSH 隧道和客户端显示色阶。RDP 默认启用 NLA 和 TLS 1.2+，并校验服务器证书。受限的 RDP 剪贴板可回退到键盘输入。</p>
+          <h3 data-text="f2Title">纯 Go RDP / VNC、H.264 与一键 OTP</h3>
+          <p data-text="f2Desc">RDP 支持可选 H.264（AVC420）硬件解码、实时显示色阶范围与顶栏一键填入一次性验证码；默认启用 NLA 与 TLS 1.2+ 证书校验，受限剪贴板可自动回退为键盘扫描码输入。</p>
         </article>
 
         <article class="feature">
@@ -422,8 +426,8 @@ Running  WinRM              Windows Remote Management</pre>
 
         <article class="feature">
           <div class="feature-mark" aria-hidden="true">⌘</div>
-          <h3 data-text="f6Title">MCP 服务与独立 Codex 账号隔离</h3>
-          <p data-text="f6Desc">通过 pshell-hosts MCP 向 Claude Code、Codex 或 VS Code 提供已授权的主机。认证弹窗支持选中复制设备码，pshell 的 Codex 登录使用独立的配置和凭据。</p>
+          <h3 data-text="f6Title">独立监控开窗、MCP 与多配置隔离</h3>
+          <p data-text="f6Desc">命令历史与资源监控支持拆分为原生独立窗口，全工作台支持无级缩放；内置多本地配置文件密码隔离与 pshell-hosts MCP 桥接，向 Claude Code / Codex / VS Code 安全开放已授权主机。</p>
         </article>
       </div>
 
@@ -449,21 +453,24 @@ Running  WinRM              Windows Remote Management</pre>
           <div><dt data-text="storageCloud">云端设置同步</dt><dd data-text="storageCloudValue">已移除</dd></div>
           <div><dt data-text="storageCredentials">凭据加密算法</dt><dd>OS Keychain + AES-256-GCM</dd></div>
           <div><dt data-text="storageBackups">离线迁移备份</dt><dd data-text="storageBackupsValue">Argon2id 密封文件 (≥12 位口令)</dd></div>
-          <div><dt data-text="storageRDP">RDP 默认设置</dd></div>
+          <div><dt data-text="storageRDP">RDP 默认设置</dt><dd data-text="storageRDPValue">证书校验 · NLA + TLS 1.2+ · 剪贴板默认关闭</dd></div>
           <div><dt data-text="storageUpdates">版本升级策略</dt><dd data-text="storageUpdatesValue">手动安装，可核对 SHA-256</dd></div>
         </dl>
       </div>
     </section>
 
     <section class="section container" id="changelog" aria-labelledby="changelog-title">
-      <div class="section-heading">
-        <h2 id="changelog-title" data-text="changelogTitle">v0.5.31 正式版</h2>
-        <p data-text="changelogSubtitle">命令历史和资源监控可独立开窗，RDP 新增可选的 H.264 硬件解码。支持 Excel 主机表和 Xshell 快捷命令导入。</p>
-      </div>
-      <div class="get-actions" id="download">
-        <a class="button button-primary" href="/zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
-        <a class="button button-secondary" href="/zh/changelog/#v0.5.31" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
-        <a class="button button-secondary" href="/zh/docs/#desktop-ocr" hreflang="zh-CN" data-text="navDocs">文档</a>
+      <div class="release-cta-card">
+        <div class="section-heading">
+          <p class="eyebrow" data-text="releaseCtaEyebrow">最新正式版本 · Apache-2.0 开源</p>
+          <h2 id="changelog-title" data-text="changelogTitle">v0.5.31 正式版</h2>
+          <p data-text="changelogSubtitle">命令历史和资源监控可独立开窗，RDP 新增可选的 H.264 硬件解码。支持 Excel 主机表和 Xshell 快捷命令导入。</p>
+        </div>
+        <div class="get-actions" id="download">
+          <a class="button button-primary" href="/zh/download/" hreflang="zh-CN" data-text="navGet">下载</a>
+          <a class="button button-secondary" href="/zh/changelog/#v0.5.31" hreflang="zh-CN" data-text="navChangelog">更新日志</a>
+          <a class="button button-secondary" href="/zh/docs/#desktop-ocr" hreflang="zh-CN" data-text="navDocs">文档</a>
+        </div>
       </div>
     </section>
   </main>

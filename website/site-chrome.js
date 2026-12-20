@@ -16,6 +16,7 @@
     "swatchOrange": "Warm Orange",
     "swatchGraphite": "Graphite",
     "themeToggleLabel": "Dark theme",
+    "themeToggleLightLabel": "Light theme",
     "footerDescription": "Open-source remote access workbench built with Viva.",
     "projectLinks": "Project links",
     "releasesNav": "Releases",
@@ -74,9 +75,13 @@
 
   function applyTheme(theme) {
     const isDark = theme === "dark";
+    const isEn = root.dataset.siteLanguage === "en";
     root.dataset.theme = isDark ? "dark" : "light";
     metaTheme.content = isDark ? "#0a101a" : "#f6f8fa";
     themeButton.setAttribute("aria-pressed", String(isDark));
+    themeButton.setAttribute("aria-label", isDark
+      ? (isEn ? english.themeToggleLightLabel : "浅色主题")
+      : (isEn ? english.themeToggleLabel : "深色主题"));
     themeButton.textContent = isDark ? "☀" : "◐";
   }
 
@@ -112,7 +117,7 @@
   languageButton.addEventListener("click", () => {
     const next = root.dataset.siteLanguage === "en" ? "zh" : "en";
     writePreference("pshell-language", next);
-    const resourceMatch = window.location.pathname.match(/^\/(?:zh|en)\/(download|docs|changelog)\//);
+    const resourceMatch = window.location.pathname.match(/^\/(?:zh|en)\/(download|docs|changelog)\/?$/);
     if (resourceMatch) {
       window.location.href = `/${next}/${resourceMatch[1]}/?lang=${next}${window.location.hash}`;
       return;
