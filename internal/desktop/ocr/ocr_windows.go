@@ -70,8 +70,13 @@ if ($null -eq $engine) {
 	exit 1
 }
 
+$opTypeName = 'IAsyncOperation' + [char]96 + '1'
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-	$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*'
+	$_.Name -eq 'AsTask' -and
+	$_.IsGenericMethodDefinition -and
+	$_.GetGenericArguments().Count -eq 1 -and
+	$_.GetParameters().Count -eq 1 -and
+	$_.GetParameters()[0].ParameterType.Name -eq $opTypeName
 })[0]
 $asTaskOcr = $asTaskGeneric.MakeGenericMethod([Windows.Media.Ocr.OcrResult])
 
@@ -113,8 +118,14 @@ while ($true) {
 			[Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore
 		)
 		try {
-			$task = $asTaskOcr.Invoke($null, @($engine.RecognizeAsync($bmp)))
-			$task.Wait()
+			$asyncOp = $engine.RecognizeAsync($bmp)
+			if ($asyncOp -is [psobject]) {
+				$asyncOp = $asyncOp.PSObject.BaseObject
+			}
+			$invokeArgs = New-Object object[] 1
+			$invokeArgs[0] = $asyncOp
+			$task = $asTaskOcr.Invoke($null, $invokeArgs)
+			$null = $task.GetAwaiter().GetResult()
 			$res = $task.Result
 		} finally {
 			$bmp.Dispose()
