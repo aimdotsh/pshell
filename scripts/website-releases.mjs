@@ -82,7 +82,7 @@ function checksumCommands(lang, versions) {
     const block = (text, name) => `<div class="code-block"><pre><code>${text}</code></pre><button type="button" class="code-copy" aria-label="${t("复制", "Copy")} ${name}">${t("复制", "Copy")}</button></div>`;
     return `          <li data-command="${commands[key]}" data-platform="${key}">
             <label for="package-${key}">${label}</label>
-            <select id="package-${key}" hidden>
+            <select id="package-${key}">
 ${options}
             </select>
             <div aria-live="polite">
