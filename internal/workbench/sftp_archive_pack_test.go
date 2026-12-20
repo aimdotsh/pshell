@@ -151,7 +151,8 @@ func TestCompressCommandPacksTheSelectedMembers(t *testing.T) {
 }
 
 // A name with a backslash cannot ride on tar's -T list because GNU tar
-// un-escapes it there. It takes the portable quoted inline command instead.
+// un-escapes it there. The generated command detects GNU tar's option and
+// keeps BSD tar compatible.
 func TestCompressCommandPacksABackslashNameInline(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a backslash is a path separator on this platform")
@@ -170,8 +171,8 @@ func TestCompressCommandPacksABackslashNameInline(t *testing.T) {
 	}
 	destination := filepath.Join(root, "bundle.tar.gz")
 	command := compressCommandFor([]string{filepath.Join(source, name)}, destination)
-	if strings.Contains(command, "--no-unquote") {
-		t.Fatalf("a backslash name used the GNU-only --no-unquote option: %s", command)
+	if !strings.Contains(command, "tar --no-unquote --version") {
+		t.Fatalf("a backslash name did not include the portable GNU tar probe: %s", command)
 	}
 	if output, err := runPackedCommand(t, root, command); err != nil {
 		t.Fatalf("a backslash name: %v\n%s", err, output)

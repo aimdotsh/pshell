@@ -117,6 +117,17 @@ func memberNamesHaveBackslash(names []string) bool {
 	return false
 }
 
+// archiveTarCommandFor adds GNU tar's backslash protection only when the
+// selected names need it. BSD tar does not understand --no-unquote, so the
+// option is detected on the remote host instead of being sent unconditionally.
+func archiveTarCommandFor(names []string) string {
+	if !memberNamesHaveBackslash(names) {
+		return archiveTarCommand
+	}
+	return "pshell_tar_options=''; if tar --no-unquote --version >/dev/null 2>&1; then pshell_tar_options='--no-unquote'; fi; " +
+		archiveTarCommand + " $pshell_tar_options"
+}
+
 // compressCommandFor packs every source into one archive on the server. The
 // sources must share a parent directory, which is how a file panel's selection
 // is laid out; their base names become the archive's top-level members. The
@@ -141,7 +152,7 @@ func compressCommandFor(sources []string, destination string) string {
 		pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -- " + arguments
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		pack = archiveTarCommand + " -czf \"$stage/" + payload + "\" -- " + arguments
+		pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -- " + arguments
 	default:
 		return ""
 	}
@@ -171,13 +182,13 @@ func compressArchivePlan(sources []string, destination string, listOnInput bool)
 		}
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		// GNU tar unquotes backslashes in -T input, and BSD tar rejects the
-		// GNU-only flag that disables that behavior. Fall back to shell-quoted
-		// inline arguments for this small exceptional case.
+		// GNU tar unquotes backslashes in -T input. Use inline arguments for
+		// ordinary names and add GNU tar's option conditionally for a literal
+		// backslash name. BSD tar rejects that GNU-only option.
 		if listOnInput && !memberNamesHaveBackslash(names) {
-			pack = archiveTarCommand + " -czf \"$stage/" + payload + "\" -T -"
+			pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -T -"
 		} else {
-			pack = archiveTarCommand + " -czf \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
+			pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
 		}
 	default:
 		return sftpArchiveCommand{}, errors.New("the archive name must end in .tar.gz, .tgz or .zip")
