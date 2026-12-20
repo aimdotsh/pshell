@@ -57,3 +57,57 @@ func TestDecodeDesktopToolsAndKeyChords(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveNestedDesktopChordAndNestedArgs(t *testing.T) {
+	kbNested, err := DecodeDesktopKeyboard([]byte(`{"action":"key","key":"Alt+Tab","nested":true}`))
+	if err != nil || kbNested.Nested == nil || !*kbNested.Nested {
+		t.Fatalf("DecodeDesktopKeyboard nested=true failed: %+v, err=%v", kbNested, err)
+	}
+	inspectLong, err := DecodeDesktopInspect([]byte(`{"wait_ms":3500}`))
+	if err != nil || inspectLong.WaitMS != 3500 {
+		t.Fatalf("DecodeDesktopInspect 3500ms failed: %+v, err=%v", inspectLong, err)
+	}
+	if _, err := DecodeDesktopInspect([]byte(`{"wait_ms":5001}`)); err == nil {
+		t.Fatal("expected error for wait_ms > 5000")
+	}
+
+	mappings := []struct {
+		in       string
+		wantMods []string
+		wantKey  string
+		wantNote string
+	}{
+		{in: "Win", wantMods: []string{"alt"}, wantKey: "home", wantNote: "Alt+Home"},
+		{in: "Ctrl+Esc", wantMods: []string{"alt"}, wantKey: "home", wantNote: "Alt+Home"},
+		{in: "Alt+Tab", wantMods: []string{"alt"}, wantKey: "pageup", wantNote: "Alt+PageUp"},
+		{in: "Alt+Shift+Tab", wantMods: []string{"alt"}, wantKey: "pagedown", wantNote: "Alt+PageDown"},
+		{in: "Alt+Esc", wantMods: []string{"alt"}, wantKey: "insert", wantNote: "Alt+Insert"},
+		{in: "Alt+Space", wantMods: []string{"alt"}, wantKey: "delete", wantNote: "Alt+Delete"},
+		{in: "Ctrl+Alt+Delete", wantMods: []string{"ctrl", "alt"}, wantKey: "end", wantNote: "Ctrl+Alt+End"},
+		{in: "Alt+F4", wantMods: []string{"alt"}, wantKey: "f4", wantNote: ""},
+		{in: "Ctrl+C", wantMods: []string{"ctrl"}, wantKey: "", wantNote: ""},
+	}
+	for _, tc := range mappings {
+		parsed, err := ParseDesktopKeyChord(tc.in)
+		if err != nil {
+			t.Fatalf("ParseDesktopKeyChord(%q): %v", tc.in, err)
+		}
+		got, note, err := ResolveNestedDesktopChord(parsed)
+		if err != nil {
+			t.Fatalf("ResolveNestedDesktopChord(%q) unexpected error: %v", tc.in, err)
+		}
+		if note != tc.wantNote || got.Key != tc.wantKey || len(got.Modifiers) != len(tc.wantMods) {
+			t.Fatalf("ResolveNestedDesktopChord(%q) = (%+v, %q), want mods=%v key=%q note=%q", tc.in, got, note, tc.wantMods, tc.wantKey, tc.wantNote)
+		}
+	}
+
+	for _, blocked := range []string{"Win+R", "Win+E", "Win+X", "Win+D", "Win+L"} {
+		parsed, err := ParseDesktopKeyChord(blocked)
+		if err != nil {
+			t.Fatalf("ParseDesktopKeyChord(%q): %v", blocked, err)
+		}
+		if _, _, err := ResolveNestedDesktopChord(parsed); err == nil {
+			t.Fatalf("expected outer-intercepted shortcut %q to be blocked in nested mstsc mode", blocked)
+		}
+	}
+}

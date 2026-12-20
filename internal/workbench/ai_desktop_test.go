@@ -15,19 +15,28 @@ import (
 	"pshell/internal/ai/store"
 	"pshell/internal/ai/tools"
 	"pshell/internal/desktop"
+	"pshell/internal/desktop/ocr"
 	"pshell/internal/sshconn"
 )
 
 // capturableDesktop 模拟支持完整帧捕获、鼠标与键盘事件记录的远程 Windows RDP 会话。
 type capturableDesktop struct {
 	*followingDesktop
-	recMu sync.Mutex
-	keys  []desktop.KeyEvent
-	texts []string
-	clips []string
+	recMu          sync.Mutex
+	keys           []desktop.KeyEvent
+	texts          []string
+	clips          []string
+	unicodeSupport bool
 }
 
 var _ desktop.ScreenCapturer = (*capturableDesktop)(nil)
+var _ desktop.UnicodeTextInput = (*capturableDesktop)(nil)
+
+func (c *capturableDesktop) SupportsUnicodeInput() bool {
+	c.recMu.Lock()
+	defer c.recMu.Unlock()
+	return c.unicodeSupport
+}
 
 func newCapturableDesktop(width, height int) *capturableDesktop {
 	return &capturableDesktop{
@@ -219,5 +228,119 @@ func TestAIComputerUseEndToEndOnRemoteDesktop(t *testing.T) {
 	remote.recMu.Unlock()
 	if len(typed) != 1 || typed[0] != "hello windows" {
 		t.Fatalf("expected typed text 'hello windows', got %v", typed)
+	}
+}
+
+func TestNestedDesktopKeyboardMappingsAndIMESafePaste(t *testing.T) {
+	if !detectNestedDesktopText([]ocr.Text{{Value: "10.24.8.19 - 远程桌面连接", Confidence: 0.92}}) {
+		t.Fatal("expected Chinese mstsc title to be detected as nested desktop")
+	}
+	if !detectNestedDesktopText([]ocr.Text{{Value: "db-prod-01 - Remote Desktop Connection", Confidence: 0.88}}) {
+		t.Fatal("expected English mstsc title to be detected as nested desktop")
+	}
+	if detectNestedDesktopText([]ocr.Text{{Value: "Windows PowerShell", Confidence: 0.95}}) {
+		t.Fatal("plain PowerShell title must not trigger nested desktop mode")
+	}
+
+	_, options := newWorld(t)
+	options.Invalidate = func() {}
+	state := newTestState(t, options)
+	t.Cleanup(state.Close)
+
+	remote := newCapturableDesktop(1280, 800)
+	remote.unicodeSupport = true
+	deskSession := Session{
+		ID:      88,
+		Title:   "Jump-Host",
+		Address: "10.0.0.10:3389",
+		phase:   sshconn.PhaseConnected,
+		host:    Host{Protocol: protocolRDP, Clipboard: true},
+		term:    newTerminal(80, 24),
+		desk:    newDesktopView(remote, true),
+	}
+	deskSession.desk.present()
+	state.sessions = append(state.sessions, deskSession)
+	state.activeSessionID = 88
+	state.activeSection = sectionTerminal
+
+	backend := &aiBackend{state: state, defaultID: "88"}
+	tBool := true
+	fBool := false
+	runKeyboard := func(args tools.DesktopKeyboardArgs) (res struct {
+		summary string
+		err     error
+	}) {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			out, err := backend.DesktopKeyboard(t.Context(), args)
+			res.summary, res.err = out.Summary, err
+		}()
+		pumpUntil(t, state, "DesktopKeyboard", func() bool {
+			select {
+			case <-done:
+				return true
+			default:
+				return false
+			}
+		})
+		return res
+	}
+
+	// 1. 嵌套模式下 Win+R 被直接阻断，且不会向远端发送任何按键事件。
+	r1 := runKeyboard(tools.DesktopKeyboardArgs{
+		Session: "88", Action: tools.KeyboardKey, Key: "Win+R", Repeat: 1, Nested: &tBool,
+	})
+	if r1.err == nil || !strings.Contains(r1.err.Error(), "Alt+Home") {
+		t.Fatalf("expected Win+R to be blocked in nested mode, got err=%v", r1.err)
+	}
+	remote.recMu.Lock()
+	if len(remote.keys) != 0 {
+		t.Fatalf("blocked nested chord must not dispatch any keys, got %v", remote.keys)
+	}
+	remote.recMu.Unlock()
+
+	// 2. 嵌套模式下 Alt+Tab 自动改写为 Alt+PageUp。
+	r2 := runKeyboard(tools.DesktopKeyboardArgs{
+		Session: "88", Action: tools.KeyboardKey, Key: "Alt+Tab", Repeat: 1, Nested: &tBool,
+	})
+	if r2.err != nil || !strings.Contains(r2.summary, "Alt+PageUp") {
+		t.Fatalf("expected Alt+Tab mapping summary, got res=%+v", r2)
+	}
+	remote.recMu.Lock()
+	sawPageUp := false
+	for _, ev := range remote.keys {
+		if ev.Key == desktop.KeyPageUp && ev.Down {
+			sawPageUp = true
+		}
+		if ev.Key == desktop.KeyTab {
+			t.Fatal("Alt+Tab must not send raw KeyTab in nested mode")
+		}
+	}
+	remote.keys = nil
+	remote.recMu.Unlock()
+	if !sawPageUp {
+		t.Fatal("expected KeyPageUp to be dispatched for nested Alt+Tab")
+	}
+
+	// 3. 嵌套模式下 paste 在支持 Unicode 输入的 RDP 会话上自动改走 IME-safe SendText，不触碰外层剪贴板。
+	r3 := runKeyboard(tools.DesktopKeyboardArgs{
+		Session: "88", Action: tools.KeyboardPaste, Text: "SELECT @@VERSION;", Nested: &tBool,
+	})
+	if r3.err != nil || !strings.Contains(r3.summary, "IME-safe Unicode") {
+		t.Fatalf("expected IME-safe Unicode paste fallback in nested mode, got res=%+v", r3)
+	}
+	remote.recMu.Lock()
+	if len(remote.clips) != 0 || len(remote.texts) != 1 || remote.texts[0] != "SELECT @@VERSION;" {
+		t.Fatalf("unexpected remote state: clips=%v texts=%v", remote.clips, remote.texts)
+	}
+	remote.texts = nil
+	remote.recMu.Unlock()
+
+	// 4. 显式传 nested=false 退出嵌套模式后，允许向外层桌面发送 Win+R。
+	if r4 := runKeyboard(tools.DesktopKeyboardArgs{
+		Session: "88", Action: tools.KeyboardKey, Key: "Win+R", Repeat: 1, Nested: &fBool,
+	}); r4.err != nil {
+		t.Fatalf("nested=false should allow outer Win+R, got %v", r4.err)
 	}
 }

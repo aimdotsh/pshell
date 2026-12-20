@@ -91,6 +91,7 @@ type DesktopKeyboardArgs struct {
 	Text           string `json:"text,omitempty"`
 	Key            string `json:"key,omitempty"`
 	Repeat         int    `json:"repeat,omitempty"`
+	Nested         *bool  `json:"nested,omitempty"`
 	Screenshot     bool   `json:"screenshot"`
 	SettleMS       int    `json:"settle_ms,omitempty"`
 	AdaptiveSettle bool   `json:"-"`
@@ -143,6 +144,7 @@ var desktopSpecs = []Spec{
 			`"text":{"type":"string","minLength":1,"maxLength":16384,"description":"Text to type or paste (required for \"type\" and \"paste\")."},` +
 			`"key":{"type":"string","minLength":1,"maxLength":128,"description":"Key or plus-joined chord for action=\"key\", e.g. \"Enter\", \"Escape\", \"Tab\", \"Up\", \"F5\", \"Ctrl+A\", \"Ctrl+Shift+Esc\", \"Win+E\"."},` +
 			`"repeat":{"type":"integer","minimum":1,"maximum":20,"default":1,"description":"How many times to press the key when action=\"key\"."},` +
+			`"nested":{"type":"boolean","description":"Set true when targeting an inner nested mstsc/RDP window inside a jump host so outer-captured shortcuts (Alt+Tab, Win, Ctrl+Alt+Del) map to inner mstsc equivalents and paste uses IME-safe Unicode typing; set false to target the outer desktop."},` +
 			`"screenshot":{"type":"boolean","default":true,"description":"Capture and return an updated screenshot after the action."},` +
 			`"settle_ms":{"type":"integer","minimum":0,"maximum":5000,"default":350,"description":"Milliseconds to wait before taking the post-action screenshot."}` +
 			`},"required":["action"],"additionalProperties":false}`),
@@ -327,6 +329,7 @@ func DecodeDesktopKeyboard(raw []byte) (DesktopKeyboardArgs, error) {
 		Text       *string `json:"text"`
 		Key        *string `json:"key"`
 		Repeat     *int    `json:"repeat"`
+		Nested     *bool   `json:"nested"`
 		Screenshot *bool   `json:"screenshot"`
 		SettleMS   *int    `json:"settle_ms"`
 	}
@@ -387,6 +390,10 @@ func DecodeDesktopKeyboard(raw []byte) (DesktopKeyboardArgs, error) {
 		}
 	default:
 		return args, fmt.Errorf("unsupported keyboard action %q", args.Action)
+	}
+	if w.Nested != nil {
+		nested := *w.Nested
+		args.Nested = &nested
 	}
 	if w.Screenshot != nil {
 		args.Screenshot = *w.Screenshot
@@ -508,4 +515,51 @@ func normalizeDesktopNamedKey(s string) (string, bool) {
 		return strings.ToLower(strings.TrimSpace(s)), true
 	}
 	return "", false
+}
+
+// ResolveNestedDesktopChord 将在窗口化/双跳嵌套 mstsc 中会被外层堡垒机 Windows 截获的系统级快捷键转换为 Microsoft mstsc 官方内层透传快捷键，并拦截无法安全透传的 Win+<Key> 组合以防止误操作外层桌面。
+func ResolveNestedDesktopChord(chord DesktopKeyChord) (DesktopKeyChord, string, error) {
+	hasMod := func(target string) bool {
+		for _, m := range chord.Modifiers {
+			if m == target {
+				return true
+			}
+		}
+		return false
+	}
+	modCount := len(chord.Modifiers)
+
+	// 单独按下 Win 键 -> 映射为 Alt+Home（打开内层 mstsc 开始菜单）。
+	if modCount == 0 && chord.Key == "win" {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "home"}, "Alt+Home", nil
+	}
+	// Ctrl+Esc -> 同样映射为 Alt+Home（打开内层开始菜单）。
+	if modCount == 1 && hasMod("ctrl") && chord.Key == "escape" {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "home"}, "Alt+Home", nil
+	}
+	// 任何带 Win 修饰键的组合（如 Win+R、Win+E、Win+X、Win+D）在嵌套 mstsc 中都会被第一层堡垒机直接拦截，必须阻断以防误在堡垒机执行命令。
+	if hasMod("win") {
+		return DesktopKeyChord{}, "", errors.New("Win+<key> shortcuts are intercepted by the outer jump-host Windows in a nested mstsc session; use key=\"Alt+Home\" to open the inner Start menu, click the inner taskbar/UI directly, or set nested=false to target the outer desktop")
+	}
+	// Alt+Tab -> Alt+PageUp（在内层 mstsc 正向切换窗口）。
+	if modCount == 1 && hasMod("alt") && chord.Key == "tab" {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "pageup"}, "Alt+PageUp", nil
+	}
+	// Alt+Shift+Tab -> Alt+PageDown（在内层 mstsc 反向切换窗口）。
+	if modCount == 2 && hasMod("alt") && hasMod("shift") && chord.Key == "tab" {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "pagedown"}, "Alt+PageDown", nil
+	}
+	// Alt+Esc -> Alt+Insert（在内层 mstsc 按打开顺序循环切换窗口）。
+	if modCount == 1 && hasMod("alt") && chord.Key == "escape" {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "insert"}, "Alt+Insert", nil
+	}
+	// Alt+Space -> Alt+Delete（打开内层 mstsc 当前窗口菜单）。
+	if modCount == 1 && hasMod("alt") && (chord.Key == "space" || chord.Rune == ' ') {
+		return DesktopKeyChord{Modifiers: []string{"alt"}, Key: "delete"}, "Alt+Delete", nil
+	}
+	// Ctrl+Alt+Del -> Ctrl+Alt+End（向内层 mstsc 发送安全选项组合键）。
+	if modCount == 2 && hasMod("ctrl") && hasMod("alt") && chord.Key == "delete" {
+		return DesktopKeyChord{Modifiers: []string{"ctrl", "alt"}, Key: "end"}, "Ctrl+Alt+End", nil
+	}
+	return chord, "", nil
 }

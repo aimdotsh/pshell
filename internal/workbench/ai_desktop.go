@@ -10,6 +10,7 @@ import (
 	"image"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"pshell/internal/ai/gate"
 	"pshell/internal/ai/llm"
@@ -21,6 +22,38 @@ var (
 	errNoDesktopSession = errors.New("this session is not a connected graphical remote desktop")
 	errDesktopNotShell  = errors.New("this session is a graphical remote desktop (no shell terminal); use the available desktop tools")
 )
+
+const (
+	defaultDesktopQuietWindow = 45 * time.Millisecond
+	nestedDesktopQuietWindow  = 180 * time.Millisecond
+	nestedDesktopSettleMS     = 900
+	nestedUnicodePasteLimit   = 4096
+)
+
+func (b *aiBackend) isNestedDesktop(id uint32) bool {
+	if b == nil || id == 0 {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.nestedDesktops[id]
+}
+
+func (b *aiBackend) setNestedDesktop(id uint32, nested bool) {
+	if b == nil || id == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !nested {
+		delete(b.nestedDesktops, id)
+		return
+	}
+	if b.nestedDesktops == nil {
+		b.nestedDesktops = make(map[uint32]bool)
+	}
+	b.nestedDesktops[id] = true
+}
 
 var _ gate.DesktopBackend = (*aiBackend)(nil)
 
@@ -346,7 +379,7 @@ func (b *aiBackend) DesktopMouse(ctx context.Context, args tools.DesktopMouseArg
 	b.mu.Unlock()
 
 	b.noteDesktopPointer(ctx, args.Session, target.view, rx, ry, buttons)
-	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
+	return b.desktopActionResultWithTiming(ctx, args.Session, summary, args.Screenshot, args.SettleMS, args.AdaptiveSettle, b.isNestedDesktop(target.id), frame), nil
 }
 
 func (b *aiBackend) noteDesktopPointer(ctx context.Context, handle string, view *desktopView, x, y int, buttons desktop.Buttons) {
@@ -365,6 +398,7 @@ func (b *aiBackend) noteDesktopPointer(ctx context.Context, handle string, view 
 // DesktopKeyboard 在目标远程桌面上执行 Unicode 文本输入、剪贴板粘贴或组合快捷键敲击。
 func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeyboardArgs) (gate.DesktopActionResult, error) {
 	type keyboardTarget struct {
+		id        uint32
 		view      *desktopView
 		remote    desktop.Session
 		clipboard bool
@@ -382,6 +416,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		b.holdDesktop(view)
 		view.releaseInput()
 		return keyboardTarget{
+			id:        session.ID,
 			view:      view,
 			remote:    view.session,
 			clipboard: view.clipboard,
@@ -393,6 +428,27 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 	}
 
 	defer b.finishDesktopCall(target.view)
+	nested := b.isNestedDesktop(target.id)
+	if args.Nested != nil {
+		nested = *args.Nested
+		b.setNestedDesktop(target.id, nested)
+	}
+	// 在发送任何网络输入前先校验嵌套 mstsc 快捷键是否会被外层堡垒机截获，避免串台误操作。
+	var chord tools.DesktopKeyChord
+	var mappedKey string
+	if args.Action == tools.KeyboardKey {
+		chord, err = tools.ParseDesktopKeyChord(args.Key)
+		if err != nil {
+			return gate.DesktopActionResult{}, err
+		}
+		if nested {
+			chord, mappedKey, err = tools.ResolveNestedDesktopChord(chord)
+			if err != nil {
+				return gate.DesktopActionResult{}, err
+			}
+		}
+	}
+
 	if err := waitForDesktopInput(ctx, target.remote); err != nil {
 		return gate.DesktopActionResult{}, err
 	}
@@ -409,6 +465,15 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 
 	case tools.KeyboardPaste:
 		normalized := strings.ReplaceAll(args.Text, "\r\n", "\n")
+		unicodeCap, hasUnicodeCap := target.remote.(desktop.UnicodeTextInput)
+		// 嵌套 mstsc 下外层剪贴板就绪并不代表内层剪贴板已打通或同步，优先改走 IME-safe Unicode 注入以防粘贴内层旧剪贴板。
+		if nested && hasUnicodeCap && unicodeCap.SupportsUnicodeInput() && utf8.RuneCountInString(normalized) <= nestedUnicodePasteLimit {
+			if err := target.remote.SendText(normalized); err != nil {
+				return gate.DesktopActionResult{}, err
+			}
+			summary = fmt.Sprintf("typed %d bytes via IME-safe Unicode input (nested desktop)", len(normalized))
+			break
+		}
 		clipboardOK := false
 		if target.clipboard {
 			if synced, ok := target.remote.(desktop.SyncedClipboard); ok {
@@ -433,10 +498,6 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		}
 
 	case tools.KeyboardKey:
-		chord, err := tools.ParseDesktopKeyChord(args.Key)
-		if err != nil {
-			return gate.DesktopActionResult{}, err
-		}
 		for i := 0; i < args.Repeat; i++ {
 			if i > 0 {
 				if err := sleepWithContext(ctx, 35*time.Millisecond); err != nil {
@@ -447,10 +508,14 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 				return gate.DesktopActionResult{}, err
 			}
 		}
+		keyLabel := args.Key
+		if mappedKey != "" {
+			keyLabel = fmt.Sprintf("%s (mapped to %s for nested mstsc)", args.Key, mappedKey)
+		}
 		if args.Repeat > 1 {
-			summary = fmt.Sprintf("pressed %s (%d times)", args.Key, args.Repeat)
+			summary = fmt.Sprintf("pressed %s (%d times)", keyLabel, args.Repeat)
 		} else {
-			summary = "pressed " + args.Key
+			summary = "pressed " + keyLabel
 		}
 	}
 
@@ -461,7 +526,7 @@ func (b *aiBackend) DesktopKeyboard(ctx context.Context, args tools.DesktopKeybo
 		return struct{}{}, nil
 	})
 
-	return b.desktopActionResult(ctx, args.Session, summary, args.Screenshot, args.SettleMS, frame), nil
+	return b.desktopActionResultWithTiming(ctx, args.Session, summary, args.Screenshot, args.SettleMS, args.AdaptiveSettle, nested, frame), nil
 }
 
 func waitForDesktopInput(ctx context.Context, session desktop.Session) error {
@@ -496,8 +561,15 @@ func observeDesktopChange(session desktop.Session, enabled bool) desktopFrameObs
 }
 
 func (frame desktopFrameObservation) settle(ctx context.Context, limit time.Duration) error {
+	return frame.settleWithQuiet(ctx, limit, defaultDesktopQuietWindow)
+}
+
+func (frame desktopFrameObservation) settleWithQuiet(ctx context.Context, limit, quietWindow time.Duration) error {
 	if frame.source == nil || limit <= 0 {
 		return sleepWithContext(ctx, limit)
+	}
+	if quietWindow <= 0 {
+		quietWindow = defaultDesktopQuietWindow
 	}
 	deadline := time.NewTimer(limit)
 	defer deadline.Stop()
@@ -513,17 +585,24 @@ func (frame desktopFrameObservation) settle(ctx context.Context, limit time.Dura
 			return nil
 		case <-frame.changed:
 			frame.changed = frame.source.NextPictureChange()
-			quiet.Reset(45 * time.Millisecond)
+			quiet.Reset(quietWindow)
 		}
 	}
 }
 
-func (b *aiBackend) desktopActionResult(ctx context.Context, session, summary string, screenshot bool, settleMS int, frame desktopFrameObservation) gate.DesktopActionResult {
+func (b *aiBackend) desktopActionResultWithTiming(ctx context.Context, session, summary string, screenshot bool, settleMS int, adaptiveSettle, nested bool, frame desktopFrameObservation) gate.DesktopActionResult {
 	out := gate.DesktopActionResult{Summary: summary}
 	if !screenshot {
 		return out
 	}
-	if err := frame.settle(ctx, time.Duration(settleMS)*time.Millisecond); err != nil {
+	quietWindow := defaultDesktopQuietWindow
+	if nested {
+		quietWindow = nestedDesktopQuietWindow
+		if adaptiveSettle && settleMS < nestedDesktopSettleMS {
+			settleMS = nestedDesktopSettleMS
+		}
+	}
+	if err := frame.settleWithQuiet(ctx, time.Duration(settleMS)*time.Millisecond, quietWindow); err != nil {
 		out.ShotError = err
 		return out
 	}

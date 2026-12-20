@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -32,5 +33,47 @@ func TestDesktopScreenshotKeepsAnExplicitSettleDelay(t *testing.T) {
 	keyboard, err := tools.DecodeDesktopKeyboard([]byte(`{"action":"key","key":"enter"}`))
 	if err != nil || !keyboard.AdaptiveSettle || keyboard.SettleMS != tools.DefaultDesktopSettleMS {
 		t.Fatalf("keyboard timing = %+v, %v", keyboard, err)
+	}
+}
+
+type twoHopDesktopPicture struct {
+	mu      sync.Mutex
+	current chan struct{}
+}
+
+func (p *twoHopDesktopPicture) NextPictureChange() <-chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.current
+}
+
+func (p *twoHopDesktopPicture) emit() {
+	p.mu.Lock()
+	ch := p.current
+	p.current = make(chan struct{})
+	p.mu.Unlock()
+	close(ch)
+}
+
+func TestNestedDesktopSettleWaitsForSecondHopFrame(t *testing.T) {
+	source := &twoHopDesktopPicture{current: make(chan struct{})}
+	frame := desktopFrameObservation{source: source, changed: source.NextPictureChange()}
+
+	secondHopArrived := make(chan struct{})
+	go func() {
+		time.Sleep(15 * time.Millisecond)
+		source.emit() // 第一跳：外层堡垒机指针/按下态微刷新
+		time.Sleep(95 * time.Millisecond)
+		close(secondHopArrived)
+		source.emit() // 第二跳：内层 mstsc 目标窗口真实弹窗刷新（距离第一跳 > 45ms，但在 180ms 窗口内）
+	}()
+
+	if err := frame.settleWithQuiet(t.Context(), nestedDesktopSettleMS*time.Millisecond, nestedDesktopQuietWindow); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-secondHopArrived:
+	default:
+		t.Fatal("nested settle returned prematurely before the second-hop mstsc frame arrived")
 	}
 }
