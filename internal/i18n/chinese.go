@@ -3371,7 +3371,7 @@ var chineseToolbars = ToolbarMessages{
 
 var chineseCompletion = CompletionMessages{
 	Group:                  "学习与补全",
-	CatalogRow:             "公共命令库",
+	CatalogRow:             "内置命令库",
 	CatalogDescriptionFmt:  "%s · %d 个命令 · %d 个选项",
 	CatalogLoading:         "正在加载命令库…",
 	CatalogOff:             "命令补全已关闭，未加载命令库。",
@@ -3385,7 +3385,7 @@ var chineseCompletion = CompletionMessages{
 	RecoveryStatsUnknown:   "修复与跳过统计未知",
 	CatalogProvenanceFmt:   "%s · %s · %d 个命令 · %d 个选项 · %s",
 	CatalogRepoFmt:         "%s@%s",
-	CatalogOriginBuiltin:   "内置快照",
+	CatalogOriginBuiltin:   "内置离线快照",
 	CatalogOriginInstalled: "已下载",
 	AuditWarningsFmt:       "审计：%d 个可疑项",
 	CheckFailedFmt:         "无法更新命令库：%v",

@@ -18,6 +18,7 @@ import (
 const (
 	archiveMissingTool = "PSHELL_ARCHIVE_MISSING_TOOL:"
 	archiveExists      = "PSHELL_ARCHIVE_DESTINATION_EXISTS"
+	archiveTarCommand  = "COPYFILE_DISABLE=1 tar"
 )
 
 type archiveResult struct {
@@ -104,9 +105,9 @@ func compressMemberNames(sources []string) []string {
 }
 
 // memberNamesHaveBackslash reports whether a member name carries a backslash.
-// GNU tar unquotes C-style escapes in names it reads, from the command line as
-// well as from -T lists, so such a name needs tar's --no-unquote to stay
-// literal.
+// Such names must use the inline argument form. BSD tar does not implement the
+// GNU-only --no-unquote option, while an inline shell-quoted argument is literal
+// on both tar implementations.
 func memberNamesHaveBackslash(names []string) bool {
 	for _, name := range names {
 		if strings.ContainsRune(name, '\\') {
@@ -114,6 +115,17 @@ func memberNamesHaveBackslash(names []string) bool {
 		}
 	}
 	return false
+}
+
+// archiveTarCommandFor adds GNU tar's backslash protection only when the
+// selected names need it. BSD tar does not understand --no-unquote, so the
+// option is detected on the remote host instead of being sent unconditionally.
+func archiveTarCommandFor(names []string) string {
+	if !memberNamesHaveBackslash(names) {
+		return archiveTarCommand
+	}
+	return "pshell_tar_options=''; if tar --no-unquote --version >/dev/null 2>&1; then pshell_tar_options='--no-unquote'; fi; " +
+		archiveTarCommand + " $pshell_tar_options"
 }
 
 // compressCommandFor packs every source into one archive on the server. The
@@ -140,11 +152,7 @@ func compressCommandFor(sources []string, destination string) string {
 		pack = "zip -q -r -nw -MM \"$stage/" + payload + "\" -- " + arguments
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		verbatim := ""
-		if memberNamesHaveBackslash(names) {
-			verbatim = "--no-unquote "
-		}
-		pack = "tar -czf \"$stage/" + payload + "\" " + verbatim + "-- " + arguments
+		pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -- " + arguments
 	default:
 		return ""
 	}
@@ -174,14 +182,13 @@ func compressArchivePlan(sources []string, destination string, listOnInput bool)
 		}
 	case strings.HasSuffix(lower, ".tar.gz"), strings.HasSuffix(lower, ".tgz"):
 		tools, payload = archiveToolCheck("tar")+archiveToolCheck("gzip"), "archive.tar.gz"
-		if listOnInput {
-			pack = "tar -czf \"$stage/" + payload + "\" -T -"
+		// GNU tar unquotes backslashes in -T input. Use inline arguments for
+		// ordinary names and add GNU tar's option conditionally for a literal
+		// backslash name. BSD tar rejects that GNU-only option.
+		if listOnInput && !memberNamesHaveBackslash(names) {
+			pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -T -"
 		} else {
-			verbatim := ""
-			if memberNamesHaveBackslash(names) {
-				verbatim = "--no-unquote "
-			}
-			pack = "tar -czf \"$stage/" + payload + "\" " + verbatim + "-- " + strings.Join(quotedMemberNames(names), " ")
+			pack = archiveTarCommandFor(names) + " -czf \"$stage/" + payload + "\" -- " + strings.Join(quotedMemberNames(names), " ")
 		}
 	default:
 		return sftpArchiveCommand{}, errors.New("the archive name must end in .tar.gz, .tgz or .zip")
