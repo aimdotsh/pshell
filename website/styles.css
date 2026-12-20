@@ -696,7 +696,7 @@ html[data-theme="dark"] .package-choices a.pkg-primary {
 .checksum-commands li + li { margin-top: 1rem; }
 .checksum-commands label { font-weight: 650; color: var(--ink); }
 .checksum-commands select {
-  justify-self: start; max-width: 100%; min-height: 36px; padding: .42rem .75rem;
+  justify-self: end; max-width: 100%; min-height: 36px; padding: .42rem .75rem;
   border: 1px solid var(--accent-border); border-radius: 8px;
   color: var(--ink); background: var(--surface-alt); font: 560 .85rem var(--mono);
   cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
