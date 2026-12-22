@@ -10,8 +10,8 @@ import (
 
 // Algorithms narrows or widens what one endpoint negotiates. An empty list keeps
 // the connection default for that kind, which excludes the algorithms with
-// known weaknesses; those have to be asked for by name. The default key
-// exchange offer is defaultKeyExchanges; the other kinds are the library's own.
+// known weaknesses. Legacy choices require an explicit list or compatible
+// mode. See withDefaults for how partial policies are filled in.
 type Algorithms struct {
 	KeyExchanges []string
 	Ciphers      []string
