@@ -49,4 +49,63 @@
 
 无头启动到 ready 各六次中位数为 364.9 和 373.0 ms，单次跨度 40 至 1060 ms。输出阶段父进程 CPU 时间为 0.311 和 0.305 秒。关闭时两组最后一次回收后的存活堆均约 10 MB，macOS physical footprint 分别从 70.3 降至 35.0 MiB、66.5 降至 36.5 MiB。RSS 未同步下降。已有弱引用回收与延迟释放测试通过，仍需长时间多轮观察。
 
-未测试真实服务器、个人凭据、生产网络、Windows/Linux 运行时、真实远程桌面或原生窗口的输入到显示延迟。没有运行完整 CI 或发布流程。
+未测试真实服务器、个人凭据、生产网络、Windows/Linux 运行时、真实远程桌面或原生窗口的输入到显示延迟。首轮本地测试未运行完整 CI 或发布流程。
+
+## 同一进程反复开关终端
+
+本轮复核使用 `b56e0b4f`。对照使用 `2d26b028` 的应用源码，即已更新依赖、尚未改动 SSH、诊断和终端解析的版本。两者均为 Go 1.26.12、Viva `ab697bf1`、Apple M5、macOS 27.2.1。通过 Go 构建覆盖文件读取对照版本的源码，两个构建都关闭 VCS 元数据。未切换原工作区，没有修改产品的 GC 策略。
+
+### 无头进程
+
+每组只启动一次 `vivahead` 程序，使用独立 HOME、便携数据目录和精简环境变量。每轮在此进程中创建四个本机 /bin/sh 终端，向每个终端输入相同的 awk 负载。命令先等待 1 秒以便切换标签，再输出 6 万行带颜色的文本。以四个独立完成标志验证命令执行结束，等待 0.5 秒后依次关闭。每轮开头、关闭后和末次采样后均核对标签数。
+
+以关闭完成为时间零点，在第 1 至 5 秒分别采样。表格取第 5 秒的值。RSS 和 physical footprint 取自 macOS 的 proc_pid_rusage，单位 MiB。前者表示驻留页，后者是系统计入进程负担的内存。FD 来自 proc_pidinfo 的 PROC_PIDLISTFDS，直接子进程来自 proc_listchildpids。存活堆取自 GODEBUG=gctrace=1 最近一次 GC 的第三个堆数值，按运行时的整数 MB 记录。逐轮确认关闭前后的 GC 序号有变化。未额外触发 GC，也未据此推算 goroutine 数量。
+
+为减少首轮初始化的影响，分别列出首轮、末轮和第 4 轮起的中位数与最小二乘斜率。斜率单位为 MiB/轮，仅描述采样区间内的变化。
+
+| 组别 | 指标 | 首轮 | 末轮 | 第 4 轮起中位数 | 全程斜率 | 第 4 轮起斜率 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 基线 12 轮 | RSS | 148.97 | 156.23 | 156.03 | +0.667 | +0.739 |
+| 基线 12 轮 | 物理占用 | 31.77 | 34.91 | 33.36 | +0.286 | +0.128 |
+| 基线 12 轮 | 存活堆 | 10.00 | 10.00 | 10.00 | +0.000 | +0.000 |
+| 当前 12 轮 | RSS | 113.89 | 153.53 | 132.38 | +5.427 | +3.628 |
+| 当前 12 轮 | 物理占用 | 42.16 | 34.41 | 33.27 | -0.414 | +0.212 |
+| 当前 12 轮 | 存活堆 | 10.00 | 10.00 | 10.00 | +0.000 | +0.000 |
+| 当前复测 24 轮 | RSS | 138.38 | 159.67 | 156.38 | +0.377 | +0.226 |
+| 当前复测 24 轮 | 物理占用 | 33.75 | 38.06 | 36.99 | -0.024 | -0.120 |
+| 当前复测 24 轮 | 存活堆 | 10.00 | 10.00 | 10.00 | +0.000 | +0.000 |
+
+48 轮共完成 192 个本机 shell、1,152 万行合成输出。每轮都有四个子进程和四个完成标志，关闭后终端标签全部归零。240 个关闭后采样点均为 9 个 FD、0 个直接子进程。三组第 5 秒的存活堆均约 10 MB，整数读数不足以识别亚 MB 的变化。
+
+首组当前构建的 RSS 从第 2 轮的 84.23 MiB 上升到第 12 轮的 153.53 MiB，因此另起同版本进程复测 24 轮。复测第 4 至 24 轮的 RSS 为 154.95 至 159.67 MiB，斜率降至每轮 +0.226 MiB，物理占用为 33.31 至 39.63 MiB。单轮输出阶段的父进程 CPU 时间中位数依次为 0.314、0.300、0.292 秒。没有复现存活堆、物理占用、FD 和子进程持续增长或输出耗时退化，保留现有 GC 和资源回收逻辑。以上不排除更长时间、小幅或其他平台的资源增长。
+
+**测量干扰。** 每轮第 5 秒采样完成后才再次调用无头驱动的 `hits` 命令核对零标签。在 24 轮复测末尾，核对后的第 10、20、30 秒读数相同，RSS 159.67 MiB、物理占用 54.24 MiB、最近 GC 存活堆 16 MB。三次读取对应同一次 GC。为确认影响，另用两组独立进程各做一轮，把末次查询推迟至关闭后第 10 秒。基线和当前构建在第 5 至 10 秒的物理占用分别保持 34.13、32.39 MiB，查询后立即变为 47.24、45.27 MiB。两者均发生额外 GC。表中只使用查询前同一时间点的数据。
+
+### macOS 原生配置选择页
+
+每次使用新进程和独立便携目录。启动 3 秒后开始采样，5 秒后读数。按当前、基线、基线、当前、当前、基线的顺序共启动 6 次。此项只测配置选择页，不包括原生终端或远程桌面。
+
+| 版本 | 三次 RSS（MiB） | RSS 中位数（MiB） | 物理占用中位数（MiB） | 空闲 CPU 中位数 |
+| --- | --- | ---: | ---: | ---: |
+| 基线 | 111.0、122.0、97.5 | 111.0 | 59.2 | 0.027% |
+| 当前 | 96.9、91.0、91.4 | 91.4 | 58.4 | 0.024% |
+
+与上次单次测量相比，RSS 的差异方向发生了变化。两组物理占用中位数相差 0.8 MiB，样本不足以将 RSS 的差异归因于本轮代码。
+
+### GitHub Actions 验收
+
+[Go tests #51067494968](https://github.com/aimdotsh/pshell/actions/runs/51067494968) 对分支 `gpt-security-resources` 的 [`b56e0b4fcee267d5e18beca3796dd1b904e55ff0`](https://github.com/aimdotsh/pshell/commit/b56e0b4fcee267d5e18beca3796dd1b904e55ff0) 手动触发一次，首次运行 20 项全部通过。GitHub 记录的开始时间为 2026-12-22 13:18:31 UTC，完成状态更新时间为 13:36:53 UTC。工作流固定使用 Viva `ab697bf1c3b6a04030ad9662ad47fb11a789700f`。本节及多轮验收数据在运行结束后补录，不属于该受测提交。
+
+| 检查 | GitHub 任务 | 结果 |
+| --- | --- | --- |
+| 改动范围 | [任务详情](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679282759) | 1/1 通过 |
+| 官网导航和下载校验 | [任务详情](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679283438) | 1/1 通过 |
+| 开发组件 | [任务详情](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340253) | 1/1 通过 |
+| 格式与静态检查 | [任务详情](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340479) | 1/1 通过 |
+| 单元与集成测试 | [任务详情](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340555) | 1/1 通过 |
+| Linux 工作台 | [0/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340553)、[1/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340587)、[2/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340636)、[3/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340789) | 4/4 通过 |
+| Windows 工作台（autocrlf） | [0/5](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340767)、[1/5](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340614)、[2/5](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340589)、[3/5](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340819)、[4/5](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340581) | 5/5 通过 |
+| 工作台竞态检测 | [1/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340769)、[2/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340655)、[4/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340725)、[3/4](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340728) | 4/4 通过 |
+| 其他包竞态检测 | [heavy](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340889)、[other](https://github.com/aimdotsh/pshell/actions/runs/51067494968/job/157679340706) | 2/2 通过 |
+
+CI 覆盖 Linux 和 Windows，macOS 的上述结果来自本地实测。本轮没有运行打包或发布工作流，未测试真实远程主机、原生 RDP 或跨平台长时间内存变化。
