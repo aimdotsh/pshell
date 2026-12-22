@@ -94,24 +94,22 @@ func TestHostKeyAlgorithmsPreferTheKnownKeyAndKeepTheRest(t *testing.T) {
 			}
 		}
 	}
-	defaults := hostKeyAlgorithms(known, nil)
-	check("known host, defaults", defaults, defaultHostKeys())
+	defaults := hostKeyAlgorithms(known, Algorithms{}.withDefaults().HostKeys)
+	check("known host, defaults", defaults, ssh.SupportedAlgorithms().HostKeys)
 	if !slices.Contains(defaults, ssh.KeyAlgoED25519) {
 		t.Fatalf("a server without the saved key type is unreachable: %v", defaults)
 	}
 	check("known and wanted", hostKeyAlgorithms(known, wanted), wanted)
-	// A list that leaves the trusted key out does not hide it.
-	check("no overlap", hostKeyAlgorithms(known, []string{ssh.KeyAlgoED25519}), known)
+	if got := hostKeyAlgorithms(known, []string{ssh.KeyAlgoED25519}); !slices.Equal(got, []string{ssh.KeyAlgoED25519}) {
+		t.Fatalf("known key expanded the host policy: %v", got)
+	}
 	// A list that leaves ssh-rsa out keeps it out when the key on file is not RSA.
 	if got := hostKeyAlgorithms([]string{ssh.KeyAlgoED25519}, []string{ssh.KeyAlgoED25519, ssh.KeyAlgoRSASHA256}); slices.Contains(got, ssh.KeyAlgoRSA) {
 		t.Fatalf("ssh-rsa offered although the list left it out: %v", got)
 	}
 }
 
-// A router that can only sign its RSA key as ssh-rsa connects the first time
-// because the library offers ssh-rsa last; once the key is saved, the second
-// connection must still offer it or the handshake finds nothing in common.
-func TestAKnownRSAKeyStillAllowsAServerThatOnlySignsWithSHA1(t *testing.T) {
+func TestKnownRSAKeyRequiresOptInForSHA1(t *testing.T) {
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -127,12 +125,20 @@ func TestAKnownRSAKeyStillAllowsAServerThatOnlySignsWithSHA1(t *testing.T) {
 	if err := keys.remember("192.168.0.1:22", public); err != nil {
 		t.Fatal(err)
 	}
-	offer := hostKeyAlgorithms(keys.algorithms("192.168.0.1:22"), nil)
-	if !slices.Contains(offer, ssh.KeyAlgoRSA) {
-		t.Fatalf("a trusted RSA key leaves out ssh-rsa: %v", offer)
+	known := keys.algorithms("192.168.0.1:22")
+	for _, policy := range []Algorithms{{}, {Ciphers: []string{"aes128-ctr"}}} {
+		offer := policy.withDefaults()
+		offer.HostKeys = hostKeyAlgorithms(known, offer.HostKeys)
+		if weak := offer.Weak(); len(weak) != 0 {
+			t.Fatalf("defaults include %v", weak)
+		}
+		if offer.HostKeys[0] != ssh.KeyAlgoRSASHA512 {
+			t.Fatalf("the SHA-2 variants should stay preferred: %v", offer.HostKeys)
+		}
 	}
-	if offer[0] != ssh.KeyAlgoRSASHA512 {
-		t.Fatalf("the SHA-2 variants should stay preferred: %v", offer)
+	compatible := CompatibleAlgorithms().withDefaults()
+	if !slices.Contains(hostKeyAlgorithms(known, compatible.HostKeys), ssh.KeyAlgoRSA) {
+		t.Fatal("explicit compatibility mode lost ssh-rsa")
 	}
 }
 
@@ -186,5 +192,27 @@ func TestACustomListLimitsWhatIsOffered(t *testing.T) {
 	connected := h.phase(PhaseConnected)
 	if connected.Negotiated.Cipher != "aes128-ctr" || len(connected.Negotiated.Weak()) != 0 {
 		t.Fatalf("negotiated %+v", connected.Negotiated)
+	}
+}
+
+func TestSavedKeyCannotExpandExplicitHostKeyPolicy(t *testing.T) {
+	server := startServer(t, func(s *testServer) { s.password = "pw" })
+	host, port := server.host()
+	address := EndpointKey(host, port)
+	h := dial(t, server, func(c *Config) {
+		keys, err := newHostKeys(c.KnownHostsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := keys.remember(address, server.hostKey.PublicKey()); err != nil {
+			t.Fatal(err)
+		}
+		c.Algorithms = map[string]Algorithms{address: {HostKeys: []string{ssh.KeyAlgoRSASHA512}}}
+	})
+	status := h.until("handshake refusal", func(s Status) bool {
+		return s.Phase == PhaseFailed || s.Phase == PhasePasswordPrompt || s.Phase == PhaseHostKeyPrompt
+	})
+	if status.Phase != PhaseFailed || !strings.Contains(status.Err.Error(), "host key") {
+		t.Fatalf("expected host-key negotiation failure before login, phase=%v err=%v", status.Phase, status.Err)
 	}
 }
