@@ -1,10 +1,10 @@
 module e2esshd
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/creack/pty v1.1.24
-	github.com/pkg/sftp v1.13.11
+	github.com/pkg/sftp v1.13.13
 	golang.org/x/crypto v0.59.0
 )
 
