@@ -101,22 +101,30 @@ func (r *Redactor) Hide(secret, stand string) {
 var (
 	ipv4 = regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`)
 	// Only the full form and the "::" form: a bare "12:30:45" is a time.
-	ipv6    = regexp.MustCompile(`(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?`)
-	email   = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
-	userAt  = regexp.MustCompile(`\b[A-Za-z0-9._-]+@(\[?[A-Za-z0-9.:-]+\]?)`)
-	keyLike = regexp.MustCompile(`(?i)\b(password|passwd|passphrase|token|secret|api[_-]?key)\s*[=:]\s*\S+`)
+	ipv6   = regexp.MustCompile(`(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?`)
+	email  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	userAt = regexp.MustCompile(`\b[A-Za-z0-9._-]+@(\[?[A-Za-z0-9.:-]+\]?)`)
+	// A header or quoted field can contain spaces, escaped quotes, or be
+	// truncated by Log.add. In those cases discard the rest of that line.
+	authHeader     = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization|(?:set-)?cookie)["']?[ \t]*[:=][^\r\n]*`)
+	keyLike        = regexp.MustCompile(`(?i)\b(password|passwd|passphrase|(?:access[_-]?|refresh[_-]?|id[_-]?)?token|(?:client[_-]?)?secret|api[_-]?key)["']?[ \t]*[=:][ \t]*(?:["'][^\r\n]*|\S+)`)
+	urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s?#@]+@`)
 )
 
 // Apply returns text with the hidden values and anything that looks like an
 // address, an account or a credential replaced.
 func (r *Redactor) Apply(text string) string {
+	// Match the original field names before a host or account alias can
+	// replace part of a credential label.
+	text = authHeader.ReplaceAllString(text, "$1=<hidden>")
+	text = keyLike.ReplaceAllString(text, "$1=<hidden>")
+	text = urlCredentials.ReplaceAllString(text, "$1<hidden>@")
 	for _, p := range r.pairs {
 		text = strings.ReplaceAll(text, p.secret, p.stand)
 	}
 	if home, err := os.UserHomeDir(); err == nil && len(home) > 3 {
 		text = strings.ReplaceAll(text, home, "~")
 	}
-	text = keyLike.ReplaceAllString(text, "$1=<hidden>")
 	text = email.ReplaceAllString(text, "<account>")
 	text = userAt.ReplaceAllString(text, "<user>@$1")
 	text = ipv4.ReplaceAllString(text, "<ip>")

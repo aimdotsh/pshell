@@ -65,3 +65,25 @@ func TestAReportReadsAsSections(t *testing.T) {
 		t.Fatalf("report =\n%q\nwant\n%q", report.String(), want)
 	}
 }
+
+func TestReportHidesStructuredCredentials(t *testing.T) {
+	for _, input := range []string{
+		`Authorization: Bearer synthetic-secret`,
+		`Proxy-Authorization: Basic synthetic-secret`,
+		`{"api_key":"synthetic-secret","access_token":"synthetic-secret"}`,
+		`password="two words synthetic-secret" retry`,
+		`token='two words synthetic-secret' retry`,
+		`{"password":"escaped \" value synthetic-secret"}`,
+		`{"refresh_token":"truncated value synthetic-secret`,
+		`GET https://account:synthetic-secret@proxy.invalid/path`,
+		`GET /api?access_token=synthetic-secret&other=ok`,
+		`X-API-Key: synthetic-secret`,
+	} {
+		report := NewReport(&Redactor{})
+		report.Line(input)
+		report.Field("error", input)
+		if strings.Contains(report.String(), "synthetic-secret") {
+			t.Errorf("credential retained for %q", input)
+		}
+	}
+}

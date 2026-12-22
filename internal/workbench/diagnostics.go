@@ -196,7 +196,7 @@ func (state *State) diagnosticReport() string {
 			report.Fact("  negotiated", negotiated)
 		}
 		if status.Err != nil {
-			report.Field("  error", status.Err.Error())
+			// A remote error or proxy command can echo arbitrary secrets with no label.
 			report.Fact("  error kind", errorKind(status.Err))
 		}
 		if session.term != nil {
@@ -212,7 +212,7 @@ func (state *State) diagnosticReport() string {
 	if state.options.PreviousCrash != "" {
 		report.Section("Previous crash")
 		if text, err := crashlog.ReadReport(state.options.PreviousCrash); err != nil {
-			report.Fact("unreadable", err)
+			report.Field("unreadable", err.Error())
 		} else {
 			for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
 				report.Line(line)

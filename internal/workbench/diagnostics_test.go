@@ -24,13 +24,13 @@ func TestTheDiagnosticsReportNamesNoHostAccountOrAddress(t *testing.T) {
 	connection := connect(t, state, world)
 	connection.set(func(status *sshconn.Status) {
 		status.Phase = sshconn.PhaseFailed
-		status.Err = fmt.Errorf("proxy private.proxy.internal:1080: lookup private.proxy.internal: no such host: dial tcp 203.0.113.9:22 for deploy on prod.example.com: %w", sshconn.ErrDisconnected)
+		status.Err = fmt.Errorf("synthetic-opaque-secret proxy private.proxy.internal:1080: lookup private.proxy.internal: no such host: dial tcp 203.0.113.9:22 for deploy on prod.example.com: %w", sshconn.ErrDisconnected)
 		status.ServerVersion = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13"
 	})
 	state.Wake()
 
 	report := state.diagnosticReport()
-	for _, private := range []string{"prod.example.com", "staging.example.com", "192.168.1.1", "203.0.113.9", "private.proxy.internal", "proxy-account", "deploy", "admin", "Production", "Router"} {
+	for _, private := range []string{"synthetic-opaque-secret", "prod.example.com", "staging.example.com", "192.168.1.1", "203.0.113.9", "private.proxy.internal", "proxy-account", "deploy", "admin", "Production", "Router"} {
 		if strings.Contains(report, private) {
 			t.Errorf("the report names %q:\n%s", private, report)
 		}
