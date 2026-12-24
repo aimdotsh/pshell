@@ -1157,6 +1157,7 @@ func (state *State) restoreLocal(saved savedState) {
 	state.notes.folder = saved.NoteView.Folder
 	state.restoreDashboard(saved.MonitorPanels, saved.MonitorActive)
 	state.backgroundOutputAlerts = saved.BackgroundOutputAlerts
+	state.rdpCapsLockShift = saved.RDPCapsLockShift
 	state.setTabOrientation(tabOrientationFromString(saved.TabOrientation))
 	state.tabDoubleClick = tabDoubleClickFromString(saved.TabDoubleClick)
 	state.setTabNumbers(saved.TabNumbers)
@@ -1305,7 +1306,6 @@ func (state *State) restoreShared(saved savedState) {
 		state.tabTitleMode = tabTitleConnection
 	}
 	state.terminalShowLatency = saved.TerminalShowLatency
-	state.rdpCapsLockShift = saved.RDPCapsLockShift
 	state.desktopBar.autoHide = saved.FullscreenBarAutoHide
 	state.desktopBar.dock = desktopBarDockFromString(saved.FullscreenBarDock)
 	// The spot along an edge the bar was placed at; a file from before the bar

@@ -69,7 +69,7 @@ func TestRDPSwitchInputMenu(t *testing.T) {
 			t.Fatal("mapping was not saved")
 		}
 		state.rdpCapsLockShift = false
-		state.restoreShared(saved)
+		state.restoreLocal(saved)
 		if !state.rdpCapsLockShift {
 			t.Fatal("mapping was not restored")
 		}
