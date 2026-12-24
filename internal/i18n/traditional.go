@@ -3293,6 +3293,8 @@ var traditionalDesktop = DesktopMessages{
 	LatencyUnavailable:        "RDP 服務端尚未報告網路 RTT 測量值。",
 	LatencyHintFmt:            "服務端於 %s 報告的最近網路 RTT；不是輸入到畫面的延遲。",
 	CtrlAltDel:                "Ctrl+Alt+Del",
+	SwitchIME:                 "切換中英文（Shift）",
+	CapsLockShift:             "RDP 用 Caps Lock 切換中英文",
 	FillOTP:                   "輸入驗證碼",
 	OTPFilled:                 "已輸入一次性驗證碼",
 	OTPWaiting:                "正在等待下一個驗證碼…",

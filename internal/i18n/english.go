@@ -3294,6 +3294,8 @@ var englishDesktop = DesktopMessages{
 	LatencyUnavailable:        "The RDP server has not reported a network RTT measurement.",
 	LatencyHintFmt:            "Latest server-reported network RTT at %s; not input-to-display latency.",
 	CtrlAltDel:                "Ctrl+Alt+Del",
+	SwitchIME:                 "Switch input mode (Shift)",
+	CapsLockShift:             "Map Caps Lock to Shift in RDP",
 	FillOTP:                   "Fill OTP",
 	OTPFilled:                 "One-time code sent",
 	OTPWaiting:                "Waiting for the next one-time code…",

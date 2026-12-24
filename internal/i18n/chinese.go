@@ -3294,6 +3294,8 @@ var chineseDesktop = DesktopMessages{
 	LatencyUnavailable:        "RDP 服务端尚未报告网络 RTT 测量值。",
 	LatencyHintFmt:            "服务端于 %s 报告的最近网络 RTT；不是输入到画面的延迟。",
 	CtrlAltDel:                "Ctrl+Alt+Del",
+	SwitchIME:                 "切换中英文（Shift）",
+	CapsLockShift:             "RDP 用 Caps Lock 切换中英文",
 	FillOTP:                   "输入验证码",
 	OTPFilled:                 "已输入一次性验证码",
 	OTPWaiting:                "正在等待下一个验证码…",

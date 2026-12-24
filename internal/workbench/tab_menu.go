@@ -3,6 +3,8 @@
 package workbench
 
 import (
+	"runtime"
+
 	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -38,6 +40,8 @@ var (
 // The desktop rows of the menu, below the tab's own: the controls a desktop
 // page's bar holds, for a host that hid its bars — and reachable without them.
 var (
+	hitTabMenuSwitchIME  = tree.ID(tabMenuHits, "tab-menu-switch-ime")
+	hitTabMenuCapsLock   = tree.ID(tabMenuHits, "tab-menu-caps-lock")
 	hitTabMenuFit        = tree.ID(tabMenuHits, "tab-menu-fit")
 	hitTabMenuActual     = tree.ID(tabMenuHits, "tab-menu-actual")
 	hitTabMenuCtrlAltDel = tree.ID(tabMenuHits, "tab-menu-ctrl-alt-del")
@@ -173,6 +177,10 @@ func (state *State) declareTabMenu(c ui.C) {
 		rows.add(components.ContextMenuItem{ID: hitTabMenuHideBars, Label: messages.Desktop.HideBars, Icon: icon(iconEyeOff), Kind: components.ContextMenuCheckbox, Checked: session.desk.chromeless})
 		rows.add(components.ContextMenuItem{ID: hitTabMenuFullscreen, Label: desktop.Fullscreen, Icon: icon(iconDesktop), Keys: []string{"Ctrl", "Alt", "Enter"}, Disabled: session.desk.ended})
 		if session.host.Protocol == protocolRDP {
+			rows.add(components.ContextMenuItem{ID: hitTabMenuSwitchIME, Label: desktop.SwitchIME, Icon: icon(iconKeyboard), Disabled: session.desk.ended})
+			if runtime.GOOS == "darwin" {
+				rows.add(components.ContextMenuItem{ID: hitTabMenuCapsLock, Label: desktop.CapsLockShift, Kind: components.ContextMenuCheckbox, Checked: state.rdpCapsLockShift})
+			}
 			rows.add(components.ContextMenuItem{ID: hitTabMenuLatency, Label: desktop.ShowLatency, Icon: icon(iconActivity), Kind: components.ContextMenuCheckbox, Checked: state.terminalShowLatency})
 		}
 		rows.separate()
@@ -266,7 +274,7 @@ func (state *State) chooseTabMenu(id gfx.ID) {
 				state.openEditHostID(host.ID)
 			}
 		}
-	case hitTabMenuFit, hitTabMenuActual, hitTabMenuCtrlAltDel, hitTabMenuHideBars, hitTabMenuFullscreen, hitTabMenuLatency:
+	case hitTabMenuSwitchIME, hitTabMenuCapsLock, hitTabMenuFit, hitTabMenuActual, hitTabMenuCtrlAltDel, hitTabMenuHideBars, hitTabMenuFullscreen, hitTabMenuLatency:
 		session, ok := state.tabMenuSessionFor(workspace)
 		if !ok || session.desk == nil {
 			return
@@ -277,6 +285,15 @@ func (state *State) chooseTabMenu(id gfx.ID) {
 			session.desk.fit = true
 		case hitTabMenuActual:
 			session.desk.fit = false
+		case hitTabMenuSwitchIME:
+			if session.host.Protocol == protocolRDP {
+				session.desk.tapInputShift()
+			}
+		case hitTabMenuCapsLock:
+			if runtime.GOOS == "darwin" && session.host.Protocol == protocolRDP {
+				state.rdpCapsLockShift = !state.rdpCapsLockShift
+				state.save()
+			}
 		case hitTabMenuCtrlAltDel:
 			if !session.desk.ended {
 				session.desk.tap([]desktop.Key{desktop.KeyControl, desktop.KeyAlt}, desktop.KeyEvent{Key: desktop.KeyDelete})

@@ -116,6 +116,7 @@ type savedState struct {
 	TerminalRightClickPaste bool                `json:"terminal_right_click_paste,omitempty"`
 	TabTitleMode            tabTitleMode        `json:"tab_title_mode,omitempty"`
 	TerminalTabTitle        bool                `json:"terminal_tab_title,omitempty"`
+	RDPCapsLockShift        bool                `json:"rdp_caps_lock_shift,omitempty"`
 	TerminalShowLatency     bool                `json:"terminal_show_latency,omitempty"`
 	TerminalToolbarPosition string              `json:"terminal_toolbar_position,omitempty"`
 	ToastPlacement          string              `json:"toast_position,omitempty"`
@@ -634,6 +635,7 @@ func (state *State) snapshot() savedState {
 		TerminalWordSeparators:     state.terminalWordSeparators,
 		TerminalRightClickPaste:    state.terminalRightClickPaste,
 		TabTitleMode:               state.tabTitleMode,
+		RDPCapsLockShift:           state.rdpCapsLockShift,
 		TerminalShowLatency:        state.terminalShowLatency,
 		TerminalToolbarPosition:    state.terminalToolbarPosition.String(),
 		TerminalToolbarSize:        state.terminalToolbarSize.String(),
@@ -1155,6 +1157,7 @@ func (state *State) restoreLocal(saved savedState) {
 	state.notes.folder = saved.NoteView.Folder
 	state.restoreDashboard(saved.MonitorPanels, saved.MonitorActive)
 	state.backgroundOutputAlerts = saved.BackgroundOutputAlerts
+	state.rdpCapsLockShift = saved.RDPCapsLockShift
 	state.setTabOrientation(tabOrientationFromString(saved.TabOrientation))
 	state.tabDoubleClick = tabDoubleClickFromString(saved.TabDoubleClick)
 	state.setTabNumbers(saved.TabNumbers)

@@ -989,6 +989,7 @@ type State struct {
 	// and latencyProbe names the sessions Paint saw that need a sample; Wake
 	// starts their requests so a repaint never sends network work.
 	terminalShowLatency bool
+	rdpCapsLockShift    bool
 	latencyProbe        []uint32
 	// The shared terminal tool rail is a device-local presentation choice.
 	// Its zero value keeps the historical right-edge placement.
@@ -3295,6 +3296,22 @@ func (state *State) Key(event gfx.KeyEvent) (outcome gfx.EventResult) {
 		return state.noteExitKey(event)
 	}
 	defer state.afterEvent(&outcome)
+	// A modal can take focus between key-down and key-up. Viva still
+	// targets the release at the original pane. End only a press that
+	// desktop already received, without sending any new input through.
+	if event.Release && state.modal != modalNone {
+		target := event.Target
+		if _, local, ok := state.decodePaneHit(target); ok {
+			target = local
+		}
+		if session := state.terminalSession(target); session != nil && session.desk != nil {
+			view := session.desk
+			if !view.ended && view.holding(event.Key, event.Text) >= 0 {
+				view.release(event.Key, event.Text)
+				return gfx.EventResult{Handled: true}
+			}
+		}
+	}
 	if state.modal == modalNone && state.terminalPage() {
 		if view := state.workspaceRemoteLogs(state.deck.ActiveWorkspace()); view != nil && view.formMode == remoteLogFormNone {
 			if event.Target == hitRemoteLogOutput {

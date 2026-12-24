@@ -60,6 +60,7 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		"desktop_fullscreen_bar_dock":      true,
 		"desktop_fullscreen_bar_x":         true,
 		"desktop_fullscreen_bar_y":         true,
+		"rdp_caps_lock_shift":              true,
 
 		"tab_double_click":        true,
 		"tab_numbers":             true,
@@ -675,17 +676,18 @@ func BenchmarkSaveOneDeviceValue(b *testing.B) {
 	}
 }
 
-func TestZoomAndCommandBlocksStayOnThisDevice(t *testing.T) {
+func TestZoomCommandBlocksAndRDPCapsLockStayOnThisDevice(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "state.db")
 	saved := richState()
 	saved.InterfaceZoom = 120
 	saved.TerminalCommandBlocks = true
+	saved.RDPCapsLockShift = true
 	if err := saveState(db, saved); err != nil {
 		t.Fatal(err)
 	}
 	got, report, err := loadState(db)
-	if err != nil || report.outcome != loadOK || got.InterfaceZoom != 120 || !got.TerminalCommandBlocks {
-		t.Fatalf("local settings after restart: zoom=%d blocks=%v outcome=%v err=%v", got.InterfaceZoom, got.TerminalCommandBlocks, report.outcome, err)
+	if err != nil || report.outcome != loadOK || got.InterfaceZoom != 120 || !got.TerminalCommandBlocks || !got.RDPCapsLockShift {
+		t.Fatalf("local settings after restart: zoom=%d blocks=%v capsLock=%v outcome=%v err=%v", got.InterfaceZoom, got.TerminalCommandBlocks, got.RDPCapsLockShift, report.outcome, err)
 	}
 	store, err := configstore.Open(db, configFormat)
 	if err != nil {
@@ -697,7 +699,7 @@ func TestZoomAndCommandBlocksStayOnThisDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range records {
-		if r.Kind == kindSetting && (r.ID == "interface_zoom" || r.ID == "terminal_command_blocks") {
+		if r.Kind == kindSetting && (r.ID == "interface_zoom" || r.ID == "terminal_command_blocks" || r.ID == "rdp_caps_lock_shift") {
 			t.Fatalf("unexpected shared setting %s", r.ID)
 		}
 	}
