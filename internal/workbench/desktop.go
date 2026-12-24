@@ -1339,6 +1339,22 @@ func (state *State) desktopShortcut(view *desktopView, event gfx.KeyEvent) gfx.E
 	return gfx.EventResult{}
 }
 
+// Recover from a missed modifier release before it turns a dot into Ctrl+.
+// or a Shift tap into a chord. A modifier's own press may omit its bit.
+// Never infer new presses from flags (a local shortcut may own them).
+func (view *desktopView) releaseStaleModifiers(event gfx.KeyEvent) {
+	active := event.Modifiers | event.Key.Modifier()
+	if active&gfx.ModifierMeta == 0 {
+		view.releaseMetaBeforeTyping()
+	}
+	for i := len(view.held) - 1; i >= 0; i-- {
+		held := view.held[i]
+		if bit := held.local.Modifier(); bit != 0 && active&bit == 0 {
+			view.release(held.local, held.text)
+		}
+	}
+}
+
 // desktopKey sends a raw key to the remote desktop.
 func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventResult {
 	state.ai.panel.focused = false
@@ -1356,6 +1372,9 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 	}
 	if view.released {
 		return gfx.EventResult{}
+	}
+	if !event.Release && !event.Repeat && len(view.held) > 0 && view.isRDP() {
+		view.releaseStaleModifiers(event)
 	}
 	if modifier, ok := remoteModifier(event.Key); ok {
 		if event.Release {
