@@ -685,7 +685,9 @@ func openWorkbenchWindow(application *app.Application, status *tray, hub *workbe
 	config.WindowBorderColor = state.WindowBorderColor
 	// The workbench page routes the shell's own elements and the application
 	// handlers keep the events it leaves; the workbench's Paint stays its own.
-	mainWindow, err = application.OpenWindow(state.WindowConfig(config), &canvas)
+	config = state.WindowConfig(config)
+	bindRDPCapsLock(&config, state, &canvas)
+	mainWindow, err = application.OpenWindow(config, &canvas)
 	if err == nil {
 		// A macOS bundle keeps its packaged icon when it opens. Restore the
 		// user's choice explicitly once its native window exists.

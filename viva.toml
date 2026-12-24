@@ -5,7 +5,7 @@
 [app]
 name = "pshell"
 id = "io.github.aimdotsh.pshell"
-version = "0.5.33"
+version = "0.5.34"
 executable = "pshell"
 package = "./cmd/pshell"
 icon = "assets/icon.png"

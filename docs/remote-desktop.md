@@ -60,6 +60,15 @@ type Session interface {
   `Ctrl+Alt+G` or the connection ends is released first. A backend maps `Key`/`Rune` to its own vocabulary (VNC: X11
   keysyms, `internal/desktop/vnc/keysym.go`; RDP: scancodes or Unicode events).
   `SendText` types characters that are not keys.
+* Right-click an RDP tab and choose **Switch input mode (Shift)** to send
+  one Shift press and release. On macOS, **Map Caps Lock to Shift in RDP**
+  saves an opt-in preference for the current profile. With keyboard capture
+  on, click the input field in the remote window and tap Caps Lock alone.
+  The Mac may also change its own input source. The two indicators can differ.
+  If the keyboard does not report Caps Lock, use the menu action or Shift.
+  The Windows IME must support switching with Shift. In a nested mstsc
+  session, check the inner taskbar and click its language indicator if the
+  outer desktop handles the key. pshell only sends input to the first desktop.
 * A backend that can receive files through the clipboard implements
   `desktop.FileReceiver`. The workbench puts the received paths on the system
   clipboard and remembers them as what the clipboard holds, so the next sync
