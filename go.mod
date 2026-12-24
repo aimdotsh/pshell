@@ -1,6 +1,6 @@
 module pshell
 
-go 1.26.11
+go 1.26.12
 
 require (
 	aead.dev/minisign v0.3.0
@@ -8,7 +8,7 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/pelletier/go-toml/v2 v2.4.3
-	github.com/pkg/sftp v1.13.11
+	github.com/pkg/sftp v1.13.13
 	github.com/vivaui/viva v0.0.0-20261128013035-ab697bf1c3b6
 	golang.org/x/crypto v0.59.0
 	golang.org/x/image v0.47.0

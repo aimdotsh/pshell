@@ -83,6 +83,24 @@ func (t *Terminal) Write(p []byte) (int, error) {
 				i = j
 				continue
 			}
+			// Colored logs and cursor redraws contain many short CSI runs.
+			// Stay in the CSI parser until the final byte. A control or a
+			// split sequence resumes through feed with the exact same state.
+			if p[i] == 0x1b && i+1 < len(p) && p[i+1] == '[' {
+				t.escInter = 0
+				t.state = stCSIEntry
+				t.resetParams()
+				i += 2
+				for i < len(p) && p[i] >= 0x20 && p[i] <= 0x7e {
+					b := p[i]
+					i++
+					t.csi(b)
+					if b >= 0x40 {
+						break
+					}
+				}
+				continue
+			}
 		}
 		if t.inString() {
 			if run := t.stringRun(p[i:]); run > 0 {

@@ -1085,3 +1085,38 @@ func TestALongPlainASCIITextRunKeepsItsCellsAndColor(t *testing.T) {
 		t.Fatalf("cursor = %+v", cursor)
 	}
 }
+
+func TestCSIRunsMatchBytewiseParsingAtEverySplit(t *testing.T) {
+	for _, input := range []string{
+		"\x1b[01;34mblue\x1b[0m\x1b[38:2::1:2:3m色",
+		"\x1b[2;7Habc\x1b[1D!\x1b[?25l\x1b[2 q",
+		"\x1b[31\x18mA\x1b[\x1b[1mB\x1b[3\x1aC",
+		"\x1b[3\r2mD\x1b[99\x7fmE\x1b[1中F",
+		"\x1b[1$2mG\x1b[12?34mH\x1b[31;",
+		"\x1b[" + strings.Repeat("123456789;", 40) + "mI",
+	} {
+		want := newTerm(40, 4)
+		for i := 0; i < len(input); i++ {
+			feed(want, input[i:i+1])
+		}
+		for split := 0; split <= len(input); split++ {
+			got := newTerm(40, 4)
+			feed(got, input[:split])
+			feed(got, input[split:])
+			// Completed UTF-8 runs leave different scratch values depending
+			// on whether the decoder saw the whole rune in one buffer.
+			if got.utf8n == 0 && want.utf8n == 0 {
+				got.utf8r, got.utf8min = want.utf8r, want.utf8min
+			}
+			if !reflect.DeepEqual(got.parser, want.parser) || got.pen != want.pen ||
+				got.cx != want.cx || got.cy != want.cy || got.modes != want.modes {
+				t.Fatalf("parser or cursor differs at split %d of %q", split, input)
+			}
+			for y := range 4 {
+				if !reflect.DeepEqual(got.scr.lines[y].cells, want.scr.lines[y].cells) {
+					t.Fatalf("row %d differs at split %d of %q", y, split, input)
+				}
+			}
+		}
+	}
+}
