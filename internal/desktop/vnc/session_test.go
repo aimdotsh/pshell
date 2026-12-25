@@ -15,8 +15,8 @@ import (
 	"pshell/internal/rfb"
 )
 
-// fakeServer speaks the part of RFB 3.8 (no security) a Session needs, and
-// records the client's messages.
+// fakeServer stops reading before sending ServerInit. From then on open
+// and the test own the server's read side.
 func fakeServer(t *testing.T, conn net.Conn) {
 	t.Helper()
 	conn.Write([]byte("RFB 003.008\n"))
@@ -28,7 +28,6 @@ func fakeServer(t *testing.T, conn net.Conn) {
 	init := []byte{0, 4, 0, 2}
 	init = append(init, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0, 0, 0, 0, 4)
 	conn.Write(append(init, "demo"...))
-	io.ReadFull(conn, make([]byte, 20+4+4*len(rfb.DefaultEncodings))) // pixel format and the encodings
 }
 
 func open(t *testing.T, opts desktop.Options) (*Session, net.Conn) {
@@ -51,6 +50,19 @@ func open(t *testing.T, opts desktop.Options) (*Session, net.Conn) {
 	session, err := Open(context.Background(), func(context.Context, string, string) (net.Conn, error) { return clientSide, nil }, "x:5900", opts)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Open has sent SetPixelFormat and SetEncodings. Consume them here,
+	// before any test can read a frame request or input from the same socket.
+	serverSide.SetReadDeadline(time.Now().Add(5 * time.Second))
+	setup := make([]byte, 20+4+4*len(rfb.DefaultEncodings))
+	if _, err := io.ReadFull(serverSide, setup); err != nil {
+		session.Close()
+		t.Fatalf("read VNC client setup: %v", err)
+	}
+	serverSide.SetReadDeadline(time.Time{})
+	if setup[0] != 0 || setup[20] != 2 || int(binary.BigEndian.Uint16(setup[22:24])) != len(rfb.DefaultEncodings) {
+		session.Close()
+		t.Fatalf("unexpected VNC client setup: %x", setup)
 	}
 	return session, serverSide
 }
@@ -386,10 +398,7 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 	session, server := open(t, desktop.Options{})
 	defer session.Close()
 
-	// readClientMessage reads one client message whole, by its type: the
-	// handshake's own messages (the pixel format, the encodings) can be flushed
-	// late and land between the messages this test reads, so the stream is
-	// framed by type rather than by a fixed length.
+	// Read each client message whole before checking its type.
 	readClientMessage := func(want byte) (header, payload []byte) {
 		t.Helper()
 		for {
