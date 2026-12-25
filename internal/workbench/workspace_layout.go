@@ -260,6 +260,8 @@ func (state *State) activateWorkspace(id layoutcore.WorkspaceID) bool {
 	state.syncMonitorTarget()
 	state.closeCompletionList()
 	if state.viewport.Width > 0 && state.viewport.Height > 0 {
+		state.ai.panel.fittedWorkspace = id
+		state.ai.panel.fitted = state.aiReserve(id, state.viewport)
 		state.fitWorkspaceTerminals(id)
 		state.fitSFTP(state.viewport)
 	}

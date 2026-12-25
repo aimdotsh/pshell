@@ -257,6 +257,7 @@ var (
 	hitSettingsLatencyToggle   = tree.ID(settingsHits, "settings-latency")
 	hitSettingsLinkPlainClick  = tree.ID(settingsHits, "settings-link-plain-click")
 	hitSettingsShareToggle     = tree.ID(settingsHits, "settings-share")
+	hitSettingsRDPConfirmFiles = tree.ID(settingsHits, "settings-rdp-confirm-files")
 	hitSettingsVaultForget     = tree.ID(settingsHits, "settings-vault-forget")
 	hitSettingsVaultConvert    = tree.ID(settingsHits, "settings-vault-convert")
 	hitSettingsCommandBlocks   = tree.ID(settingsHits, "settings-command-blocks")
@@ -990,6 +991,7 @@ type State struct {
 	// starts their requests so a repaint never sends network work.
 	terminalShowLatency bool
 	rdpCapsLockShift    bool
+	rdpConfirmFiles     bool
 	latencyProbe        []uint32
 	// The shared terminal tool rail is a device-local presentation choice.
 	// Its zero value keeps the historical right-edge placement.
@@ -1231,6 +1233,7 @@ type State struct {
 	sshExit         *sshLogExit
 	// ai is the built-in assistant; see ai_state.go.
 	ai                 aiState
+	desktopPromise     desktopPromisedClipboard
 	localProxyPort     uint16
 	localProxyPortSet  bool
 	localProxyUI       localProxyUI
@@ -1263,6 +1266,7 @@ func (state *State) Close() {
 	for id := range state.noteSidebars {
 		state.closeNoteSidebar(id)
 	}
+	clear(state.ai.openWorkspaces)
 	state.callbacksClosed.Store(true)
 	state.closed = true
 	for kind := range state.panels {
@@ -2537,6 +2541,7 @@ func (state *State) closeSession(id uint32) {
 			_, _ = state.deck.RemoveWorkspace(workspaceID, nil)
 			delete(state.temporaryWorkspaceLayouts, workspaceID)
 			delete(state.managedWorkspaceLayouts, workspaceID)
+			delete(state.ai.openWorkspaces, workspaceID)
 		}
 	}
 	// Delete rather than truncating an append: the vacated slot must not keep
@@ -2627,6 +2632,7 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
 		return
 	}
 	state.closeNoteSidebar(id)
+	delete(state.ai.openWorkspaces, id)
 	delete(state.temporaryWorkspaceLayouts, id)
 	delete(state.managedWorkspaceLayouts, id)
 	state.clearWorkspaceBroadcast(id)

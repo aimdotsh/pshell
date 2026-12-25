@@ -244,6 +244,7 @@ type Handler struct {
 	localText        string                   // current local clipboard content (UTF-8)
 	localImage       []byte                   // current local clipboard image (PNG-encoded)
 	files            *fileSnapshot            // the files copied on this computer, when the clipboard holds them
+	served           *fileSnapshot            // 最近一次向服务端返回了 FileGroupDescriptorW 的快照，供不发送 CB_LOCK_CLIPDATA 的服务端（如 xrdp）完成粘贴读取
 	locked           map[uint32]*fileSnapshot // lists the server holds locked, by clipDataId
 	remoteFormats    []FormatListEntry        // last format list from server
 	remoteFileListID uint32                   // the server's FileGroupDescriptorW format, 0 when it offered none
@@ -774,6 +775,9 @@ func (h *Handler) handleFormatDataRequest(payload []byte) {
 
 	h.mu.Lock()
 	enabled, text, image, files := h.enabled, h.localText, h.localImage, h.files
+	if enabled && formatID == formatIDFileGroupDescriptorW && files != nil {
+		h.served = files
+	}
 	h.mu.Unlock()
 	// The entries of a list never change, so the list is built outside the lock.
 	var fileList []byte

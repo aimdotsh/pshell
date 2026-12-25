@@ -525,6 +525,7 @@ func (state *State) paintConnectionSettings(page *settingsPage) {
 			settingsChoiceRow(page, messages.SettingsConnectionReconnect, messages.SettingsConnectionReconnectDescription, &state.connectionReconnect, settingsReconnectChoices[:], state.settingsReconnectLabel,
 				func() { state.applyReconnectPolicy(); state.save() }, nil)
 			page.toggleRow(messages.SettingsShare, messages.SettingsShareDescription, state.shareConnections != shareConnectionsOff, hitSettingsShareToggle)
+			page.toggleRow(messages.SettingsRDPConfirmFiles, messages.SettingsRDPConfirmFilesDescription, state.rdpConfirmFiles, hitSettingsRDPConfirmFiles)
 			settingsChoiceRow(page, messages.SettingsRestore, messages.SettingsRestoreDescription, &state.restoreConnect, settingsRestoreChoices[:], state.settingsRestoreLabel,
 				func() { state.save() }, nil)
 			state.paintStartupSettings(page)

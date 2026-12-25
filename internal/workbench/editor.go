@@ -492,9 +492,9 @@ func (editor *hostEditor) load(host Host) {
 	editor.resolution, editor.resolutionCustom = desktopSize{}, text.Editor{}
 	switch host.Protocol {
 	case protocolVNC:
-		editor.colorDepth, editor.desktopEncoding, editor.displayLevels = host.ColorDepth, host.PreferredEncoding, host.DisplayLevels
+		editor.colorDepth, editor.desktopEncoding, editor.displayLevels = host.ColorDepth, vncEncoding(host.PreferredEncoding), host.DisplayLevels
 	case protocolRDP:
-		editor.colorDepth, editor.effects, editor.displayLevels = host.ColorDepth, host.desktopEffects(), host.DisplayLevels
+		editor.colorDepth, editor.desktopEncoding, editor.effects, editor.displayLevels = host.ColorDepth, rdpEncoding(host.PreferredEncoding), host.desktopEffects(), host.DisplayLevels
 		if size, fixed := host.fixedDesktopSize(); fixed {
 			editor.resolution = desktopSizeChoice(size)
 			if editor.resolution == customDesktopSize {
@@ -567,6 +567,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		host.H264 = editor.h264
 		host.AllowTLSOnly = editor.allowTLSOnly
 		host.ColorDepth = rdpColorDepth(editor.colorDepth)
+		host.PreferredEncoding = rdpEncoding(editor.desktopEncoding)
 		if size, ok := editor.resolutionSize(); ok {
 			host.DesktopWidth, host.DesktopHeight = savedDesktopSize(size.width, size.height)
 		}
@@ -576,7 +577,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		}
 	}
 	if editor.protocol == protocolVNC {
-		host.ColorDepth, host.PreferredEncoding = vncColorDepth(editor.colorDepth), editor.desktopEncoding
+		host.ColorDepth, host.PreferredEncoding = vncColorDepth(editor.colorDepth), vncEncoding(editor.desktopEncoding)
 	}
 	if editor.protocol == protocolSSH {
 		host.SSHOptions = editor.sshOptions.Clone()

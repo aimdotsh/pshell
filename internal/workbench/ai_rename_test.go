@@ -68,7 +68,7 @@ func TestAIRenameDialogButtons(t *testing.T) {
 			if state.modal != modalNone || state.dialogError != "" {
 				t.Fatalf("dialog did not close cleanly: modal=%v error=%q", state.modal, state.dialogError)
 			}
-			if !state.ai.open || !state.ai.panel.history {
+			if !state.aiPanelVisible() || !state.ai.panel.history {
 				t.Fatal("the history panel should stay open")
 			}
 			list, err := db.Conversations("", 10)

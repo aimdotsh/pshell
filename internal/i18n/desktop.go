@@ -60,6 +60,7 @@ type DesktopMessages struct {
 	ErrResolution             string
 	EncodingPreferenceField   string
 	EncodingAuto              string
+	EncodingBitmap            string
 	EncodingZRLE              string
 	EncodingHextile           string
 	EncodingRaw               string
@@ -73,6 +74,8 @@ type DesktopMessages struct {
 	VNCPlaintext              string
 	TipCapture                string
 	TipRelease                string
+	CaptureOwnerDesktop       string
+	CaptureOwnerPshell        string
 	Fit                       string
 	Actual                    string
 	Fullscreen                string

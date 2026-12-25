@@ -311,7 +311,7 @@ func (state *State) toolbarRailReservedOnSide(left bool) bool {
 	}
 	for index := range state.sessions {
 		session := &state.sessions[index]
-		if session.ID == state.activeSessionID || session.term == nil || session.restored || session.desk != nil {
+		if session.ID == state.activeSessionID || session.term == nil || session.restored || session.desk != nil || session.host.isDesktop() {
 			continue
 		}
 		workspace, _, ok := state.deck.PaneForSession(layoutcore.SessionID(session.ID))

@@ -97,3 +97,41 @@ func BenchmarkH264DecodeIDR(b *testing.B) {
 		}
 	}
 }
+
+// 验证 AVC444 所需的 NV12 平面输出以及同一解码器在 RGBA 与 NV12 之间的动态重开切换。
+func TestH264DecoderDecodesNV12ForAVC444(t *testing.T) {
+	if !h264Supported() {
+		t.Skip("no hardware H.264 decoder on this machine")
+	}
+	stream, err := os.ReadFile("testdata/idr.h264")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoder, err := newH264Decoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoder.Close()
+
+	pix, _, width, height, err := decoder.Decode(stream)
+	if err != nil || pix == nil || width != 64 || height != 64 {
+		t.Fatalf("RGBA decode = %d bytes, %dx%d, err %v", len(pix), width, height, err)
+	}
+	picture, ok, err := decoder.DecodeYUV420(stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok || picture.Width <= 0 || picture.Height <= 0 {
+		t.Fatalf("NV12 decode ok=%v size=%dx%d", ok, picture.Width, picture.Height)
+	}
+	uvRows := picture.Height/2 + picture.Height%2
+	if picture.YStride < picture.Width || picture.UVStride < (picture.Width/2+picture.Width%2)*2 ||
+		len(picture.Y) < picture.YStride*picture.Height || len(picture.UV) < picture.UVStride*uvRows {
+		t.Fatalf("NV12 planes: %dx%d stride %d uv %d, Y %d UV %d",
+			picture.Width, picture.Height, picture.YStride, picture.UVStride, len(picture.Y), len(picture.UV))
+	}
+	pix, _, _, _, err = decoder.Decode(stream)
+	if err != nil || pix == nil {
+		t.Fatalf("RGBA decode after NV12 = %d bytes, err %v", len(pix), err)
+	}
+}

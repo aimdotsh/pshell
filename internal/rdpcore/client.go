@@ -221,10 +221,13 @@ type Client struct {
 	pendingMonitors []disp.MonitorLayout // queued multi-monitor resize (nil = none)
 
 	// Share session
-	shareID            atomic.Uint32
-	serverCaps         uint32      // bitfield of cap types advertised by server (bit N = type N)
-	serverBpp          int         // server's advertised color depth (15, 16, 24, 32)
-	serverUnicodeInput atomic.Bool // 服务端是否在 TS_INPUT_CAPABILITYSET 中声明支持 INPUT_FLAG_UNICODE
+	shareID                   atomic.Uint32
+	serverCaps                uint32      // bitfield of cap types advertised by server (bit N = type N)
+	serverBpp                 int         // server's advertised color depth (15, 16, 24, 32)
+	serverUnicodeInput        atomic.Bool // 服务端是否在 TS_INPUT_CAPABILITYSET 中声明支持 INPUT_FLAG_UNICODE
+	refreshRectUnsupported    atomic.Bool // 服务端在 TS_GENERAL_CAPABILITYSET 中未置位 refreshRectSupport
+	suppressOutputUnsupported atomic.Bool // 服务端在 TS_GENERAL_CAPABILITYSET 中未置位 suppressOutputSupport
+	reactivating              atomic.Bool // 会话正在进行 Deactivation-Reactivation 重新协商
 
 	// certErr is why Options.VerifyCertificate refused the server (Motty addition).
 	certErr error
@@ -517,6 +520,9 @@ func (c *Client) connect() error {
 	c.setState(StateConnecting)
 	c.serverHeartbeatTimeout.Store(0)
 	c.outputSuppressed.Store(false)
+	c.refreshRectUnsupported.Store(false)
+	c.suppressOutputUnsupported.Store(false)
+	c.reactivating.Store(false)
 
 	// Step 1: TCP connection
 	addr := c.targetAddr()
@@ -1360,6 +1366,11 @@ func (c *Client) mcsConnect() error {
 		}
 		// RDPGFX graphics pipeline (MS-RDPEGFX)
 		if name == egfx.ChannelName {
+			if !c.opts.GFX {
+				// 用户选择了普通位图模式（如 32 位色位图或 16/24 位色深）时拒绝打开 RDPGFX，但保留上面的 DISP 动态分辨率通道。
+				ch.Reject()
+				return
+			}
 			c.egfxHandler = egfx.NewHandler(func(data []byte) error {
 				return c.dvc.SendData(ch.ID, data)
 			}, c.opts.Logger.With("component", "EGFX"))
@@ -1755,10 +1766,14 @@ func (c *Client) sendClientInfo() error {
 	}
 
 	domain, username, password := c.credentials()
+	// CredSSP (ProtocolHybrid) 已经在握手阶段完成了凭据认证；像 FreeRDP 一样在 Client Info 中不重复置位 INFO_AUTOLOGON，
+	// 避免重连已存在 Windows 会话时触发二次自动登录卡在「请稍候」。
+	skipAutologon := c.selectedProtocol&(x224.ProtocolHybrid|x224.ProtocolHybridEx) != 0 && !c.redirectionHoldsCookie()
 	info := &sec.ClientInfo{
 		Domain:              domain,
 		Username:            username,
 		Password:            password,
+		SkipAutologon:       skipAutologon,
 		PerfFlags:           perfFlags,
 		AudioInput:          false,
 		RemoteAudio:         false,
@@ -2104,6 +2119,8 @@ func (c *Client) handleCapabilitiesExchange() error {
 	// Parse server capabilities and build a bitfield for conditional cap echo.
 	c.serverCaps = 0
 	c.serverUnicodeInput.Store(false)
+	c.refreshRectUnsupported.Store(true)
+	c.suppressOutputUnsupported.Store(true)
 	if serverCaps, err := caps.DecodeCapabilitySets(c.logPdu, da.CapabilitySets, da.NumberCapabilities); err == nil {
 		for _, sc := range serverCaps {
 			if sc.Type < 32 {
@@ -2111,6 +2128,14 @@ func (c *Client) handleCapabilitiesExchange() error {
 			}
 			c.logPdu.LogAttrs(context.Background(), slog.LevelDebug, "server capability", util.Hex4("type", sc.Type), slog.Int("payloadLen", len(sc.Payload)))
 			switch sc.Type {
+			case caps.TypeGeneral:
+				// MS-RDPBCGR 2.2.7.1.1: refreshRectSupport 位于 payload[16]，suppressOutputSupport 位于 payload[17]
+				if len(sc.Payload) >= 17 {
+					c.refreshRectUnsupported.Store(sc.Payload[16] == 0)
+				}
+				if len(sc.Payload) >= 18 {
+					c.suppressOutputUnsupported.Store(sc.Payload[17] == 0)
+				}
 			case caps.TypeInput:
 				// MS-RDPBCGR 2.2.7.1.6: 记录服务端是否声明支持 INPUT_FLAG_UNICODE
 				if len(sc.Payload) >= 2 {
@@ -3171,10 +3196,9 @@ func (c *Client) followRedirection(ri *pdu.RedirectInfo) {
 	}
 	c.log.LogAttrs(context.Background(), slog.LevelInfo, "redirected connection established")
 
-	// The redirected session is a new one at the server and has not been told
-	// that nobody is looking at the desktop.
+	// 重定向连接建立后，若服务端支持 Suppress Output 则同步当前后台抑制状态。
 	if c.outputSuppressed.Load() {
-		_ = c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(false, 0, 0, 0, 0))
+		_ = c.applyOutputSuppression(true)
 	}
 	if fn := c.loadOnReconnected(); fn != nil {
 		fn()
@@ -3200,6 +3224,13 @@ func (c *Client) closeTransport() {
 // (MS-RDPBCGR 1.3.1.3 Deactivation-Reactivation Sequence).
 func (c *Client) handleReactivation() {
 	c.log.LogAttrs(context.Background(), slog.LevelInfo, "reactivation: waiting for new Demand Active")
+	c.reactivating.Store(true)
+	defer func() {
+		c.reactivating.Store(false)
+		if c.State() == StateConnected && c.outputSuppressed.Load() {
+			_ = c.applyOutputSuppression(true)
+		}
+	}()
 
 	// Reset order state and resize framebuffer BEFORE capabilities exchange.
 	// During finalization, readDecryptedPDU dispatches fast-path order updates
@@ -6207,8 +6238,11 @@ func (c *Client) ResizeMulti(monitors []disp.MonitorLayout) error {
 
 // RefreshRect requests the server to redraw the specified screen area.
 func (c *Client) RefreshRect(x, y, width, height int) error {
-	if c.State() != StateConnected {
+	if c.State() != StateConnected || c.reactivating.Load() {
 		return ErrNotConnected
+	}
+	if c.refreshRectUnsupported.Load() {
+		return nil
 	}
 	// RefreshRect coordinates are inclusive: a w×h rect at (x,y) spans
 	// (x,y)..(x+w-1,y+h-1). A zero/negative size underflows x+width-1 to 0xFFFF,
@@ -6369,23 +6403,38 @@ func (c *Client) SetOutputSuppressed(suppressed bool) error {
 	if c.State() != StateConnected {
 		return ErrNotConnected
 	}
-	if suppressed {
-		if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(false, 0, 0, 0, 0)); err != nil {
-			return err
+	if c.reactivating.Load() {
+		// 重激活序列完成前不得发送 Share Data PDU，先刷新心跳静默预算再记录状态，重激活结束后由 defer 统一补发。
+		if !suppressed {
+			c.lastReceived.Store(time.Now().UnixNano())
 		}
-		c.outputSuppressed.Store(true)
+		c.outputSuppressed.Store(suppressed)
 		return nil
 	}
-	w, h := c.FramebufferDims()
-	if w < 1 || h < 1 {
-		return nil
-	}
-	if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(true, 0, 0, uint16(w-1), uint16(h-1))); err != nil {
+	if err := c.applyOutputSuppression(suppressed); err != nil {
 		return err
 	}
-	// Restart the silence budget after a pause. Some servers suspend their
-	// heartbeat traffic along with graphics updates.
+	c.outputSuppressed.Store(suppressed)
+	return nil
+}
+
+func (c *Client) applyOutputSuppression(suppressed bool) error {
+	if c.suppressOutputUnsupported.Load() {
+		if !suppressed {
+			c.lastReceived.Store(time.Now().UnixNano())
+		}
+		return nil
+	}
+	if suppressed {
+		return c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(false, 0, 0, 0, 0))
+	}
+	w, h := c.FramebufferDims()
+	if w >= 1 && h >= 1 {
+		if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(true, 0, 0, uint16(w-1), uint16(h-1))); err != nil {
+			return err
+		}
+	}
+	// 先刷新心跳静默预算，随后调用方再将 outputSuppressed 翻转为 false，避免并发 heartbeatLoop 看到旧时间戳误判超时。
 	c.lastReceived.Store(time.Now().UnixNano())
-	c.outputSuppressed.Store(false)
 	return nil
 }

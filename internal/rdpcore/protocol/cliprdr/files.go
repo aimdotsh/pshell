@@ -435,6 +435,7 @@ func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Durat
 		return Offer{}, ErrClipboardDisabled
 	}
 	h.dropFilesLocked()
+	h.served = nil
 	h.files = snapshot
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
 	record := h.registerFormatListAckLocked(await && timeout > 0)
@@ -513,8 +514,19 @@ func (h *Handler) handleFileContentsRequest(payload []byte) {
 	snapshot := h.files
 	if request.hasClipData {
 		snapshot = h.locked[request.clipDataID]
+		if snapshot == nil && h.serverCaps&CBCanLockClipData == 0 {
+			// 未协商 CB_CAN_LOCK_CLIPDATA 的服务端（如部分 xrdp 实现）可能在未发 Lock 的情况下附带固定 clipDataId，回退到当前或已提供描述符的快照。
+			snapshot = h.files
+		}
+	}
+	if snapshot == nil && !request.hasClipData {
+		// 粘贴读取进行中若本机又复制了文本，h.files 已置空，未锁定的服务端继续从最近一次已请求过描述符的 h.served 读取。
+		snapshot = h.served
+	} else if snapshot == nil && h.serverCaps&CBCanLockClipData == 0 {
+		snapshot = h.served
 	}
 	if !h.enabled {
+		h.served = nil
 		snapshot = nil
 	}
 	h.mu.Unlock()

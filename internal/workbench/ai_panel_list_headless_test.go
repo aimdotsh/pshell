@@ -347,10 +347,10 @@ func testHeadlessApprovalActions(t *testing.T, history bool, width int, extras, 
 		if err := view.Rest(); err != nil {
 			t.Fatal(err)
 		}
-		if state.ai.open {
+		if state.aiPanelVisible() {
 			t.Fatal("Escape did not dismiss the drawer")
 		}
-		state.ai.open = true
+		state.setAIPanelVisibility(true)
 		if err := view.Resize(width, MinimumWindowHeight); err != nil {
 			t.Fatal(err)
 		}
@@ -371,7 +371,7 @@ func testHeadlessApprovalActions(t *testing.T, history bool, width int, extras, 
 		if err := view.Rest(); err != nil {
 			t.Fatal(err)
 		}
-		if state.ai.open {
+		if state.aiPanelVisible() {
 			t.Fatal("backdrop click did not dismiss the drawer")
 		}
 	}

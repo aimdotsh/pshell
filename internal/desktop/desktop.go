@@ -134,6 +134,7 @@ type KeyEvent struct {
 	Key    Key
 	Rune   rune
 	Typed  rune
+	Scan   uint16 // 物理按键的 PC/AT Set 1 扫描码（扩展键含 0xE000），0 表示未知
 	Down   bool
 	Repeat bool
 }
@@ -609,12 +610,14 @@ const (
 	// EncodingRaw is uncompressed pixels: the least work for both ends and the
 	// most bytes, for a fast local link.
 	EncodingRaw Encoding = "raw"
+	// EncodingBitmap 请求 RDP 服务端关闭 RDPGFX 图形管线，改走 32 位色普通位图更新模式。
+	EncodingBitmap Encoding = "bitmap"
 )
 
 // Valid reports whether encoding is one of the constants above.
 func (encoding Encoding) Valid() bool {
 	switch encoding {
-	case EncodingAuto, EncodingZRLE, EncodingHextile, EncodingRaw:
+	case EncodingAuto, EncodingZRLE, EncodingHextile, EncodingRaw, EncodingBitmap:
 		return true
 	}
 	return false

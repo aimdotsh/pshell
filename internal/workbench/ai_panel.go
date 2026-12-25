@@ -349,8 +349,9 @@ type aiPanel struct {
 	maxScroll float32  // largest scroll offset of the message list
 	maxTop    float32  // and of the history list
 
-	// fitted is the width the terminals were last sized for.
-	fitted float32
+	// fitted 记录上一次测量终端尺寸时面板所在的工作区及占用的宽度。
+	fittedWorkspace layoutcore.WorkspaceID
+	fitted          float32
 
 	input app.TextInput // the native editor of the message box, reused
 
@@ -463,9 +464,58 @@ type aiPanel struct {
 	moreFormat, moreText          string
 }
 
-// The panel stays available on every page, independently of terminal tabs.
-func (state *State) aiPanelVisible() bool {
+// workspaceHasDesktop 判断工作区中是否有任何窗格承载远程桌面会话（RDP 或 VNC）。
+// 在远程桌面标签页上，AI 助手固定以右侧浮层（Drawer）覆盖展示，绝不挤压桌面窗格像素或触发远端分辨率重协商。
+func (state *State) workspaceHasDesktop(workspace layoutcore.WorkspaceID) bool {
+	if workspace == 0 {
+		return false
+	}
+	var panes [layoutcore.MaxPanes]layoutcore.Pane
+	for _, pane := range state.deck.Panes(workspace, panes[:0]) {
+		if pane.SessionID == 0 {
+			continue
+		}
+		if session, ok := state.sessionByIDPointer(uint32(pane.SessionID)); ok && session != nil && (session.desk != nil || session.host.isDesktop()) {
+			return true
+		}
+	}
+	return false
+}
+
+// aiPanelWorkspace 返回当前主窗口正在展示的终端/桌面工作区 ID；若位于主机列表或设置等分区页则返回 0。
+func (state *State) aiPanelWorkspace() layoutcore.WorkspaceID {
+	if state.terminalPage() {
+		return state.deck.ActiveWorkspace()
+	}
+	return 0
+}
+
+// aiPanelVisibleFor 返回指定工作区（0 代表分区页）上的 AI 助手是否可见。
+func (state *State) aiPanelVisibleFor(workspace layoutcore.WorkspaceID) bool {
+	if workspace != 0 {
+		if open, explicit := state.ai.openWorkspaces[workspace]; explicit {
+			return open
+		}
+	}
 	return state.ai.open
+}
+
+// aiPanelVisible 返回当前活动页面或标签页上的 AI 助手是否可见。
+func (state *State) aiPanelVisible() bool {
+	return state.aiPanelVisibleFor(state.aiPanelWorkspace())
+}
+
+// setAIPanelVisibility 按当前分区或标签页独立记录 AI 助手的可见状态。
+func (state *State) setAIPanelVisibility(open bool) {
+	workspace := state.aiPanelWorkspace()
+	if workspace == 0 {
+		state.ai.open = open
+		return
+	}
+	if state.ai.openWorkspaces == nil {
+		state.ai.openWorkspaces = make(map[layoutcore.WorkspaceID]bool)
+	}
+	state.ai.openWorkspaces[workspace] = open
 }
 
 // aiSectionReserve is the width the panel takes from the section beside it when
@@ -482,11 +532,10 @@ func (state *State) aiSectionReserve(size gfx.Size) float32 {
 	return 0
 }
 
-// aiReserve is the width a docked panel takes from the panes of a workspace, its
-// divider included, or zero when the panel is closed or the window is too narrow
-// to share (it is then a drawer over the panes).
+// aiReserve 返回停靠态 AI 面板从工作区窗格中占用的宽度（含分割线）；
+// 当面板关闭、窗口窄于停靠阈值，或该工作区包含远程桌面（RDP/VNC）时一律返回 0（改为浮层 Drawer 显示）。
 func (state *State) aiReserve(workspaceID layoutcore.WorkspaceID, size gfx.Size) float32 {
-	if !state.ai.open || size.Width < aiDockAt {
+	if !state.aiPanelVisibleFor(workspaceID) || size.Width < aiDockAt || state.workspaceHasDesktop(workspaceID) {
 		return 0
 	}
 	panel := state.aiPanelExtent(size) + 1
@@ -542,11 +591,16 @@ func (state *State) aiPanelLimits(size gfx.Size) (least, most float32) {
 // changed. Opening, closing and the posted events that open it all go through
 // here, so the rows and columns always follow what the panes are given.
 func (state *State) aiPanelSync() {
-	reserve := state.aiReserve(state.deck.ActiveWorkspace(), state.viewport)
-	if reserve == state.ai.panel.fitted {
+	workspace := state.aiPanelWorkspace()
+	var reserve float32
+	if workspace != 0 {
+		reserve = state.aiReserve(workspace, state.viewport)
+	}
+	panel := &state.ai.panel
+	if reserve == panel.fitted && (reserve == 0 || workspace == panel.fittedWorkspace) {
 		return
 	}
-	state.ai.panel.fitted = reserve
+	panel.fittedWorkspace, panel.fitted = workspace, reserve
 	state.fitTerminals()
 	state.fitSFTP(state.viewport)
 }
@@ -554,12 +608,12 @@ func (state *State) aiPanelSync() {
 // setAIPanelOpen shows or hides the panel.
 func (state *State) setAIPanelOpen(open bool) {
 	ai := &state.ai
-	if ai.open == open {
+	if state.aiPanelVisible() == open {
 		return
 	}
 	if open {
-		id := state.deck.ActiveWorkspace()
-		if state.monitorShown(id) && !state.monitorAndAICanCoexist(id, state.viewport) {
+		id := state.aiPanelWorkspace()
+		if id != 0 && state.monitorShown(id) && !state.monitorAndAICanCoexist(id, state.viewport) {
 			state.closeMonitor()
 		}
 		// A stale hand-back from an earlier close must not fire after a reopen.
@@ -568,7 +622,7 @@ func (state *State) setAIPanelOpen(open bool) {
 		// than during a paint.
 		_, _ = state.aiStore()
 	}
-	ai.open = open
+	state.setAIPanelVisibility(open)
 	if !open {
 		if ai.panel.messageScroll != nil {
 			// The panel's List stops being declared, so the page drops its offset;
@@ -595,7 +649,7 @@ func (state *State) setAIPanelOpen(open bool) {
 // drawer under the monitor's trapped one. Resize and a question the assistant
 // raises on its own call this.
 func (state *State) reconcileAIPanelWithMonitor(size gfx.Size) {
-	if !state.ai.open {
+	if !state.terminalPage() || !state.aiPanelVisible() {
 		return
 	}
 	workspace := state.deck.ActiveWorkspace()

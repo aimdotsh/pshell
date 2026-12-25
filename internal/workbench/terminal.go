@@ -1800,7 +1800,7 @@ func (state *State) terminalInputNoticeVisibleInWorkspace(session *Session) bool
 // rail while settings or another page covers them.
 func (state *State) terminalToolbarSession() (*Session, bool) {
 	session, ok := state.sessionByIDPointer(state.activeSessionID)
-	if !ok || session.term == nil || session.restored || session.desk != nil {
+	if !ok || session.term == nil || session.restored || session.desk != nil || session.host.isDesktop() {
 		return nil, false
 	}
 	return session, true

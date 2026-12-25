@@ -241,13 +241,13 @@ func TestShortcutAndPaletteToggleThePanel(t *testing.T) {
 	}
 	event := gfx.KeyEvent{Modifiers: chord.Modifiers, Text: string(rune(chord.Char))}
 	result := state.Shortcut(event)
-	if !result.Handled || !state.ai.open || result.Focus != hitAIInput {
-		t.Fatalf("shortcut opened = %+v, open=%v", result, state.ai.open)
+	if !result.Handled || !state.aiPanelVisible() || result.Focus != hitAIInput {
+		t.Fatalf("shortcut opened = %+v, open=%v", result, state.aiPanelVisible())
 	}
 	paintAt(state, panelWide)
 	result = state.Shortcut(event)
-	if !result.Handled || state.ai.open || result.Focus != state.activeTerminalFocusHit() {
-		t.Fatalf("shortcut closed = %+v, open=%v", result, state.ai.open)
+	if !result.Handled || state.aiPanelVisible() || result.Focus != state.activeTerminalFocusHit() {
+		t.Fatalf("shortcut closed = %+v, open=%v", result, state.aiPanelVisible())
 	}
 
 	state.openCommandPalette()
@@ -255,8 +255,8 @@ func TestShortcutAndPaletteToggleThePanel(t *testing.T) {
 	// found the way a paint would show it, not by its place among all entries:
 	// rows a search hides still occupy the entry slice.
 	state.executeCommandPalette(commandPaletteRow(t, state, hitAIToggle))
-	if !state.ai.open || state.modal != modalNone {
-		t.Fatalf("palette entry: open=%v modal=%v", state.ai.open, state.modal)
+	if !state.aiPanelVisible() || state.modal != modalNone {
+		t.Fatalf("palette entry: open=%v modal=%v", state.aiPanelVisible(), state.modal)
 	}
 }
 
@@ -364,7 +364,7 @@ func TestWithoutAModelThePanelOffersSetupAndSettingsOpens(t *testing.T) {
 		t.Fatalf("section = %d, category = %d; want settings and settingsAssistant", state.activeSection, state.settingsCategory)
 	}
 	// The panel waits where it was.
-	if !state.ai.open {
+	if !state.aiPanelVisibleFor(state.deck.ActiveWorkspace()) {
 		t.Fatal("going to Settings closed the panel")
 	}
 }
@@ -777,7 +777,7 @@ func TestNarrowWindowsGetADrawerAndTerminalsKeepTheirWidth(t *testing.T) {
 	}
 	clickAIPanelPageAt(t, state, panelNarrow, dismiss.ID)
 	canvas, _ = paintAt(state, panelNarrow)
-	if _, ok := hitByID(canvas, hitAIInput); ok || state.ai.open {
+	if _, ok := hitByID(canvas, hitAIInput); ok || state.aiPanelVisible() {
 		t.Fatal("the drawer did not close")
 	}
 }
@@ -967,8 +967,8 @@ func TestTerminalMenuAsksTheAssistantWithoutSending(t *testing.T) {
 	rightClick(state, session, 300, 300)
 	paintAt(state, panelWide)
 	chooseMenu(t, state, hitTerminalMenuAsk)
-	if !state.ai.open || !strings.Contains(state.ai.input.String(), "error: disk full") || !strings.Contains(state.ai.input.String(), "```") {
-		t.Fatalf("open=%v input=%q", state.ai.open, state.ai.input.String())
+	if !state.aiPanelVisible() || !strings.Contains(state.ai.input.String(), "error: disk full") || !strings.Contains(state.ai.input.String(), "```") {
+		t.Fatalf("open=%v input=%q", state.aiPanelVisible(), state.ai.input.String())
 	}
 	if state.ai.run != nil || len(state.ai.items) != 0 {
 		t.Fatal("the question was sent without the user")

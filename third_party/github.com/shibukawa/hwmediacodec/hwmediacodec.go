@@ -416,6 +416,13 @@ func WithOutputFormat(f PixelFormat) DecoderOption {
 	return decoderOption(func(c *codec.DecoderConfig) { c.OutputFormat = f })
 }
 
+// WithCodedFrame 请求以码流原始编码尺寸（裁剪到可见显示区域之前）返回解码后的 NV12 帧：
+// 例如 1080p 画面会保留全部已编码宏块行与填充列，Frame.Width 与 Frame.Height 反映完整编码尺寸。
+// MS-RDPEGFX 的 AVC444 / AVC444v2 将辅助色度视图存放在编码填充区域内，因此需要完整编码帧。
+func WithCodedFrame() DecoderOption {
+	return decoderOption(func(c *codec.DecoderConfig) { c.CodedFrame = true })
+}
+
 // WithDecodeOrder makes Receive return frames in decode order, as the
 // backend produces them, instead of display order. It avoids the latency of
 // the reorder buffer for streams without B-frames whose headers do not say

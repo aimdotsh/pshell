@@ -38,7 +38,7 @@ func newH264Decoder() (egfx.H264Decoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &h264Decoder{decoder: decoder}, nil
+	return &h264Decoder{decoder: decoder, format: hwmediacodec.RGBA}, nil
 }
 
 // h264Decoder adapts the platform decoder to the graphics pipeline's per-surface
@@ -46,10 +46,36 @@ func newH264Decoder() (egfx.H264Decoder, error) {
 // serialized against Decode by the pipeline handler.
 type h264Decoder struct {
 	decoder hwmediacodec.Decoder
-	// held is the picture Decode last returned. Its pixels are the platform
-	// decoder's own, handed out without a copy: the pipeline blits them before
-	// the next Decode, which is when they are given back.
+	format  hwmediacodec.PixelFormat
+	// held 保存最近一次 Decode 或 DecodeYUV420 返回的解码帧，零拷贝借给调用方，下一次调用时归还。
 	held *hwmediacodec.Frame
+}
+
+// ensureFormat 在表面需要在 AVC420（RGBA）与 AVC444（NV12 完整编码帧）之间切换输出格式时重新打开平台解码器。
+func (d *h264Decoder) ensureFormat(ctx context.Context, format hwmediacodec.PixelFormat) error {
+	if d.decoder != nil && d.format == format {
+		return nil
+	}
+	d.releaseHeld()
+	if d.decoder != nil {
+		_ = d.decoder.Close()
+		d.decoder = nil
+	}
+	opts := []hwmediacodec.DecoderOption{
+		hwmediacodec.WithOutputFormat(format),
+		hwmediacodec.WithDecodeOrder(),
+	}
+	if format == hwmediacodec.NV12 {
+		// AVC444 / AVC444v2 将辅助色度视图放在宏块填充行和对齐列中，不能裁剪为可见显示区域。
+		opts = append(opts, hwmediacodec.WithCodedFrame())
+	}
+	decoder, err := hwmediacodec.NewDecoder(ctx, hwmediacodec.H264, opts...)
+	if err != nil {
+		return fmt.Errorf("h264: opening the decoder in format %d: %w", format, err)
+	}
+	d.decoder = decoder
+	d.format = format
+	return nil
 }
 
 // releaseHeld gives the last returned picture back to the platform decoder.
@@ -67,6 +93,9 @@ func (d *h264Decoder) Decode(accessUnit []byte) ([]byte, int, int, int, error) {
 		return nil, 0, 0, 0, nil
 	}
 	ctx := context.Background()
+	if err := d.ensureFormat(ctx, hwmediacodec.RGBA); err != nil {
+		return nil, 0, 0, 0, err
+	}
 	packet := hwmediacodec.Packet{Data: accessUnit}
 	var pix []byte
 	var stride, width, height int
@@ -140,8 +169,103 @@ func (d *h264Decoder) receive(ctx context.Context) ([]byte, int, int, int, error
 	return pix, stride, width, height, nil
 }
 
+// DecodeYUV420 送入一个 H.264 访问单元并返回 NV12 平面（保留 AVC444 辅助视图所需的编码尺寸与宏块填充）。
+func (d *h264Decoder) DecodeYUV420(accessUnit []byte) (egfx.H264YUV420, bool, error) {
+	d.releaseHeld()
+	if len(accessUnit) == 0 {
+		return egfx.H264YUV420{}, false, nil
+	}
+	ctx := context.Background()
+	if err := d.ensureFormat(ctx, hwmediacodec.NV12); err != nil {
+		return egfx.H264YUV420{}, false, err
+	}
+	packet := hwmediacodec.Packet{Data: accessUnit}
+	err := d.decoder.Send(ctx, packet)
+	if errors.Is(err, hwmediacodec.ErrAgain) {
+		// 与 Decode 相同的饱和处理：先取出解码器持有的画面归还缓冲槽，再送入新访问单元。
+		prior, priorOK, recvErr := d.receiveYUV420(ctx)
+		if recvErr != nil {
+			return egfx.H264YUV420{}, false, recvErr
+		}
+		if priorOK {
+			prior = copyYUV420(prior)
+		}
+		d.releaseHeld()
+		err = d.decoder.Send(ctx, packet)
+		if errors.Is(err, io.EOF) {
+			return prior, priorOK, nil
+		}
+		if err != nil {
+			return egfx.H264YUV420{}, false, fmt.Errorf("h264: sending an access unit: %w", err)
+		}
+		picture, ok, recvErr := d.receiveYUV420(ctx)
+		if recvErr != nil {
+			return egfx.H264YUV420{}, false, recvErr
+		}
+		if ok {
+			return picture, true, nil
+		}
+		return prior, priorOK, nil
+	}
+	if errors.Is(err, io.EOF) {
+		return egfx.H264YUV420{}, false, nil
+	}
+	if err != nil {
+		return egfx.H264YUV420{}, false, fmt.Errorf("h264: sending an access unit: %w", err)
+	}
+	return d.receiveYUV420(ctx)
+}
+
+// receiveYUV420 将解码器最新的 NV12 帧保存在 d.held 中并返回平面视图。
+func (d *h264Decoder) receiveYUV420(ctx context.Context) (egfx.H264YUV420, bool, error) {
+	var picture egfx.H264YUV420
+	ok := false
+	for {
+		frame, err := d.decoder.Receive(ctx)
+		if errors.Is(err, hwmediacodec.ErrAgain) || errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return egfx.H264YUV420{}, false, fmt.Errorf("h264: receiving a picture: %w", err)
+		}
+		if frame.Format != hwmediacodec.NV12 || len(frame.Planes) < 2 || len(frame.Strides) < 2 ||
+			len(frame.Planes[0]) == 0 || len(frame.Planes[1]) == 0 ||
+			frame.Strides[0] <= 0 || frame.Strides[1] <= 0 || frame.Width <= 0 || frame.Height <= 0 {
+			frame.Release()
+			continue
+		}
+		yStride, uvStride := frame.Strides[0], frame.Strides[1]
+		yRows := frame.Height
+		uvRows := frame.Height/2 + frame.Height%2
+		uvRowBytes := (frame.Width/2 + frame.Width%2) * 2
+		if yStride < frame.Width || uvStride < uvRowBytes ||
+			yRows > len(frame.Planes[0])/yStride || uvRows > len(frame.Planes[1])/uvStride {
+			frame.Release()
+			return egfx.H264YUV420{}, false, fmt.Errorf("h264: NV12 picture %dx%d does not fit its planes (strides %d, %d)", frame.Width, frame.Height, yStride, uvStride)
+		}
+		d.releaseHeld()
+		d.held = frame
+		picture = egfx.H264YUV420{
+			Y: frame.Planes[0][:yStride*yRows], UV: frame.Planes[1][:uvStride*uvRows],
+			YStride: yStride, UVStride: uvStride,
+			Width: frame.Width, Height: frame.Height,
+		}
+		ok = true
+	}
+	return picture, ok, nil
+}
+
+func copyYUV420(p egfx.H264YUV420) egfx.H264YUV420 {
+	p.Y = append([]byte(nil), p.Y...)
+	p.UV = append([]byte(nil), p.UV...)
+	return p
+}
+
 // Close releases the platform decoder.
 func (d *h264Decoder) Close() {
 	d.releaseHeld()
-	_ = d.decoder.Close()
+	if d.decoder != nil {
+		_ = d.decoder.Close()
+		d.decoder = nil
+	}
 }

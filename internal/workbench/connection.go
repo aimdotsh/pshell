@@ -738,12 +738,13 @@ func (state *State) startConnectionMode(session *Session, host Host, automatic b
 		return
 	}
 	if host.isDesktop() {
-		// A remote desktop: dialed in the background, through SSH if the host says so.
+		// 在销毁旧桌面视图之前先测量目标窗格分辨率，避免 session.desk 置空瞬间误按终端工具栏预留空间计算导致连接后二次调整分辨率。
+		target := state.desktopTargetForChromeless(session, host.Chromeless)
 		if session.desk != nil {
 			session.desk.close()
 			session.desk = nil
 		}
-		session.conn = state.newDesktopConn(session, host)
+		session.conn = state.newDesktopConnWithTarget(session, host, target)
 		state.finishStartingConnection(session, automatic)
 		return
 	}

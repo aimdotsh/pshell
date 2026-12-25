@@ -29,7 +29,7 @@ func TestAIPanelPageReadsItsTitleControls(t *testing.T) {
 	// The title controls no longer go through State.Click: the page's
 	// declaration is where the event pass is read.
 	state.Click(hitAIClose)
-	if !state.ai.open {
+	if !state.aiPanelVisible() {
 		t.Fatal("a click outside the event pass closed the panel")
 	}
 
@@ -43,7 +43,7 @@ func TestAIPanelPageReadsItsTitleControls(t *testing.T) {
 	}
 
 	clickAIPanelPage(t, state, hitAIClose)
-	if state.ai.open {
+	if state.aiPanelVisible() {
 		t.Fatal("the page did not read the close click")
 	}
 

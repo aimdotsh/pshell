@@ -328,6 +328,10 @@ func (d *decoder) output(out, syncPoint uintptr) error {
 		return &codec.BackendError{Backend: Name, Op: "MFXVideoDECODE_DecodeFrameAsync", Message: "the decoder returned a surface it was not given"}
 	}
 	x, y, width, height := s.cropRect()
+	if d.cfg.CodedFrame {
+		// AVC444 需要从编码填充区读取色度分量，保留完整编码表面尺寸。
+		x, y, width, height = 0, 0, s.width, s.height
+	}
 	rows0, rowBytes0 := codec.NV12.PlaneLayout(0, width, height)
 	rows1, rowBytes1 := codec.NV12.PlaneLayout(1, width, height)
 	if x+rowBytes1 > s.pitch || y/2+rows1 > s.height/2 {

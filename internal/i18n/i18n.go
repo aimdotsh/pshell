@@ -385,6 +385,8 @@ type Messages struct {
 	SettingsConnectionReconnectForever       string
 	SettingsShare                            string
 	SettingsShareDescription                 string
+	SettingsRDPConfirmFiles                  string
+	SettingsRDPConfirmFilesDescription       string
 	ConnShareRefusedFmt                      string
 	PasswordSave                             string
 	KeyPassphraseSave                        string

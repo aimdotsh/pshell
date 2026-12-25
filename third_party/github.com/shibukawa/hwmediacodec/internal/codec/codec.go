@@ -417,6 +417,8 @@ type DecoderConfig struct {
 	AllowSoftware bool
 	// OutputFormat is the pixel format of returned frames.
 	OutputFormat PixelFormat
+	// CodedFrame 请求按码流编码尺寸（裁剪至可见显示区域前）返回解码帧，供 AVC444 读取填充区辅助色度数据。
+	CodedFrame bool
 	// TimeScale is the number of PTS units per second.
 	TimeScale int32
 	// DisplayOrder asks for frames in display order. Backends that emit

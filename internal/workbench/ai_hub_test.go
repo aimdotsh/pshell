@@ -180,7 +180,7 @@ func TestAMediumRiskCommandFromAnExternalAgentWaitsForTheUserInThePanel(t *testi
 		state.Wake()
 		time.Sleep(2 * time.Millisecond)
 	}
-	if !state.ai.open {
+	if !state.aiPanelVisible() {
 		t.Fatal("the question is not visible: the panel stayed closed")
 	}
 	if strings.Contains(state.sessions[0].term.screen.Text(), "touch made-by-agent") {
