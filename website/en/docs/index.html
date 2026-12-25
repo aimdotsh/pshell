@@ -185,8 +185,9 @@
             <p>When creating a host, choose RDP for Windows Remote Desktop and VNC for a VNC service. If the connection must go through SSH, select an SSH jump host in the remote desktop host’s configuration.</p>
             <ul>
               <li>When RDP first asks you to trust a certificate, verify the server certificate fingerprint. If the certificate has changed, confirm the reason with your administrator.</li>
-              <li>If the picture looks too bright, too dark, or washed out, adjust the display levels in the remote desktop.</li>
-              <li>To copy and paste, enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
+              <li>If the picture looks too bright, too dark, or washed out, adjust the display levels, or switch between Automatic (with AVC444 4:4:4 text) and 32-bit color (bitmap) in the quality menu.</li>
+              <li>The desktop toolbar shows whether keyboard input belongs to the remote desktop or pshell, and opening the AI assistant uses an overlay drawer without resizing the remote desktop.</li>
+              <li>To copy and paste (including direct file paste across RDP hosts), enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
             </ul>
             <h3 id="rdp-input">Switch input modes on a Windows desktop</h3>
             <p>In v0.5.34 or later, right-click the pshell RDP tab and choose “Switch input mode (Shift)” to send a single Shift tap. The Windows input method must support switching with Shift.</p>
@@ -199,7 +200,7 @@
             <h3 id="rdp-otp">Enter an RDP one-time code</h3>
             <p>Starting with v0.5.17, save an OTP secret for the RDP host, focus the remote code field and click Fill OTP (OTP in compact panes). pshell enters the code and presses Enter. It waits briefly if the code is about to expire. Switching sessions cancels the wait. No background OCR is needed.</p>
             <h3 id="clipboard">Choose a clipboard permission</h3>
-            <p>By default, pshell asks before each automatic clipboard transfer when sharing is enabled. Choose “Allow once” for one transfer. “Allow for this session” expires on disconnect. “Allow for this host” survives a restart. Both longer permissions apply in both directions.</p>
+            <p>By default, pshell asks before each automatic clipboard transfer when sharing is enabled. Choose “Allow once” for one transfer. “Allow for this session” expires on disconnect. “Allow for this host” survives a restart. Both longer permissions apply in both directions. Enable “Confirm before receiving RDP files” in Settings to require a separate confirmation before copying remote files to your computer even when a session or host grant is active.</p>
             <p>Turning off sharing in the toolbar or host editor stops sharing and cancels pending requests across that host’s tabs in the current window. Clear the saved permission beside the sharing switch in the host editor to be asked again when you re-enable sharing.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">Remote desktop notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC compatibility</a></p>
           </section>
