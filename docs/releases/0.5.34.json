@@ -1,0 +1,16 @@
+{
+  "zh": {
+    "summary": "RDP 支持用 Mac 的 Caps Lock 切换中英文，修复句点漏输，优化彩色日志显示并加强 SSH 安全。",
+    "feat": "右键点击 RDP 标签可向远端发送一次 Shift。Mac 用户还可勾选「RDP 用 Caps Lock 切换中英文」，设置仅保存在本机。",
+    "fix": "修复本地弹窗打断按键后，输入 ./xxx.sh 可能丢失首个句点或单按 Shift 无效的问题。",
+    "perf": "优化终端对彩色日志和光标重绘指令的解析。本地无头测试中，处理 4 MiB 彩色输出的中位耗时从 14.53 ms 降至 11.19 ms。",
+    "sec": "SSH 严格遵守主机密钥算法设置，诊断报告遮盖更多凭据并省略原始连接错误。更新 Go 和 SFTP 依赖。"
+  },
+  "en": {
+    "summary": "Switch RDP input modes with Caps Lock on Mac, recover missed periods, process colored logs faster and enforce SSH host key settings.",
+    "feat": "Right-click an RDP tab to send a Shift tap. Mac users can also map Caps Lock to Shift in RDP. This opt-in preference stays on the device.",
+    "fix": "Fix missing leading periods in commands such as ./xxx.sh and missed Shift taps after a local prompt interrupted a keystroke.",
+    "perf": "Improve parsing of colored output and cursor updates. Median time for 4 MiB of colored output fell from 14.53 ms to 11.19 ms in a local headless benchmark.",
+    "sec": "Enforce SSH host key algorithm preferences, redact more credentials in diagnostics and omit raw connection errors. Update Go and SFTP dependencies."
+  }
+}

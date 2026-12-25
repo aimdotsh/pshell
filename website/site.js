@@ -94,7 +94,7 @@ const english = {
   f1Title: "SSH / Mosh, Containers & Importers",
   f1Desc: "Multi-hop jumps, Mosh roaming, command output folding, Docker / Podman browsing over SSH, and built-in TOTP codes. Import hosts offline from ~/.ssh/config, Excel sheets, Xshell, SecureCRT, FinalShell, and 10+ clients.",
   f2Title: "Pure-Go RDP / VNC, H.264 & One-Click OTP",
-  f2Desc: "Optional platform H.264 (AVC420) decoding, live display levels, and toolbar one-click OTP entry for RDP. Defaults to NLA + TLS 1.2+ with certificate checks and scancode typing fallback on restricted clipboards.",
+  f2Desc: "RDP offers optional H.264 (AVC420) decoding, live display levels and one-click OTP entry. Switch input modes from the tab menu or map Caps Lock on Mac. NLA and TLS 1.2+ with certificate checks are on by default.",
   f3Title: "AI Desktop Controls and Local OCR",
   f3Desc: "The macOS (Vision) and Windows (Windows.Media.Ocr) apps read RDP and VNC desktop text locally offline by default, with built-in IME-safe typing and shortcut isolation for nested mstsc jump-host sessions. With your approval, the model receives text and coordinates, and requests cropped or full images only when needed. Zero remote software required.",
   f4Title: "Dual-Pane SFTP & ZMODEM Containment",

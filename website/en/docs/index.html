@@ -188,6 +188,14 @@
               <li>If the picture looks too bright, too dark, or washed out, adjust the display levels in the remote desktop.</li>
               <li>To copy and paste, enable clipboard sharing in the host configuration. Available directions and content types depend on the remote policy.</li>
             </ul>
+            <h3 id="rdp-input">Switch input modes on a Windows desktop</h3>
+            <p>In v0.5.34 or later, right-click the pshell RDP tab and choose “Switch input mode (Shift)” to send a single Shift tap. The Windows input method must support switching with Shift.</p>
+            <ol>
+              <li>On Mac, right-click the RDP tab and enable “Map Caps Lock to Shift in RDP”. This setting is off by default and stays in the current profile on this device.</li>
+              <li>Click the remote text field and tap Caps Lock or Shift alone. Check the indicator on the Windows taskbar. The Mac input source can differ.</li>
+              <li>If you opened another mstsc session inside Windows, focus the text field in the inner window first. If only the outer session switches, click the input indicator on the inner taskbar.</li>
+            </ol>
+            <p>If Caps Lock has no effect, check that pshell is capturing the keyboard or send Shift from the tab menu. Try typing <code>./xxx.sh</code> in Notepad to check both periods before entering a command.</p>
             <h3 id="rdp-otp">Enter an RDP one-time code</h3>
             <p>Starting with v0.5.17, save an OTP secret for the RDP host, focus the remote code field and click Fill OTP (OTP in compact panes). pshell enters the code and presses Enter. It waits briefly if the code is about to expire. Switching sessions cancels the wait. No background OCR is needed.</p>
             <h3 id="clipboard">Choose a clipboard permission</h3>
