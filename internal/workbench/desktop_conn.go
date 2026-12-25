@@ -105,7 +105,7 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 	}
 	options := desktop.Options{
 		AskPassword: request.Ask, Notify: request.Notify, Clipboard: host.Clipboard, Encrypted: request.Tunnel != nil,
-		ColorDepth: host.ColorDepth, DisplayLevels: host.DisplayLevels,
+		ColorDepth: host.ColorDepth, Encoding: host.PreferredEncoding, DisplayLevels: host.DisplayLevels,
 	}
 	if host.Protocol == protocolRDP {
 		options.Username, options.Domain = rdpAccount(host.User)
@@ -686,8 +686,13 @@ func (state *State) gatewayFor(host Host) Host {
 	return gateway
 }
 
-// newDesktopConn creates the connection of a VNC host.
+// newDesktopConn creates the connection of a VNC or RDP host.
 func (state *State) newDesktopConn(session *Session, host Host) *desktopConn {
+	target := state.desktopTargetForChromeless(session, host.Chromeless)
+	return state.newDesktopConnWithTarget(session, host, target)
+}
+
+func (state *State) newDesktopConnWithTarget(session *Session, host Host, target desktopTarget) *desktopConn {
 	notify := state.notifyFor(session)
 	open := state.dialDesktop
 	if open == nil {
@@ -729,7 +734,6 @@ func (state *State) newDesktopConn(session *Session, host Host) *desktopConn {
 			}
 		}
 	}
-	target := state.desktopTargetFor(session)
 	if size, fixed := host.fixedDesktopSize(); fixed {
 		// The server's own interface scale stays 100%: the fixed size is a
 		// resolution, and the picture is scaled to the pane on this side.

@@ -100,6 +100,13 @@ type ClearCodecDecoder interface {
 	ResetState() // reset sequence number on ResetGraphics (MS-RDPEGFX 3.1.8.1.1)
 }
 
+// H264YUV420 表示解码后的 NV12 画面，保留完整编码尺寸与步幅供 AVC444 合并两个子视图。
+type H264YUV420 struct {
+	Y, UV             []byte
+	YStride, UVStride int
+	Width, Height     int
+}
+
 // H264Decoder decodes the H.264 stream of one AVC surface. A surface carries a
 // continuous stream with its own parameter sets and reference pictures, so the
 // handler keeps one decoder per surface. The implementation owns the platform
@@ -111,6 +118,8 @@ type H264Decoder interface {
 	// call. A nil slice, or a zero width or height, means the unit produced no
 	// picture yet.
 	Decode(accessUnit []byte) (pix []byte, stride, width, height int, err error)
+	// DecodeYUV420 送入一个 Annex B 访问单元并返回 NV12 平面（保留 AVC444 所需的编码填充区）。
+	DecodeYUV420(accessUnit []byte) (pic H264YUV420, ok bool, err error)
 	// Close releases the decoder's resources.
 	Close()
 }
@@ -220,10 +229,10 @@ type Handler struct {
 	h264Factory     H264DecoderFactory
 	h264Decoders    map[uint16]H264Decoder
 	h264Failed      map[uint16]struct{}
+	avc444Frames    map[uint16]*yuv444Frame
 	h264Mu          sync.Mutex
 	h264Closed      bool
 	h264LimitWarned bool
-	avc444Warned    bool
 
 	// Negotiated cap version from CAPS_CONFIRM. Used to gate v10+ features
 	// like RDPGFX_QOE_FRAME_ACKNOWLEDGE_PDU. Zero until caps are confirmed.
@@ -300,6 +309,9 @@ func (h *Handler) Close() {
 		}
 		clear(h.h264Decoders)
 		clear(h.h264Failed)
+		for surfID := range h.avc444Frames {
+			h.releaseAVC444Locked(surfID)
+		}
 	}
 	h.h264Mu.Unlock()
 	select {
@@ -458,6 +470,12 @@ func (h *Handler) decodeAVC420(surfID uint16, left, top, right, bottom int, regi
 // avcRect is a half-open rectangle in surface coordinates.
 type avcRect struct{ left, top, right, bottom int }
 
+func (r avcRect) empty() bool { return r.left >= r.right || r.top >= r.bottom }
+
+func intersectAvc(a, b avcRect) avcRect {
+	return avcRect{max(a.left, b.left), max(a.top, b.top), min(a.right, b.right), min(a.bottom, b.bottom)}
+}
+
 // clipRect limits a rectangle to [0,maxX) x [0,maxY).
 func clipRect(left, top, right, bottom, maxX, maxY int) avcRect {
 	return avcRect{max(left, 0), max(top, 0), min(right, maxX), min(bottom, maxY)}
@@ -593,54 +611,31 @@ const (
 	CapsFlagAVCDisabled = 0x00000020 // No H.264 support (v10.0+)
 )
 
-// SendCapsAdvertise sends a CAPS_ADVERTISE PDU advertising supported RDPGFX versions.
-// When the built-in H.264 decoder is active (avcEnabled && h264Factory != nil), only
-// v8.1 (with AVC420_ENABLED) and v8.0 are advertised: under MS-RDPEGFX 2.2.3.3–2.2.3.10,
-// any v10.x capability set without AVC_DISABLED advertises AVC444/AVC444v2 support,
-// which the built-in decoder does not decode. Otherwise v10.7 through v8.0 are
-// advertised (highest first), with AVC_DISABLED omitted on v10.x only when avcEnabled
-// is set for raw H.264 pass-through.
+// SendCapsAdvertise 发送 CAPS_ADVERTISE PDU 宣告支持的 RDPGFX 版本。
+// 当启用内置 H.264 解码器或原始 H.264 透传时，v10.7..v10.0 均省略 CapsFlagAVCDisabled，
+// 同时宣告 AVC420 与 AVC444 / AVC444v2 支持（MS-RDPEGFX 2.2.3.3–2.2.3.10）；v8.1 附带 FlagAVC420Enabled | FlagSmallCache。
 func (h *Handler) SendCapsAdvertise() error {
 	type capEntry struct {
 		version uint32
 		flags   uint32
 	}
 
-	var caps []capEntry
-	if h.avcEnabled && h.h264Factory != nil {
-		// The built-in H.264 decoder decodes AVC420 only, not AVC444/AVC444v2.
-		// Advertising v10.x without CapsFlagAVCDisabled tells the server that
-		// AVC444/AVC444v2 is supported, whereas v8.1 with FlagAVC420Enabled
-		// (MS-RDPEGFX 2.2.3.2) negotiates AVC420 without AVC444.
-		//
-		// That version's flags must carry SMALL_CACHE or THINCLIENT next to
-		// AVC420_ENABLED (MS-RDPEGFX 2.2.3.2). A Windows server that sees
-		// AVC420_ENABLED alone confirms v8.0 instead of v8.1, which leaves the
-		// session on the older graphics pipeline. THINCLIENT is not an option:
-		// it requires the RemoteFX codec in place of the RemoteFX Progressive
-		// codec, and this client decodes the progressive one.
-		caps = []capEntry{
-			{CapVersion81, FlagAVC420Enabled | FlagSmallCache},
-			{CapVersion8, 0},
-		}
-	} else {
-		v10flags := uint32(CapsFlagAVCDisabled)
-		v81flags := uint32(0)
-		if h.avcEnabled {
-			v10flags = 0 // omit AVC_DISABLED → server may send H.264 (AVC420/AVC444)
-			v81flags = FlagAVC420Enabled | FlagSmallCache
-		}
-		caps = []capEntry{
-			{CapVersion107, v10flags},
-			{CapVersion106, v10flags},
-			{CapVersion105, v10flags},
-			{CapVersion104, v10flags},
-			{CapVersion103, v10flags},
-			{CapVersion102, v10flags},
-			{CapVersion10, v10flags},
-			{CapVersion81, v81flags},
-			{CapVersion8, 0},
-		}
+	v10flags := uint32(CapsFlagAVCDisabled)
+	v81flags := uint32(0)
+	if h.avcEnabled {
+		v10flags = 0 // 省略 AVC_DISABLED，允许服务端发送 AVC420 / AVC444 / AVC444v2
+		v81flags = FlagAVC420Enabled | FlagSmallCache
+	}
+	caps := []capEntry{
+		{CapVersion107, v10flags},
+		{CapVersion106, v10flags},
+		{CapVersion105, v10flags},
+		{CapVersion104, v10flags},
+		{CapVersion103, v10flags},
+		{CapVersion102, v10flags},
+		{CapVersion10, v10flags},
+		{CapVersion81, v81flags},
+		{CapVersion8, 0},
 	}
 
 	const capsetSize = 12 // version(4) + capsDataLength(4) + flags(4)
@@ -801,6 +796,7 @@ func (h *Handler) handleCreateSurface(data []byte) {
 	held := int64(h.surfaceBytes)
 	if replacing {
 		held -= int64(len(old.Data))
+		held -= int64(h.avc444Bytes(surfId))
 	}
 	if held+need > maxSurfaceBytes {
 		h.log.LogAttrs(context.Background(), slog.LevelWarn, "surface exceeds the client's surface budget, ignoring create",
@@ -857,6 +853,25 @@ func (h *Handler) closeH264Decoder(surfID uint16) {
 		delete(h.h264Decoders, surfID)
 	}
 	delete(h.h264Failed, surfID)
+	h.releaseAVC444Locked(surfID)
+}
+
+// releaseAVC444Locked 释放表面的合成 AVC444 缓冲区并归还表面内存预算（调用方需持有 h264Mu）。
+func (h *Handler) releaseAVC444Locked(surfID uint16) {
+	if frame := h.avc444Frames[surfID]; frame != nil {
+		h.giveSurfaceBytes(frame.allocatedBytes())
+		delete(h.avc444Frames, surfID)
+	}
+}
+
+// avc444Bytes 返回某表面的合成 AVC444 缓冲区当前占用的字节数。
+func (h *Handler) avc444Bytes(surfID uint16) int {
+	h.h264Mu.Lock()
+	defer h.h264Mu.Unlock()
+	if frame := h.avc444Frames[surfID]; frame != nil {
+		return frame.allocatedBytes()
+	}
+	return 0
 }
 
 func (h *Handler) handleMapSurfaceToOutput(data []byte) {
@@ -928,78 +943,6 @@ func parseAVC420Metablock(dst []H264Region, data []byte) ([]H264Region, []byte, 
 	}
 
 	return dst, data[off:], nil
-}
-
-// parseAVC444 parses an RDPGFX_AVC444_BITMAP_STREAM (MS-RDPEGFX 2.2.4.5).
-// Returns one or two H264Frames depending on the LC field.
-func parseAVC444(data []byte, surfID uint16, left, top, right, bottom int, v2 bool) ([]*H264Frame, error) {
-	if len(data) < 4 {
-		return nil, fmt.Errorf("AVC444 data too short: %d", len(data))
-	}
-	tmp := binary.LittleEndian.Uint32(data[0:4])
-	cbAvc420First := int(tmp & 0x3FFFFFFF)
-	lc := (tmp >> 30) & 0x03
-
-	if lc == 3 {
-		return nil, fmt.Errorf("AVC444 invalid LC value 3")
-	}
-
-	rest := data[4:]
-
-	switch lc {
-	case 0: // both luma + chroma
-		if cbAvc420First < 4 {
-			return nil, fmt.Errorf("AVC444 LC=0 cbAvc420First too small: %d", cbAvc420First)
-		}
-		// cbAvc420EncodedBitstream1 measures the entire first AVC420 stream
-		// (metablock headers + NAL data) from the byte after the uint32 header.
-		// Stream 2 follows immediately after (MS-RDPEGFX 2.2.4.5).
-		if len(rest) < cbAvc420First {
-			return nil, fmt.Errorf("AVC444 LC=0 first stream truncated")
-		}
-		stream1 := rest[:cbAvc420First]
-		stream2 := rest[cbAvc420First:]
-
-		regions1, nal1, err := parseAVC420Metablock(nil, stream1)
-		if err != nil {
-			return nil, fmt.Errorf("AVC444 luma metablock: %w", err)
-		}
-		regions2, nal2, err := parseAVC420Metablock(nil, stream2)
-		if err != nil {
-			return nil, fmt.Errorf("AVC444 chroma metablock: %w", err)
-		}
-		nal1Copy := make([]byte, len(nal1))
-		copy(nal1Copy, nal1)
-		nal2Copy := make([]byte, len(nal2))
-		copy(nal2Copy, nal2)
-		return []*H264Frame{
-			{SurfaceID: surfID, CodecMode: 1, AVC444v2: v2, Left: left, Top: top, Right: right, Bottom: bottom, Regions: regions1, NALData: nal1Copy},
-			{SurfaceID: surfID, CodecMode: 2, AVC444v2: v2, Left: left, Top: top, Right: right, Bottom: bottom, Regions: regions2, NALData: nal2Copy},
-		}, nil
-
-	case 1: // luma only
-		regions, nal, err := parseAVC420Metablock(nil, rest)
-		if err != nil {
-			return nil, fmt.Errorf("AVC444 luma-only metablock: %w", err)
-		}
-		nalCopy := make([]byte, len(nal))
-		copy(nalCopy, nal)
-		return []*H264Frame{
-			{SurfaceID: surfID, CodecMode: 1, AVC444v2: v2, Left: left, Top: top, Right: right, Bottom: bottom, Regions: regions, NALData: nalCopy},
-		}, nil
-
-	case 2: // chroma only
-		regions, nal, err := parseAVC420Metablock(nil, rest)
-		if err != nil {
-			return nil, fmt.Errorf("AVC444 chroma-only metablock: %w", err)
-		}
-		nalCopy := make([]byte, len(nal))
-		copy(nalCopy, nal)
-		return []*H264Frame{
-			{SurfaceID: surfID, CodecMode: 2, AVC444v2: v2, Left: left, Top: top, Right: right, Bottom: bottom, Regions: regions, NALData: nalCopy},
-		}, nil
-	}
-	return nil, nil
 }
 
 func (h *Handler) handleStartFrame(data []byte) {
@@ -1264,44 +1207,7 @@ func (h *Handler) handleWireToSurface1(data []byte) {
 		return
 
 	case CodecAVC444, CodecAVC444v2:
-		// The capabilities this client advertises do not include AVC444, so a
-		// conforming server never sends it. Decoding it needs the luma and
-		// chroma streams combined into one picture, which the platform
-		// decoders do not do for us; a server that sends it anyway gets no
-		// picture rather than a broken one.
-		if h.h264Factory != nil {
-			if !h.avc444Warned {
-				h.avc444Warned = true
-				h.log.LogAttrs(context.Background(), slog.LevelWarn, "AVC444 frame received but only AVC420 is supported")
-			}
-			return
-		}
-		if h.onH264Frame == nil {
-			h.log.LogAttrs(context.Background(), slog.LevelWarn, "AVC444 data but no H.264 callback set")
-			return
-		}
-		frames, err := parseAVC444(bitmapData, surfId, left, top, right, bottom, codecId == CodecAVC444v2)
-		if err != nil {
-			h.log.LogAttrs(context.Background(), slog.LevelError, "AVC444 parse error", slog.Any("err", err))
-			return
-		}
-		avc444Origin := h.outputMap[surfId]
-		for _, f := range frames {
-			f.OutputOriginX = avc444Origin[0]
-			f.OutputOriginY = avc444Origin[1]
-			h.log.LogAttrs(context.Background(), slog.LevelDebug, "AVC444 frame",
-				slog.Int("codecMode", int(f.CodecMode)),
-				slog.Bool("v2", f.AVC444v2),
-				slog.Int("nalLen", len(f.NALData)),
-				slog.Int("regions", len(f.Regions)))
-		}
-		if h.inFrame {
-			h.frameH264 = append(h.frameH264, frames...)
-		} else {
-			for _, f := range frames {
-				h.onH264Frame(f)
-			}
-		}
+		h.handleAVC444(surfId, codecId, left, top, right, bottom, bitmapData)
 		return
 
 	case CodecRemoteFX:
@@ -1609,6 +1515,8 @@ func (h *Handler) handleCapsConfirm(data []byte) {
 	version := binary.LittleEndian.Uint32(data[0:4])
 	capsDataLength := binary.LittleEndian.Uint32(data[4:8])
 	h.negotiatedCapVersion = version
+	// MS-RDPEGFX 3.2.5.2：每次连接或重激活重新协商图形能力时，已解码帧计数必须归零。
+	h.framesDecoded = 0
 	// The confirmed capability set says how large the server may keep its
 	// bitmap cache (MS-RDPEGFX 2.2.3.1): SMALL_CACHE and THINCLIENT constrain
 	// it to 16 MB, anything else leaves it at 100 MB. The client's own ceiling

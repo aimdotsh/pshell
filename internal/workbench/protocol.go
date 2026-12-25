@@ -285,6 +285,7 @@ func (host Host) transport() savedTransport {
 		transport.H264 = host.H264
 		transport.AllowTLSOnly = host.AllowTLSOnly
 		transport.ColorDepth = host.ColorDepth
+		transport.DesktopEncoding = rdpEncoding(host.PreferredEncoding)
 		transport.Effects = host.Effects
 		transport.DisplayLevels = host.DisplayLevels
 		transport.DesktopWidth, transport.DesktopHeight = savedDesktopSize(host.DesktopWidth, host.DesktopHeight)
@@ -406,10 +407,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 	case "vnc":
 		host.Protocol, host.ViaSSH, host.Clipboard, host.Chromeless = protocolVNC, transport.ViaSSH, transport.Clipboard, transport.Chromeless
 		host.ClipboardAllow = transport.ClipboardAllow
-		host.ColorDepth, host.PreferredEncoding = vncColorDepth(transport.ColorDepth), transport.DesktopEncoding
-		if !host.PreferredEncoding.Valid() {
-			host.PreferredEncoding = desktop.EncodingAuto
-		}
+		host.ColorDepth, host.PreferredEncoding = vncColorDepth(transport.ColorDepth), vncEncoding(transport.DesktopEncoding)
 		host.DisplayLevels = transport.DisplayLevels
 		if !host.DisplayLevels.Valid() {
 			host.DisplayLevels = desktop.DisplayLevelsFull
@@ -424,6 +422,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.H264 = transport.H264
 		host.AllowTLSOnly = transport.AllowTLSOnly
 		host.ColorDepth = rdpColorDepth(transport.ColorDepth)
+		host.PreferredEncoding = rdpEncoding(transport.DesktopEncoding)
 		host.Effects = transport.Effects
 		host.DisplayLevels = transport.DisplayLevels
 		if !host.DisplayLevels.Valid() {

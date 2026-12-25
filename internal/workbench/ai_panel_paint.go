@@ -681,6 +681,15 @@ func (state *State) declareAIDrawer(c ui.C, size gfx.Size) {
 	}
 }
 
+// activeDesktopHoldsKeyboard 判断当前主窗口活动窗格是否为正在捕获键盘的远程桌面。
+func (state *State) activeDesktopHoldsKeyboard() bool {
+	if !state.terminalPage() {
+		return false
+	}
+	session, ok := state.sessionByIDPointer(state.activeSessionID)
+	return ok && session != nil && session.desk != nil && !session.desk.released && !session.desk.ended
+}
+
 // paintAIPanel paints what the declared panel needs outside the page: the
 // file-drop hint. The drawer keeps it inside its own layer, where the page's
 // over hook painted it; the docked and section panels paint it at the page's
@@ -692,10 +701,11 @@ func (state *State) paintAIPanel(canvas *gfx.Canvas, size gfx.Size) {
 	}
 	switch panel.mode {
 	case aiPanelDrawer:
-		// A zero drawer scope does not take focus when it opens; ask for the
-		// composer explicitly so typing reaches the assistant. The runtime applies
-		// one request once, so later frames leave the focus the user chose alone.
-		canvas.RequestFocus(hitAIInput)
+		// 非模态浮层不会自动抢占焦点；仅当当前活动会话不是正持有键盘的远程桌面时，
+		// 才请求聚焦到输入框，避免点击顶栏按钮夺走远程桌面的 Alt+Tab 等键盘归属。
+		if !state.activeDesktopHoldsKeyboard() {
+			canvas.RequestFocus(hitAIInput)
+		}
 	case aiPanelDocked:
 		state.paintAIDockEdge(canvas)
 		state.paintAIDrop(canvas)

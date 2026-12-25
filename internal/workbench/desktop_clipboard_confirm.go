@@ -85,6 +85,19 @@ func (state *State) currentDesktopClipboard() *desktopClipboardPrompt {
 	return &state.desktopClipboard[0]
 }
 
+// requiresRDPFileConfirmation 判断当前传输是否因启用了「接收 RDP 文件前先确认」而必须每次单独弹窗确认。
+func (state *State) requiresRDPFileConfirmation(prompt *desktopClipboardPrompt) bool {
+	if !state.rdpConfirmFiles || prompt == nil ||
+		prompt.direction != desktopClipboardIn || prompt.kind != desktopClipboardFiles {
+		return false
+	}
+	if prompt.sessionID == 0 {
+		return false
+	}
+	session, ok := state.sessionByIDPointer(prompt.sessionID)
+	return ok && session.host.Protocol == protocolRDP
+}
+
 // askDesktopClipboard queues a transfer for the user. A newer transfer for the
 // same session replaces the earlier one (latest wins), and the queue is bounded;
 // both removals run the replaced question's cleanup.
@@ -93,7 +106,7 @@ func (state *State) currentDesktopClipboard() *desktopClipboardPrompt {
 // session or host. The grant is never inferred: only clicking one of the allow
 // controls sets it, and a host that never got one still asks every time.
 func (state *State) askDesktopClipboard(prompt desktopClipboardPrompt) {
-	if prompt.sessionID != 0 {
+	if prompt.sessionID != 0 && !state.requiresRDPFileConfirmation(&prompt) {
 		if session, ok := state.sessionByIDPointer(prompt.sessionID); ok &&
 			session.desk != nil && session.desk.desktopClipboardGranted() {
 			if prompt.approve != nil {
@@ -445,6 +458,13 @@ func (state *State) declareDesktopClipboardDialog(c ui.C) {
 		})
 	}
 	dialog.Footer(func() {
+		if state.requiresRDPFileConfirmation(prompt) {
+			state.dialogActionFooter(c,
+				components.ButtonAction{ID: cancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
+				components.ButtonAction{ID: allow, Label: messages.ClipboardAllowOnce, Variant: components.ButtonOutline},
+			)
+			return
+		}
 		state.dialogActionFooter(c,
 			components.ButtonAction{ID: cancel, Label: messages.Cancel, Variant: components.ButtonSecondary},
 			components.ButtonAction{ID: allow, Label: messages.ClipboardAllowOnce, Variant: components.ButtonOutline},

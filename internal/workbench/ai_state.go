@@ -24,6 +24,7 @@ import (
 	"pshell/internal/ai/store"
 	"pshell/internal/ai/tools"
 	"pshell/internal/desktop/ocr"
+	layoutcore "pshell/internal/workspace"
 )
 
 // aiItemKind is what one row of the assistant's conversation is.
@@ -129,8 +130,9 @@ type aiState struct {
 	backend   *aiBackend
 	jobs      map[string]*aiJob // background terminal commands, by id
 
-	open bool
-	mode agent.Mode
+	open           bool                            // 非终端页（如主机列表）的面板显示状态，同时作为未显式操作过的工作区的默认回退态
+	openWorkspaces map[layoutcore.WorkspaceID]bool // 各工作区标签页独立的 AI 面板显式开关状态
+	mode           agent.Mode
 	// autoUpTo is the highest risk this conversation runs without asking, when
 	// the user picked a scope from the chip. Nil follows settings.autoUpTo. The
 	// pick belongs to the conversation and is never stored: a restart or a new

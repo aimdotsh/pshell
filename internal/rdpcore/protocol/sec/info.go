@@ -28,6 +28,7 @@ type ClientInfo struct {
 	Domain          string
 	Username        string
 	Password        string
+	SkipAutologon   bool   // CredSSP/NLA 已完成身份验证时跳过 INFO_AUTOLOGON，避免重连已有会话卡在登录等待
 	PerfFlags       uint32 // TS_EXTENDED_INFO_PACKET performanceFlags
 	AudioInput      bool   // set INFO_AUDIOCAPTURE flag
 	RemoteAudio     bool   // set INFO_REMOTECONSOLEAUDIO flag (audio plays on server)
@@ -74,7 +75,7 @@ func EncodeClientInfo(info *ClientInfo) []byte {
 	flags := InfoUnicode | InfoMouse | InfoDisableCtrlAltDel | InfoMaximizeShell | InfoEnableWinKey
 	if info.Username != "" {
 		flags |= InfoLogonNotify
-		if info.Password != "" {
+		if info.Password != "" && !info.SkipAutologon {
 			flags |= InfoAutologon
 		}
 	}

@@ -15,7 +15,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/components"
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/style"
 	"github.com/vivaui/viva/ui"
 	"pshell/internal/desktop"
 	"pshell/internal/memlimit"
@@ -61,6 +63,8 @@ const (
 	// that follows it is asked for a desktop of that size: a window being dragged
 	// would otherwise ask for a new desktop at every step.
 	desktopResizeDelay = 250 * time.Millisecond
+	// desktopKeyboardLabelMinWidth 为远程桌面栏显示「键盘：远程桌面 / 键盘：pshell」文字标签的最小宽度阈值；更窄时收缩为紧凑图标。
+	desktopKeyboardLabelMinWidth = float32(900)
 )
 
 type desktopView struct {
@@ -1195,20 +1199,25 @@ var desktopKeys = map[gfx.Key]desktop.Key{
 
 // desktopKeyEvent maps a Viva key event to the remote key it means.
 func desktopKeyEvent(event gfx.KeyEvent) (desktop.KeyEvent, bool) {
+	scan := event.Win32.ScanCode
 	switch {
 	case event.Key >= gfx.KeyF1 && event.Key <= gfx.KeyF12:
-		return desktop.KeyEvent{Key: desktop.KeyF1 + desktop.Key(event.Key-gfx.KeyF1)}, true
+		return desktop.KeyEvent{Key: desktop.KeyF1 + desktop.Key(event.Key-gfx.KeyF1), Scan: scan}, true
 	case event.Key == gfx.KeySpace:
-		return desktop.KeyEvent{Rune: ' '}, true
+		return desktop.KeyEvent{Rune: ' ', Scan: scan}, true
 	case event.Key != gfx.KeyUnknown:
 		key, ok := desktopKeys[event.Key]
-		return desktop.KeyEvent{Key: key}, ok
+		return desktop.KeyEvent{Key: key, Scan: scan}, ok
 	}
 	r, _ := utf8.DecodeRuneInString(event.Text)
 	if r == utf8.RuneError || r == 0 {
+		// 非拉丁布局或特殊组合下宿主可能未给出字符，但若带有有效物理扫描码，仍交给 RDP 物理扫描码路由处理。
+		if scan != 0 {
+			return desktop.KeyEvent{Scan: scan}, true
+		}
 		return desktop.KeyEvent{}, false
 	}
-	key := desktop.KeyEvent{Rune: unicode.ToLower(r)}
+	key := desktop.KeyEvent{Rune: unicode.ToLower(r), Scan: scan}
 	if typed, _ := utf8.DecodeRuneInString(event.Typed); typed != utf8.RuneError && typed != key.Rune {
 		key.Typed = typed
 	}
@@ -1644,6 +1653,13 @@ func (state *State) physicalPaste(view *desktopView, meta bool, physicalKey stri
 			view.pasteTakenOverKey = physicalKey
 			return true
 		}
+		if holder, seq, count, ok := state.livePromisedFiles(); ok && !(view.files.promised && view.files.promiseSeq == seq) {
+			if !state.requestFileOfferPaste(view, fileOfferRequest{promise: holder, promiseSeq: seq, count: count, key: promiseFilesKey(seq)}) {
+				return false
+			}
+			view.pasteTakenOverKey = physicalKey
+			return true
+		}
 		if view.files.dropped {
 			if !state.pressPasteWhenReady(view) {
 				return false
@@ -1853,7 +1869,7 @@ func (state *State) declareDesktopBody(c ui.C, session *Session, bounds gfx.Rect
 // title and state, the controls that act on the desktop, and the keyboard
 // switch. withTools is off where the view shows the picture alone.
 func (state *State) declareDesktopInfoBar(c ui.C, session *Session, view *desktopView, s *sessionPaneUI, bounds gfx.Rect, title, status string, showStatus, withTools bool) {
-	pal, m := state.pal, state.messages
+	pal := state.pal
 	canvas := c.Canvas()
 	bar := ui.Stack(c).Height(infoBarHeight).Shrink(0).Background(pal.workspace)
 	if !withTools {
@@ -1878,11 +1894,7 @@ func (state *State) declareDesktopInfoBar(c ui.C, session *Session, view *deskto
 			ui.Row(c).Gap(barToolGap).Shrink(0).Items(ui.Center).Children(func() {
 				if withTools {
 					state.declareDesktopTools(c, session, view, bounds)
-					captureStyle, captureHint := iconButtonActive, fmt.Sprintf(m.Desktop.TipCapture, desktopEscapeChord)
-					if view.released {
-						captureStyle, captureHint = iconButtonQuiet, fmt.Sprintf(m.Desktop.TipRelease, desktopEscapeChord)
-					}
-					s.capture = state.declareIconButton(c, state.paneIdentity(session, hitDesktopCapture), iconKeyboard, captureHint, view.ended, captureStyle).Size(barToolSize, barToolSize).Shrink(0)
+					s.capture, _ = state.declareDesktopKeyboardSwitch(c, session, view, bounds.Width >= desktopKeyboardLabelMinWidth)
 				}
 				if withTools && state.paneInSplit(session.ID) {
 					state.declareSessionMaximizeButton(c, session)
@@ -1892,6 +1904,60 @@ func (state *State) declareDesktopInfoBar(c ui.C, session *Session, view *deskto
 		})
 		ui.Row(c).FillWidth().Height(1).Self(ui.End).Background(pal.line)
 	})
+}
+
+// declareDesktopKeyboardSwitch 声明远程桌面顶栏或全屏浮条上的键盘归属切换按钮：
+// 空间充足时显式展示「键盘：远程桌面」或「键盘：pshell」，释放回本地 pshell 时采用警告色提示按键不再发往远端；窄栏自动收缩为紧凑图标。
+func (state *State) declareDesktopKeyboardSwitch(c ui.C, session *Session, view *desktopView, named bool) (ui.Box, float32) {
+	m := state.messages.Desktop
+	hint := fmt.Sprintf(m.TipCapture, desktopEscapeChord)
+	if view.released {
+		hint = fmt.Sprintf(m.TipRelease, desktopEscapeChord)
+	}
+	id := state.paneIdentity(session, hitDesktopCapture)
+	if !named {
+		btnStyle := iconButtonActive
+		if view.released {
+			btnStyle = iconButtonWarning
+		}
+		return state.declareIconButton(c, id, iconKeyboard, hint, view.ended, btnStyle).Size(barToolSize, barToolSize).Shrink(0), barToolSize
+	}
+	label := m.CaptureOwnerDesktop
+	if view.released {
+		label = m.CaptureOwnerPshell
+	}
+	button := ui.Button(c, label).XSmall().Secondary().Icon(lucideIcons[iconKeyboard]).
+		HitWith(id, label, gfx.HitOptions{Hint: hint}).Shrink(0)
+	if view.released {
+		pal := state.pal
+		button = button.ButtonRecipe(func(t gfx.Theme, v style.Variant, s gfx.State) style.ButtonLook {
+			look := components.ButtonRecipe(t, v, s)
+			alpha := float32(0.12)
+			if pal.dark {
+				alpha = 0.20
+			}
+			bg := withAlpha(pal.warning, alpha)
+			if s.Pressed {
+				bg = withAlpha(pal.warning, min(alpha+0.12, 0.40))
+			} else if s.Hovered {
+				bg = withAlpha(pal.warning, min(alpha+0.06, 0.32))
+			}
+			look.Background = bg
+			look.Foreground = pal.warning
+			return look
+		})
+	}
+	if view.ended {
+		button = button.Disabled(true)
+	}
+	return button, state.desktopKeyboardLabelWidth(c.Canvas(), label)
+}
+
+// desktopKeyboardLabelWidth 测量带前置键盘图标的 XSmall 键盘归属按钮宽度，供全屏浮动控制栏精确预留布局空间。
+func (state *State) desktopKeyboardLabelWidth(canvas *gfx.Canvas, label string) float32 {
+	height, padding, fontSize, _ := style.ButtonGeometry(state.theme.Metrics, style.SizeXSmall)
+	return canvas.TextWidthWeight(label, fontSize, gfx.WeightMedium) + 2*padding +
+		style.ButtonIconExtent(height) + style.ButtonIconGap
 }
 
 // declareDesktopTools declares the scaling choice, Ctrl+Alt+Del where the pane
@@ -2022,7 +2088,7 @@ func (state *State) declareDesktopStrip(c ui.C, session *Session, view *desktopV
 			chordText := m.Desktop.StripCaptured
 			colour := pal.muted
 			if view.released {
-				chordText, colour = m.Desktop.StripReleased, pal.accent
+				chordText, colour = m.Desktop.StripReleased, pal.warning
 			}
 			chordText = fmt.Sprintf(chordText, desktopEscapeChord)
 			ui.Text(c, chordText).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(colour).LineHeight(16).
@@ -2138,13 +2204,17 @@ func (state *State) paintDesktopCaptureNote(canvas *gfx.Canvas, view *desktopVie
 // desktopTargetFor is the desktop a session's pane can show pixel for pixel: the
 // picture area of the page it is on, at the display scale last painted.
 func (state *State) desktopTargetFor(session *Session) desktopTarget {
-	bounds := state.desktopBounds(session)
-	if session.desk != nil && session.desk.fullscreen {
-		return desktopTargetFor(gfx.Rect{Width: bounds.Width, Height: bounds.Height}, state.pixelScale)
-	}
 	chromeless := session.host.Chromeless
 	if session.desk != nil {
 		chromeless = session.desk.chromeless
+	}
+	return state.desktopTargetForChromeless(session, chromeless)
+}
+
+func (state *State) desktopTargetForChromeless(session *Session, chromeless bool) desktopTarget {
+	bounds := state.desktopBounds(session)
+	if session.desk != nil && session.desk.fullscreen {
+		return desktopTargetFor(gfx.Rect{Width: bounds.Width, Height: bounds.Height}, state.pixelScale)
 	}
 	return desktopTargetFor(desktopGeometryAt(bounds, chromeless).area, state.pixelScale)
 }

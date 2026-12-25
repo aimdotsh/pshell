@@ -61,6 +61,7 @@ func TestEverySavedStateFieldIsSharedOrKeptOnThisDevice(t *testing.T) {
 		"desktop_fullscreen_bar_x":         true,
 		"desktop_fullscreen_bar_y":         true,
 		"rdp_caps_lock_shift":              true,
+		"rdp_confirm_files":                true,
 
 		"tab_double_click":        true,
 		"tab_numbers":             true,

@@ -211,6 +211,10 @@ func (d *decoder) readGeometry(a *sys.IMFAttributes) {
 			}
 		}
 	}
+	if d.cfg.CodedFrame && d.codedW > 0 && d.codedH > 0 {
+		// AVC444 需要从编码填充区读取色度分量，因此保留完整编码画面而非裁剪到显示区域。
+		d.crop = rect{0, 0, d.codedW, d.codedH}
+	}
 	if d.staging != nil {
 		d.staging.Release()
 		d.staging = nil

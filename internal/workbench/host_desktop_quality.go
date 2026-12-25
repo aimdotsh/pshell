@@ -26,6 +26,7 @@ var (
 	vncColorDepths       = [...]int{32, 16, 8}
 	rdpColorDepths       = [...]int{32, 24, 16}
 	vncEncodings         = [...]desktop.Encoding{desktop.EncodingAuto, desktop.EncodingZRLE, desktop.EncodingHextile, desktop.EncodingRaw}
+	rdpEncodings         = [...]desktop.Encoding{desktop.EncodingAuto, desktop.EncodingBitmap}
 	displayLevelsOptions = [...]desktop.DisplayLevels{desktop.DisplayLevelsFull, desktop.DisplayLevelsClean, desktop.DisplayLevelsSoft, desktop.DisplayLevelsStudio, desktop.DisplayLevelsHigh}
 )
 
@@ -36,6 +37,25 @@ func vncColorDepth(depth int) int { return savedColorDepth(depth, vncColorDepths
 
 // rdpColorDepth is vncColorDepth for RDP.
 func rdpColorDepth(depth int) int { return savedColorDepth(depth, rdpColorDepths[1:]) }
+
+// vncEncoding 返回 VNC 主机持久化的编码偏好（非 VNC 编码回落为默认自动）。
+func vncEncoding(encoding desktop.Encoding) desktop.Encoding {
+	return savedDesktopEncoding(encoding, vncEncodings[1:])
+}
+
+// rdpEncoding 返回 RDP 主机持久化的编码偏好（非 RDP 编码回落为默认自动）。
+func rdpEncoding(encoding desktop.Encoding) desktop.Encoding {
+	return savedDesktopEncoding(encoding, rdpEncodings[1:])
+}
+
+func savedDesktopEncoding(encoding desktop.Encoding, others []desktop.Encoding) desktop.Encoding {
+	for _, other := range others {
+		if encoding == other {
+			return encoding
+		}
+	}
+	return desktop.EncodingAuto
+}
 
 func savedColorDepth(depth int, others []int) int {
 	for _, other := range others {
@@ -65,6 +85,8 @@ func (state *State) colorDepthLabel(depth int) string {
 func (state *State) desktopEncodingLabel(encoding desktop.Encoding) string {
 	m := state.messages.Desktop
 	switch encoding {
+	case desktop.EncodingBitmap:
+		return m.EncodingBitmap
 	case desktop.EncodingZRLE:
 		return m.EncodingZRLE
 	case desktop.EncodingHextile:
@@ -196,7 +218,19 @@ func (state *State) declareDesktopQualityRows(c ui.C) {
 			if customResolution {
 				state.declareResolutionCustom(c, rowHeight)
 			}
-			levelsSelect()
+			ui.Row(c).FillWidth().Height(rowHeight).Gap(8).Children(func() {
+				ui.Column(c).Grow(1).Children(func() {
+					b.encodingChoice = rdpEncoding(editor.desktopEncoding)
+					ui.FormField(c, &b.encodingField, m.EncodingPreferenceField).FillWidth().Height(rowHeight).Children(func() {
+						b.encodingBox = ui.Select(c, &b.encodingChoice, rdpEncodings[:], state.desktopEncodingLabel).Label(m.EncodingPreferenceField)
+						if b.encodingBox.Changed() {
+							editor.desktopEncoding = rdpEncoding(b.encodingChoice)
+							state.dialogError = ""
+						}
+					})
+				})
+				ui.Column(c).Grow(1).Children(levelsSelect)
+			})
 			effects := state.effectSwitches()
 			ui.Row(c).FillWidth().Height(effectRows * (12 + dialogCheckHeight)).Gap(8).Children(func() {
 				for column := range 2 {

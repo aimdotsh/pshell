@@ -227,16 +227,13 @@ func (session *Session) NetworkRTT() (time.Duration, time.Time) {
 	return session.client.NetworkRTT()
 }
 
-// applyQuality sets the picture quality a host asked for: the session's color
-// depth and the visual effects the server may render.
+// applyQuality 设置主机请求的画面质量：颜色深度、位图模式与视觉效果。
 func applyQuality(config *rdpcore.Options, opts desktop.Options) {
-	config.GFX = true
+	config.GFX = opts.Encoding != desktop.EncodingBitmap
 	switch opts.ColorDepth {
 	case 16, 24:
 		config.Depth = uint16(opts.ColorDepth)
-		// The graphics pipeline draws in 32 bits per pixel whatever the session
-		// says, so a lower depth is only honoured by the plain bitmap updates the
-		// server falls back to without it, as Windows' own client does.
+		// 图形管线始终按 32 位色绘制，因此低色深需回退到普通位图更新模式。
 		config.GFX = false
 	}
 	effects := desktop.DefaultEffects()
@@ -357,7 +354,6 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	client.OnStridedBitmap(session.onStrided)
 	client.OnResize(func(width, height int) {
 		session.syncSize()
-		_ = client.RefreshRect(0, 0, width, height)
 	})
 	client.OnPointer(session.onPointer)
 	client.OnNetworkRTTChanged(session.wake)
@@ -1175,28 +1171,22 @@ func (session *Session) SendWheel(x, y int, wheel desktop.Wheel, _ desktop.Butto
 	return nil
 }
 
-// SendKey sends a key as a scancode. A character that has no key on a US
-// keyboard is sent as a Unicode event instead. The server does not repeat a key
-// it sees held, so a repeat of a key that is still down is sent again as such.
+// SendKey 发送键盘事件：功能键与带有主键盘区物理扫描码的按键直接发送原始扫描码（不注入合成 Shift），
+// 无物理扫描码的字符回退为美式扫描码映射或 Unicode 事件。
 func (session *Session) SendKey(event desktop.KeyEvent) error {
-	if event.Rune == 0 {
-		code := keyCode(event.Key)
-		if code == 0 {
-			return nil
-		}
-		if event.Key == desktop.KeyShift {
-			session.mu.Lock()
-			session.shift = event.Down
-			session.mu.Unlock()
-		}
-		return session.client.SendKeyboard(code, event.Down, event.Repeat)
+	if event.Key == desktop.KeyShift {
+		session.mu.Lock()
+		session.shift = event.Down
+		session.mu.Unlock()
 	}
-	if code, ok := runeCode(event.Rune); ok {
+	phys, hasPhys, code, hasMapped := routeKey(event)
+	if hasPhys {
+		return session.client.SendKeyboard(phys.code, event.Down, event.Repeat)
+	}
+	if hasMapped {
 		session.mu.Lock()
 		shift := session.shift
 		session.mu.Unlock()
-		// "!" arrives with Shift held when typed on a US keyboard; typed any other
-		// way (a layout where it is unshifted) Shift is not, and is added.
 		addShift := code.shift && !shift
 		if addShift && event.Down {
 			if err := session.client.SendKeyboard(0x2A, true, event.Repeat); err != nil {
@@ -1210,6 +1200,9 @@ func (session *Session) SendKey(event desktop.KeyEvent) error {
 			}
 		}
 		return err
+	}
+	if event.Rune == 0 {
+		return nil
 	}
 	return session.typeRune(event.Rune, event.Down, event.Repeat)
 }

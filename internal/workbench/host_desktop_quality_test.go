@@ -258,3 +258,25 @@ func TestHostPrivacyControlsAndDesktopLayout(t *testing.T) {
 		}
 	}
 }
+
+// 验证 RDP 主机选择「32 位色（位图）」编码偏好后可持久化往返并提示重连，且不改变显示色阶去水印配置。
+func TestDesktopQualityRDPBitmapEncodingPersistsAndAsksToReconnect(t *testing.T) {
+	state, session := openedDesktopSession(t, Host{
+		Label:         "WinBitmap",
+		Address:       "rdp.example.com",
+		Protocol:      protocolRDP,
+		DisplayLevels: desktop.DisplayLevelsClean,
+	}, newPictureOnly())
+	state.setDesktopQuality(session, func(host *Host) { host.PreferredEncoding = desktop.EncodingBitmap })
+	if state.modal != modalSessionLink || state.sessionLink.disconnect || state.sessionLink.session != session.ID {
+		t.Fatalf("modal %d, link %+v: want the reconnect question for RDP bitmap mode", state.modal, state.sessionLink)
+	}
+	saved, _ := state.hostByID(session.HostID)
+	if saved.PreferredEncoding != desktop.EncodingBitmap || saved.DisplayLevels != desktop.DisplayLevelsClean {
+		t.Fatalf("saved host = %+v", saved)
+	}
+	var restored Host
+	if !restored.applyTransport(saved.transport()) || restored.PreferredEncoding != desktop.EncodingBitmap || restored.DisplayLevels != desktop.DisplayLevelsClean {
+		t.Fatalf("transport round-trip lost EncodingBitmap or DisplayLevelsClean: %+v", restored)
+	}
+}

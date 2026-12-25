@@ -90,3 +90,51 @@ func runeCode(r rune) (scancode, bool) {
 	code, ok := runeCodes[r]
 	return code, ok
 }
+
+// physicalKey 表示直接按物理键位发送原始扫描码，不注入合成 Shift，由远端系统自己的键盘布局解释。
+type physicalKey struct {
+	code uint16
+}
+
+// isLayoutKey 判断扫描码是否属于主键盘区字母/数字/标点键（含 0x56 ISO 附加键与空格），
+// 排除小键盘按键（0x47..0x53、0x37、0xE035、0xE01C），使小键盘依然按其生成的字符发送而不受远端 NumLock 状态干扰。
+func isLayoutKey(scan uint16) bool {
+	if scan&extended != 0 {
+		return false
+	}
+	switch {
+	case scan >= 0x02 && scan <= 0x0D: // 1..0 - =
+		return true
+	case scan >= 0x10 && scan <= 0x1B: // Q..P [ ]
+		return true
+	case scan >= 0x1E && scan <= 0x29: // A..L ; ' `
+		return true
+	case scan >= 0x2B && scan <= 0x35: // \ Z..M , . /
+		return true
+	case scan == 0x39 || scan == 0x56: // Space 与 ISO 102nd 键 (< > |)
+		return true
+	}
+	return false
+}
+
+// routeKey 决定按键事件在 RDP 中的发送路径：
+// 1. 命名功能键走 keyCode；
+// 2. 带有主键盘区物理扫描码的按键优先原样发送物理扫描码（修复非美式键盘布局标点错位与非拉丁宿主布局漏键）；
+// 3. 其余字符按键回退为美式字符映射（含必要合成 Shift）或 Unicode 事件。
+func routeKey(event desktop.KeyEvent) (phys physicalKey, hasPhys bool, mapped scancode, hasMapped bool) {
+	if event.Key != 0 {
+		if code := keyCode(event.Key); code != 0 {
+			return physicalKey{code: code}, true, scancode{}, false
+		}
+		return physicalKey{}, false, scancode{}, false
+	}
+	if isLayoutKey(event.Scan) {
+		return physicalKey{code: event.Scan}, true, scancode{}, false
+	}
+	if event.Rune != 0 {
+		if code, ok := runeCode(event.Rune); ok {
+			return physicalKey{}, false, code, true
+		}
+	}
+	return physicalKey{}, false, scancode{}, false
+}

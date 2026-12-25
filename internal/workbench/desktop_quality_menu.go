@@ -109,15 +109,25 @@ func (state *State) declareDesktopQualityMenu(c ui.C, session *Session, view *de
 			}
 		}
 		menu.Separator()
-		if !rdp {
-			menu.Label(m.EncodingPreferenceField)
-			for _, encoding := range vncEncodings {
-				if menu.Item(state.desktopEncodingLabel(encoding)).Chosen(host.PreferredEncoding == encoding).Clicked() {
-					c.After(func() { state.setDesktopQuality(session, func(host *Host) { host.PreferredEncoding = encoding }) })
-				}
+		menu.Label(m.EncodingPreferenceField)
+		encodings := vncEncodings[:]
+		if rdp {
+			encodings = rdpEncodings[:]
+		}
+		chosenEncoding := vncEncoding(host.PreferredEncoding)
+		if rdp {
+			chosenEncoding = rdpEncoding(host.PreferredEncoding)
+		}
+		for _, encoding := range encodings {
+			if menu.Item(state.desktopEncodingLabel(encoding)).Chosen(chosenEncoding == encoding).Clicked() {
+				selected := encoding
+				c.After(func() { state.setDesktopQuality(session, func(host *Host) { host.PreferredEncoding = selected }) })
 			}
+		}
+		if !rdp {
 			return
 		}
+		menu.Separator()
 		menu.Label(m.QualityHeading)
 		effects := host.desktopEffects()
 		for index, effect := range effectChoices(m, &effects) {
