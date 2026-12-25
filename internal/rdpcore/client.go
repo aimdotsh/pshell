@@ -6403,28 +6403,38 @@ func (c *Client) SetOutputSuppressed(suppressed bool) error {
 	if c.State() != StateConnected {
 		return ErrNotConnected
 	}
-	c.outputSuppressed.Store(suppressed)
 	if c.reactivating.Load() {
-		// 重激活序列完成前不得发送 Share Data PDU，重激活结束后由 defer 统一补发。
+		// 重激活序列完成前不得发送 Share Data PDU，先刷新心跳静默预算再记录状态，重激活结束后由 defer 统一补发。
+		if !suppressed {
+			c.lastReceived.Store(time.Now().UnixNano())
+		}
+		c.outputSuppressed.Store(suppressed)
 		return nil
 	}
-	return c.applyOutputSuppression(suppressed)
+	if err := c.applyOutputSuppression(suppressed); err != nil {
+		return err
+	}
+	c.outputSuppressed.Store(suppressed)
+	return nil
 }
 
 func (c *Client) applyOutputSuppression(suppressed bool) error {
 	if c.suppressOutputUnsupported.Load() {
+		if !suppressed {
+			c.lastReceived.Store(time.Now().UnixNano())
+		}
 		return nil
 	}
 	if suppressed {
 		return c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(false, 0, 0, 0, 0))
 	}
 	w, h := c.FramebufferDims()
-	if w < 1 || h < 1 {
-		return nil
+	if w >= 1 && h >= 1 {
+		if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(true, 0, 0, uint16(w-1), uint16(h-1))); err != nil {
+			return err
+		}
 	}
-	if err := c.sendDataPDU(pdu.PDUType2SuppressOutput, pdu.EncodeSuppressOutput(true, 0, 0, uint16(w-1), uint16(h-1))); err != nil {
-		return err
-	}
+	// 先刷新心跳静默预算，随后调用方再将 outputSuppressed 翻转为 false，避免并发 heartbeatLoop 看到旧时间戳误判超时。
 	c.lastReceived.Store(time.Now().UnixNano())
 	return nil
 }
