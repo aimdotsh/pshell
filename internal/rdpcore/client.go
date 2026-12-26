@@ -2129,12 +2129,11 @@ func (c *Client) handleCapabilitiesExchange() error {
 			c.logPdu.LogAttrs(context.Background(), slog.LevelDebug, "server capability", util.Hex4("type", sc.Type), slog.Int("payloadLen", len(sc.Payload)))
 			switch sc.Type {
 			case caps.TypeGeneral:
-				// MS-RDPBCGR 2.2.7.1.1: refreshRectSupport 位于 payload[16]，suppressOutputSupport 位于 payload[17]
-				if len(sc.Payload) >= 17 {
-					c.refreshRectUnsupported.Store(sc.Payload[16] == 0)
-				}
-				if len(sc.Payload) >= 18 {
-					c.suppressOutputUnsupported.Store(sc.Payload[17] == 0)
+				// MS-RDPBCGR 2.2.7.1.1. The payload excludes the four-byte
+				// header. Bytes 16–17 are compressionLevel, not support flags.
+				if len(sc.Payload) >= 20 {
+					c.refreshRectUnsupported.Store(sc.Payload[18] == 0)
+					c.suppressOutputUnsupported.Store(sc.Payload[19] == 0)
 				}
 			case caps.TypeInput:
 				// MS-RDPBCGR 2.2.7.1.6: 记录服务端是否声明支持 INPUT_FLAG_UNICODE
@@ -2866,7 +2865,11 @@ func (c *Client) resizeViaReconnect() {
 		c.closeMu.Lock()
 		c.reconnecting = false
 		c.closed = true
+		clip := c.clipHandler
 		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
 		if fn := c.loadOnDisconnect(); fn != nil {
 			fn(err)
 		}
@@ -2923,7 +2926,11 @@ func (c *Client) disconnectOnTransport(err error, done <-chan struct{}) {
 		go c.reconnectLoop()
 	} else {
 		c.closed = true
+		clip := c.clipHandler
 		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
 		if fn := c.loadOnDisconnect(); fn != nil {
 			fn(err)
 		}
@@ -5892,6 +5899,17 @@ func (c *Client) SetClipboardFiles(paths []string) (ClipboardFileOffer, error) {
 	return handler.SetLocalFiles(paths)
 }
 
+// SetStagedClipboardFiles takes a lease on temporary files until the peer
+// no longer needs them, including if the offer fails.
+func (c *Client) SetStagedClipboardFiles(paths []string, release func()) (ClipboardFileOffer, error) {
+	handler := c.clipHandler
+	if handler == nil {
+		release()
+		return ClipboardFileOffer{}, ErrNotConnected
+	}
+	return handler.SetStagedFiles(paths, release)
+}
+
 // SetClipboardFilesSync 与 SetClipboardFiles 相同，并同步等待服务端返回格式列表
 // 确认；未就绪、被拒绝或超时未确认时返回错误。
 func (c *Client) SetClipboardFilesSync(paths []string, timeout time.Duration) (ClipboardFileOffer, error) {
@@ -6261,7 +6279,13 @@ func (c *Client) RefreshRect(x, y, width, height int) error {
 // Close closes the RDP connection
 func (c *Client) Close() error {
 	c.closeMu.Lock()
-	defer c.closeMu.Unlock()
+	var clip *cliprdr.Handler
+	defer func() {
+		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
+	}()
 
 	if c.closed || c.reconnecting {
 		return nil
@@ -6285,6 +6309,7 @@ func (c *Client) Close() error {
 		c.soundHandler.Close()
 	}
 
+	clip = c.clipHandler
 	c.log.LogAttrs(context.Background(), slog.LevelInfo, "connection closed")
 	return nil
 }

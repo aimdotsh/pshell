@@ -103,7 +103,7 @@ func TestEnablingCommandBlocksAdoptsTheCurrentPrompt(t *testing.T) {
 	}
 }
 
-func TestCommandBlocksRejectUntrustedAndPartialMarkers(t *testing.T) {
+func TestCommandBlocksRejectUntrustedMarkersAndProtectSharedPrompts(t *testing.T) {
 	terminal := commandTerminal()
 	terminal.Write([]byte("\x1b]133;A;pshell=other\x07$ \x1b]133;C;pshell=other\x07out\r\n\x1b]133;D;0;pshell=other\x07"))
 	if blocks := terminal.CommandBlocks(); len(blocks) != 0 {
@@ -112,8 +112,12 @@ func TestCommandBlocksRejectUntrustedAndPartialMarkers(t *testing.T) {
 
 	terminal.Write([]byte(testBlockA + "$ " + testBlockB + "cmd\r\n" + testBlockC))
 	terminal.Write([]byte("no newline" + testBlockD))
+	if blocks := terminal.CommandBlocks(); len(blocks) != 1 || !blocks[0].Finished || blocks[0].End-blocks[0].HiddenStart != 1 {
+		t.Fatalf("missing unterminated output: %+v", blocks)
+	}
+	terminal.Write([]byte(testBlockA + "$ " + testBlockB))
 	if blocks := terminal.CommandBlocks(); len(blocks) != 0 {
-		t.Fatalf("a block ending inside a row is foldable: %+v", blocks)
+		t.Fatalf("fold could hide the prompt: %+v", blocks)
 	}
 }
 
@@ -223,4 +227,18 @@ func BenchmarkCommandBlocksResolution(b *testing.B) {
 			terminal.CommandBlocks()
 		}
 	})
+}
+
+func TestCommandBlockTailBeforePrompt(t *testing.T) {
+	for _, tc := range []struct {
+		suffix string
+		rows   int
+	}{{"", 2}, {"\r\n", 2}, {testBlockA + "$ " + testBlockB, 1}, {"\r\n" + testBlockA + "$ " + testBlockB, 2}} {
+		tr := commandTerminal()
+		tr.Write([]byte(testBlockA + "$ " + testBlockB + "printf hi\r\n" + testBlockC + "first\r\n最后" + testBlockD + tc.suffix))
+		blocks := tr.CommandBlocks()
+		if len(blocks) != 1 || !blocks[0].Foldable || blocks[0].End-blocks[0].HiddenStart != tc.rows {
+			t.Fatalf("suffix %q: %+v", tc.suffix, blocks)
+		}
+	}
 }

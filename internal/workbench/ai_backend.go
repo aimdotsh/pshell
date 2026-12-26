@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"pshell/internal/ai/gate"
 	"pshell/internal/ai/tools"
@@ -338,6 +339,18 @@ func readRemoteFile(remote sftpclient.Remote, path string, maxBytes int) (string
 	data, truncated, err := sftpclient.ReadAll(remote, path, min(maxBytes, maxReadChars))
 	if err != nil {
 		return "", false, err
+	}
+	// A byte cap can split the last character. Only drop a prefix that
+	// could still become a valid rune, never hide invalid bytes at EOF.
+	if truncated {
+		for i := len(data) - 1; i >= 0 && len(data)-i < utf8.UTFMax; i-- {
+			if utf8.RuneStart(data[i]) {
+				if !utf8.FullRune(data[i:]) {
+					data = data[:i]
+				}
+				break
+			}
+		}
 	}
 	return strings.ToValidUTF8(string(data), "�"), truncated, nil
 }

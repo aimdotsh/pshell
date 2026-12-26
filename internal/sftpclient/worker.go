@@ -412,13 +412,16 @@ type remoteChtimes interface {
 // time, which exists only while the transfer does; an idle worker has no timer.
 // The subsystem is opened only after an explicit request.
 type Worker struct {
-	open     func() (Remote, error)
-	notify   func()
-	requests chan request
-	results  chan Result
-	done     chan struct{}
-	finished chan struct{}
-	close    sync.Once
+	openMu    sync.Mutex
+	abandoned chan struct{}
+	silence   time.Duration
+	open      func() (Remote, error)
+	notify    func()
+	requests  chan request
+	results   chan Result
+	done      chan struct{}
+	finished  chan struct{}
+	close     sync.Once
 
 	mu         sync.Mutex
 	client     Remote
@@ -462,7 +465,7 @@ type Worker struct {
 
 func NewWorker(open func() (Remote, error), notify func()) *Worker {
 	worker := &Worker{
-		open: open, notify: notify,
+		open: open, notify: notify, abandoned: make(chan struct{}), silence: metadataTimeout,
 		requests: make(chan request, maxQueuedRequests),
 		results:  make(chan Result, maxQueuedRequests),
 		done:     make(chan struct{}), finished: make(chan struct{}),
@@ -1090,6 +1093,8 @@ func (worker *Worker) interruptIfAlone(generation, id uint64) bool {
 		}
 	}
 	worker.generation++
+	close(worker.abandoned)
+	worker.abandoned = make(chan struct{})
 	client := worker.client
 	worker.client = nil
 	worker.mu.Unlock()
@@ -1375,7 +1380,13 @@ func (worker *Worker) Cancel() {
 		_ = source.Close()
 	}
 	if client := worker.invalidate(); client != nil {
-		_ = client.Close()
+		// pkg/sftp waits for its receiver. Never hold the UI on an unresponsive peer.
+		switch client.(type) {
+		case remote, sudoRemote:
+			go client.Close()
+		default:
+			_ = client.Close()
+		}
 	}
 	worker.changed()
 }
@@ -1433,6 +1444,8 @@ func (worker *Worker) changed() {
 func (worker *Worker) invalidate() Remote {
 	worker.mu.Lock()
 	worker.generation++
+	close(worker.abandoned)
+	worker.abandoned = make(chan struct{})
 	client := worker.client
 	worker.client = nil
 	worker.wakeSerialLocked()
@@ -1595,10 +1608,11 @@ func (worker *Worker) execute(next request) Result {
 	switch next.operation {
 	case OperationList:
 		result.NamesOnly = next.namesOnly
-		if next.namesOnly {
-			result.Path, result.Entries, result.Err = worker.listNames(client, next.remote, generation)
-		} else {
-			result.Path, result.Entries, result.Err = worker.list(client, next.remote, generation)
+		result.Path, result.Entries, result.Err = worker.listBounded(client, next, generation)
+		if errors.Is(result.Err, ErrMetadataTimeout) {
+			// A file panel may share this channel with a healthy transfer.
+			worker.interruptIfAlone(generation, 0)
+			return result
 		}
 		result.Approximate = IsSCP(client)
 		if result.Err == nil && !next.namesOnly && hasLinks(result.Entries) {
@@ -1704,13 +1718,18 @@ func (worker *Worker) execute(next request) Result {
 }
 
 func (worker *Worker) remote(generation uint64) (Remote, error) {
+	worker.openMu.Lock()
+	defer worker.openMu.Unlock()
+	if worker.canceled(generation) {
+		return nil, ErrCanceled
+	}
 	worker.mu.Lock()
 	client := worker.client
 	worker.mu.Unlock()
 	if client != nil {
 		return client, nil
 	}
-	client, err := worker.open()
+	client, err := worker.openBounded(generation)
 	if err != nil {
 		return nil, err
 	}
@@ -1741,7 +1760,7 @@ func (worker *Worker) list(client Remote, remotePath string, generation uint64) 
 		return remotePath, nil, ErrCanceled
 	}
 	entries := entriesFrom(infos)
-	worker.describeOwners(client, entries)
+	worker.describeOwners(client, entries, generation)
 	return remotePath, entries, nil
 }
 
@@ -1782,8 +1801,8 @@ func (worker *Worker) listNames(client Remote, remotePath string, generation uin
 
 // describeOwners fills in the names of the owners and groups a listing carries
 // as numbers. It reads the account files once, on the first listing.
-func (worker *Worker) describeOwners(client Remote, entries []Entry) {
-	ids := worker.idNames(client)
+func (worker *Worker) describeOwners(client Remote, entries []Entry, generation uint64) {
+	ids := worker.idNames(client, generation)
 	for index := range entries {
 		if entry := &entries[index]; entry.HasOwner {
 			entry.Owner, entry.Group = ids.Users[entry.UID], ids.Groups[entry.GID]
@@ -1804,7 +1823,7 @@ func (worker *Worker) Accounts() IDNames {
 // idNames returns the account files' user and group names, reading them on
 // first use. A server that does not expose them leaves the maps empty, and
 // numeric ids keep working.
-func (worker *Worker) idNames(client Remote) IDNames {
+func (worker *Worker) idNames(client Remote, generation uint64) IDNames {
 	worker.mu.Lock()
 	tried, ids := worker.idsTried, worker.ids
 	worker.mu.Unlock()
@@ -1813,7 +1832,9 @@ func (worker *Worker) idNames(client Remote) IDNames {
 	}
 	ids = loadIDNames(client)
 	worker.mu.Lock()
-	worker.ids, worker.idsTried = ids, true
+	if generation == worker.generation {
+		worker.ids, worker.idsTried = ids, true
+	}
 	worker.mu.Unlock()
 	return ids
 }
@@ -5462,7 +5483,7 @@ func (worker *Worker) chown(client Remote, remotePath, owner, group string, gene
 	if !ok {
 		return fmt.Errorf("sftp: ownership is not supported by the remote")
 	}
-	ids := worker.idNames(client)
+	ids := worker.idNames(client, generation)
 	uid, err := namedRequestID(ids.Users, owner, "user")
 	if err != nil {
 		return err

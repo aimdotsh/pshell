@@ -203,7 +203,7 @@ var entityFields = []entityField{
 	{field: "host_groups", kind: "group", key: func(fields map[string]json.RawMessage) string { return fieldText(fields, "name") }},
 	{field: "workspace_templates", kind: kindWorkspaceTemplate, key: func(fields map[string]json.RawMessage) string { return fieldText(fields, "id") }},
 	{field: "forwards", kind: "forward", key: func(fields map[string]json.RawMessage) string {
-		return joinKey(fieldText(fields, "mode"), fieldText(fields, "host_address"), fieldText(fields, "host_user"), fieldText(fields, "host_port"),
+		return forwardIdentityKey(fieldText(fields, "host_catalog_id"), fieldText(fields, "mode"), fieldText(fields, "host_address"), fieldText(fields, "host_user"), fieldText(fields, "host_port"),
 			fieldText(fields, "local_port"), fieldText(fields, "destination_host"), fieldText(fields, "destination_port"))
 	}},
 	{field: "proxies", kind: "proxy", key: proxyRecordKey},
@@ -1267,4 +1267,12 @@ func openConfig(path string, id int) (store *configstore.Store, saved savedState
 		return store, fresh, newConfigBase(), loadReport{outcome: loadUnreadable, kept: kept}, nil
 	}
 	return store, saved, base, report, nil
+}
+
+// Preserve the record and local bind keys of pre-ID forwards until migrated.
+func forwardIdentityKey(id string, parts ...string) string {
+	if id != "" {
+		parts = append(parts, id)
+	}
+	return joinKey(parts...)
 }

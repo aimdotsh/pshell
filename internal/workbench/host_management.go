@@ -605,12 +605,12 @@ func (state *State) replaceHost(index int, previous, updated Host) {
 			session.Address = state.sessionAddress(updated)
 		}
 	}
-	// A forward belongs to a destination, not to one host: while another host
-	// still connects where this one did, the forward stays with it.
+	// Bound forwards follow the selected host. Legacy endpoint-only rules
+	// can follow an edit only if no other host shares that destination.
 	forwardsFollow := !state.endpointShared(previous, previous.ID)
 	for index := range state.forwards {
 		forward := &state.forwards[index]
-		if !forwardsFollow || !forward.matchesHost(previous) {
+		if (forward.HostCatalogID == "" && !forwardsFollow) || !forward.matchesHost(previous) {
 			continue
 		}
 		forward.HostLabel = updated.Label
@@ -813,7 +813,7 @@ func (state *State) hostReferenceError(ids []uint32) string {
 			}
 		}
 		for _, forward := range state.forwards {
-			if forward.matchesHost(host) && !state.endpointShared(host, ids...) {
+			if forward.matchesHost(host) && (forward.HostCatalogID != "" || !state.endpointShared(host, ids...)) {
 				return fmt.Sprintf(state.messages.HostDeleteBlockedForwardFmt, host.Label)
 			}
 		}

@@ -1009,6 +1009,20 @@ func translateClipboardError(err error) error {
 	return err
 }
 
+// SetStagedClipboardFiles accepts a lease even when sharing was just disabled.
+func (session *Session) SetStagedClipboardFiles(paths []string, release func()) (desktop.FileOffer, error) {
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
+	return session.offerClipboardFiles(paths, func(paths []string) (rdpcore.ClipboardFileOffer, error) {
+		done := release
+		release = nil
+		return session.client.SetStagedClipboardFiles(paths, done)
+	})
+}
+
 // SetClipboardFiles offers files of this computer to the server's clipboard, as a
 // clipboard file transfer (see desktop.FileClipboard).
 func (session *Session) SetClipboardFiles(paths []string) (desktop.FileOffer, error) {

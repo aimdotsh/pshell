@@ -564,9 +564,18 @@ func (state *State) offerDesktopFiles(view *desktopView, request fileOfferReques
 				var staged []string
 				var skipped int
 				var firstSkipped string
-				staged, skipped, firstSkipped, err = request.promise.stage(request.promiseSeq)
+				var release func()
+				staged, skipped, firstSkipped, release, err = request.promise.stage(request.promiseSeq)
 				if err == nil {
-					offer, err = remote.SetClipboardFiles(staged)
+					if receiver, ok := remote.(interface {
+						SetStagedClipboardFiles([]string, func()) (desktop.FileOffer, error)
+					}); ok {
+						offer, err = receiver.SetStagedClipboardFiles(staged, release)
+					} else {
+						// Synchronous receivers consume the files before returning.
+						offer, err = remote.SetClipboardFiles(staged)
+						release()
+					}
 					offer.Skipped += skipped
 					if offer.FirstSkipped == "" {
 						offer.FirstSkipped = firstSkipped

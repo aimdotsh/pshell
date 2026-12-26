@@ -411,6 +411,7 @@ func (state *State) releaseRemoteFileState(view *desktopView) {
 	view.pasteTakenOverKey = ""
 	view.files.revokePaste()
 	if view.files.promised {
+		state.promisedFileClipboard().release(view.files.promiseSeq)
 		if lister, ok := view.session.(desktop.FileLister); ok {
 			lister.ReleaseRemoteFileList(view.files.promiseVersion)
 		}

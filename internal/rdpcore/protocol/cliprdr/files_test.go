@@ -713,3 +713,32 @@ func TestListDecodingHelperAgreesWithTheSpecLayout(t *testing.T) {
 		t.Fatalf("name bytes = %v", raw[72:76])
 	}
 }
+
+func TestStagedFilesRetainedThroughLockAndRevoke(t *testing.T) {
+	h := newFileServer(t, allFileCaps).h
+	path := filepath.Join(t.TempDir(), "data")
+	if err := os.WriteFile(path, []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	released := 0
+	offer := func() {
+		if _, err := h.SetStagedFiles([]string{path}, func() { released++ }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offer()
+	h.lock(1)
+	offer()
+	if released != 0 {
+		t.Fatal("released locked files")
+	}
+	h.unlock(1)
+	if released != 1 {
+		t.Fatal("unlock did not release first offer")
+	}
+	h.SetEnabled(false)
+	h.Close()
+	if released != 2 {
+		t.Fatal("lease not released exactly once")
+	}
+}

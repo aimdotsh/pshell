@@ -244,6 +244,7 @@ type Handler struct {
 	localText        string                   // current local clipboard content (UTF-8)
 	localImage       []byte                   // current local clipboard image (PNG-encoded)
 	files            *fileSnapshot            // the files copied on this computer, when the clipboard holds them
+	fileGrant        uint64                   // invalidates offers and reads across a sharing toggle
 	served           *fileSnapshot            // 最近一次向服务端返回了 FileGroupDescriptorW 的快照，供不发送 CB_LOCK_CLIPDATA 的服务端（如 xrdp）完成粘贴读取
 	locked           map[uint32]*fileSnapshot // lists the server holds locked, by clipDataId
 	remoteFormats    []FormatListEntry        // last format list from server
@@ -431,7 +432,7 @@ func (h *Handler) SetEnabled(enabled bool) {
 		// responses arrive or the connection ends, so a late response is never
 		// taken for another send's; only the callers still waiting are failed.
 		h.failWaitingFormatListAcksLocked()
-		h.dropFilesLocked()
+		h.revokeFilesLocked()
 		h.downloadGeneration++
 		cancel = h.downloadCancel
 		h.downloadCancel = nil
@@ -497,13 +498,27 @@ func (h *Handler) OnImageData(fn func(pngData []byte, generation uint64)) {
 	h.mu.Unlock()
 }
 
+// revokeFilesLocked ends the grant even for locked or previously served
+// lists. An ordinary text copy only drops the active list so an existing
+// paste can finish.
+func (h *Handler) revokeFilesLocked() {
+	h.fileGrant++
+	h.dropFilesLocked()
+	h.forgetServedLocked()
+	for _, s := range h.locked {
+		s.locks--
+		h.releaseUnusedLocked(s)
+	}
+	clear(h.locked)
+}
+
 // Close forgets the copied files and the lists the server held. The handler is
 // not used afterwards.
 func (h *Handler) Close() {
 	h.mu.Lock()
 	acks := h.drainFormatListAcksLocked()
-	h.dropFilesLocked()
-	clear(h.locked)
+	h.enabled = false
+	h.revokeFilesLocked()
 	h.downloadGeneration++
 	cancel := h.downloadCancel
 	h.downloadCancel = nil

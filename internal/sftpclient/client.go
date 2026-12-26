@@ -2,6 +2,7 @@
 package sftpclient
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -46,6 +47,7 @@ type transferRemote interface {
 
 type remote struct {
 	*sftp.Client
+	activity *activityReader
 }
 
 // ErrChannelNoise marks a file channel that opened but carried text before the
@@ -63,10 +65,71 @@ func IsChannelNoise(err error) bool {
 
 // Open starts one SFTP subsystem over an authenticated SSH connection.
 func Open(client *ssh.Client) (Remote, error) {
+	return OpenContext(context.Background(), client)
+}
+
+// OpenContext limits only channel startup. The file session outlives ctx on
+// success, and closing a stalled subsystem must never close the SSH transport.
+func OpenContext(parent context.Context, client *ssh.Client) (Remote, error) {
 	if client == nil {
 		return nil, fmt.Errorf("sftp: SSH client is not connected")
 	}
-	opened, err := sftp.NewClient(client)
+	ctx, cancel := context.WithTimeout(parent, subsystemTimeout)
+	defer cancel()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	type result struct {
+		client Remote
+		err    error
+	}
+	done := make(chan result)
+	go func() {
+		r, err := startSubsystem(ctx, client)
+		select {
+		case done <- result{r, err}:
+		case <-ctx.Done():
+			if r != nil {
+				_ = r.Close()
+			}
+		}
+	}()
+	select {
+	case r := <-done:
+		if ctx.Err() == nil {
+			return r.client, r.err
+		}
+		if r.client != nil {
+			go r.client.Close()
+		}
+	case <-ctx.Done():
+	}
+	return nil, ctx.Err()
+}
+
+func startSubsystem(ctx context.Context, client *ssh.Client) (Remote, error) {
+	channel, requests, err := client.OpenChannel("session", nil)
+	if err != nil {
+		return nil, fmt.Errorf("sftp: start subsystem: %w", err)
+	}
+	go ssh.DiscardRequests(requests)
+	go io.Copy(io.Discard, channel.Stderr())
+	stop := context.AfterFunc(ctx, func() { _ = channel.Close() })
+	defer stop()
+	if ctx.Err() != nil {
+		_ = channel.Close()
+		return nil, ctx.Err()
+	}
+	ok, err := channel.SendRequest("subsystem", true, ssh.Marshal(struct{ Name string }{"sftp"}))
+	if err != nil || !ok {
+		_ = channel.Close()
+		if err == nil {
+			err = errors.New("ssh: subsystem request failed")
+		}
+		return nil, fmt.Errorf("sftp: start subsystem: %w", err)
+	}
+	activity := &activityReader{Reader: channel}
+	opened, err := sftp.NewClientPipe(activity, channel)
 	if err != nil {
 		// Any text ahead of the version packet reads as a length far past the
 		// limit, and the library reports only that: it keeps no unexported type
@@ -76,7 +139,7 @@ func Open(client *ssh.Client) (Remote, error) {
 		}
 		return nil, fmt.Errorf("sftp: start subsystem: %w", err)
 	}
-	return remote{Client: opened}, nil
+	return remote{Client: opened, activity: activity}, nil
 }
 
 func (client remote) Open(path string) (io.ReadCloser, error) {

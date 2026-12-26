@@ -329,3 +329,42 @@ func TestSecondHostAtADestinationIsAddedOpenedAndRestored(t *testing.T) {
 	}
 	t.Fatalf("the tab on the second host did not come back on it: %+v", restarted.sessions)
 }
+
+func TestForwardCatalogBindingFailsClosedAndSurvivesReload(t *testing.T) {
+	options := testOptions(t)
+	f := savedForward{Label: "db", Mode: "local", HostLabel: "Target B", HostAddress: "bastion.example.com", HostUser: "ops", HostPort: 22, LocalPort: 5432, DestinationHost: "db.internal", DestinationPort: 5432, AutoStart: true}
+	if err := saveState(options.StatePath, savedState{Hosts: bastionHosts(), Forwards: []savedForward{f}}); err != nil {
+		t.Fatal(err)
+	}
+	state := newTestState(t, options)
+	if _, ok := state.forwardHost(state.forwards[0]); ok {
+		t.Fatal("ambiguous legacy rule selected a host")
+	}
+	a, b := state.hosts[0], state.hosts[1]
+	state.forwards[0].HostCatalogID = b.CatalogID
+	state.save()
+	state = newTestState(t, options)
+	rule := state.forwards[0]
+	a, b = state.hosts[0], state.hosts[1]
+	for _, order := range [][]Host{{a, b}, {b, a}} {
+		state.hosts = order
+		if !state.forwardTargets(rule, b) || state.forwardTargets(rule, a) {
+			t.Fatalf("wrong auto-start binding %+v", rule)
+		}
+	}
+	if state.hostReferenceError([]uint32{b.ID}) == "" {
+		t.Fatal("bound host deletion would reroute a forward")
+	}
+	state.hosts = []Host{a}
+	if _, ok := state.forwardHost(rule); ok {
+		t.Fatal("deleted host fell back to another host")
+	}
+	rule.HostCatalogID = ""
+	if !state.forwardTargets(rule, a) {
+		t.Fatal("lost unique legacy host")
+	}
+	rule.HostCatalogID = a.CatalogID
+	if rule.sameAs(state.forwards[0]) || forwardBindKey(rule) == forwardBindKey(state.forwards[0]) {
+		t.Fatal("listener state crossed hosts")
+	}
+}

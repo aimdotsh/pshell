@@ -23,13 +23,14 @@ import (
 const defaultForwardBindAddress = "127.0.0.1"
 
 type forwardRecord struct {
-	ID          uint32
-	Label       string
-	Mode        portforward.Mode
-	HostLabel   string
-	HostAddress string
-	HostUser    string
-	HostPort    uint16
+	ID            uint32
+	Label         string
+	Mode          portforward.Mode
+	HostCatalogID string
+	HostLabel     string
+	HostAddress   string
+	HostUser      string
+	HostPort      uint16
 	// BindAddress is the address this device's listener binds to. Empty means
 	// defaultForwardBindAddress; a non-loopback address comes only from this
 	// device's ForwardBindAddresses or the user editing the dialog here.
@@ -178,7 +179,7 @@ func (forward *forwardRecord) canResume() bool {
 // identity the shared records carry (see the "forwards" record key), so renaming a
 // forward on another device does not detach this device's address from it.
 func forwardBindKey(forward forwardRecord) string {
-	return joinKey(forward.savedMode(), forward.HostAddress, forward.HostUser,
+	return forwardIdentityKey(forward.HostCatalogID, forward.savedMode(), forward.HostAddress, forward.HostUser,
 		strconv.Itoa(int(forward.HostPort)), strconv.Itoa(int(forward.LocalPort)),
 		forward.DestinationHost, strconv.Itoa(int(forward.DestinationPort)))
 }
@@ -238,7 +239,7 @@ func (forward *forwardRecord) savedMode() string {
 }
 
 func (forward forwardRecord) matchesHost(host Host) bool {
-	return forward.HostAddress == host.Address && forward.HostUser == host.User && forward.HostPort == host.Port
+	return host.isSSH() && !host.mosh() && (forward.HostCatalogID == "" || forward.HostCatalogID == host.CatalogID) && forward.HostAddress == host.Address && forward.HostUser == host.User && forward.HostPort == host.Port
 }
 
 // relayCommand is the program a ViaShell forward runs on the host.
@@ -532,7 +533,7 @@ func (editor *forwardEditor) record(id uint32, host Host) forwardRecord {
 	localPort, _ := editor.port(forwardFieldLocalPort)
 	forward := forwardRecord{
 		ID: id, Label: editor.value(forwardFieldLabel), Mode: editor.mode,
-		HostLabel: host.Label, HostAddress: host.Address, HostUser: host.User, HostPort: host.Port,
+		HostCatalogID: host.CatalogID, HostLabel: host.Label, HostAddress: host.Address, HostUser: host.User, HostPort: host.Port,
 		BindAddress: bindAddressForSave(editor.bindHost()),
 		LocalPort:   localPort, Resume: editor.resume, AutoStart: editor.autoStart,
 	}
@@ -642,6 +643,7 @@ func (state *State) submitForwardDialog() {
 			localPort, _ := state.forwardEditor.port(forwardFieldLocalPort)
 			f.Label = state.forwardEditor.value(forwardFieldLabel)
 			f.Mode = state.forwardEditor.mode
+			f.HostCatalogID = host.CatalogID
 			f.HostLabel = host.Label
 			f.HostAddress = host.Address
 			f.HostUser = host.User
@@ -821,7 +823,7 @@ func (state *State) forwardPortConflict(forward forwardRecord) string {
 		}
 		if forward.Mode == portforward.ModeRemote {
 			if other.Mode == portforward.ModeRemote &&
-				other.HostAddress == forward.HostAddress && other.HostUser == forward.HostUser && other.HostPort == forward.HostPort {
+				(other.HostCatalogID == "" || forward.HostCatalogID == "" || other.HostCatalogID == forward.HostCatalogID) && other.HostAddress == forward.HostAddress && other.HostUser == forward.HostUser && other.HostPort == forward.HostPort {
 				return state.messages.ErrForwardRemoteTaken
 			}
 			continue
@@ -868,6 +870,11 @@ func (state *State) startForward(forward *forwardRecord, session *Session) {
 	forward.reviveSessionID = 0
 	forward.lastError = ""
 	forward.refusedNotified = false
+	// A tab or background tunnel may have reconnected after a catalog reload.
+	if !state.forwardTargets(*forward, session.host) {
+		state.failForward(forward, state.messages.ForwardHostUnavailable)
+		return
+	}
 	if message := state.forwardPortConflict(*forward); message != "" {
 		state.failForward(forward, message)
 		return
@@ -948,7 +955,7 @@ func (state *State) startPendingForwards(session *Session) {
 		}
 		// An idle forward that asked to follow its host starts with the first
 		// tab that connects to it; one already running or waiting is left alone.
-		if forward.AutoStart && net.ParseIP(forward.listenHost()).IsLoopback() && forward.matchesHost(session.host) &&
+		if forward.AutoStart && net.ParseIP(forward.listenHost()).IsLoopback() && state.forwardTargets(*forward, session.host) &&
 			forward.runner == nil && !forward.pending && !forward.starting {
 			state.startForward(forward, session)
 		}
@@ -1173,7 +1180,7 @@ func (state *State) restoreForwardsWithBindAddresses(saved []savedForward, addre
 		}
 		forward := forwardRecord{
 			ID: numbers[index], Label: entry.Label, Mode: mode,
-			HostLabel: entry.HostLabel, HostAddress: entry.HostAddress, HostUser: entry.HostUser, HostPort: entry.HostPort,
+			HostCatalogID: entry.HostCatalogID, HostLabel: entry.HostLabel, HostAddress: entry.HostAddress, HostUser: entry.HostUser, HostPort: entry.HostPort,
 			LocalPort: entry.LocalPort, Resume: entry.Resume, AutoStart: entry.AutoStart, ViaShell: entry.ViaShell, Relay: entry.Relay,
 		}
 		if !modeUsesServerDestination(mode) {
@@ -1184,6 +1191,15 @@ func (state *State) restoreForwardsWithBindAddresses(saved []savedForward, addre
 			forward.DestinationPort = entry.DestinationPort
 		}
 		forward.BindAddress = forwardBindAddressFrom(forward, addresses)
+		// Read the legacy listener key before upgrading an unambiguous rule.
+		if forward.HostCatalogID == "" {
+			if host, ok := state.forwardHost(forward); ok {
+				forward.HostCatalogID = host.CatalogID
+				if _, ok := addresses[forwardBindKey(forward)]; ok {
+					forward.BindAddress = forwardBindAddressFrom(forward, addresses)
+				}
+			}
+		}
 		// A number tells which record this is; an older save without one falls
 		// back to recognising the forward by what it listens on and where it goes.
 		match := -1
@@ -1233,7 +1249,7 @@ func highestRecordNumber(forwards []forwardRecord) uint32 {
 // sameAs says whether two records are the same forward: what is listened on and
 // where it goes, whatever it is called.
 func (forward forwardRecord) sameAs(other forwardRecord) bool {
-	return forward.Mode == other.Mode && forward.HostAddress == other.HostAddress && forward.HostUser == other.HostUser &&
+	return forward.HostCatalogID == other.HostCatalogID && forward.Mode == other.Mode && forward.HostAddress == other.HostAddress && forward.HostUser == other.HostUser &&
 		forward.HostPort == other.HostPort && forward.listenHost() == other.listenHost() && forward.LocalPort == other.LocalPort &&
 		forward.DestinationHost == other.DestinationHost && forward.DestinationPort == other.DestinationPort &&
 		forward.ViaShell == other.ViaShell && forward.relayCommand() == other.relayCommand()
@@ -1266,12 +1282,28 @@ func (state *State) refreshForwardCount() {
 }
 
 func (state *State) forwardHost(forward forwardRecord) (Host, bool) {
+	var match Host
+	found := false
 	for _, host := range state.hosts {
-		if forward.matchesHost(host) {
-			return host, true
+		if !forward.matchesHost(host) {
+			continue
 		}
+		// An address may be reachable through unrelated bastions. Never
+		// resolve legacy ambiguity by list order or a mutable display label.
+		if found {
+			return Host{}, false
+		}
+		match, found = host, true
 	}
-	return Host{}, false
+	return match, found
+}
+
+func (state *State) forwardTargets(f forwardRecord, h Host) bool {
+	if !f.matchesHost(h) {
+		return false
+	}
+	target, ok := state.forwardHost(f)
+	return ok && target.ID == h.ID && target.CatalogID == h.CatalogID
 }
 
 func (state *State) forwardHostAvailable(forward forwardRecord) bool {
