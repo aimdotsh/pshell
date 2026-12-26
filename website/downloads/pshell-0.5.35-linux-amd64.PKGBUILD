@@ -1,6 +1,6 @@
 # Maintainer: pshell
 pkgname='pshell-bin'
-pkgver='0.5.32'
+pkgver='0.5.35'
 pkgrel=1
 pkgdesc='SSH client with terminal, SFTP, port forwarding and an AI assistant'
 arch=('x86_64')
@@ -11,13 +11,13 @@ provides=('pshell')
 conflicts=('pshell')
 options=('!strip' '!debug')
 
-_archive='pshell-0.5.32-linux-amd64.tar.gz'
+_archive='pshell-0.5.35-linux-amd64.tar.gz'
 _exe='pshell'
 _desktop='io.github.aimdotsh.pshell'
 _icon_size=256
 
-source=('pshell-0.5.32-linux-amd64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.32/pshell-0.5.32-linux-amd64.tar.gz')
-sha256sums=('0d9007f1cdc013c21ef0fbc3f30346a0bcf4a15aded89f1ccfa175a34076f226')
+source=('pshell-0.5.35-linux-amd64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.35/pshell-0.5.35-linux-amd64.tar.gz')
+sha256sums=('9b2ebfdc968936b6a5e77dd64296d82e00ca500bc9f553ca74e879355855101b')
 
 package() {
 	install -dm755 "$pkgdir/opt/$pkgname"

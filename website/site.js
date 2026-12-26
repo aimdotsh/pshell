@@ -122,8 +122,8 @@ const english = {
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
   releaseCtaEyebrow: "Latest Stable Release · Apache-2.0 Open Source",
-  changelogTitle: "pshell v0.5.34 stable",
-  changelogSubtitle: "Switch RDP input modes with Caps Lock on Mac, recover missed periods, process colored logs faster and enforce SSH host key settings.",
+  changelogTitle: "pshell v0.5.35 stable",
+  changelogSubtitle: "Add RDP AVC444/v2 4:4:4 text decoding and 32-bit bitmap mode, open the AI assistant as an overlay without resizing remote desktops, confirm incoming RDP files separately and show keyboard ownership on the bar.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

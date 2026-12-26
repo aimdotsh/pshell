@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/changelog/">
   <meta property="og:url" content="https://pshell.app/zh/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.34">
+  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.35">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.34" data-text="releasePill">v0.5.34</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.35" data-text="releasePill">v0.5.35</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.34</strong> 最新正式版</li>
+        <li><strong>v0.5.35</strong> 最新正式版</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.34">
-            <span class="rail-ver"><span>v0.5.34</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.35">
+            <span class="rail-ver"><span>v0.5.35</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-26</span>
+          </a>
+          <a class="rail-link" href="#v0.5.34">
+            <span class="rail-ver"><span>v0.5.34</span></span>
             <span class="rail-date">2026-12-25</span>
           </a>
           <a class="rail-link" href="#v0.5.33">
@@ -204,13 +208,49 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.34">
+        <section class="release-entry is-latest" id="v0.5.35">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.35</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-26">2026-12-26</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.35"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">RDP 支持 AVC444/v2 高清文字解码与 32 位位图模式，AI 助手改为浮层不触发远程分辨率变化，新增接收远程文件前单独确认及桌面栏键盘归属指示。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list"><li class="change-item">RDP 新增 AVC444 / AVC444v2 4:4:4 全色度高清文字解码、「32 位色（位图）」编码模式（完整保留实时色阶去水印）与桌面栏显式键盘归属指示；远程桌面标签页打开 AI 助手改为右侧浮层覆盖，并按标签页独立记住可见状态。</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list"><li class="change-item">优先按物理扫描码路由非美式键盘标点与主键盘按键，CredSSP/NLA 后跳过重复自动登录，修复会话重激活 EGFX 重协商导致的 0x112F 断连、重连前分辨率测量偏差，以及 xrdp 无锁文件粘贴与跨 RDP 主机直接粘贴远程文件。</li></ul>
+            </div>
+            <div class="change-group group-perf" data-kind="perf">
+              <h3 class="change-group-head">体验与性能</h3>
+              <ul class="change-list"><li class="change-item">远程桌面标签页开关 AI 助手不再改变桌面窗格尺寸或触发远端重绘重协商，桌面栏在窄窗口下自动收缩为紧凑图标。</li></ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list"><li class="change-item">新增「接收 RDP 文件前先确认」设置：即使会话或主机已授予长期剪贴板权限，从远程复制文件到本机前仍每次单独弹窗确认。</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/#v0.5.35">下载 v0.5.35</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.35">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.34">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.34</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                <span class="release-tag">正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-25">2026-12-25</time>
@@ -307,7 +347,6 @@
               <ul class="change-list"><li class="change-item">嵌套 mstsc 模式下拦截会被外层跳板机截获的 Win+&lt;Key&gt; 组合快捷键（如 Win+R），防止命令误在外层桌面执行；无任务闲置 60 秒后自动回收本机 Windows OCR 辅助进程。</li></ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/#v0.5.32">下载 v0.5.32</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.32">GitHub Release &amp; SHA256SUMS ↗</a>
             </footer>
           </article>
