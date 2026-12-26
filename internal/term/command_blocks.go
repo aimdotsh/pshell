@@ -40,14 +40,15 @@ type commandContext struct {
 }
 
 type commandBlock struct {
-	id         uint64
-	start      uint64
-	output     uint64
-	lastOutput uint64
-	finished   bool
-	foldable   bool
-	reflow     uint64
-	stamps     []commandRowStamp
+	id          uint64
+	start       uint64
+	output      uint64
+	lastOutput  uint64
+	partialTail bool // last output row may be reused by the next prompt
+	finished    bool
+	foldable    bool
+	reflow      uint64
+	stamps      []commandRowStamp
 
 	resolved       bool
 	resolvedStart  int
@@ -91,6 +92,24 @@ func (t *Terminal) commandMarker(kind commandMarkerKind) {
 	recorder := &t.commands
 	switch kind {
 	case commandMarkerPrompt:
+		if ok && len(recorder.blocks) > 0 {
+			block := &recorder.blocks[len(recorder.blocks)-1]
+			if block.partialTail && block.lastOutput == line {
+				// Never fold a prompt, even before the shell paints its first cell.
+				// Keep the earlier complete rows, excluding all wraps of the shared line.
+				n := len(block.stamps)
+				for n > 0 && block.stamps[n-1].logical == line {
+					n--
+				}
+				block.stamps = block.stamps[:n]
+				block.partialTail = false
+				block.resolved = false
+				block.lastOutput = 0
+				if n > 0 {
+					block.lastOutput = block.stamps[n-1].logical
+				}
+			}
+		}
 		if !ok || t.cx != 0 {
 			recorder.discardPrompt()
 			return
@@ -153,11 +172,16 @@ func (t *Terminal) commandMarker(kind commandMarkerKind) {
 		}
 		block := &recorder.blocks[index]
 		block.finished = true
-		// The cursor's current row is the next prompt's row when output ended
-		// with a newline, or a partial output row otherwise. It is deliberately
-		// not part of the block: the shell is free to recycle and redraw it
-		// after any resize without invalidating the finished command.
+		// A command such as printf can finish before the next newline.
+		// Keep that tail while its stamp is valid. A subsequent prompt on
+		// the same logical line removes the shared row above.
 		last := t.histCount + t.cy - 1
+		if t.cx > 0 && last+1 < t.bufferLineCount() {
+			if row := t.bufferLine(last + 1); row != nil && retainedLineUsedCells(row) > 0 {
+				last++
+				block.partialTail = true
+			}
+		}
 		if last < 0 || last >= t.bufferLineCount() || t.bufferLine(last) == nil {
 			block.finished = true
 			block.foldable = false
