@@ -173,3 +173,10 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/sync-downloads.yml
+
+  docker:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml

@@ -7,9 +7,11 @@ on:
       - compose.yaml
       - deploy/docker/**
       - .github/workflows/docker.yml
+      - .github/workflows/package.yml
       - .github/workflows/tests.yml
       - go.mod
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -38,4 +40,64 @@ jobs:
           npm install --prefix "$RUNNER_TEMP" --no-save playwright@1.66.1
           "$RUNNER_TEMP/node_modules/.bin/playwright" install --with-deps chromium --only-shell
       - name: Build and exercise the browser desktop
+        env:
+          SAVE_TESTED_IMAGE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: NODE_PATH="$RUNNER_TEMP/node_modules" node deploy/docker/smoke.cjs
+      - name: Save the tested image
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: docker save pshell:tested | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: desktop-${{ runner.arch }}
+          path: ${{ runner.temp }}/image.tar.gz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  registry:
+    needs: browser
+    if: github.repository == 'aimdotsh/pshell' && github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: pshell-registry
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: desktop-*
+          path: images
+      - name: Publish the two tested platforms to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag=$GITHUB_REF_NAME
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          image=ghcr.io/aimdotsh/pshell
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for arch in amd64 arm64; do
+            case "$arch" in
+              amd64) artifact=desktop-X64 ;;
+              arm64) artifact=desktop-ARM64 ;;
+            esac
+            docker load -i "images/$artifact/image.tar.gz"
+            test "$(docker inspect --format '{{.Os}}/{{.Architecture}}' pshell:tested)" = "linux/$arch"
+            docker tag pshell:tested "$image:$tag-$arch"
+            docker push "$image:$tag-$arch"
+            docker image rm pshell:tested
+          done
+          tags=(-t "$image:$tag" -t "$image:${tag#v}")
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) == "$tag" ]]; then
+            tags+=(-t "$image:latest")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$image:$tag-amd64" "$image:$tag-arm64"
+          docker buildx imagetools inspect "$image:$tag" --raw |
+            jq -e '[.manifests[].platform | select(.os != "unknown") | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]'

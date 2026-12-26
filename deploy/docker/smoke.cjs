@@ -46,6 +46,13 @@ async function test() {
   const inside = (...args) => compose("exec", "-T", "pshell", ...args);
   assert.equal(inside("id", "-u"), "10001");
   assert.match(inside("xwininfo", "-root", "-tree"), /"pshell"/i);
+  if (process.env.SAVE_TESTED_IMAGE === "true") {
+    // Export the tested image, never the running container or its volume.
+    const id = execFileSync("docker", ["inspect", "-f", "{{.Image}}", compose("ps", "-q", "pshell")], {
+      encoding: "utf8",
+    }).trim();
+    execFileSync("docker", ["tag", id, "pshell:tested"]);
+  }
   inside("touch", "/data/volume-check");
   compose("up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90");
   inside("test", "-f", "/data/volume-check");

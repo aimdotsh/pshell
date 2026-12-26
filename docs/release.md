@@ -83,3 +83,12 @@ node scripts/sync-website-chrome.mjs --check
 ```
 
 After Pages deploys main, run `node scripts/check-website-origin.mjs` to verify HTTPS on [pshell.app](https://pshell.app/), the localized pages and the published checksum list. Keep the legacy host available for installed clients.
+
+### Container registry
+
+After publication the tagged workflow runs the Docker browser checks on native
+amd64 and arm64 runners. Only the registry job can write packages. It publishes
+the two tested images to `ghcr.io/aimdotsh/pshell` under the Git tag, numeric
+version and (for the current stable release) `latest`. Pull requests and manual
+Docker tests never publish. Confirm the first package is public and check the
+manifest and both architecture digests without credentials.

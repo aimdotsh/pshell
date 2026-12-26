@@ -19,6 +19,8 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -mod=readonly \
     -trimpath -buildvcs=false -ldflags="-s -w" -o /out/pshell ./cmd/pshell
 
 FROM debian:trixie-slim
+LABEL org.opencontainers.image.source="https://github.com/aimdotsh/pshell" \
+      org.opencontainers.image.description="Single-user pshell desktop for browser access"
 RUN apt-get update && apt-get install -y --no-install-recommends \
       apache2-utils ca-certificates curl dbus-x11 fonts-dejavu-core fonts-noto-cjk \
       libasound2t64 libgtk-3-0t64 libxcb-cursor0 libxcb-randr0 libxcb-shape0 \
