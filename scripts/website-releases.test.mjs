@@ -69,6 +69,19 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       assert(load(lang).includes(`<code>${next.assets[6].digest.slice(7)}</code>`));
       assert.doesNotMatch(load(lang), /pshell-0\.5\.15-/);
     }
+    assert.doesNotMatch(load("zh"), /ghcr\.io/);
+    const desktop = { ...next, assets: fakeAssets(37), tag_name: "v0.5.37" };
+    for (let i = 0; i < 2; i++) {
+      renderReleases(desktop.tag_name, [desktop], [desktop]);
+      for (const lang of ["zh", "en"]) {
+        const html = load(lang);
+        assert.equal(html.match(/id="docker"/g)?.length, 1);
+        assert.match(html, /127\.0\.0\.1:8090:8090 -v pshell-data:\/data/);
+        assert.match(html, /-e PSHELL_PASSWORD ghcr\.io\/aimdotsh\/pshell:v0\.5\.37/);
+        const docs = readFileSync("website/" + lang + "/docs/index.html", "utf8");
+        assert.equal(docs.match(/download\/#docker/g)?.length, 1);
+      }
+    }
     next.assets[0].digest = null;
     assert.throws(() => renderReleases(next.tag_name, [next], [next]), /Missing SHA-256/);
   } finally {

@@ -2,7 +2,23 @@
 
 容器内运行 Linux 原生 pshell，浏览器通过 noVNC 查看和操作同一个桌面。适合在自己的服务器上部署一个长期运行的工作台。SSH、SFTP 和远程桌面连接从容器发起。终端、文件选择器和“本地”目录也都在容器内。这里没有多用户隔离，**一个实例只给一个可信用户使用**。
 
-## 启动
+## 直接使用发布镜像
+
+安装 Docker Engine 28 或更高版本。在私密的 Bash 终端运行以下命令，并将显示的随机密码存入密码管理器。Docker 会按宿主机架构选择 AMD64 或 ARM64 镜像。
+
+```bash
+export PSHELL_PASSWORD="$(openssl rand -hex 24)"
+printf '%s\n' "$PSHELL_PASSWORD"
+docker run -d --name pshell --restart unless-stopped \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:8090:8090 -v pshell-data:/data \
+  -e PSHELL_PASSWORD ghcr.io/aimdotsh/pshell:v0.5.37
+unset PSHELL_PASSWORD
+```
+
+打开 [本机工作台](http://127.0.0.1:8090/)，用户名为 `pshell`。使用 `docker stop pshell` 和 `docker start pshell` 停止或启动。升级时先备份，再停止并移除旧容器，使用同一卷和新版镜像重新创建。请勿删除数据卷。默认情况下，下面的 Compose 部署会创建另一份带项目前缀的数据卷，选择一种方式即可。
+
+## 从源码构建
 
 在包含此文件的 pshell 源码根目录执行以下命令。需要 Docker Engine 28 或更新版本及 Docker Compose v2.20+。支持 Linux amd64 和 arm64 容器。首次构建需要联网下载基础镜像、固定版本的 Viva、Go 模块和 Debian 软件包。
 
@@ -33,6 +49,6 @@ ssh -N -L 127.0.0.1:8090:127.0.0.1:8090 user@server
 
 ## Browser deployment
 
-Run the startup commands above from this checkout with Docker Engine 28+ and Compose v2.20+. Save the generated password privately. Open [localhost](http://127.0.0.1:8090/) as `pshell`. The build compiles the native Linux desktop for amd64 or arm64. For remote access use the SSH tunnel above and keep the HTTP listener private.
+Use the first command block with Docker Engine 28+ for the published image. Alternatively build from this checkout using the Compose commands above with Compose v2.20+. The two examples use separate volumes. Save the generated password privately. Open [localhost](http://127.0.0.1:8090/) as `pshell`. The build compiles the native Linux desktop for amd64 or arm64. For remote access use the SSH tunnel above and keep the HTTP listener private.
 
 Each instance shares one desktop, shell and network access. Use one trusted owner per instance. Docker administrators can inspect the password. Keep the named volume at `/data` private, set a separate profile password and back up before upgrades. Run `docker compose down` without `-v` to retain data. Re-export the password and rebuild in the same project directory to upgrade. Active connections end on restart.

@@ -1,10 +1,12 @@
 {
   "zh": {
-    "summary": "支持用 Docker 部署个人工作台，通过浏览器访问容器内的 Linux 版 pshell。",
-    "feat": "支持 amd64 和 arm64 源码构建。默认仅开放本机端口，登录需要密码，配置保存在独立数据卷中。"
+    "summary": "用 Docker 部署单用户工作台，在浏览器中使用 pshell。更新日志的版本目录现在会跟随正文滚动。",
+    "feat": "提供 Linux AMD64 和 ARM64 镜像。用独立密码登录，配置保存在数据卷中。默认仅允许从部署机器本机访问。",
+    "fix": "阅读较早版本时，左侧目录会自动滚到当前版本并高亮。筛选、跳转和调整窗口大小后也会重新定位。"
   },
   "en": {
-    "summary": "Deploy a personal Linux pshell desktop with Docker and access it from a browser.",
-    "feat": "Build from source on amd64 or arm64. The default setup requires a password, binds to loopback and persists settings in a named volume."
+    "summary": "Run a personal pshell desktop in Docker and access it from a browser. The changelog now keeps the current version in view.",
+    "feat": "Linux AMD64 and ARM64 images support password login and persistent storage. The default setup binds to loopback.",
+    "fix": "The changelog sidebar follows older releases and updates after filtering, jumping to a version or resizing the window."
   }
 }

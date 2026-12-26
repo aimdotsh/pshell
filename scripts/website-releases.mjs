@@ -94,6 +94,27 @@ ${options}
   }).join("\n");
 }
 
+const hasDocker = tag => tag.localeCompare("v0.5.37", "en", { numeric: true }) >= 0;
+
+function dockerInstructions(tag, lang) {
+  const t = tr(lang);
+  return `      <section id="docker" aria-labelledby="docker-title">
+        <h2 id="docker-title">${t("用 Docker 部署", "Deploy with Docker")}</h2>
+        <p>${t("在浏览器中使用单用户工作台。支持 Linux AMD64 和 ARM64。请在私密的 Bash 终端运行并保存随机密码。", "Use a single-user desktop in your browser on Linux AMD64 or ARM64. Run in a private Bash terminal and save the generated password.")}</p>
+        <div class="code-block">
+          <pre><code>export PSHELL_PASSWORD="$(openssl rand -hex 24)"
+printf '%s\\n' "$PSHELL_PASSWORD"
+docker run -d --name pshell --restart unless-stopped \\
+  --cap-drop ALL --security-opt no-new-privileges \\
+  -p 127.0.0.1:8090:8090 -v pshell-data:/data \\
+  -e PSHELL_PASSWORD ghcr.io/aimdotsh/pshell:${tag}
+unset PSHELL_PASSWORD</code></pre>
+          <button type="button" class="code-copy">${t("复制命令", "Copy")}</button>
+        </div>
+        <p>${t("在本机打开", "On the host, open")} <code>http://127.0.0.1:8090</code>${t("，用户名为", " and sign in as")} <code>pshell</code>${t("。远程访问请使用 SSH 隧道，勿将端口直接暴露到公网。", ". Use an SSH tunnel for remote access. Keep this port private.")} <a href="https://github.com/aimdotsh/pshell/blob/${tag}/docs/docker.md">${t("部署与备份指南", "Deployment and backup guide")} ↗</a></p>
+      </section>`;
+}
+
 function downloadPage(tag, lang, recent, summary, current) {
   const t = tr(lang), v = tag.slice(1), mac = !withdrawn(tag);
   const file = lang + "/download/index.html";
@@ -121,9 +142,10 @@ ${cards(other, lang, false)}
   const metaDesc = t(
     `下载 pshell ${tag}：面向 macOS、Windows 和 Linux（x64 / ARM64）的开源原生远程运维工作台，提供完整 SHA-256 校验清单。`,
     `Download pshell ${tag} for macOS, Windows, and Linux (x64 / ARM64) with verified SHA-256 checksums.`);
+  const docker = hasDocker(tag);
   const main = `    <div class="section-heading">
       <h1>${title}</h1>
-      <p>${intro} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>
+      <p>${intro}${docker ? ` <a class="verify-link" href="#docker">${t("Docker 部署", "Docker")} ↓</a>` : ""} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>
     </div>
     <div class="platform-grid resource-packages" id="${tag}">
 ${cards(tag, lang, true, mirrored)}
@@ -138,6 +160,7 @@ ${others}
       <p><a href="${github}">${t("前往 GitHub 下载更早版本", "Download older versions on GitHub")} ↗</a></p>
     </section>
     <div class="resource-content resource-notes">
+${docker ? dockerInstructions(tag, lang) : ""}
       <section aria-labelledby="release-title">
         <h2 id="release-title">${t(tag + " 本次更新", "What's new in " + tag)}</h2>
         <p>${escape(summary)}</p>
@@ -231,7 +254,11 @@ export function renderReleases(tag, recent, releases) {
     changelog(tag, lang, recent, releases);
     const file = lang + "/docs/index.html";
     const mac = withdrawn(tag) ? tr(lang)("暂停下载。", "Downloads paused.") : tr(lang)("Apple 芯片选 ARM64，Intel 选 x64。", "Choose ARM64 for Apple silicon or x64 for Intel.");
-    save(file, read(file).replace(/^ +<li>.*?<strong>macOS<\/strong>.*$/m, `              <li><strong>macOS</strong> ${mac} <a href="/${lang}/download/#macos-title">${tr(lang)("签名说明", "Signature details")}</a></li>`));
+    const dockerLink = hasDocker(tag)
+      ? `              <li><strong>Docker</strong> · <a href="/${lang}/download/#docker">${tr(lang)("在浏览器中使用单用户工作台", "Run a personal desktop in your browser")}</a></li>\n` : "";
+    save(file, read(file).replace(/^ +<li><strong>Docker<\/strong>.*\n/gm, "")
+      .replace(/^( +<li>.*?<strong>Linux<\/strong>.*\n)/m, "$1" + dockerLink)
+      .replace(/^ +<li>.*?<strong>macOS<\/strong>.*$/m, `              <li><strong>macOS</strong> ${mac} <a href="/${lang}/download/#macos-title">${tr(lang)("签名说明", "Signature details")}</a></li>`));
   }
   save("index.html", read("index.html").replace(/(changelog\/#|data-text="releasePill">|data-text="changelogTitle">)v[\d.]+/g, "$1" + tag)
     .replace(/(data-text="changelogSubtitle">).*?<\/p>/, (_, start) => start + escape(notes(tag, "zh").summary) + "</p>"));
