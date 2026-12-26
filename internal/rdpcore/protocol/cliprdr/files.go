@@ -132,6 +132,8 @@ type fileEntry struct {
 type fileSnapshot struct {
 	entries []fileEntry
 	locks   int // Lock Clipboard Data PDUs holding it
+	readers int
+	release func() // nonblocking, runs once after the final reference
 }
 
 // buildSnapshot lists the paths the user copied and the folders among them. The
@@ -394,23 +396,35 @@ func (s *fileSnapshot) contents(request fileContentsRequest) ([]byte, bool) {
 // server did not negotiate it, sharing is off. What was left out of the list
 // is counted in the Offer.
 func (h *Handler) SetLocalFiles(paths []string) (Offer, error) {
-	return h.offerLocalFiles(paths, false, 0)
+	return h.offerLocalFiles(paths, false, 0, nil)
 }
 
 // SetLocalFilesSync 与 SetLocalFiles 相同地宣告文件，并同步等待服务端返回
 // CB_FORMAT_LIST_RESPONSE：未就绪、被拒绝或超时未确认时返回错误，供上层在确认
 // 接受之前不发送粘贴按键。
 func (h *Handler) SetLocalFilesSync(paths []string, timeout time.Duration) (Offer, error) {
-	return h.offerLocalFiles(paths, true, timeout)
+	return h.offerLocalFiles(paths, true, timeout, nil)
 }
 
-func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Duration) (Offer, error) {
+// SetStagedFiles owns release even on failure. Returning from this call
+// only announces the paths; the peer reads their contents asynchronously.
+func (h *Handler) SetStagedFiles(paths []string, release func()) (Offer, error) {
+	return h.offerLocalFiles(paths, false, 0, release)
+}
+
+func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Duration, release func()) (Offer, error) {
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	// The state change, slot registration and wire send are one critical
 	// section under sendMu, so the slot order follows the wire; the wait for
 	// the response happens outside it.
 	h.sendMu.Lock()
 	h.mu.Lock()
 	enabled, ready, caps := h.enabled, h.ready, h.serverCaps
+	grant := h.fileGrant
 	h.mu.Unlock()
 	switch {
 	case !enabled:
@@ -429,13 +443,14 @@ func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Durat
 		return offer, err
 	}
 	h.mu.Lock()
-	if !h.enabled {
+	if !h.enabled || h.fileGrant != grant {
 		h.mu.Unlock()
 		h.sendMu.Unlock()
 		return Offer{}, ErrClipboardDisabled
 	}
 	h.dropFilesLocked()
-	h.served = nil
+	h.forgetServedLocked()
+	snapshot.release, release = release, nil
 	h.files = snapshot
 	pdu := h.encodeFormatListLocked(h.advertisedFormatsLocked())
 	record := h.registerFormatListAckLocked(await && timeout > 0)
@@ -443,6 +458,11 @@ func (h *Handler) offerLocalFiles(paths []string, await bool, timeout time.Durat
 	err = h.sendFn(pdu)
 	if err != nil {
 		h.forgetFormatListAck(record)
+		h.mu.Lock()
+		if h.files == snapshot {
+			h.dropFilesLocked()
+		}
+		h.mu.Unlock()
 		h.sendMu.Unlock()
 		return offer, err
 	}
@@ -464,7 +484,22 @@ func (h *Handler) FileClipboardInForce() bool {
 // dropFilesLocked forgets the copied files. A list the server still holds locked
 // stays until its Unlock.
 func (h *Handler) dropFilesLocked() {
+	old := h.files
 	h.files = nil
+	h.releaseUnusedLocked(old)
+}
+
+func (h *Handler) forgetServedLocked() {
+	old := h.served
+	h.served = nil
+	h.releaseUnusedLocked(old)
+}
+
+func (h *Handler) releaseUnusedLocked(s *fileSnapshot) {
+	if s != nil && s.release != nil && s != h.files && s != h.served && s.locks == 0 && s.readers == 0 {
+		s.release()
+		s.release = nil
+	}
 }
 
 // lock records that the server holds the current list: the pastes it is about to
@@ -497,6 +532,7 @@ func (h *Handler) unlock(id uint32) {
 	}
 	delete(h.locked, id)
 	snapshot.locks--
+	h.releaseUnusedLocked(snapshot)
 	h.log.LogAttrs(context.Background(), slog.LevelDebug, "unlock clipboard data", slog.Int("clipDataId", int(id)))
 }
 
@@ -526,8 +562,11 @@ func (h *Handler) handleFileContentsRequest(payload []byte) {
 		snapshot = h.served
 	}
 	if !h.enabled {
-		h.served = nil
 		snapshot = nil
+	}
+	grant := h.fileGrant
+	if snapshot != nil {
+		snapshot.readers++
 	}
 	h.mu.Unlock()
 	// The read is made outside the handler's lock: it waits for the disk, and
@@ -535,6 +574,11 @@ func (h *Handler) handleFileContentsRequest(payload []byte) {
 	var data []byte
 	if snapshot != nil {
 		data, ok = snapshot.contents(request)
+		h.mu.Lock()
+		snapshot.readers--
+		h.releaseUnusedLocked(snapshot)
+		ok = ok && h.enabled && grant == h.fileGrant
+		h.mu.Unlock()
 	}
 	if snapshot == nil || !ok {
 		h.log.LogAttrs(context.Background(), slog.LevelDebug, "file contents request refused",

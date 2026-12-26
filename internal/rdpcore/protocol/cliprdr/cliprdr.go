@@ -244,6 +244,7 @@ type Handler struct {
 	localText        string                   // current local clipboard content (UTF-8)
 	localImage       []byte                   // current local clipboard image (PNG-encoded)
 	files            *fileSnapshot            // the files copied on this computer, when the clipboard holds them
+	fileGrant        uint64                   // invalidates offers and reads across a sharing toggle
 	served           *fileSnapshot            // 最近一次向服务端返回了 FileGroupDescriptorW 的快照，供不发送 CB_LOCK_CLIPDATA 的服务端（如 xrdp）完成粘贴读取
 	locked           map[uint32]*fileSnapshot // lists the server holds locked, by clipDataId
 	remoteFormats    []FormatListEntry        // last format list from server
@@ -501,8 +502,13 @@ func (h *Handler) OnImageData(fn func(pngData []byte, generation uint64)) {
 // lists. An ordinary text copy only drops the active list so an existing
 // paste can finish.
 func (h *Handler) revokeFilesLocked() {
+	h.fileGrant++
 	h.dropFilesLocked()
-	h.served = nil
+	h.forgetServedLocked()
+	for _, s := range h.locked {
+		s.locks--
+		h.releaseUnusedLocked(s)
+	}
 	clear(h.locked)
 }
 

@@ -2865,7 +2865,11 @@ func (c *Client) resizeViaReconnect() {
 		c.closeMu.Lock()
 		c.reconnecting = false
 		c.closed = true
+		clip := c.clipHandler
 		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
 		if fn := c.loadOnDisconnect(); fn != nil {
 			fn(err)
 		}
@@ -2922,7 +2926,11 @@ func (c *Client) disconnectOnTransport(err error, done <-chan struct{}) {
 		go c.reconnectLoop()
 	} else {
 		c.closed = true
+		clip := c.clipHandler
 		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
 		if fn := c.loadOnDisconnect(); fn != nil {
 			fn(err)
 		}
@@ -5891,6 +5899,17 @@ func (c *Client) SetClipboardFiles(paths []string) (ClipboardFileOffer, error) {
 	return handler.SetLocalFiles(paths)
 }
 
+// SetStagedClipboardFiles takes a lease on temporary files until the peer
+// no longer needs them, including if the offer fails.
+func (c *Client) SetStagedClipboardFiles(paths []string, release func()) (ClipboardFileOffer, error) {
+	handler := c.clipHandler
+	if handler == nil {
+		release()
+		return ClipboardFileOffer{}, ErrNotConnected
+	}
+	return handler.SetStagedFiles(paths, release)
+}
+
 // SetClipboardFilesSync 与 SetClipboardFiles 相同，并同步等待服务端返回格式列表
 // 确认；未就绪、被拒绝或超时未确认时返回错误。
 func (c *Client) SetClipboardFilesSync(paths []string, timeout time.Duration) (ClipboardFileOffer, error) {
@@ -6260,7 +6279,13 @@ func (c *Client) RefreshRect(x, y, width, height int) error {
 // Close closes the RDP connection
 func (c *Client) Close() error {
 	c.closeMu.Lock()
-	defer c.closeMu.Unlock()
+	var clip *cliprdr.Handler
+	defer func() {
+		c.closeMu.Unlock()
+		if clip != nil {
+			clip.Close()
+		}
+	}()
 
 	if c.closed || c.reconnecting {
 		return nil
@@ -6284,6 +6309,7 @@ func (c *Client) Close() error {
 		c.soundHandler.Close()
 	}
 
+	clip = c.clipHandler
 	c.log.LogAttrs(context.Background(), slog.LevelInfo, "connection closed")
 	return nil
 }

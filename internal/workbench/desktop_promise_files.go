@@ -8,9 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 
 	"github.com/vivaui/viva/app"
 
@@ -31,6 +34,7 @@ type desktopPromisedClipboard struct {
 }
 
 type promiseStaging struct {
+	refs         atomic.Int32 // clipboard owner plus one per waiting or serving destination
 	seq          uint64
 	cancel       context.CancelFunc
 	done         chan struct{}
@@ -55,6 +59,7 @@ func (p *desktopPromisedClipboard) install(seq uint64, files []app.FilePromise) 
 	defer p.mu.Unlock()
 	if p.prep != nil {
 		p.prep.cancel()
+		p.prep.drop()
 		p.prep = nil
 	}
 	p.seq, p.files = seq, files
@@ -69,6 +74,7 @@ func (p *desktopPromisedClipboard) release(seq uint64) {
 	p.seq, p.files = 0, nil
 	if p.prep != nil && p.prep.seq == seq {
 		p.prep.cancel()
+		p.prep.drop()
 		p.prep = nil
 	}
 }
@@ -82,38 +88,50 @@ func (p *desktopPromisedClipboard) live() (seq uint64, count int, ok bool) {
 	return p.seq, len(p.files), true
 }
 
-// stage 将序号为 seq 的 Promise 文件树在后台落盘暂存到私有临时目录一次，供所有等待粘贴该批文件的远端会话复用。
-func (p *desktopPromisedClipboard) stage(seq uint64) (paths []string, skipped int, firstSkipped string, err error) {
+func (prep *promiseStaging) drop() {
+	if prep.refs.Add(-1) == 0 && len(prep.paths) > 0 {
+		// All paths are direct children of a newly created private directory.
+		go os.RemoveAll(filepath.Dir(prep.paths[0]))
+	}
+}
+
+// stage shares one download. Every waiter retains the directory before
+// releasing p.mu so replacing the clipboard cannot race a pending read.
+func (p *desktopPromisedClipboard) stage(seq uint64) ([]string, int, string, func(), error) {
 	p.mu.Lock()
 	if p.seq == 0 || p.seq != seq {
 		p.mu.Unlock()
-		return nil, 0, "", errPromiseGone
+		return nil, 0, "", nil, errPromiseGone
 	}
 	prep := p.prep
-	if prep == nil || prep.seq != seq {
+	if prep == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		prep = &promiseStaging{seq: seq, cancel: cancel, done: make(chan struct{})}
+		prep.refs.Store(1)
 		p.prep = prep
 		files := p.files
-		p.mu.Unlock()
 		go func() {
 			defer close(prep.done)
 			defer cancel()
 			prep.paths, prep.skipped, prep.firstSkipped, prep.err = stageFilePromises(ctx, files)
 		}()
-	} else {
-		p.mu.Unlock()
 	}
+	prep.refs.Add(1)
+	p.mu.Unlock()
 	<-prep.done
-	paths, skipped, firstSkipped, err = prep.paths, prep.skipped, prep.firstSkipped, prep.err
-	if err != nil {
-		p.mu.Lock()
-		if p.prep == prep {
-			p.prep = nil
-		}
-		p.mu.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.prep != prep {
+		prep.drop()
+		return nil, 0, "", nil, errPromiseGone
 	}
-	return paths, skipped, firstSkipped, err
+	if prep.err != nil {
+		p.prep = nil
+		prep.drop()
+		prep.drop()
+		return nil, prep.skipped, prep.firstSkipped, nil, prep.err
+	}
+	return prep.paths, prep.skipped, prep.firstSkipped, sync.OnceFunc(prep.drop), nil
 }
 
 func promiseFilesKey(seq uint64) string {
@@ -137,7 +155,55 @@ func (state *State) livePromisedFiles() (*desktopPromisedClipboard, uint64, int,
 }
 
 func stageFilePromises(ctx context.Context, files []app.FilePromise) (paths []string, skipped int, firstSkipped string, err error) {
-	root, err := os.MkdirTemp("", "pshell-rdp-promise-")
+	return stagePromisesWithLimit(ctx, files, 4<<30)
+}
+
+// Only reap directories in our own cache that belong to a known dead
+// process. Never infer inactivity from age, or scan unrelated system temp files.
+func newPromiseDir() (string, error) {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	base = filepath.Join(base, "pshell", "rdp-clipboard")
+	if err = os.MkdirAll(base, 0700); err != nil {
+		return "", err
+	}
+	entries, _ := os.ReadDir(base)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		parts := strings.Split(entry.Name(), "-")
+		if len(parts) != 3 || parts[0] != "stage" {
+			continue
+		}
+		pid, err := strconv.Atoi(parts[1])
+		if err != nil || pid <= 0 || pid == os.Getpid() {
+			continue
+		}
+		if _, err := strconv.ParseUint(parts[2], 10, 32); err != nil {
+			continue
+		}
+		proc, err := os.FindProcess(pid)
+		gone := runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(87)) // ERROR_INVALID_PARAMETER
+		if err == nil {
+			if runtime.GOOS != "windows" {
+				gone = errors.Is(proc.Signal(syscall.Signal(0)), os.ErrProcessDone)
+			}
+			_ = proc.Release()
+		}
+		if gone {
+			_ = os.RemoveAll(filepath.Join(base, entry.Name()))
+		}
+	}
+	return os.MkdirTemp(base, "stage-"+strconv.Itoa(os.Getpid())+"-")
+}
+
+var errPromiseLimit = errors.New("remote clipboard staging limit exceeded")
+
+func stagePromisesWithLimit(ctx context.Context, files []app.FilePromise, remaining int64) (paths []string, skipped int, firstSkipped string, err error) {
+	root, err := newPromiseDir()
 	if err != nil {
 		return nil, 0, "", err
 	}
@@ -153,19 +219,24 @@ func stageFilePromises(ctx context.Context, files []app.FilePromise) (paths []st
 			firstSkipped = name
 		}
 	}
-	var walk func(parent string, promise app.FilePromise) (string, bool, error)
-	walk = func(parent string, promise app.FilePromise) (string, bool, error) {
+	count := 0
+	var walk func(depth int, parent string, promise app.FilePromise) (string, bool, error)
+	walk = func(depth int, parent string, promise app.FilePromise) (string, bool, error) {
 		if ctx.Err() != nil {
 			return "", false, errPromiseGone
 		}
+		count++
+		if depth > 32 || count > app.MaxDragFiles {
+			return "", false, errPromiseLimit
+		}
 		name := promise.Name
-		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
+		if !filepath.IsLocal(name) || strings.TrimRight(name, " .") != name || strings.Contains(name, ":") || strings.ContainsAny(name, "/\\\x00") {
 			skip(name)
 			return "", false, nil
 		}
 		target := filepath.Join(parent, name)
 		if promise.Directory {
-			if err := os.MkdirAll(target, 0o700); err != nil {
+			if err := os.Mkdir(target, 0o700); err != nil {
 				skip(name)
 				return "", false, nil
 			}
@@ -176,7 +247,7 @@ func stageFilePromises(ctx context.Context, files []app.FilePromise) (paths []st
 				return "", false, nil
 			}
 			for _, child := range children {
-				if _, _, err := walk(target, child); err != nil {
+				if _, _, err := walk(depth+1, target, child); err != nil {
 					return "", false, err
 				}
 			}
@@ -193,8 +264,13 @@ func stageFilePromises(ctx context.Context, files []app.FilePromise) (paths []st
 			skip(name)
 			return "", false, nil
 		}
-		copyErr := copyPromisedFile(ctx, file, reader)
+		limited := &io.LimitedReader{R: reader, N: remaining + 1}
+		copyErr := copyPromisedFile(ctx, file, limited)
+		remaining = limited.N - 1
 		closeErr := file.Close()
+		if remaining < 0 {
+			return "", false, errPromiseLimit
+		}
 		if copyErr != nil {
 			_ = os.Remove(target)
 			if ctx.Err() != nil {
@@ -211,7 +287,7 @@ func stageFilePromises(ctx context.Context, files []app.FilePromise) (paths []st
 		return target, true, nil
 	}
 	for _, top := range files {
-		p, ok, walkErr := walk(root, top)
+		p, ok, walkErr := walk(1, root, top)
 		if walkErr != nil {
 			return nil, skipped, firstSkipped, walkErr
 		}
