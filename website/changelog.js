@@ -56,6 +56,7 @@ function applyFilters() {
     if (entryMatches > 0) visibleReleases++;
   }
 
+  scheduleRailUpdate(true);
   if (emptyState) emptyState.hidden = visibleReleases > 0;
   if (statusRegion) {
     statusRegion.textContent = document.documentElement.lang === "en"
@@ -96,18 +97,54 @@ for (const btn of document.querySelectorAll(".release-anchor-btn")) {
   });
 }
 
-// Sticky Rail ScrollSpy
-if ("IntersectionObserver" in window && releaseEntries.length > 0) {
-  const observer = new IntersectionObserver(entries => {
-    const visible = entries.filter(e => e.isIntersecting);
-    if (visible.length === 0) return;
-    const activeId = visible[0].target.id;
-    for (const link of railLinks) {
-      link.classList.toggle("active", link.getAttribute("href") === `#${activeId}`);
-    }
-  }, { rootMargin: "-18% 0px -65% 0px" });
+// Keep the selected version visible without scrolling the document or
+// overriding a reader browsing the rail independently.
+const rail = document.querySelector(".changelog-rail");
+const linksById = new Map(railLinks.map(link => [link.hash.slice(1), link]));
+let selected = null;
+let pending = false;
+let refreshRail = false;
 
-  for (const entry of releaseEntries) observer.observe(entry);
+function updateRail() {
+  pending = false;
+  const force = refreshRail;
+  refreshRail = false;
+  const root = document.scrollingElement;
+  const offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const marker = offset + Math.max(12, (window.innerHeight - offset) * 0.16);
+  const atBottom = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+  let current;
+  for (const entry of releaseEntries) {
+    if (entry.hidden) continue;
+    if (current && !atBottom && entry.getBoundingClientRect().top > marker) break;
+    current = entry;
+  }
+  const link = linksById.get(current?.id);
+  if (selected === link && !force) return;
+  selected = link;
+  for (const item of railLinks) {
+    item.classList.toggle("active", item === link);
+    if (item === link) item.setAttribute("aria-current", "location");
+    else item.removeAttribute("aria-current");
+  }
+  if (!link || !rail || rail.scrollHeight <= rail.clientHeight) return;
+  const item = link.getBoundingClientRect();
+  const box = rail.getBoundingClientRect();
+  if (item.top < box.top + 4 || item.bottom > box.bottom - 4) {
+    rail.scrollTop += item.top - box.top - (box.height - item.height) / 2;
+  }
 }
 
+function scheduleRailUpdate(force = false) {
+  refreshRail ||= force;
+  if (pending) return;
+  pending = true;
+  requestAnimationFrame(updateRail);
+}
+
+window.addEventListener("scroll", () => scheduleRailUpdate(), { passive: true });
+for (const name of ["resize", "hashchange", "pageshow", "load"]) {
+  window.addEventListener(name, () => scheduleRailUpdate(true));
+}
 updateCounts();
+scheduleRailUpdate(true);
