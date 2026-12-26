@@ -352,6 +352,7 @@ type savedForward struct {
 	ID              uint32 `json:"id,omitempty"`
 	Label           string `json:"label"`
 	Mode            string `json:"mode,omitempty"`
+	HostCatalogID   string `json:"host_catalog_id,omitempty"`
 	HostLabel       string `json:"host_label"`
 	HostAddress     string `json:"host_address"`
 	HostUser        string `json:"host_user,omitempty"`
@@ -820,7 +821,7 @@ func (state *State) snapshot() savedState {
 	}
 	for _, forward := range state.forwards {
 		saved.Forwards = append(saved.Forwards, savedForward{
-			ID: forward.ID, Label: forward.Label, Mode: forward.savedMode(), HostLabel: forward.HostLabel, HostAddress: forward.HostAddress,
+			ID: forward.ID, Label: forward.Label, Mode: forward.savedMode(), HostCatalogID: forward.HostCatalogID, HostLabel: forward.HostLabel, HostAddress: forward.HostAddress,
 			HostUser: forward.HostUser, HostPort: forward.HostPort, LocalPort: forward.LocalPort,
 			DestinationHost: forward.DestinationHost, DestinationPort: forward.DestinationPort,
 			Resume: forward.Resume, AutoStart: forward.AutoStart, ViaShell: forward.ViaShell, Relay: forward.Relay,

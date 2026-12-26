@@ -1087,7 +1087,7 @@ var EnglishMessages = Messages{
 	ForwardRunningFmt:             "Running · %d active",
 	ForwardRunningError:           "Running · last connection failed",
 	ForwardTrafficFmt:             "%d accepted · %d B up · %d B down",
-	ForwardHostUnavailable:        "SSH host unavailable",
+	ForwardHostUnavailable:        "SSH host unavailable. Edit the forward and select its host again",
 	ForwardConnectionClosed:       "The SSH connection closed",
 	ForwardSelected:               "Selected forward · ",
 	ForwardAdded:                  "Added forward · ",

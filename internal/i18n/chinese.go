@@ -1087,7 +1087,7 @@ var ChineseMessages = Messages{
 	ForwardRunningFmt:             "运行中 · %d 个活动连接",
 	ForwardRunningError:           "运行中 · 上次连接失败",
 	ForwardTrafficFmt:             "已接受 %d 个连接 · 上传 %d B · 下载 %d B",
-	ForwardHostUnavailable:        "SSH 主机不可用",
+	ForwardHostUnavailable:        "SSH 主机不可用，请编辑转发规则并重新选择主机",
 	ForwardConnectionClosed:       "SSH 连接已关闭",
 	ForwardSelected:               "已选择转发 · ",
 	ForwardAdded:                  "已添加转发 · ",

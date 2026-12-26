@@ -1087,7 +1087,7 @@ var TraditionalMessages = Messages{
 	ForwardRunningFmt:             "執行中 · %d 個活動連線",
 	ForwardRunningError:           "執行中 · 上次連線失敗",
 	ForwardTrafficFmt:             "已接受 %d 個連線 · 上傳 %d B · 下載 %d B",
-	ForwardHostUnavailable:        "SSH 主機不可用",
+	ForwardHostUnavailable:        "SSH 主機不可用，請編輯轉發規則並重新選擇主機",
 	ForwardConnectionClosed:       "SSH 連線已關閉",
 	ForwardSelected:               "已選擇轉發 · ",
 	ForwardAdded:                  "已新增轉發 · ",
