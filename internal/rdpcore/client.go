@@ -2129,12 +2129,11 @@ func (c *Client) handleCapabilitiesExchange() error {
 			c.logPdu.LogAttrs(context.Background(), slog.LevelDebug, "server capability", util.Hex4("type", sc.Type), slog.Int("payloadLen", len(sc.Payload)))
 			switch sc.Type {
 			case caps.TypeGeneral:
-				// MS-RDPBCGR 2.2.7.1.1: refreshRectSupport 位于 payload[16]，suppressOutputSupport 位于 payload[17]
-				if len(sc.Payload) >= 17 {
-					c.refreshRectUnsupported.Store(sc.Payload[16] == 0)
-				}
-				if len(sc.Payload) >= 18 {
-					c.suppressOutputUnsupported.Store(sc.Payload[17] == 0)
+				// MS-RDPBCGR 2.2.7.1.1. The payload excludes the four-byte
+				// header. Bytes 16–17 are compressionLevel, not support flags.
+				if len(sc.Payload) >= 20 {
+					c.refreshRectUnsupported.Store(sc.Payload[18] == 0)
+					c.suppressOutputUnsupported.Store(sc.Payload[19] == 0)
 				}
 			case caps.TypeInput:
 				// MS-RDPBCGR 2.2.7.1.6: 记录服务端是否声明支持 INPUT_FLAG_UNICODE

@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"pshell/internal/rdpcore/protocol/mcs"
@@ -222,5 +223,40 @@ func TestReadDemandActiveAfterOutOfSequencePDUs(t *testing.T) {
 				t.Fatalf("Demand Active = %+v, want share ID %#x", da, testShareID)
 			}
 		})
+	}
+}
+
+func TestGeneralCapabilityRefreshAndSuppression(t *testing.T) {
+	for _, pair := range [][2]byte{{0, 0}, {0, 1}, {1, 0}, {1, 1}} {
+		c := capabilitiesClient(t)
+		side, srv := net.Pipe()
+		defer side.Close()
+		defer srv.Close()
+		if err := side.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		c.conn = side
+		c.tpktConn = tpkt.NewConn(side, discardLogger)
+		demand := binary.LittleEndian.AppendUint32(nil, testShareID)
+		demand = append(demand, rigUint16s(0, 28, 1, 0)...)
+		// Compression level is zero regardless of which flags are set.
+		general := rigUint16s(1, 24, 1, 3, 0x200, 0, 0, 0, 0, 0, 0)
+		demand = append(demand, append(general, pair[:]...)...)
+		demand = append(demand, 0, 0, 0, 0)
+		go func() {
+			defer srv.Close()
+			wire := tpkt.NewConn(srv, discardLogger)
+			if wire.Write(sendDataFrame(c.ioChannelID, shareControl(pdu.TypeDemandActive, demand))) == nil {
+				_, _ = wire.Read()
+			}
+		}()
+		if err := c.handleCapabilitiesExchange(); err != nil {
+			t.Fatal(err)
+		}
+		r, s := !c.refreshRectUnsupported.Load(), !c.suppressOutputUnsupported.Load()
+
+		if r != (pair[0] == 1) || s != (pair[1] == 1) {
+			t.Errorf("general caps %v decoded refresh=%t, suppress=%t", pair, r, s)
+		}
 	}
 }
