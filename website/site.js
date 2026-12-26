@@ -100,7 +100,7 @@ const english = {
   f4Title: "Dual-Pane SFTP & ZMODEM Containment",
   f4Desc: "Side-by-side local and remote browser, transfer queue and built-in editor. Filters traversal entry names, rejects unsafe local download symlinks, and confines MCP rz/sz transfers to approved folders.",
   f5Title: "Visual Tunneling & Exposure Guards",
-  f5Desc: "Manage local and remote forwards plus SOCKS5 and HTTP CONNECT. Dynamic proxies listen on loopback. Fixed forwards that allow outside access require manual start.",
+  f5Desc: "Local and remote forwards distinguish hosts at the same address behind different bastions. SOCKS5 and HTTP CONNECT are supported. Dynamic proxies listen on loopback. Fixed forwards that allow outside access require manual start.",
   f6Title: "Detached Windows, MCP & Local Profiles",
   f6Desc: "Detach command history and resource monitoring into native windows with full-interface zoom. Isolate local profiles with independent locks and bridge authorized hosts to Claude Code, Codex, or VS Code via pshell-hosts MCP.",
   localLabel: "Local storage and consent",

@@ -1,0 +1,14 @@
+{
+  "zh": {
+    "summary": "端口转发按主机区分同址目标，SFTP 目录无响应时可刷新重试。修复 RDP 画面刷新与剪贴板文件清理问题。",
+    "fix": "修正 RDP 画面刷新与暂停输出的能力判断。终端命令块保留没有换行符的末行，折叠时避开下一条提示符。AI 读取远程文件时，截断位置落在中文或表情符号中间也不会产生多余的乱码。",
+    "perf": "SFTP 启动最多等待 25 秒。加载目录和路径补全时，每 30 秒检查一次接收进度。无响应时可刷新重试，SSH 终端保持连接。",
+    "sec": "转发规则绑定已保存的 SSH 主机。旧规则匹配到多台主机时暂停启动，请编辑规则重新选择主机。关闭 RDP 剪贴板共享后撤销旧文件访问。跨主机粘贴每批暂存上限为 4 GiB，最后一个使用方释放后清理。"
+  },
+  "en": {
+    "summary": "Port forwards distinguish hosts at the same address. Retry stalled SFTP listings without reconnecting SSH. This release also fixes RDP refresh and clipboard file cleanup.",
+    "fix": "Respect the RDP server’s refresh and output suppression capabilities. Keep the final line of command output without a trailing newline and protect the next prompt when folding. Avoid stray replacement characters when an AI file preview ends inside a UTF-8 character.",
+    "perf": "SFTP startup waits up to 25 seconds. Directory listings and path completion check for incoming data every 30 seconds. Refresh to retry a stalled listing while keeping the SSH terminal open.",
+    "sec": "Forwarding rules bind to saved SSH hosts. Edit an ambiguous legacy rule and select its host before starting it. Disabling RDP clipboard sharing revokes earlier file offers. Cross-host paste stages up to 4 GiB per batch and removes files after the last user releases them."
+  }
+}

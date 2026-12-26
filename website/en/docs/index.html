@@ -172,12 +172,14 @@
               <li>Navigate to the folders in the local and remote panels, then upload or download. Check the target path before overwriting a file with the same name.</li>
               <li>If a transfer fails, check write permission and free space in the target directory first, then read the transfer task’s error message.</li>
             </ol>
+            <p>If SFTP startup or a directory listing times out, refresh the file panel. Keep the SSH terminal open. Large listings can continue while data is arriving.</p>
           </section>
 
           <section id="network" aria-labelledby="network-title">
             <h2 id="network-title">Port forwarding</h2>
             <p>Local forwarding lets your machine reach internal services that the SSH host can access. Add a rule under Port Forwarding, choose the SSH host, fill in the local listen address and the remote target address, then start the rule.</p>
             <p>For example, forward local <code>127.0.0.1:15432</code> to a database address reachable from the SSH host. Your application connects to local port <code>15432</code>, and the target address is resolved from the SSH host side.</p>
+            <p>Starting with v0.5.36, rules remember the selected host. If multiple hosts behind different bastions share the same address, username and port, edit the older rule, check the bastion, select the intended host and save.</p>
           </section>
 
           <section id="desktop" aria-labelledby="desktop-title">
@@ -202,6 +204,7 @@
             <h3 id="clipboard">Choose a clipboard permission</h3>
             <p>By default, pshell asks before each automatic clipboard transfer when sharing is enabled. Choose “Allow once” for one transfer. “Allow for this session” expires on disconnect. “Allow for this host” survives a restart. Both longer permissions apply in both directions. Enable “Confirm before receiving RDP files” in Settings to require a separate confirmation before copying remote files to your computer even when a session or host grant is active.</p>
             <p>Turning off sharing in the toolbar or host editor stops sharing and cancels pending requests across that host’s tabs in the current window. Clear the saved permission beside the sharing switch in the host editor to be asked again when you re-enable sharing.</p>
+            <p>On Windows, cross-host RDP paste stages up to 4 GiB per batch and supports trees up to 32 levels deep. pshell removes staged files after the clipboard and destination sessions release them. Turning off sharing invalidates earlier file lists.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/remote-desktop.md">Remote desktop notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/vnc-realvnc.md">RealVNC compatibility</a></p>
           </section>
 
