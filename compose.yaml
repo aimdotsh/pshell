@@ -1,0 +1,16 @@
+services:
+  pshell:
+    build: .
+    ports:
+      - "127.0.0.1:${PSHELL_PORT:-8090}:8090"
+    environment:
+      PSHELL_PASSWORD: ${PSHELL_PASSWORD:?Set a unique password of 16 to 72 bytes}
+    volumes:
+      - pshell-data:/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  pshell-data:
