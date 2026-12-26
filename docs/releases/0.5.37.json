@@ -1,0 +1,10 @@
+{
+  "zh": {
+    "summary": "支持用 Docker 部署个人工作台，通过浏览器访问容器内的 Linux 版 pshell。",
+    "feat": "支持 amd64 和 arm64 源码构建。默认仅开放本机端口，登录需要密码，配置保存在独立数据卷中。"
+  },
+  "en": {
+    "summary": "Deploy a personal Linux pshell desktop with Docker and access it from a browser.",
+    "feat": "Build from source on amd64 or arm64. The default setup requires a password, binds to loopback and persists settings in a named volume."
+  }
+}

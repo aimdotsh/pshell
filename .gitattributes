@@ -15,3 +15,5 @@ internal/localshell/conpty/**/*.exe binary
 # Paint goldens are compared byte for byte; a checkout with core.autocrlf must
 # not rewrite their line endings.
 internal/workbench/testdata/paint/*.txt text eol=lf
+
+deploy/docker/*.sh text eol=lf

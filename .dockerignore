@@ -1,0 +1,14 @@
+# Allow only source inputs. Exclude release archives, local state and secrets.
+**
+!go.mod
+!go.sum
+!.github/workflows/tests.yml
+!assets/**
+!cmd/pshell/**
+!internal/**
+!third_party/**
+!deploy/docker/entrypoint.sh
+!deploy/docker/nginx.conf
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
