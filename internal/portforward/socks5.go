@@ -1,6 +1,7 @@
 package portforward
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 const (
 	socks5Version           = 5
 	socks5MethodNone        = 0
+	socks5MethodUserPass    = 2
 	socks5MethodUnavailable = 0xff
 	socks5CommandConnect    = 1
 	socks5AddressIPv4       = 1
@@ -22,6 +24,7 @@ const (
 
 	socks5ReplySucceeded              = 0
 	socks5ReplyGeneralFailure         = 1
+	socks5ReplyNotAllowed             = 2
 	socks5ReplyNetworkUnreachable     = 3
 	socks5ReplyHostUnreachable        = 4
 	socks5ReplyConnectionRefused      = 5
@@ -29,7 +32,7 @@ const (
 	socks5ReplyAddressTypeUnsupported = 8
 )
 
-func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
+func readSOCKS5Request(reader io.Reader, writer io.Writer, policy *proxyPolicy) (string, error) {
 	var greeting [2]byte
 	if _, err := io.ReadFull(reader, greeting[:]); err != nil {
 		return "", fmt.Errorf("SOCKS5 greeting: %w", err)
@@ -41,12 +44,34 @@ func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
 	if _, err := io.ReadFull(reader, methods); err != nil {
 		return "", fmt.Errorf("SOCKS5 methods: %w", err)
 	}
-	if !hasSOCKS5Method(methods, socks5MethodNone) {
+	if policy == nil {
 		_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
 		return "", errors.New("SOCKS5 authentication: no supported method")
 	}
-	if err := writeSOCKS5Method(writer, socks5MethodNone); err != nil {
-		return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+	if policy.anonymous {
+		// The browser's private listener has no credential to offer: Chromium
+		// speaks SOCKS5 without one and refuses a proxy that asks for it.
+		if !hasSOCKS5Method(methods, socks5MethodNone) {
+			_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
+			return "", errors.New("SOCKS5 authentication: no supported method")
+		}
+		if err := writeSOCKS5Method(writer, socks5MethodNone); err != nil {
+			return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+		}
+	} else {
+		// A dynamic proxy authenticates its clients, so negotiating "no
+		// authentication" is never an option, even when a client offers it
+		// first.
+		if !hasSOCKS5Method(methods, socks5MethodUserPass) {
+			_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
+			return "", errors.New("SOCKS5 authentication: no supported method")
+		}
+		if err := writeSOCKS5Method(writer, socks5MethodUserPass); err != nil {
+			return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+		}
+		if err := readSOCKS5Auth(reader, writer, policy); err != nil {
+			return "", err
+		}
 	}
 
 	var request [4]byte
@@ -80,7 +105,60 @@ func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
 		_ = writeSOCKS5Reply(writer, socks5ReplyGeneralFailure)
 		return "", errors.New("SOCKS5 destination port: zero is invalid")
 	}
-	return net.JoinHostPort(host, strconv.Itoa(int(port))), nil
+	destination, err := policy.authorize(net.JoinHostPort(host, strconv.Itoa(int(port))))
+	if err != nil {
+		_ = writeSOCKS5Reply(writer, socks5ReplyNotAllowed)
+		return "", err
+	}
+	return destination, nil
+}
+
+// readSOCKS5Auth performs the RFC 1929 user name and credential exchange the
+// server selected in the greeting. It never echoes the credentials in an error.
+func readSOCKS5Auth(reader io.Reader, writer io.Writer, policy *proxyPolicy) error {
+	var header [2]byte
+	if _, err := io.ReadFull(reader, header[:]); err != nil {
+		return fmt.Errorf("SOCKS5 authentication: %w", err)
+	}
+	if header[0] != 1 {
+		_ = writeSOCKS5AuthReply(writer, 1)
+		return fmt.Errorf("SOCKS5 authentication: unsupported version %d", header[0])
+	}
+	if header[1] == 0 {
+		_ = writeSOCKS5AuthReply(writer, 1)
+		return errors.New("SOCKS5 authentication: empty user name")
+	}
+	username := make([]byte, int(header[1]))
+	if _, err := io.ReadFull(reader, username); err != nil {
+		return fmt.Errorf("SOCKS5 authentication user name: %w", err)
+	}
+	var length [1]byte
+	if _, err := io.ReadFull(reader, length[:]); err != nil {
+		return fmt.Errorf("SOCKS5 authentication credential length: %w", err)
+	}
+	if length[0] == 0 {
+		_ = writeSOCKS5AuthReply(writer, 1)
+		return errors.New("SOCKS5 authentication: empty credential")
+	}
+	credential := make([]byte, int(length[0]))
+	if _, err := io.ReadFull(reader, credential); err != nil {
+		return fmt.Errorf("SOCKS5 authentication credential: %w", err)
+	}
+	userOK := subtle.ConstantTimeCompare(username, []byte(policy.username)) == 1
+	credentialOK := subtle.ConstantTimeCompare(credential, []byte(policy.credential)) == 1
+	if !userOK || !credentialOK {
+		_ = writeSOCKS5AuthReply(writer, 1)
+		return errors.New("SOCKS5 authentication: invalid credentials")
+	}
+	if err := writeSOCKS5AuthReply(writer, 0); err != nil {
+		return fmt.Errorf("SOCKS5 authentication reply: %w", err)
+	}
+	return nil
+}
+
+func writeSOCKS5AuthReply(writer io.Writer, status byte) error {
+	message := [2]byte{1, status}
+	return writeMessage(writer, message[:])
 }
 
 func hasSOCKS5Method(methods []byte, method byte) bool {

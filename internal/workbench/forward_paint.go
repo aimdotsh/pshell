@@ -219,6 +219,9 @@ func (state *State) declareForwardDialog(c ui.C) {
 	// the server with its relay command when it is on, and the two boxes under
 	// them.
 	bodyHeight := withError(4*dialogRowHeight(c.Theme())+2*dialogCheckRowHeight, state.forwardDialogError)
+	if modeUsesClientDestination(state.forwardEditor.mode) {
+		bodyHeight += 3 * dialogRowHeight(c.Theme())
+	}
 	if modeUsesServerDestination(state.forwardEditor.mode) {
 		bodyHeight += dialogCheckRowHeight
 		if state.forwardEditor.viaShell {
@@ -294,6 +297,12 @@ func (state *State) declareForwardDialogBody(c ui.C) {
 				})
 			}
 		})
+		if editor.usesClientDestination() {
+			state.declareForwardDialogField(c, hitForwardDialogAuthUser, forwardFieldAuthUser, messages.ForwardFieldProxyUser, "").FillWidth()
+			state.declareForwardDialogField(c, hitForwardDialogAuthPassword, forwardFieldAuthPassword, messages.ForwardFieldProxyPassword, "").FillWidth()
+			editor.texts[forwardFieldAuthPassword].Secure = true
+			state.declareForwardDialogField(c, hitForwardDialogAllowTargets, forwardFieldAllowTargets, messages.ForwardFieldProxyAllow, messages.ForwardProxyAllowPlaceholder).FillWidth()
+		}
 		if editor.bindExposed() {
 			ui.Wrap(c, messages.ForwardBindWarning).Height(38).FontSize(c.Theme().Metrics.FontSizeS).
 				Weight(gfx.WeightMedium).Color(state.pal.danger).MarginSides(6, 0, 0, 0)
