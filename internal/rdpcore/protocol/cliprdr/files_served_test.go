@@ -68,3 +68,25 @@ func TestFilePasteServesUnlockedServerEvenAfterLocalTextCopy(t *testing.T) {
 		t.Fatalf("file bytes = %q, want %q", payload[4:], want)
 	}
 }
+
+func TestFileSnapshotsEndWithClipboardGrant(t *testing.T) {
+	for _, closing := range []bool{false, true} {
+		h := NewHandler(func([]byte) error { return nil }, slog.New(slog.DiscardHandler))
+		h.SetEnabled(true)
+		h.files = &fileSnapshot{}
+		h.lock(1)
+		h.handleFormatDataRequest(encodeFormatDataRequest(formatIDFileGroupDescriptorW)[8:])
+		if h.served == nil || len(h.locked) != 1 {
+			t.Fatal("missing test snapshots")
+		}
+		if closing {
+			h.Close()
+		} else {
+			h.SetEnabled(false)
+			h.SetEnabled(true)
+		}
+		if h.files != nil || h.served != nil || len(h.locked) != 0 {
+			t.Errorf("file snapshots survived revocation (close=%t)", closing)
+		}
+	}
+}
