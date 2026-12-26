@@ -113,11 +113,13 @@ func (conn realConn) Share(notify func()) (Connection, error) {
 // The file backends are sessions of their own, so they wait for the terminal's
 // shell like every other session that is not one (see sshconn.SessionClient).
 func (conn realConn) OpenSFTP() (sftpclient.Remote, error) {
-	client, err := conn.Conn.SessionClient(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	client, err := conn.Conn.SessionClient(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return sftpclient.Open(client)
+	return sftpclient.OpenContext(ctx, client)
 }
 
 func (conn realConn) OpenSudoSFTP(password string) (sftpclient.Remote, error) {

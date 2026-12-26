@@ -19,6 +19,10 @@ import (
 )
 
 func sudoTestClient(t *testing.T, askPassword bool) (*ssh.Client, string) {
+	return testSubsystemServer(t, askPassword, nil)
+}
+
+func testSubsystemServer(t *testing.T, askPassword bool, intercept func(ssh.Channel, *ssh.Request) bool) (*ssh.Client, string) {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -63,6 +67,9 @@ func sudoTestClient(t *testing.T, askPassword bool) (*ssh.Client, string) {
 				defer channel.Close()
 				for request := range requests {
 					if request.Type == "subsystem" {
+						if intercept != nil && intercept(channel, request) {
+							return
+						}
 						var subsystem struct{ Name string }
 						if ssh.Unmarshal(request.Payload, &subsystem) != nil || subsystem.Name != "sftp" {
 							_ = request.Reply(false, nil)

@@ -3587,6 +3587,9 @@ func (state *State) formatSFTPError(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, sftpclient.ErrMetadataTimeout) || errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Sprintf(state.messages.SFTPErrorFmt, state.messages.SFTPErrTimeout)
+	}
 	if errors.Is(err, sftpclient.ErrDestinationExists) || errors.Is(err, os.ErrExist) {
 		return fmt.Sprintf(state.messages.SFTPErrorFmt, state.messages.SFTPErrDirectoryExists)
 	}

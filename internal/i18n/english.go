@@ -1296,6 +1296,7 @@ var EnglishMessages = Messages{
 	SFTPErrDirectoryRequired:    "Enter a folder name",
 	SFTPErrDirectoryExists:      "An item with this name already exists",
 	SFTPErrPermissionDenied:     "Permission denied",
+	SFTPErrTimeout:              "File service timed out. Refresh to retry.",
 	SFTPCreatingDirectoryFmt:    "Creating %s…",
 	SFTPDirectoryCreatedFmt:     "Created folder %s",
 	SFTPNewName:                 "New name",

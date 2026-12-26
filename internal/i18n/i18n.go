@@ -1301,6 +1301,7 @@ type Messages struct {
 	SFTPErrDirectoryRequired    string
 	SFTPErrDirectoryExists      string
 	SFTPErrPermissionDenied     string
+	SFTPErrTimeout              string
 	SFTPCreatingDirectoryFmt    string
 	SFTPDirectoryCreatedFmt     string
 	SFTPNewName                 string

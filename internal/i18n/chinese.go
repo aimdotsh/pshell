@@ -1296,6 +1296,7 @@ var ChineseMessages = Messages{
 	SFTPErrDirectoryRequired:    "请输入文件夹名称",
 	SFTPErrDirectoryExists:      "该名称已存在",
 	SFTPErrPermissionDenied:     "没有权限操作该文件或目录",
+	SFTPErrTimeout:              "文件服务长时间没有响应，请刷新重试",
 	SFTPCreatingDirectoryFmt:    "正在创建 %s…",
 	SFTPDirectoryCreatedFmt:     "已创建文件夹 %s",
 	SFTPNewName:                 "新名称",

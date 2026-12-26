@@ -1296,6 +1296,7 @@ var TraditionalMessages = Messages{
 	SFTPErrDirectoryRequired:    "請輸入資料夾名稱",
 	SFTPErrDirectoryExists:      "該名稱已存在",
 	SFTPErrPermissionDenied:     "沒有權限操作該檔案或目錄",
+	SFTPErrTimeout:              "檔案服務長時間沒有回應，請重新整理後重試",
 	SFTPCreatingDirectoryFmt:    "正在建立 %s…",
 	SFTPDirectoryCreatedFmt:     "已建立資料夾 %s",
 	SFTPNewName:                 "新名稱",

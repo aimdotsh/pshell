@@ -47,7 +47,8 @@ func OpenSudo(ctx context.Context, client *ssh.Client, password string) (Remote,
 	go io.Copy(io.Discard, channel.Stderr)
 	readyCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	stop := context.AfterFunc(readyCtx, func() { _ = channel.Close() })
-	opened, err := sftp.NewClientPipe(channel.Stdout, channel.Stdin)
+	activity := &activityReader{Reader: channel.Stdout}
+	opened, err := sftp.NewClientPipe(activity, channel.Stdin)
 	stop()
 	handshakeErr := readyCtx.Err()
 	cancel()
@@ -63,5 +64,5 @@ func OpenSudo(ctx context.Context, client *ssh.Client, password string) (Remote,
 		_ = channel.Close()
 		return nil, handshakeErr
 	}
-	return sudoRemote{remote: remote{Client: opened}, session: channel}, nil
+	return sudoRemote{remote: remote{Client: opened, activity: activity}, session: channel}, nil
 }
