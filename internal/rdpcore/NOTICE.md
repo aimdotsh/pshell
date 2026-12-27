@@ -134,3 +134,7 @@ Changed:
 * pshell adapts Motty 447a717b, 38deefd7, 0cfd8f78 and ebecbc0 for
   per-surface AVC420 decoding and small-cache negotiation. Authentication
   policy is unchanged.
+
+pshell adapted Motty commit 92aaa46d5d (Apache-2.0) in client.go,
+protocol/dvc/dvc.go and lifecycle tests to cancel pending connections and
+release per-transport resources. pshell's authentication policy is unchanged.
