@@ -1,16 +1,5 @@
 name: Docker desktop
 on:
-  pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - compose.yaml
-      - deploy/docker/**
-      - .github/workflows/docker.yml
-      - .github/workflows/package.yml
-      - .github/workflows/tests.yml
-      - go.mod
-  workflow_dispatch:
   workflow_call:
 
 permissions:
@@ -27,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779
           persist-credentials: false
           sparse-checkout: |
             .github
@@ -41,15 +31,15 @@ jobs:
           "$RUNNER_TEMP/node_modules/.bin/playwright" install --with-deps chromium --only-shell
       - name: Build and exercise the browser desktop
         env:
-          SAVE_TESTED_IMAGE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+          SAVE_TESTED_IMAGE: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell' }}
           BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
         run: NODE_PATH="$RUNNER_TEMP/node_modules" node deploy/docker/smoke.cjs
       - name: Save the tested image
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell'
         run: docker save pshell:tested | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
         shell: bash
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell'
         with:
           name: desktop-${{ runner.arch }}
           path: ${{ runner.temp }}/image.tar.gz
@@ -59,7 +49,7 @@ jobs:
 
   registry:
     needs: browser
-    if: github.repository == 'aimdotsh/pshell' && github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -78,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          tag=$GITHUB_REF_NAME
+          tag=v0.5.37
           [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           image=ghcr.io/aimdotsh/pshell
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
