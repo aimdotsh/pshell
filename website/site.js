@@ -2,6 +2,7 @@ const english = {
   navDocs: "Docs",
   navChangelog: "Changelog",
   navGet: "Download",
+  deployDocker: "Deploy with Docker",
   productType: "Open-source desktop workbench",
   heroTitle: "Terminals, files, and remote desktops",
   heroAccent: "One native workbench",
