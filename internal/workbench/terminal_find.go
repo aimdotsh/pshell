@@ -32,6 +32,7 @@ const (
 	terminalFindMaxQuery   = 256
 	terminalFindMaxMatches = 1000
 	terminalFindKeep       = 128
+	terminalFindBatch      = 2048
 	// terminalFindRefreshInterval bounds how often a find bar open over moving
 	// output rescans the retained buffer. A scan of 5000 lines is 1.6 ms, and
 	// output can change the screen many times a second; 10 Hz keeps the count
@@ -41,22 +42,25 @@ const (
 )
 
 type terminalFind struct {
-	editor                     text.Editor
-	input                      app.TextInput
-	open                       bool
-	matches                    []term.SearchMatch
-	paintRuns                  []gfx.TextRun
-	active                     int
-	truncated                  bool
-	query                      string
-	count                      string
-	start                      terminalFindOrigin
-	viewTop, viewBottom        uint64
-	matchBase, matchGeneration uint64
-	viewGeneration             uint64
-	screenState                uint64
-	lastScan                   time.Duration // when the last automatic scan ran
-	pending                    bool          // a version change is waiting for the next scan
+	editor                                  text.Editor
+	input                                   app.TextInput
+	open                                    bool
+	matches                                 []term.SearchMatch
+	paintRuns                               []gfx.TextRun
+	active                                  int
+	truncated                               bool
+	query                                   string
+	count                                   string
+	start                                   terminalFindOrigin
+	viewTop, viewBottom                     uint64
+	matchBase, matchGeneration              uint64
+	viewGeneration                          uint64
+	screenState                             uint64
+	scan                                    term.SearchScan
+	scanning, revealAfterScan, retainActive bool
+	previous                                term.SearchMatch
+	lastScan                                time.Duration // when the last automatic scan ran
+	pending                                 bool          // a version change is waiting for the next scan
 	// filledSelection records the selection the bar already took as its query.
 	// A split pane keeps its rows when the bar opens, so the selection survives
 	// the open; without this mark, pressing the shortcut again after editing the
@@ -112,20 +116,57 @@ func (find *terminalFind) refresh(terminal *terminal, messages i18n.Messages, re
 	screen := terminal.screen
 	find.pending = false
 	query := find.editor.String()
-	queryChanged := query != find.query
-	oldActive := find.active
-	var oldMatch term.SearchMatch
-	if oldActive >= 0 && oldActive < len(find.matches) {
-		oldMatch = find.matches[oldActive]
+	if !find.scanning || query != find.query {
+		find.retainActive = query == find.query && find.active >= 0 && find.active < len(find.matches)
+		if find.retainActive {
+			find.previous = find.matches[find.active]
+		}
 	}
+	line, backward := find.startLine(terminal)
+	find.query = query
+	find.screenState = screen.Version()
+	find.revealAfterScan = reveal
+	find.scanning = true
+	find.scan.Begin(find.matches, query, terminalFindMaxMatches, line, backward)
+	find.matches, find.active, find.truncated = nil, -1, false
+	if query != "" && screen.RetainedLines() > terminalFindBatch {
+		// Keep the preview separate from the pending scan's destination.
+		// A folded command may cover thousands of hidden rows.
+		if first, last, ok := terminal.presentedRetainedRange(); ok && last-first < terminalFindBatch {
+			screen.SearchRows(query, first, last+1, func(hit term.SearchMatch) {
+				if len(find.matches) < terminalFindMaxMatches {
+					find.matches = append(find.matches, hit)
+				}
+			})
+		}
+		find.count = "…"
+		return
+	}
+	find.advance(terminal, messages, true)
+}
 
+func (find *terminalFind) advance(terminal *terminal, messages i18n.Messages, finish bool) {
+	screen := terminal.screen
+	if finish {
+		find.scan.Advance(screen, screen.RetainedLines())
+	} else {
+		start := time.Now()
+		for scanned := 0; ; scanned += 128 {
+			if find.scan.Advance(screen, 128) {
+				break
+			}
+			if scanned+128 >= terminalFindBatch || time.Since(start) >= time.Millisecond {
+				return
+			}
+		}
+	}
+	find.scanning = false
 	base, _ := screen.RetainedFrom()
 	generation := screen.BufferGeneration()
-	line, backward := find.startLine(terminal)
-	matches, first, truncated := screen.SearchFrom(find.matches[:0], query, terminalFindMaxMatches, line, backward)
+	matches, first, truncated := find.scan.Results()
 	find.matches, find.active, find.truncated = matches, first, truncated
-	find.query = query
-	if !queryChanged && oldActive >= 0 && first >= 0 && generation == find.matchGeneration {
+	if find.retainActive && first >= 0 && generation == find.matchGeneration {
+		oldMatch := find.previous
 		shift := int64(find.matchBase) - int64(base)
 		oldMatch.Start.Line += int(shift)
 		oldMatch.End.Line += int(shift)
@@ -137,7 +178,7 @@ func (find *terminalFind) refresh(terminal *terminal, messages i18n.Messages, re
 		}
 	}
 	find.matchBase, find.matchGeneration = base, generation
-	if reveal && find.active >= 0 {
+	if find.revealAfterScan && find.active >= 0 {
 		match := matches[find.active]
 		if !terminal.presentedContainsRetained(match.Start.Line) {
 			find.reveal(terminal)
@@ -153,20 +194,28 @@ func (find *terminalFind) refresh(terminal *terminal, messages i18n.Messages, re
 // pending; paint asks for the frame that runs the trailing scan.
 func (find *terminalFind) refreshIfChanged(terminal *terminal, messages i18n.Messages, now time.Duration) {
 	screen := terminal.screen
-	if !find.open || find.screenState == screen.Version() {
+	if !find.open {
+		return
+	}
+	if find.screenState == screen.Version() {
+		if find.scanning {
+			find.advance(terminal, messages, false)
+		}
 		return
 	}
 	if now > 0 && find.lastScan > 0 && now-find.lastScan < terminalFindRefreshInterval {
 		find.pending = true
 		return
 	}
-	find.refresh(terminal, messages, false)
+	find.refresh(terminal, messages, find.scanning && find.revealAfterScan)
 	find.lastScan = now
 	find.pending = false
 }
 
 func (find *terminalFind) describe(messages i18n.Messages) {
 	switch {
+	case find.scanning:
+		find.count = "…"
 	case find.query == "":
 		find.count = ""
 	case len(find.matches) == 0:
@@ -186,6 +235,13 @@ func (find *terminalFind) reveal(terminal *terminal) bool {
 }
 
 func (find *terminalFind) move(terminal *terminal, messages i18n.Messages, delta int) bool {
+	// Explicit navigation needs an exact answer even on a busy terminal.
+	if find.screenState != terminal.screen.Version() {
+		find.refresh(terminal, messages, false)
+	}
+	if find.scanning {
+		find.advance(terminal, messages, true)
+	}
 	if len(find.matches) == 0 {
 		return false
 	}
@@ -198,6 +254,8 @@ func (find *terminalFind) move(terminal *terminal, messages i18n.Messages, delta
 
 func (find *terminalFind) close() {
 	find.open = false
+	find.scanning, find.pending = false, false
+	find.scan = term.SearchScan{}
 	find.active = -1
 	find.matches = find.matches[:0]
 	find.paintRuns = nil

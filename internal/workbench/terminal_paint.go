@@ -518,7 +518,9 @@ func (state *State) paintGridBody(canvas *gfx.Canvas, session *Session, geometry
 	labelWidth := float32(math.Ceil(float64(float32(cols)*cellWidth))) + 1
 
 	// A find scan deferred by the refresh interval gets the frame that runs it.
-	if t.find.pending {
+	if t.find.scanning && !t.find.pending {
+		canvas.RequestFrame()
+	} else if t.find.pending {
 		delay := terminalFindRefreshInterval
 		if t.find.lastScan > 0 {
 			delay = max(terminalFindRefreshInterval-(state.now()-t.find.lastScan), 0)

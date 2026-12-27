@@ -42,26 +42,57 @@ func (t *Terminal) Search(dst []SearchMatch, query string, limit int) ([]SearchM
 // once. Results are returned in buffer order, with the first match's index.
 // A match that spans the starting line is eligible in either direction.
 func (t *Terminal) SearchFrom(dst []SearchMatch, query string, limit, line int, backward bool) ([]SearchMatch, int, bool) {
-	dst = dst[:0]
-	if limit <= 0 {
-		return dst, -1, false
-	}
+	var scan SearchScan
+	scan.Begin(dst, query, limit, line, backward)
+	scan.Advance(t, t.bufferLineCount())
+	return scan.Results()
+}
 
-	var before, after searchWindow
-	before.matches = dst
-	total := 0
-	t.search(query, func(match SearchMatch) {
-		total++
-		earlier := match.End.Line < line
-		if backward {
-			earlier = match.Start.Line <= line
+// SearchScan counts matches on the terminal owner's thread in bounded slices.
+// Restart it after a buffer change. Partial results are private until Results.
+type SearchScan struct {
+	matcher                  literalMatcher
+	before, after            searchWindow
+	next, line, limit, total int
+	backward                 bool
+}
+
+// Begin discards any unfinished query and takes ownership of dst.
+func (s *SearchScan) Begin(dst []SearchMatch, query string, limit, line int, backward bool) {
+	*s = SearchScan{line: line, limit: limit, backward: backward}
+	s.before.matches = dst[:0]
+	if limit > 0 {
+		s.matcher = newLiteralMatcher(query)
+	}
+}
+
+// Advance processes at most rows more lines, retaining partial matches across
+// soft wraps. It returns true when the whole buffer has been visited.
+func (s *SearchScan) Advance(t *Terminal, rows int) bool {
+	if len(s.matcher.needle) == 0 {
+		return true
+	}
+	end := s.next + min(max(0, rows), t.bufferLineCount()-s.next)
+	s.matcher.scan(t, s.next, end, func(match SearchMatch) {
+		s.total++
+		earlier := match.End.Line < s.line
+		if s.backward {
+			earlier = match.Start.Line <= s.line
 		}
 		if earlier {
-			before.add(match, limit, backward)
+			s.before.add(match, s.limit, s.backward)
 		} else {
-			after.add(match, limit, backward)
+			s.after.add(match, s.limit, s.backward)
 		}
 	})
+	s.next = end
+	return end == t.bufferLineCount()
+}
+
+// Results consumes the completed scan, returning the same order as SearchFrom.
+func (s *SearchScan) Results() ([]SearchMatch, int, bool) {
+	before, after, total, limit, backward := s.before, s.after, s.total, s.limit, s.backward
+	*s = SearchScan{}
 	lo, hi := before.ordered(), after.ordered()
 	if total == 0 {
 		return lo, -1, false
@@ -107,22 +138,51 @@ func (w searchWindow) ordered() []SearchMatch {
 }
 
 func (t *Terminal) search(query string, add func(SearchMatch)) {
+	t.SearchRows(query, 0, t.bufferLineCount(), add)
+}
+
+// SearchRows visits matches inside the half-open row range for a quick preview.
+func (t *Terminal) SearchRows(query string, first, end int, add func(SearchMatch)) {
+	m := newLiteralMatcher(query)
+	if len(m.needle) > 0 {
+		m.scan(t, max(0, first), min(end, t.bufferLineCount()), add)
+	}
+}
+
+type literalMatcher struct {
+	needle           []rune
+	prefix           []int
+	starts           []BufferPosition
+	matched, emitted int
+}
+
+func newLiteralMatcher(query string) literalMatcher {
 	if query == "" {
-		return
+		return literalMatcher{}
 	}
 	needle := []rune(query)
 	for index, value := range needle {
 		if value == '\r' || value == '\n' {
-			return
+			return literalMatcher{}
 		}
 		needle[index] = unicode.ToLower(value)
 	}
-	prefix := searchPrefix(needle)
-	starts := make([]BufferPosition, len(needle))
-	matched, emitted := 0, 0
+	return literalMatcher{needle: needle, prefix: searchPrefix(needle), starts: make([]BufferPosition, len(needle))}
+}
 
+func (m *literalMatcher) scan(t *Terminal, first, last int, add func(SearchMatch)) {
+	needle, prefix, starts := m.needle, m.prefix, m.starts
+	matched, emitted := m.matched, m.emitted
 	emit := func(value rune, start, end BufferPosition) {
-		value = unicode.ToLower(value)
+		if value >= 'A' && value <= 'Z' {
+			value += 'a' - 'A'
+		} else if value >= 128 {
+			value = unicode.ToLower(value)
+		}
+		// A non-starter cannot contribute a position to a future match.
+		if matched == 0 && needle[0] != value {
+			return
+		}
 		for matched > 0 && needle[matched] != value {
 			matched = prefix[matched-1]
 		}
@@ -138,7 +198,7 @@ func (t *Terminal) search(query string, add func(SearchMatch)) {
 		matched = prefix[matched-1]
 	}
 
-	for lineIndex := 0; lineIndex < t.bufferLineCount(); lineIndex++ {
+	for lineIndex := first; lineIndex < last; lineIndex++ {
 		line := t.bufferLine(lineIndex)
 		used := retainedLineUsedCells(line)
 		mark := 0
@@ -170,6 +230,7 @@ func (t *Terminal) search(query string, add func(SearchMatch)) {
 			matched, emitted = 0, 0
 		}
 	}
+	m.matched, m.emitted = matched, emitted
 }
 
 func searchPrefix(needle []rune) []int {
