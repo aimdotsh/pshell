@@ -241,49 +241,33 @@ func (state *State) applySFTPFilter(view *sftpView, folder *sftpFolder, clearSel
 			selectedName = folder.rows[oldSelected].entry.Name
 		}
 	}
-	if clearSelection {
-		for index := range folder.allRows {
-			folder.allRows[index].selected = false
-			folder.allRows[index].cells[0] = ""
-		}
-	}
 	rows := folder.rows[:0]
 	if cap(rows) < len(folder.allRows) {
 		rows = make([]sftpRow, 0, len(folder.allRows))
 	}
-	shown := make([]bool, len(folder.allRows))
+	filter := newSFTPFilter(query)
 	folder.hiddenMatch = false
 	for index := range folder.allRows {
-		row := folder.allRows[index]
-		row.matchStart, row.matchEnd = 0, 0
-		if query == "" {
-			if row.hidden && !folder.showHidden {
-				continue
-			}
-		} else {
-			start, end, ok := sftpFilterMatch(row.entry.Name, query)
-			if row.hidden && !folder.showHidden {
-				folder.hiddenMatch = folder.hiddenMatch || ok
-				continue
-			}
-			if !ok {
-				continue
-			}
-			row.matchStart, row.matchEnd = start, end
-		}
-		shown[index] = true
-		rows = append(rows, row)
-	}
-	if !clearSelection {
-		// A filtered-out row cannot stay selected, or a later transfer would
-		// act on something the list does not show; a row still in the list
-		// keeps its checkmark.
-		for index := range folder.allRows {
-			if !shown[index] {
-				folder.allRows[index].selected = false
-				folder.allRows[index].cells[0] = ""
+		row := &folder.allRows[index]
+		hidden := row.hidden && !folder.showHidden
+		start, end, match := 0, 0, true
+		if query != "" {
+			start, end, match = filter.match(row.entry.Name)
+			if hidden && match {
+				folder.hiddenMatch = true
 			}
 		}
+		// Never keep a hidden selection that a subsequent transfer could
+		// act on. Do this in the same pass, without a per-entry bitmap.
+		if clearSelection || hidden || !match {
+			row.selected = false
+			row.cells[0] = ""
+		}
+		if hidden || !match {
+			continue
+		}
+		rows = append(rows, *row)
+		rows[len(rows)-1].matchStart, rows[len(rows)-1].matchEnd = start, end
 	}
 	folder.rows = rows
 	if clearSelection || len(rows) == 0 {
@@ -406,14 +390,36 @@ func sftpVisibleRowCount(folder *sftpFolder) int {
 	return count
 }
 
+type sftpNameFilter struct {
+	folded string
+	runes  int
+}
+
+func newSFTPFilter(query string) sftpNameFilter {
+	folded := strings.ToLower(query)
+	return sftpNameFilter{folded, utf8.RuneCountInString(folded)}
+}
+
 func sftpFilterMatch(name, query string) (int, int, bool) {
-	foldedName, foldedQuery := strings.ToLower(name), strings.ToLower(query)
-	index := strings.Index(foldedName, foldedQuery)
+	return newSFTPFilter(query).match(name)
+}
+
+func (filter sftpNameFilter) match(name string) (int, int, bool) {
+	if strings.HasPrefix(name, filter.folded) {
+		return 0, len(filter.folded), true
+	}
+	foldedName := strings.ToLower(name)
+	index := strings.Index(foldedName, filter.folded)
 	if index < 0 {
 		return 0, 0, false
 	}
+	if foldedName == name {
+		return index, index + len(filter.folded), true
+	}
+	// Unicode case folding may change the byte length before or inside
+	// the match. Map the folded rune positions back to the original name.
 	startRunes := utf8.RuneCountInString(foldedName[:index])
-	matchRunes := utf8.RuneCountInString(foldedQuery)
+	matchRunes := filter.runes
 	start := sftpRuneByteOffset(name, startRunes)
 	end := sftpRuneByteOffset(name, startRunes+matchRunes)
 	if end < start {

@@ -503,3 +503,17 @@ func TestSFTPFilterShortcutIgnoresMountedPaneAndEmptyContextPanelWithoutFiles(t 
 		t.Fatal("sftpFilterShortcut handled a hit inside an empty context panel without files")
 	}
 }
+
+func TestSFTPFilterPreservesOriginalByteOffsets(t *testing.T) {
+	for _, tc := range []struct{ name, query, want string }{
+		{"K库/FILE.txt", "file", "FILE"},
+		{"A日a日", "a日", "A日"},
+		{"前缀K.sql", "k", "K"},
+		{"数据库.SQL", "数据库", "数据库"},
+	} {
+		start, end, ok := sftpFilterMatch(tc.name, tc.query)
+		if !ok || tc.name[start:end] != tc.want {
+			t.Fatalf("%q %q got %d:%d", tc.name, tc.query, start, end)
+		}
+	}
+}
