@@ -14,20 +14,57 @@
     if (/\bLinux\b/i.test(browserInfo)) return "linux";
   }
 
+  const links = [...document.querySelectorAll(".platform-nav a")];
+  const checksums = [...document.querySelectorAll(".checksum-commands li")];
+  const macNotes = document.querySelectorAll(".mac-advice, #macos-build, #macos-title");
+  const packageNotes = document.querySelector('section[aria-labelledby="install-title"]');
+  const verify = document.querySelector('section[aria-labelledby="verify-title"]');
   const currentOS = downloadPlatform(navigator);
-  const card = document.getElementById(`download-${currentOS}`);
-  if (card) {
-    card.classList.add("is-current-platform");
-    card.querySelector(".platform-match").hidden = false;
+  const detected = links.find(link => link.dataset.platform === currentOS);
+  if (detected) detected.querySelector(".platform-match").hidden = false;
+
+  function showChecksums(platform) {
+    for (const row of checksums) row.hidden = row.dataset.platform !== platform;
+    verify.hidden = checksums.every(row => row.hidden);
+    for (const note of verify.querySelectorAll("[data-for]")) note.hidden = note.dataset.for !== platform;
   }
 
-  // 将当前操作系统的 SHA-256 校验卡片高亮并置顶，减少用户滚动查找。
-  const checksumList = document.querySelector(".checksum-commands");
-  if (currentOS && checksumList) {
-    const activeChecksum = checksumList.querySelector(`li[data-platform="${currentOS}"]`);
-    if (activeChecksum) {
-      activeChecksum.classList.add("is-current-platform");
-      checksumList.prepend(activeChecksum);
+  function selectPlatform(active) {
+    for (const link of links) {
+      const panel = document.getElementById(link.hash.slice(1));
+      panel.hidden = active !== link;
+      if (active === link) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    const platform = active.dataset.platform;
+    for (const note of macNotes) note.hidden = platform !== "mac";
+    packageNotes.hidden = !["windows", "linux"].includes(platform);
+    for (const note of packageNotes.querySelectorAll("[data-for]")) note.hidden = note.dataset.for !== platform;
+    showChecksums(platform);
+  }
+
+  // Keep the selector in view on direct links. Without JS anchors still work,
+  // and every platform and checksum remains on the page.
+  if (links.length) {
+    const findPlatform = key => links.find(link => link.dataset.platform === key);
+    const initial = detected || links[0];
+    function followLink() {
+      const target = links.find(link => link.hash === location.hash);
+      if (target) selectPlatform(target);
+      else if (location.hash.startsWith("#macos-")) selectPlatform(findPlatform("mac"));
+      else if (location.hash === "#install-title" && packageNotes.hidden) selectPlatform(findPlatform("windows"));
+      else if (!location.hash || (location.hash === "#verify-title" && verify.hidden)) selectPlatform(initial);
+    }
+    selectPlatform(initial);
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    for (const link of links) {
+      link.addEventListener("click", event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        selectPlatform(link);
+        history.replaceState(null, "", link.hash);
+      });
     }
   }
 
@@ -62,6 +99,7 @@
     }
     for (const option of select.options) {
       packages.set(option.value, () => {
+        showChecksums(row.dataset.platform);
         select.value = option.value;
         update(true);
         row.classList.add("is-selected-file");

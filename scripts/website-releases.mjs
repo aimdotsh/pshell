@@ -26,17 +26,44 @@ function packagesFor(tag, lang) {
 
 const architectures = key => key === "mac" ? ["arm64", "amd64"] : ["amd64", "arm64"];
 
-function cards(tag, lang, primary, mirrored = true) {
+// Simple silhouettes keep the platform selector self-contained and themeable.
+const icons = {
+  mac: '<path d="M17.3 1c.1 1.3-.5 2.7-1.4 3.7-.9 1-2.3 1.8-3.6 1.6-.1-1.3.6-2.7 1.4-3.5S16 1.1 17.3 1ZM20.8 8.5a5 5 0 0 0-2.5 4.3c0 2.3 1.6 4 3.1 4.6-1.2 3-3.1 5.6-5 5.6-1.3 0-2.2-.9-4-.9s-2.8.9-4.1.9C5.8 23 2.6 17.5 2.6 13c0-4 2.4-6.4 5.6-6.4 1.6 0 3 1 4.1 1 1.1 0 2.7-1.1 4.4-1.1 1.7 0 3.2.7 4.1 2Z"/>',
+  windows: '<path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>',
+  linux: '<path fill-rule="evenodd" d="M12 1c6 0 4.1 6 6.2 9 2.5 3.6 3.1 6.3 2.1 8.2l2 2c0 1.6-4.7 3.2-6.2 2.6l-1.6-1.3h-5l-1.6 1.3c-1.5.6-6.2-1-6.2-2.6l2-2c-1-1.9-.4-4.6 2.1-8.2C7.9 7 6 1 12 1Zm0 10.7L9 10c-1 3-4 5.9-2 7.3l2.5 2.3h5l2.5-2.3c2-1.4-1-4.3-2-7.3ZM8.5 7.2a1.4 1.9 0 1 0 2.8 0 1.4 1.9 0 1 0-2.8 0Zm4.2 0a1.4 1.9 0 1 0 2.8 0 1.4 1.9 0 1 0-2.8 0Z"/><path d="M9 9.4 12 8l3 1.4-3 1.6z"/>',
+  docker: '<path d="M1 12h15c1.5 0 2.2-.3 2.8-.8-1-1.2-1-3.1-.4-4.4 1.3.6 2.2 1.8 2.5 3.3 1-.4 2.3-.2 3.1.2-.4 1.7-2.2 2.6-4.1 2.6-2 5.5-6 7.6-11.2 7.6C4.5 20.5 1 18 1 12Zm1-3h2.3v2.3H2zm3 0h2.3v2.3H5zm3 0h2.3v2.3H8zm3 0h2.3v2.3H11zm3 0h2.3v2.3H14zM5 6h2.3v2.3H5zm3 0h2.3v2.3H8zm3 0h2.3v2.3H11zm0-3h2.3v2.3H11z"/>',
+};
+
+function platformNav(tag, lang) {
+  const platforms = packagesFor(tag, lang).map(([key, title]) => [key, title]);
+  if (hasDocker(tag)) platforms.push(["docker", "Docker"]);
+  return platforms.map(([key, title]) => {
+    const target = key === "docker" ? key : "download-" + key;
+    return `        <a href="#${target}" data-platform="${key}"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${icons[key]}</svg>${title}<span class="platform-match" hidden>${tr(lang)("当前系统", "Your OS")}</span></a>`;
+  }).join("\n");
+}
+
+function cards(tag, lang, primary, mirrored = true, assets = []) {
   const t = tr(lang);
+  const hints = {
+    mac: { arm64: t("适用于 M 系列芯片的 Mac", "Mac with an M-series chip"), amd64: t("适用于 Intel 处理器的 Mac", "Mac with an Intel processor") },
+    windows: { amd64: t("Intel 或 AMD 处理器", "Intel or AMD processors"), arm64: t("骁龙等 ARM 处理器", "ARM processors such as Snapdragon") },
+    linux: { amd64: "x86_64 · Intel / AMD", arm64: "aarch64 · ARM" },
+  };
   const base = mirrored ? "/downloads/" : github + "/download/" + tag + "/";
   return packagesFor(tag, lang).map(([key, name, packages]) => {
     const id = primary ? ` id="download-${key}"` : "";
-    const badge = primary ? ` <span class="platform-match" hidden>${t("当前系统", "Your system")}</span>` : "";
     const mac = key === "mac";
     const rows = architectures(key).map(arch => {
       const label = arch === "arm64" ? (mac ? t("Apple 芯片（ARM64）", "Apple silicon (ARM64)") : "ARM64") : mac ? "Intel (x64)" : "x64";
-      const links = packages(arch).map(([file, title], idx) => `<a class="${idx === 0 ? "pkg-primary" : "pkg-secondary"}" href="${base}${file}">${title}</a>`).join(" ");
-      return `          <li><strong>${label}</strong><div>${links}</div></li>`;
+      const links = packages(arch).map(([file, title], idx) => {
+        const size = primary && assets.find(a => a.name === file)?.size;
+        const fileSize = size ? `<small>${(size / 1048576).toFixed(1)} MiB</small>` : "";
+        const text = primary && !idx ? t("下载 ", "Download ") + title : title;
+        return `<a class="${idx === 0 ? "pkg-primary" : "pkg-secondary"}" href="${base}${file}" aria-label="${name} ${label} ${text}">${text}${fileSize}</a>`;
+      }).join(" ");
+      const hint = primary ? `<span>${hints[key][arch]}</span>` : "";
+      return `          <li><strong>${label}${hint}</strong><div>${links}</div></li>`;
     });
     const body = mac && withdrawn(tag)
       ? `<p>${t("此版本签名不完整，已停止提供 Mac 安装包。", "Mac packages withdrawn due to incomplete signatures.")}</p><a href="#macos-title">${t("查看说明", "Details")}</a>`
@@ -44,13 +71,13 @@ function cards(tag, lang, primary, mirrored = true) {
     let guide = "";
     if (primary) {
       if (mac && !withdrawn(tag)) {
-        guide = `\n        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">${t("图文安装教程", "Install guide")} ↓</a> <a href="#macos-build">${t("从源码打包", "Build from source")} ↓</a></div>`;
+        guide = `\n        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">${t("图文安装教程", "Install guide")} ↓</a> <a href="#macos-build">${t("从源码打包", "Build from source")} ↓</a> <a href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></div>`;
       } else if (!mac) {
         guide = `\n        <div class="platform-links"><a href="#install-title">${t("安装包说明", "Package notes")} ↓</a> <a href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></div>`;
       }
     }
     return `      <article class="platform"${id}>
-        <h2>${name}${badge}</h2>
+        <h2>${name}</h2>
         ${body}${guide}
       </article>`;
   }).join("\n");
@@ -98,7 +125,7 @@ const hasDocker = tag => tag.localeCompare("v0.5.37", "en", { numeric: true }) >
 
 function dockerInstructions(tag, lang) {
   const t = tr(lang);
-  return `      <section id="docker" aria-labelledby="docker-title">
+  return `      <section class="resource-content" id="docker" aria-labelledby="docker-title">
         <h2 id="docker-title">${t("用 Docker 部署", "Deploy with Docker")}</h2>
         <p>${t("在浏览器中使用单用户工作台。支持 Linux AMD64 和 ARM64。请在私密的 Bash 终端运行并保存随机密码。", "Use a single-user desktop in your browser on Linux AMD64 or ARM64. Run in a private Bash terminal and save the generated password.")}</p>
         <div class="code-block">
@@ -130,12 +157,12 @@ docker run -d --name pshell --restart unless-stopped \\
       </section>`;
 }
 
-function downloadPage(tag, lang, recent, summary, current) {
+function downloadPage(tag, lang, recent, current) {
   const t = tr(lang), v = tag.slice(1), mac = !withdrawn(tag);
   const file = lang + "/download/index.html";
   const mirrored = recent.some(r => r.tag_name === tag);
   const checksum = mirrored ? "/downloads/SHA256SUMS?v=" + v : github + "/download/" + tag + "/SHA256SUMS";
-  const intro = mac ? t("请选择与您的操作系统和处理器匹配的安装包。", "Choose the package for your operating system and processor.")
+  const intro = mac ? t("选择系统和处理器，下载对应的安装包。", "Choose your operating system and processor to get started.")
     : t("正式版提供 Windows 和 Linux 安装包。macOS 下载已暂停。", "Stable release for Windows and Linux. Mac downloads are paused.");
   const source = `https://github.com/aimdotsh/pshell/tree/${tag}`;
   const signing = t("Mac 版采用临时签名，未经 Apple 公证，目前也没有使用 Apple Developer ID 正式签名的计划。",
@@ -153,39 +180,47 @@ ${cards(other, lang, false)}
           <a class="release-link-pill" href="/${lang}/changelog/#${other}">${t("更新日志", "Changelog")}</a>
         </div>
       </details>`).join("\n");
-  const title = t("下载 pshell ", "Download pshell ") + tag;
+  const heading = t("下载 pshell", "Download pshell");
+  const title = heading + " " + tag;
   const metaDesc = t(
     `下载 pshell ${tag}：面向 macOS、Windows 和 Linux（x64 / ARM64）的开源原生远程运维工作台，提供完整 SHA-256 校验清单。`,
     `Download pshell ${tag} for macOS, Windows, and Linux (x64 / ARM64) with verified SHA-256 checksums.`);
   const docker = hasDocker(tag);
-  const main = `    <div class="section-heading">
-      <h1>${title}</h1>
-      <p>${intro}${docker ? ` <a class="verify-link" href="#docker">${t("Docker 部署", "Docker")} ↓</a>` : ""} <a class="verify-link" href="#verify-title">${t("校验 SHA-256", "Verify SHA-256")} ↓</a></p>
+  const main = `    <div class="download-hero">
+      <h1>${heading} <span>${tag}</span></h1>
+      <p>${intro}</p>
+      <div class="download-links">
+        <a href="/${lang}/changelog/#${tag}">${t("更新日志", "Changelog")} ↗</a>
+        <a href="#archive-title">${t("历史版本", "Older versions")} ↓</a>
+        <a href="${github}/tag/${tag}">GitHub Release ↗</a>
+      </div>
     </div>
-    <div class="platform-grid resource-packages" id="${tag}">
-${cards(tag, lang, true, mirrored)}
-    </div>${mac ? `
-    <div class="mac-advice">
-      <p>${signing}</p>
-      <p>${advice}</p>
-    </div>` : ""}
-    <section class="download-archive" aria-labelledby="archive-title">
-      <h2 id="archive-title">${t("其他版本", "Other versions")}</h2>
+    <div class="download-picker" id="${tag}">
+      <nav class="platform-nav" aria-label="${t("选择平台", "Select platform")}">
+${platformNav(tag, lang)}
+      </nav>
+${cards(tag, lang, true, mirrored, current.assets)}
+${mac ? `      <div class="mac-advice">
+        <p>${signing}</p>
+        <p>${advice}</p>
+      </div>` : ""}
+${docker ? dockerInstructions(tag, lang) : ""}
+    </div>
+    <div class="resource-content resource-notes">
+`;
+  const archive = `    <section class="download-archive" aria-labelledby="archive-title">
+      <h2 id="archive-title">${t("历史版本", "Older versions")}</h2>
 ${others}
       <p><a href="${github}">${t("前往 GitHub 下载更早版本", "Download older versions on GitHub")} ↗</a></p>
     </section>
-    <div class="resource-content resource-notes">
-${docker ? dockerInstructions(tag, lang) : ""}
-      <section aria-labelledby="release-title">
-        <h2 id="release-title">${t(tag + " 本次更新", "What's new in " + tag)}</h2>
-        <p>${escape(summary)}</p>
-        <p><a href="/${lang}/changelog/#${tag}">${t("更新日志", "Changelog")}</a> · <a href="${github}/tag/${tag}">GitHub Release</a></p>
-      </section>
 `;
   let page = read(file);
-  const start = page.indexOf('    <div class="section-heading">'), end = page.indexOf('      <section aria-labelledby="install-title">');
-  assert(start > 0 && end > start);
-  const tail = page.slice(end)
+  const start = page.indexOf('    <div class="download-hero">');
+  const end = page.indexOf('      <section aria-labelledby="verify-title">');
+  const archiveStart = page.indexOf('    <section class="download-archive"');
+  const footer = page.indexOf('  </main>');
+  assert(start > 0 && end > start && archiveStart > end && footer > archiveStart);
+  const tail = page.slice(end, archiveStart)
     .replace(/(pshell[-_]|\/releases\/tag\/v|\/releases\/download\/v|\/blob\/v|\/tree\/v|--branch v)\d+\.\d+\.\d+/g, "$1" + v)
     .replace(/href="[^"]*\/SHA256SUMS(?:\?v=[^"]+)?"/, `href="${checksum}"`)
     .replace(/<ul class="checksum-commands">[\s\S]*?<\/ul>/, () => {
@@ -195,7 +230,7 @@ ${docker ? dockerInstructions(tag, lang) : ""}
   page = page.slice(0, start).replace(/<title>.*<\/title>/, `<title>${title} · pshell</title>`)
     .replace(/<meta name="description".*>/, `<meta name="description" content="${metaDesc}">`)
     .replace(/<meta property="og:title".*>/, `<meta property="og:title" content="${title} · pshell">`)
-    .replace(/<meta property="og:description".*>/, `<meta property="og:description" content="${metaDesc}">`) + main + tail;
+    .replace(/<meta property="og:description".*>/, `<meta property="og:description" content="${metaDesc}">`) + main + tail + archive + page.slice(footer);
   save(file, page);
 }
 
@@ -264,8 +299,7 @@ function changelog(tag, lang, recent, releases) {
 
 export function renderReleases(tag, recent, releases) {
   for (const lang of ["zh", "en"]) {
-    const data = notes(tag, lang);
-    downloadPage(tag, lang, recent, data.summary, releases.find(r => r.tag_name === tag));
+    downloadPage(tag, lang, recent, releases.find(r => r.tag_name === tag));
     changelog(tag, lang, recent, releases);
     const file = lang + "/docs/index.html";
     const mac = withdrawn(tag) ? tr(lang)("暂停下载。", "Downloads paused.") : tr(lang)("Apple 芯片选 ARM64，Intel 选 x64。", "Choose ARM64 for Apple silicon or x64 for Intel.");

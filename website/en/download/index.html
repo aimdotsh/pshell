@@ -15,6 +15,7 @@
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/site-chrome.js"></script>
+  <link rel="stylesheet" href="/download.css">
   <script defer src="/download.js"></script>
   <title>Download pshell v0.5.37 · pshell</title>
 </head>
@@ -77,107 +78,52 @@
     </div>
   </header>
 
-  <main class="section container resource-page" id="main">
-    <div class="section-heading">
-      <h1>Download pshell v0.5.37</h1>
-      <p>Choose the package for your operating system and processor. <a class="verify-link" href="#docker">Docker ↓</a> <a class="verify-link" href="#verify-title">Verify SHA-256 ↓</a></p>
+  <main class="section container resource-page download-page" id="main">
+    <div class="download-hero">
+      <h1>Download pshell <span>v0.5.37</span></h1>
+      <p>Choose your operating system and processor to get started.</p>
+      <div class="download-links">
+        <a href="/en/changelog/#v0.5.37">Changelog ↗</a>
+        <a href="#archive-title">Older versions ↓</a>
+        <a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.37">GitHub Release ↗</a>
+      </div>
     </div>
-    <div class="platform-grid resource-packages" id="v0.5.37">
+    <div class="download-picker" id="v0.5.37">
+      <nav class="platform-nav" aria-label="Select platform">
+        <a href="#download-mac" data-platform="mac"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M17.3 1c.1 1.3-.5 2.7-1.4 3.7-.9 1-2.3 1.8-3.6 1.6-.1-1.3.6-2.7 1.4-3.5S16 1.1 17.3 1ZM20.8 8.5a5 5 0 0 0-2.5 4.3c0 2.3 1.6 4 3.1 4.6-1.2 3-3.1 5.6-5 5.6-1.3 0-2.2-.9-4-.9s-2.8.9-4.1.9C5.8 23 2.6 17.5 2.6 13c0-4 2.4-6.4 5.6-6.4 1.6 0 3 1 4.1 1 1.1 0 2.7-1.1 4.4-1.1 1.7 0 3.2.7 4.1 2Z"/></svg>macOS<span class="platform-match" hidden>Your OS</span></a>
+        <a href="#download-windows" data-platform="windows"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/></svg>Windows<span class="platform-match" hidden>Your OS</span></a>
+        <a href="#download-linux" data-platform="linux"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M12 1c6 0 4.1 6 6.2 9 2.5 3.6 3.1 6.3 2.1 8.2l2 2c0 1.6-4.7 3.2-6.2 2.6l-1.6-1.3h-5l-1.6 1.3c-1.5.6-6.2-1-6.2-2.6l2-2c-1-1.9-.4-4.6 2.1-8.2C7.9 7 6 1 12 1Zm0 10.7L9 10c-1 3-4 5.9-2 7.3l2.5 2.3h5l2.5-2.3c2-1.4-1-4.3-2-7.3ZM8.5 7.2a1.4 1.9 0 1 0 2.8 0 1.4 1.9 0 1 0-2.8 0Zm4.2 0a1.4 1.9 0 1 0 2.8 0 1.4 1.9 0 1 0-2.8 0Z"/><path d="M9 9.4 12 8l3 1.4-3 1.6z"/></svg>Linux<span class="platform-match" hidden>Your OS</span></a>
+        <a href="#docker" data-platform="docker"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M1 12h15c1.5 0 2.2-.3 2.8-.8-1-1.2-1-3.1-.4-4.4 1.3.6 2.2 1.8 2.5 3.3 1-.4 2.3-.2 3.1.2-.4 1.7-2.2 2.6-4.1 2.6-2 5.5-6 7.6-11.2 7.6C4.5 20.5 1 18 1 12Zm1-3h2.3v2.3H2zm3 0h2.3v2.3H5zm3 0h2.3v2.3H8zm3 0h2.3v2.3H11zm3 0h2.3v2.3H14zM5 6h2.3v2.3H5zm3 0h2.3v2.3H8zm3 0h2.3v2.3H11zm0-3h2.3v2.3H11z"/></svg>Docker<span class="platform-match" hidden>Your OS</span></a>
+      </nav>
       <article class="platform" id="download-mac">
-        <h2>macOS <span class="platform-match" hidden>Your system</span></h2>
+        <h2>macOS</h2>
         <ul class="package-choices">
-          <li><strong>Apple silicon (ARM64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-darwin-arm64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-darwin-amd64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-darwin-amd64.zip">ZIP</a></div></li>
+          <li><strong>Apple silicon (ARM64)<span>Mac with an M-series chip</span></strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-darwin-arm64.dmg" aria-label="macOS Apple silicon (ARM64) Download DMG">Download DMG<small>18.3 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-darwin-arm64.zip" aria-label="macOS Apple silicon (ARM64) ZIP">ZIP<small>19.0 MiB</small></a></div></li>
+          <li><strong>Intel (x64)<span>Mac with an Intel processor</span></strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-darwin-amd64.dmg" aria-label="macOS Intel (x64) Download DMG">Download DMG<small>20.0 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-darwin-amd64.zip" aria-label="macOS Intel (x64) ZIP">ZIP<small>20.6 MiB</small></a></div></li>
         </ul>
-        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">Install guide ↓</a> <a href="#macos-build">Build from source ↓</a></div>
+        <div class="mac-links platform-links"><a class="mac-guide-link" href="#macos-title">Install guide ↓</a> <a href="#macos-build">Build from source ↓</a> <a href="#verify-title">Verify SHA-256 ↓</a></div>
       </article>
       <article class="platform" id="download-windows">
-        <h2>Windows <span class="platform-match" hidden>Your system</span></h2>
+        <h2>Windows</h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-windows-amd64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-windows-amd64.zip">Portable ZIP</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-windows-arm64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-windows-arm64.zip">Portable ZIP</a></div></li>
+          <li><strong>x64<span>Intel or AMD processors</span></strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-windows-amd64-setup.exe" aria-label="Windows x64 Download EXE installer">Download EXE installer<small>16.0 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-windows-amd64.zip" aria-label="Windows x64 Portable ZIP">Portable ZIP<small>21.7 MiB</small></a></div></li>
+          <li><strong>ARM64<span>ARM processors such as Snapdragon</span></strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.37-windows-arm64-setup.exe" aria-label="Windows ARM64 Download EXE installer">Download EXE installer<small>13.6 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-windows-arm64.zip" aria-label="Windows ARM64 Portable ZIP">Portable ZIP<small>19.5 MiB</small></a></div></li>
         </ul>
         <div class="platform-links"><a href="#install-title">Package notes ↓</a> <a href="#verify-title">Verify SHA-256 ↓</a></div>
       </article>
       <article class="platform" id="download-linux">
-        <h2>Linux <span class="platform-match" hidden>Your system</span></h2>
+        <h2>Linux</h2>
         <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.37_amd64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-linux-amd64.tar.gz">tar.gz</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.37_arm64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-linux-arm64.tar.gz">tar.gz</a></div></li>
+          <li><strong>x64<span>x86_64 · Intel / AMD</span></strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.37_amd64.deb" aria-label="Linux x64 Download DEB">Download DEB<small>20.4 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-linux-amd64.tar.gz" aria-label="Linux x64 tar.gz">tar.gz<small>20.4 MiB</small></a></div></li>
+          <li><strong>ARM64<span>aarch64 · ARM</span></strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.37_arm64.deb" aria-label="Linux ARM64 Download DEB">Download DEB<small>19.1 MiB</small></a> <a class="pkg-secondary" href="/downloads/pshell-0.5.37-linux-arm64.tar.gz" aria-label="Linux ARM64 tar.gz">tar.gz<small>19.1 MiB</small></a></div></li>
         </ul>
         <div class="platform-links"><a href="#install-title">Package notes ↓</a> <a href="#verify-title">Verify SHA-256 ↓</a></div>
       </article>
-    </div>
-    <div class="mac-advice">
-      <p>The Mac build is ad hoc signed and not notarized by Apple. We have no plans to sign it with an Apple Developer ID.</p>
-      <p>We recommend <a href="#macos-build">building on your Mac</a>. You can ask AI to help review the <a href="https://github.com/aimdotsh/pshell/tree/v0.5.37">source for this release</a> and its dependencies first.</p>
-    </div>
-    <section class="download-archive" aria-labelledby="archive-title">
-      <h2 id="archive-title">Other versions</h2>
-      <details class="release-download" id="v0.5.36">
-        <summary>v0.5.36 · Stable</summary>
-        <div class="platform-grid resource-packages">
-      <article class="platform">
-        <h2>macOS</h2>
-        <ul class="package-choices">
-          <li><strong>Apple silicon (ARM64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-darwin-arm64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-darwin-amd64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-darwin-amd64.zip">ZIP</a></div></li>
-        </ul>
-      </article>
-      <article class="platform">
-        <h2>Windows</h2>
-        <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-windows-amd64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-windows-amd64.zip">Portable ZIP</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-windows-arm64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-windows-arm64.zip">Portable ZIP</a></div></li>
-        </ul>
-      </article>
-      <article class="platform">
-        <h2>Linux</h2>
-        <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.36_amd64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-linux-amd64.tar.gz">tar.gz</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.36_arm64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-linux-arm64.tar.gz">tar.gz</a></div></li>
-        </ul>
-      </article>
-        </div>
-        <div class="release-footer">
-          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.36">SHA256SUMS</a>
-          <a class="release-link-pill" href="/en/changelog/#v0.5.36">Changelog</a>
-        </div>
-      </details>
-      <details class="release-download" id="v0.5.35">
-        <summary>v0.5.35 · Stable</summary>
-        <div class="platform-grid resource-packages">
-      <article class="platform">
-        <h2>macOS</h2>
-        <ul class="package-choices">
-          <li><strong>Apple silicon (ARM64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-darwin-arm64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-darwin-arm64.zip">ZIP</a></div></li>
-          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-darwin-amd64.dmg">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-darwin-amd64.zip">ZIP</a></div></li>
-        </ul>
-      </article>
-      <article class="platform">
-        <h2>Windows</h2>
-        <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-windows-amd64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-windows-amd64.zip">Portable ZIP</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-windows-arm64-setup.exe">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-windows-arm64.zip">Portable ZIP</a></div></li>
-        </ul>
-      </article>
-      <article class="platform">
-        <h2>Linux</h2>
-        <ul class="package-choices">
-          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.35_amd64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-linux-amd64.tar.gz">tar.gz</a></div></li>
-          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.35_arm64.deb">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-linux-arm64.tar.gz">tar.gz</a></div></li>
-        </ul>
-      </article>
-        </div>
-        <div class="release-footer">
-          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.35">SHA256SUMS</a>
-          <a class="release-link-pill" href="/en/changelog/#v0.5.35">Changelog</a>
-        </div>
-      </details>
-      <p><a href="https://github.com/aimdotsh/pshell/releases">Download older versions on GitHub ↗</a></p>
-    </section>
-    <div class="resource-content resource-notes">
-      <section id="docker" aria-labelledby="docker-title">
+      <div class="mac-advice">
+        <p>The Mac build is ad hoc signed and not notarized by Apple. We have no plans to sign it with an Apple Developer ID.</p>
+        <p>We recommend <a href="#macos-build">building on your Mac</a>. You can ask AI to help review the <a href="https://github.com/aimdotsh/pshell/tree/v0.5.37">source for this release</a> and its dependencies first.</p>
+      </div>
+      <section class="resource-content" id="docker" aria-labelledby="docker-title">
         <h2 id="docker-title">Deploy with Docker</h2>
         <p>Use a single-user desktop in your browser on Linux AMD64 or ARM64. Run in a private Bash terminal and save the generated password.</p>
         <div class="code-block">
@@ -207,80 +153,8 @@ docker run -d --name pshell --restart unless-stopped \
         </details>
         <p>On the host, open <code>http://127.0.0.1:8090</code> and sign in as <code>pshell</code>. Use an SSH tunnel for remote access. Keep this port private. <a href="https://github.com/aimdotsh/pshell/blob/v0.5.37/docs/docker.md">Deployment and backup guide ↗</a></p>
       </section>
-      <section aria-labelledby="release-title">
-        <h2 id="release-title">What's new in v0.5.37</h2>
-        <p>Run a personal pshell desktop in Docker and access it from a browser. The changelog now keeps the current version in view.</p>
-        <p><a href="/en/changelog/#v0.5.37">Changelog</a> · <a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.37">GitHub Release</a></p>
-      </section>
-      <section aria-labelledby="install-title">
-        <h2 id="install-title">Package notes</h2>
-        <p>On Windows, choose the EXE installer or the ZIP portable build; when upgrading the portable build, keep the <code>pshell-data</code> directory. Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
-        <p>Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
-      </section>
-      <details class="mac-guide" id="macos-title">
-        <summary>Install pshell on macOS</summary>
-        <p>Check your chip in the Apple menu under About This Mac. Download the matching DMG and <a href="#verify-title">verify its SHA-256</a>. The illustrations are simplified. Button labels may vary by macOS version.</p>
-        <p class="mac-caution"><strong>When to stop:</strong> Stop if the checksum differs, the source is uncertain, or macOS says the file is damaged or will damage your computer. Neither a matching checksum nor an ad hoc signature verifies the publisher.</p>
-        <ol class="mac-steps">
-          <li>
-            <h3>Open the disk image</h3>
-            <div class="mac-visual" aria-hidden="true">
-              <div class="mac-sketch">
-                <b>Unable to verify DMG</b>
-                <span>Move to Trash</span>
-                <strong>Done</strong>
-              </div>
-            </div>
-            <p>Double-click the DMG. If the installer window opens, skip to step 3. If Apple cannot verify that the file is free of malware, select <strong>Done</strong>.</p>
-          </li>
-          <li>
-            <h3>Confirm the file</h3>
-            <div class="mac-visual" aria-hidden="true">
-              <div class="mac-sketch">
-                <b>Open this DMG?</b>
-                <span>Move to Trash</span>
-                <strong>Open Anyway</strong>
-                <span>Done</span>
-              </div>
-            </div>
-            <p>Only if you trust the source and have verified the file, go to <strong>System Settings → Privacy &amp; Security → Security</strong>. Find the blocked file and click <strong>Open Anyway</strong>. Check the filename again and confirm with Open Anyway or Open.</p>
-          </li>
-          <li>
-            <h3>Install or upgrade</h3>
-            <div class="mac-visual mac-drag" aria-hidden="true">
-              <div>
-                <span><img src="/assets/pshell-icon.svg" width="64" height="64" alt="">pshell.app</span>
-                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16Q18 4 37 10M28 2Q33 7 37 10L26 18"/></svg>
-                <span><svg width="72" height="64" viewBox="0 0 72 64" fill="#64bafa"><path d="M2 13a6 6 0 0 1 6-6h18l7 6h31a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill="#2689cf"/><rect x="2" y="18" width="68" height="39" rx="5"/><path d="M25 47 37 26m-2 0 12 21M23 40h26" stroke="#17689b" stroke-width="4" stroke-linecap="round"/></svg>Applications</span>
-              </div>
-            </div>
-            <p>Save your work and quit any older copy. <strong>Drag pshell.app to Applications</strong> and choose Replace if prompted. Launch pshell from Applications and check the version in Settings → About.</p>
-          </li>
-        </ol>
-        <p>For ZIP downloads, extract the app and follow step 3. If macOS cannot verify pshell.app on first launch, repeat the confirmations in steps 1 and 2 for pshell.app only if you trust the source and have verified the file. See <a href="https://support.apple.com/en-us/102445">Apple’s security guidance</a>.</p>
-        <p>Mac downloads for v0.5.14 through v0.5.16 were withdrawn due to incomplete bundle signatures. For a damaged file warning on other versions, <a href="https://github.com/aimdotsh/pshell/issues">report the macOS version and filename</a>.</p>
-      </details>
-      <details class="mac-build" id="macos-build">
-        <summary>Build pshell from source on your Mac</summary>
-        <h3>Option 1 · Ask AI to help</h3>
-        <p>Copy this prompt into an AI assistant that can run commands on your Mac.</p>
-        <div class="code-block">
-          <pre><code>Build https://github.com/aimdotsh/pshell/tree/v0.5.37 in a new folder on my Mac. First review the release, dependencies and build scripts and explain the commands. Use the Viva revision selected by scripts/bootstrap.sh to produce an ad hoc signed pshell.app and a DMG for this Mac. Verify the app with codesign and report the result and file paths. Keep system protections enabled. Do not upload files or replace my installed app.</code></pre>
-          <button type="button" class="code-copy">Copy prompt</button>
-        </div>
-        <h3>Option 2 · Build in Terminal</h3>
-        <p>Install Git, Go 1.26.11 or later and Xcode Command Line Tools. Run these commands in an empty directory with an internet connection to fetch dependencies.</p>
-        <div class="code-block">
-          <pre><code>git clone --depth 1 --branch v0.5.37 https://github.com/aimdotsh/pshell.git &amp;&amp;
-cd pshell &amp;&amp;
-bash scripts/bootstrap.sh &amp;&amp;
-go build -C ../viva -o ../viva-cli ./cmd/viva &amp;&amp;
-APPLE_CERTIFICATE="" ../viva-cli package --sign-identity=- --format app,dmg -o build/local/pshell.app &amp;&amp;
-codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre>
-          <button type="button" class="code-copy">Copy commands</button>
-        </div>
-        <p>After all commands succeed, find <code>pshell.app</code> and the DMG for your Mac in <code>pshell/build/local/</code>. The ad hoc signature checks bundle integrity without verifying the publisher. <a href="https://github.com/aimdotsh/pshell/blob/v0.5.37/docs/release.md#local-packages">Full packaging guide</a></p>
-      </details>
+    </div>
+    <div class="resource-content resource-notes">
       <section aria-labelledby="verify-title">
         <h2 id="verify-title">Verify SHA-256</h2>
         <p>Choose the file you downloaded and run the command in its folder. Compare all 64 characters with the expected SHA-256 below, ignoring letter case. Stop if they differ.</p>
@@ -352,11 +226,145 @@ codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre
             </div>
           </li>
         </ul>
-        <p>On Mac, you can also type <code>shasum -a 256</code> followed by a space in Terminal, drag the downloaded file into the window, and press Return. If the digest matches, <a href="#macos-title">return to the installation guide</a>.</p>
+        <p data-for="mac">On Mac, you can also type <code>shasum -a 256</code> followed by a space in Terminal, drag the downloaded file into the window, and press Return. If the digest matches, <a href="#macos-title">return to the installation guide</a>.</p>
         <p>Download <a href="/downloads/SHA256SUMS?v=0.5.37">SHA256SUMS</a> and compare it with the <a href="https://github.com/aimdotsh/pshell/releases/download/v0.5.37/SHA256SUMS">versioned manifest on GitHub</a> or see the <a href="https://github.com/aimdotsh/pshell/blob/v0.5.37/docs/release.md#verify-a-tagged-build">build provenance instructions</a>.</p>
         <p><a href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.37">All release files (including Arch packaging metadata)</a> · <a href="https://github.com/aimdotsh/pshell/blob/main/docs/release.md">Build from source</a></p>
       </section>
+      <section aria-labelledby="install-title">
+        <h2 id="install-title">Package notes</h2>
+        <p data-for="windows">On Windows, choose the EXE installer or the portable ZIP. When upgrading the portable build, keep the <code>pshell-data</code> directory.</p>
+        <p data-for="linux">Debian and Ubuntu can use the DEB. Other Linux distributions can use the tar.gz.</p>
+        <p data-for="windows">Windows packages are unsigned. Check the SHA-256 digest after downloading.</p>
+      </section>
+      <details class="mac-guide" id="macos-title">
+        <summary>Install pshell on macOS</summary>
+        <p>Check your chip in the Apple menu under About This Mac. Download the matching DMG and <a href="#verify-title">verify its SHA-256</a>. The illustrations are simplified. Button labels may vary by macOS version.</p>
+        <p class="mac-caution"><strong>When to stop:</strong> Stop if the checksum differs, the source is uncertain, or macOS says the file is damaged or will damage your computer. Neither a matching checksum nor an ad hoc signature verifies the publisher.</p>
+        <ol class="mac-steps">
+          <li>
+            <h3>Open the disk image</h3>
+            <div class="mac-visual" aria-hidden="true">
+              <div class="mac-sketch">
+                <b>Unable to verify DMG</b>
+                <span>Move to Trash</span>
+                <strong>Done</strong>
+              </div>
+            </div>
+            <p>Double-click the DMG. If the installer window opens, skip to step 3. If Apple cannot verify that the file is free of malware, select <strong>Done</strong>.</p>
+          </li>
+          <li>
+            <h3>Confirm the file</h3>
+            <div class="mac-visual" aria-hidden="true">
+              <div class="mac-sketch">
+                <b>Open this DMG?</b>
+                <span>Move to Trash</span>
+                <strong>Open Anyway</strong>
+                <span>Done</span>
+              </div>
+            </div>
+            <p>Only if you trust the source and have verified the file, go to <strong>System Settings → Privacy &amp; Security → Security</strong>. Find the blocked file and click <strong>Open Anyway</strong>. Check the filename again and confirm with Open Anyway or Open.</p>
+          </li>
+          <li>
+            <h3>Install or upgrade</h3>
+            <div class="mac-visual mac-drag" aria-hidden="true">
+              <div>
+                <span><img src="/assets/pshell-icon.svg" width="64" height="64" alt="">pshell.app</span>
+                <svg width="40" height="24" viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16Q18 4 37 10M28 2Q33 7 37 10L26 18"/></svg>
+                <span><svg width="72" height="64" viewBox="0 0 72 64" fill="#64bafa"><path d="M2 13a6 6 0 0 1 6-6h18l7 6h31a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill="#2689cf"/><rect x="2" y="18" width="68" height="39" rx="5"/><path d="M25 47 37 26m-2 0 12 21M23 40h26" stroke="#17689b" stroke-width="4" stroke-linecap="round"/></svg>Applications</span>
+              </div>
+            </div>
+            <p>Save your work and quit any older copy. <strong>Drag pshell.app to Applications</strong> and choose Replace if prompted. Launch pshell from Applications and check the version in Settings → About.</p>
+          </li>
+        </ol>
+        <p>For ZIP downloads, extract the app and follow step 3. If macOS cannot verify pshell.app on first launch, repeat the confirmations in steps 1 and 2 for pshell.app only if you trust the source and have verified the file. See <a href="https://support.apple.com/en-us/102445">Apple’s security guidance</a>.</p>
+        <p>Mac downloads for v0.5.14 through v0.5.16 were withdrawn due to incomplete bundle signatures. For a damaged file warning on other versions, <a href="https://github.com/aimdotsh/pshell/issues">report the macOS version and filename</a>.</p>
+      </details>
+      <details class="mac-build" id="macos-build">
+        <summary>Build pshell from source on your Mac</summary>
+        <h3>Option 1 · Ask AI to help</h3>
+        <p>Copy this prompt into an AI assistant that can run commands on your Mac.</p>
+        <div class="code-block">
+          <pre><code>Build https://github.com/aimdotsh/pshell/tree/v0.5.37 in a new folder on my Mac. First review the release, dependencies and build scripts and explain the commands. Use the Viva revision selected by scripts/bootstrap.sh to produce an ad hoc signed pshell.app and a DMG for this Mac. Verify the app with codesign and report the result and file paths. Keep system protections enabled. Do not upload files or replace my installed app.</code></pre>
+          <button type="button" class="code-copy">Copy prompt</button>
+        </div>
+        <h3>Option 2 · Build in Terminal</h3>
+        <p>Install Git, Go 1.26.11 or later and Xcode Command Line Tools. Run these commands in an empty directory with an internet connection to fetch dependencies.</p>
+        <div class="code-block">
+          <pre><code>git clone --depth 1 --branch v0.5.37 https://github.com/aimdotsh/pshell.git &amp;&amp;
+cd pshell &amp;&amp;
+bash scripts/bootstrap.sh &amp;&amp;
+go build -C ../viva -o ../viva-cli ./cmd/viva &amp;&amp;
+APPLE_CERTIFICATE="" ../viva-cli package --sign-identity=- --format app,dmg -o build/local/pshell.app &amp;&amp;
+codesign --verify --deep --strict --verbose=2 build/local/pshell.app</code></pre>
+          <button type="button" class="code-copy">Copy commands</button>
+        </div>
+        <p>After all commands succeed, find <code>pshell.app</code> and the DMG for your Mac in <code>pshell/build/local/</code>. The ad hoc signature checks bundle integrity without verifying the publisher. <a href="https://github.com/aimdotsh/pshell/blob/v0.5.37/docs/release.md#local-packages">Full packaging guide</a></p>
+      </details>
     </div>
+    <section class="download-archive" aria-labelledby="archive-title">
+      <h2 id="archive-title">Older versions</h2>
+      <details class="release-download" id="v0.5.36">
+        <summary>v0.5.36 · Stable</summary>
+        <div class="platform-grid resource-packages">
+      <article class="platform">
+        <h2>macOS</h2>
+        <ul class="package-choices">
+          <li><strong>Apple silicon (ARM64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-darwin-arm64.dmg" aria-label="macOS Apple silicon (ARM64) DMG">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-darwin-arm64.zip" aria-label="macOS Apple silicon (ARM64) ZIP">ZIP</a></div></li>
+          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-darwin-amd64.dmg" aria-label="macOS Intel (x64) DMG">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-darwin-amd64.zip" aria-label="macOS Intel (x64) ZIP">ZIP</a></div></li>
+        </ul>
+      </article>
+      <article class="platform">
+        <h2>Windows</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-windows-amd64-setup.exe" aria-label="Windows x64 EXE installer">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-windows-amd64.zip" aria-label="Windows x64 Portable ZIP">Portable ZIP</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.36-windows-arm64-setup.exe" aria-label="Windows ARM64 EXE installer">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-windows-arm64.zip" aria-label="Windows ARM64 Portable ZIP">Portable ZIP</a></div></li>
+        </ul>
+      </article>
+      <article class="platform">
+        <h2>Linux</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.36_amd64.deb" aria-label="Linux x64 DEB">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-linux-amd64.tar.gz" aria-label="Linux x64 tar.gz">tar.gz</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.36_arm64.deb" aria-label="Linux ARM64 DEB">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.36-linux-arm64.tar.gz" aria-label="Linux ARM64 tar.gz">tar.gz</a></div></li>
+        </ul>
+      </article>
+        </div>
+        <div class="release-footer">
+          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.36">SHA256SUMS</a>
+          <a class="release-link-pill" href="/en/changelog/#v0.5.36">Changelog</a>
+        </div>
+      </details>
+      <details class="release-download" id="v0.5.35">
+        <summary>v0.5.35 · Stable</summary>
+        <div class="platform-grid resource-packages">
+      <article class="platform">
+        <h2>macOS</h2>
+        <ul class="package-choices">
+          <li><strong>Apple silicon (ARM64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-darwin-arm64.dmg" aria-label="macOS Apple silicon (ARM64) DMG">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-darwin-arm64.zip" aria-label="macOS Apple silicon (ARM64) ZIP">ZIP</a></div></li>
+          <li><strong>Intel (x64)</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-darwin-amd64.dmg" aria-label="macOS Intel (x64) DMG">DMG</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-darwin-amd64.zip" aria-label="macOS Intel (x64) ZIP">ZIP</a></div></li>
+        </ul>
+      </article>
+      <article class="platform">
+        <h2>Windows</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-windows-amd64-setup.exe" aria-label="Windows x64 EXE installer">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-windows-amd64.zip" aria-label="Windows x64 Portable ZIP">Portable ZIP</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell-0.5.35-windows-arm64-setup.exe" aria-label="Windows ARM64 EXE installer">EXE installer</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-windows-arm64.zip" aria-label="Windows ARM64 Portable ZIP">Portable ZIP</a></div></li>
+        </ul>
+      </article>
+      <article class="platform">
+        <h2>Linux</h2>
+        <ul class="package-choices">
+          <li><strong>x64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.35_amd64.deb" aria-label="Linux x64 DEB">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-linux-amd64.tar.gz" aria-label="Linux x64 tar.gz">tar.gz</a></div></li>
+          <li><strong>ARM64</strong><div><a class="pkg-primary" href="/downloads/pshell_0.5.35_arm64.deb" aria-label="Linux ARM64 DEB">DEB</a> <a class="pkg-secondary" href="/downloads/pshell-0.5.35-linux-arm64.tar.gz" aria-label="Linux ARM64 tar.gz">tar.gz</a></div></li>
+        </ul>
+      </article>
+        </div>
+        <div class="release-footer">
+          <a class="release-link-pill" href="/downloads/SHA256SUMS-v0.5.35">SHA256SUMS</a>
+          <a class="release-link-pill" href="/en/changelog/#v0.5.35">Changelog</a>
+        </div>
+      </details>
+      <p><a href="https://github.com/aimdotsh/pshell/releases">Download older versions on GitHub ↗</a></p>
+    </section>
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">

@@ -41,7 +41,7 @@ for (const lang of ["zh", "en"]) {
   const notes = read(`${lang}/changelog/index.html`);
   const page = read(`${lang}/download/index.html`);
   assert.deepEqual([...notes.matchAll(/class="release-entry is-latest" id="([^"]+)"/g)].map(m => m[1]), [tag]);
-  assert(page.includes(`pshell ${tag}</h1>`));
+  assert(page.includes(`pshell <span>${tag}</span></h1>`));
   const links = new Set([...page.matchAll(/href="\/downloads\/([^"?]+)/g)].map(m => m[1]));
   assert.deepEqual(links, new Set(files.filter(file => !/\.(PKGBUILD|SRCINFO)$/.test(file))), lang);
   const displayed = new Map([...page.matchAll(/<option data-sha256="([a-f0-9]{64})">([^<]+)<\/option>/g)]

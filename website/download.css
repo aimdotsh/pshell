@@ -1,0 +1,122 @@
+.download-page { padding-top: clamp(1rem, 3.4vw, 2.8rem); }
+.download-hero {
+  background: url("/assets/download-stack.svg") right center / auto 100% no-repeat,
+    radial-gradient(ellipse at 80% 100%, #0e3c46, transparent 65%), #0d1829;
+  color: #f5f9ff; border-radius: 20px; padding: 2.4rem 3rem;
+}
+.download-hero h1 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.15rem;
+  font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.036em;
+}
+.download-hero h1 span {
+  font: 650 .95rem var(--mono); letter-spacing: 0; color: #82fbd4;
+  background: #38dfae14; border: 1px solid #38dfae55; padding: .38rem .68rem; border-radius: 8px;
+}
+.download-hero p { margin: 0; line-height: 1.65; max-width: 56%; color: #c6d6e6; }
+.download-links { display: flex; flex-wrap: wrap; gap: .7rem 1.6rem; margin-top: 1.45rem; }
+.download-links a { color: #eaf1fa; font-size: .9rem; font-weight: 550; }
+.download-links a:hover { color: #82fbd4; }
+.download-picker {
+  margin-top: 1.4rem; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); box-shadow: 0 8px 24px -16px #101c3040;
+  --gutter: clamp(1rem, 3.3vw, 2.5rem);
+}
+.platform-nav {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  background: color-mix(in srgb, var(--surface-alt) 65%, var(--surface));
+  border-radius: 17px 17px 0 0; border-bottom: 1px solid var(--line);
+}
+.platform-nav a {
+  display: flex; align-items: center; justify-content: center; gap: .65rem; min-height: 4.4rem;
+  font-size: 1.07rem; font-weight: 650; color: var(--muted);
+}
+.platform-nav a:first-child { border-top-left-radius: 17px; }
+.platform-nav a:last-child { border-top-right-radius: 17px; }
+.platform-nav a:hover { color: var(--accent-strong); }
+.platform-nav a[aria-current] {
+  background: var(--surface); color: var(--accent-strong); box-shadow: inset 0 -3px var(--accent-strong);
+}
+.platform-nav .platform-match { font-size: .72rem; padding: .14rem .46rem; }
+.download-picker .platform, .download-picker #docker {
+  scroll-margin-top: 4.5rem; border: 0; box-shadow: none; padding: 1.45rem var(--gutter) 1.35rem;
+}
+.download-picker:has([aria-current]) .platform h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.download-picker .package-choices { gap: 1rem; }
+.download-picker .package-choices li {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between;
+  gap: .85rem; font-size: 1.06rem;
+}
+.download-picker .package-choices strong span {
+  display: block; margin-top: .25rem; color: var(--muted); font-size: .83rem; font-weight: 450;
+}
+.download-picker .package-choices li + li { padding-top: 1rem; }
+.download-picker .package-choices li > div { margin: 0; gap: .7rem; }
+.download-picker .package-choices a {
+  padding: .65rem 1rem; gap: .6rem; justify-content: center; min-width: 10rem;
+}
+.download-picker .package-choices .pkg-primary { min-width: 13rem; }
+.download-picker .package-choices .pkg-primary::before {
+  content: ""; width: 17px; height: 17px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.package-choices small { font: 500 .76rem var(--mono); opacity: .88; white-space: nowrap; }
+.download-picker .platform-links { margin-top: 1rem; padding-top: 1rem; gap: .35rem 1.3rem; }
+.download-picker .platform-links a { color: var(--accent-strong); font-weight: 600; }
+.download-picker .mac-advice {
+  margin: 0; background: color-mix(in srgb, var(--surface-alt) 54%, var(--surface));
+  border: 0; border-top: 1px solid var(--line); border-radius: 0 0 18px 18px;
+  padding: 1rem var(--gutter);
+}
+.mac-advice p { font-size: .88rem; }
+#docker { max-width: none; }
+#docker > * + * { border-top: 0; padding-top: 0; margin: 1rem 0 0; }
+#docker .code-block pre { white-space: pre-wrap; padding-right: 7rem; background: #0d1829; color: #ccefe9; border-radius: 12px; }
+#docker .code-block .code-copy {
+  color: #89f4d5; border-color: #36535d; background: #172d39;
+}
+#docker .code-block .code-copy:hover { border-color: #89f4d5; }
+#docker .code-block code { overflow-wrap: anywhere; }
+#docker .mac-build summary { font-size: 1rem; }
+.download-page .resource-notes { display: flex; flex-direction: column; margin-top: 1.65rem; font-size: .91rem; }
+.download-page .resource-notes > section[aria-labelledby="verify-title"] {
+  border: none; margin: 0; padding: 0;
+}
+.download-page .resource-notes h2, .download-archive h2 { font-size: 1.25rem; }
+.download-page .resource-notes > section[aria-labelledby="install-title"] p { margin: 0; }
+.download-page .resource-notes > section[aria-labelledby="install-title"] { padding: 1rem 1.35rem; }
+.download-page .checksum-commands li { padding: 1.25rem; }
+.download-page .checksum-commands pre { min-width: 0; }
+.download-page .checksum-commands li > div { min-width: 0; }
+@media (max-width: 950px) {
+  .download-hero { background-size: 40% auto, auto; padding: 2rem; }
+  .download-picker .package-choices a, .download-picker .package-choices .pkg-primary { min-width: 0; }
+  .platform-nav .platform-match { font-size: 0; background: var(--accent-strong); padding: 3px; }
+}
+@media (max-width: 760px) {
+  .download-hero { padding: 1.5rem; background-size: 35% auto, auto; }
+  .download-hero h1 { font-size: 1.9rem; }
+  .download-hero p { max-width: 65%; font-size: .92rem; }
+  .download-links { gap: .8rem; margin-top: 1rem; }
+  .download-links a { font-size: .82rem; }
+  .platform-nav a { flex-direction: column; position: relative; gap: .38rem; min-height: 4.6rem; font-size: .82rem; }
+  .platform-nav .platform-match { position: absolute; left: calc(50% + 15px); top: .8rem; }
+  .download-picker .platform, .download-picker #docker { padding-block: 1.2rem; scroll-margin-top: 4.75rem; }
+  .download-picker .platform-links { column-gap: .85rem; }
+  .download-picker .platform-links a { font-size: .8rem; }
+  .download-picker .package-choices strong span { display: none; }
+  .download-picker .package-choices li > div { width: 100%; display: grid; grid-template-columns: 1.2fr 1fr; gap: .5rem; }
+  .download-picker .package-choices a { flex-wrap: wrap; padding: .55rem .3rem; font-size: .82rem; gap: .3rem; }
+  .package-choices small { flex-basis: 100%; text-align: center; }
+  #docker .code-block pre { padding-right: 1rem; }
+  #docker .code-copy { position: static; display: block; margin: .5rem 0 .75rem auto; }
+  .download-page .checksum-commands li { padding: .8rem; }
+}
+@media (max-width: 550px) {
+  .download-hero { padding: 1.25rem; background-size: 0, auto; }
+  .download-hero p { max-width: none; }
+  .download-hero h1 { gap: .6rem; font-size: 1.65rem; }
+  .download-hero h1 span { padding: .28rem .42rem; font-size: .8rem; }
+  .download-picker { margin-top: .95rem; }
+}

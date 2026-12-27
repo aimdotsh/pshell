@@ -71,11 +71,21 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
     }
     assert.doesNotMatch(load("zh"), /ghcr\.io/);
     const desktop = { ...next, assets: fakeAssets(37), tag_name: "v0.5.37" };
+    desktop.assets[0].size = 1572864;
     for (let i = 0; i < 2; i++) {
       renderReleases(desktop.tag_name, [desktop], [desktop]);
       for (const lang of ["zh", "en"]) {
         const html = load(lang);
         assert.equal(html.match(/id="docker"/g)?.length, 1);
+        assert.equal(html.match(/<nav class="platform-nav"/g)?.length, 1);
+        for (const key of ["mac", "windows", "linux", "docker"]) {
+          const target = key === "docker" ? key : "download-" + key;
+          assert(html.includes(`href="#${target}" data-platform="${key}"`));
+          assert.equal(html.split(`id="${target}"`).length, 2);
+        }
+        assert.match(html, /darwin-amd64\.dmg"[^>]*>[^<]*<small>1\.5 MiB<\/small>/);
+        assert(html.indexOf('id="verify-title"') < html.indexOf('id="archive-title"'));
+        assert.doesNotMatch(html, /NaN MiB/);
         assert(html.includes("docker build -t pshell-local:v0.5.37 https://github.com/aimdotsh/pshell.git#v0.5.37"));
         assert(html.includes("-e PSHELL_PASSWORD pshell-local:v0.5.37"));
         assert.match(html, /127\.0\.0\.1:8090:8090 -v pshell-data:\/data/);
