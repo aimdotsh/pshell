@@ -111,6 +111,21 @@ docker run -d --name pshell --restart unless-stopped \\
 unset PSHELL_PASSWORD</code></pre>
           <button type="button" class="code-copy">${t("复制命令", "Copy")}</button>
         </div>
+        <details class="mac-build">
+          <summary>${t("拉取镜像受限？从本版源码构建并启动", "Unable to pull the image? Build and run this version from source")}</summary>
+          <p>${t("使用同一数据卷和端口。只需选择一种方式。构建需要联网下载依赖。", "Choose one method. Both use the same volume and port. Building requires internet access.")}</p>
+        <div class="code-block">
+          <pre><code>docker build -t pshell-local:${tag} https://github.com/aimdotsh/pshell.git#${tag} &amp;&amp; (
+export PSHELL_PASSWORD="$(openssl rand -hex 24)"
+printf '%s\\n' "$PSHELL_PASSWORD"
+docker run -d --name pshell --restart unless-stopped \\
+  --cap-drop ALL --security-opt no-new-privileges \\
+  -p 127.0.0.1:8090:8090 -v pshell-data:/data \\
+  -e PSHELL_PASSWORD pshell-local:${tag}
+)</code></pre>
+          <button type="button" class="code-copy">${t("复制命令", "Copy")}</button>
+        </div>
+        </details>
         <p>${t("在本机打开", "On the host, open")} <code>http://127.0.0.1:8090</code>${t("，用户名为", " and sign in as")} <code>pshell</code>${t("。远程访问请使用 SSH 隧道，勿将端口直接暴露到公网。", ". Use an SSH tunnel for remote access. Keep this port private.")} <a href="https://github.com/aimdotsh/pshell/blob/${tag}/docs/docker.md">${t("部署与备份指南", "Deployment and backup guide")} ↗</a></p>
       </section>`;
 }

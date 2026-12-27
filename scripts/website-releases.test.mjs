@@ -76,6 +76,8 @@ test("stable promotion, preview retention, withdrawal and idempotent refresh", (
       for (const lang of ["zh", "en"]) {
         const html = load(lang);
         assert.equal(html.match(/id="docker"/g)?.length, 1);
+        assert(html.includes("docker build -t pshell-local:v0.5.37 https://github.com/aimdotsh/pshell.git#v0.5.37"));
+        assert(html.includes("-e PSHELL_PASSWORD pshell-local:v0.5.37"));
         assert.match(html, /127\.0\.0\.1:8090:8090 -v pshell-data:\/data/);
         assert.match(html, /-e PSHELL_PASSWORD ghcr\.io\/aimdotsh\/pshell:v0\.5\.37/);
         const docs = readFileSync("website/" + lang + "/docs/index.html", "utf8");
