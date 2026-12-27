@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/changelog/">
   <meta property="og:url" content="https://pshell.app/zh/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.36">
+  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.37">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.36" data-text="releasePill">v0.5.36</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.37" data-text="releasePill">v0.5.37</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.36</strong> 最新正式版</li>
+        <li><strong>v0.5.37</strong> 最新正式版</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.36">
-            <span class="rail-ver"><span>v0.5.36</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.37">
+            <span class="rail-ver"><span>v0.5.37</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2026-12-27</span>
+          </a>
+          <a class="rail-link" href="#v0.5.36">
+            <span class="rail-ver"><span>v0.5.36</span></span>
             <span class="rail-date">2026-12-26</span>
           </a>
           <a class="rail-link" href="#v0.5.35">
@@ -212,13 +216,41 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.36">
+        <section class="release-entry is-latest" id="v0.5.37">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.37</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2026-12-27">2026-12-27</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.37"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">用 Docker 部署单用户工作台，在浏览器中使用 pshell。更新日志的版本目录现在会跟随正文滚动。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list"><li class="change-item">提供 Linux AMD64 和 ARM64 镜像。用独立密码登录，配置保存在数据卷中。默认仅允许从部署机器本机访问。</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list"><li class="change-item">阅读较早版本时，左侧目录会自动滚到当前版本并高亮。筛选、跳转和调整窗口大小后也会重新定位。</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/#v0.5.37">下载 v0.5.37</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.37">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.36">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.36</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                <span class="release-tag">正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-26">2026-12-26</time>
@@ -311,7 +343,6 @@
               <ul class="change-list"><li class="change-item">SSH 严格遵守主机密钥算法设置，诊断报告遮盖更多凭据并省略原始连接错误。更新 Go 和 SFTP 依赖。</li></ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/#v0.5.34">下载 v0.5.34</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.34">GitHub Release &amp; SHA256SUMS ↗</a>
             </footer>
           </article>
