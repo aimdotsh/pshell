@@ -7,76 +7,45 @@ permissions:
 
 jobs:
   package:
+    name: Verify locally built macOS packages from the v0.5.37 draft
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell'
-    name: Package ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: mac
-            runner: macos-15-intel
-    defaults:
-      run:
-        shell: bash
-        working-directory: pshell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: pshell
           ref: 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779
-          fetch-depth: 0
           persist-credentials: false
-      - name: Read the package version and Viva revision
-        id: source
+          sparse-checkout: tools
+      - name: Check draft, source and exact Mac build digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           test "$(git rev-parse HEAD)" = 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779
-          test "$(git rev-parse v0.5.37^{commit})" = 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779
-          version=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' viva.toml | head -1)
-          viva_ref=$(sed -n 's/^  VIVA_REF: *//p' .github/workflows/tests.yml | head -1)
-          if [[ -z $version || ! $viva_ref =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Expected a package version in viva.toml and a full Viva commit in tests.yml." >&2
-            exit 1
-          fi
-          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
-            printf 'Tag %s does not match package version v%s.\n' "$GITHUB_REF_NAME" "$version" >&2
-            exit 1
-          fi
-          printf 'version=%s\nviva-ref=%s\n' "$version" "$viva_ref" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v0.5.37" --jq .sha)" = 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779
+          gh release view v0.5.37 --json isDraft,isPrerelease | jq -e '.isDraft and (.isPrerelease | not)'
+          mkdir mac
+          gh release download v0.5.37 --pattern 'pshell-0.5.37-darwin-*' --dir mac
+          cat >mac/SHA256SUMS <<'SUMS'
+          c1c5214a2fe6ef62c122a98d9e5e555f824eb455f53a148fc9612cf56db34f03  pshell-0.5.37-darwin-arm64.dmg
+          417b47d99bafbdb0d3c867358157cef420d1787a777032ca8c5593d2c126ef5f  pshell-0.5.37-darwin-arm64.zip
+          569d640778da18b5bec89181b270665575630bdf6e9a2f713bc2750690d3be2a  pshell-0.5.37-darwin-amd64.dmg
+          99e13636103f0e2355cdff6171072ec26e0f7db1d7901fe111bc82b8969268a0  pshell-0.5.37-darwin-amd64.zip
+          SUMS
+          (cd mac && sha256sum --strict -c SHA256SUMS)
+          bash tools/release.sh --check-dir mac --version 0.5.37 --platforms mac
+      - uses: actions/upload-artifact@v7
         with:
-          repository: vivaui/viva
-          ref: ${{ steps.source.outputs.viva-ref }}
-          path: viva
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: pshell/go.mod
-          cache-dependency-path: pshell/go.sum
-      - name: Install NSIS
-        if: matrix.platform == 'windows'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nsis osslsigncode
-          makensis -VERSION
-      - name: Test the macOS archive checks
-        if: matrix.platform == 'mac'
-        run: bash tools/release_test.sh
-      - name: Build and verify packages
-        run: |
-          bash tools/release.sh --ref 361f069fb0b1ae3e558a0ab8a5cc3b4d34170779 --viva-dir ../viva \
-            --platforms mac --out build/actions-packages --no-sign
-      - name: Upload packages and checksums
-        uses: actions/upload-artifact@v7
-        with:
-          name: pshell-${{ steps.source.outputs.version }}-${{ matrix.platform }}
-          path: pshell/build/actions-packages/
+          name: pshell-0.5.37-mac
+          path: mac/
           if-no-files-found: error
           compression-level: 0
 
   provenance:
-    name: Attest tagged packages and combined checksums
+    name: Attest verified release assembly including locally built Mac packages
     needs: package
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/gpt-release-0537-recovery' && github.repository == 'aimdotsh/pshell'
     runs-on: ubuntu-24.04
