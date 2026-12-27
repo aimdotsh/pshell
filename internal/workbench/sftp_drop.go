@@ -246,7 +246,7 @@ func (state *State) fileDropOnPage(event gfx.FileDropEvent) gfx.EventResult {
 	}
 	if state.terminalTakesPaths(event.X, event.Y) {
 		session, _ := state.sessionByIDPointer(state.activeSessionID)
-		session.term.send([]byte(quotedPaths(event.Paths, session.wslDistro()) + " "))
+		session.sendLocalPaths(event.Paths)
 		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if state.recordingDropArea(event.X, event.Y) && len(event.Paths) == 1 {
@@ -469,6 +469,15 @@ func (state *State) clearDropExcept(keep *sftpView) bool {
 		}
 	}
 	return changed
+}
+
+// Reject the entire selection before quoting. Terminal control keys are
+// interpreted before a shell can parse its quoting (Motty 730aeef896).
+func (session *Session) sendLocalPaths(paths []string) bool {
+	if len(paths) == 0 || slices.ContainsFunc(paths, pathHasControl) {
+		return false
+	}
+	return session.term.send([]byte(quotedPaths(paths, session.wslDistro()) + " "))
 }
 
 // quotedPaths makes paths safe to type into the shell of this computer. A shell

@@ -186,7 +186,7 @@ func (state *State) finishPasteImage(sessionID uint32, remote string, err error)
 	} else {
 		state.status = fmt.Sprintf(m.PasteImageDoneFmt, remote)
 	}
-	if session.term == nil || session.term.shell == nil {
+	if session.term == nil || session.term.shell == nil || pathHasControl(remote) {
 		return
 	}
 	// A space follows, as it does when a file is dropped on a terminal, so the

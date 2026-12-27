@@ -547,9 +547,7 @@ func (state *State) insertLocalPaths(session *Session, view *sftpView) {
 	for _, row := range selectedSFTPRows(view) {
 		paths = append(paths, filepath.Join(view.lfolder.path, row.entry.Name))
 	}
-	if len(paths) > 0 {
-		session.term.send([]byte(quotedPaths(paths, session.wslDistro()) + " "))
-	}
+	session.sendLocalPaths(paths)
 }
 
 // sendLocalSelection uploads the selected local items into the server's folder.

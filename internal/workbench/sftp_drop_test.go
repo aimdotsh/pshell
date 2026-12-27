@@ -367,3 +367,17 @@ func TestDroppedDirectoryRefreshesFolder(t *testing.T) {
 	})
 	_ = remote
 }
+
+func TestTerminalPathsValidateEntireSelection(t *testing.T) {
+	state, _, _, sh := liveSession(t)
+	s := &state.sessions[0]
+	for _, c := range []string{"\r", "\n", "\x00", "\x1b", "\x7f", "\t"} {
+		if s.sendLocalPaths([]string{"report", "a" + c + "b"}) || sh.typed() != "" {
+			t.Fatal("sent part of an invalid selection")
+		}
+	}
+	paths := []string{"报告 1", "user's file"}
+	if !s.sendLocalPaths(paths) || sh.typed() != quotedPaths(paths, "")+" " {
+		t.Fatal("valid paths should retain shell quoting")
+	}
+}
