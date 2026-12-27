@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 // Use the homepage as the source for the navigation, brand mark and footer.
 // Commit the generated HTML so static hosting and browsers without JS can use it.
@@ -44,7 +45,17 @@ for (const lang of ["zh", "en"]) {
       .replace(/<a href="#(workbench|features|security)"/g, '<a href="/#$1"')
       .replace(`href="${route}"`, `href="${route}" aria-current="page"`);
     if (!pageHeader.includes('aria-current="page"')) throw new Error(`Missing link to ${route}`);
-    const next = source.replace(resourceHeader, () => pageHeader).replace(sharedFooter, () => localized(footer, lang));
+    let next = source.replace(resourceHeader, () => pageHeader).replace(sharedFooter, () => localized(footer, lang));
+    // Long-lived browser caches must not pair a new picker with the old script.
+    if (page === "download") {
+      for (const asset of ["download.js", "download.css"]) {
+        const text = readFileSync(new URL(asset, root), "utf8").replaceAll("\r\n", "\n");
+        const version = createHash("sha256").update(text).digest("hex").slice(0, 12);
+        const ref = new RegExp(`"/${asset.replace(".", "\\.")}(?:\\?v=[a-f0-9]+)?"`);
+        if (!ref.test(next)) throw new Error(`Missing ${asset} in ${route}`);
+        next = next.replace(ref, `"/${asset}?v=${version}"`);
+      }
+    }
     if (source === next) continue;
     if (check) {
       console.error(`Run node scripts/sync-website-chrome.mjs to update ${route}`);
