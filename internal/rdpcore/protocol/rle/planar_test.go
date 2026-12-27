@@ -508,3 +508,13 @@ func BenchmarkDecompressPlanarRLE_3840x2160(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkDecompressPlanarRLETile(b *testing.B) {
+	src := rleZeroPlane(64, 64)
+	dst := make([]byte, 64*64*4)
+	for b.Loop() {
+		if _, err := DecompressPlanar(dst, 64, 64, src); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

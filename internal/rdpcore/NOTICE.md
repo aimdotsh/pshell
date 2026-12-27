@@ -138,3 +138,6 @@ Changed:
 pshell adapted Motty commit 92aaa46d5d (Apache-2.0) in client.go,
 protocol/dvc/dvc.go and lifecycle tests to cancel pending connections and
 release per-transport resources. pshell's authentication policy is unchanged.
+
+pshell adapted Motty commit 24263b80eb (Apache-2.0) for the planar RLE tile
+path, raw NSCodec planes and AVC444 row partitioning, including pixel tests.
