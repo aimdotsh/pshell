@@ -349,6 +349,7 @@ type Conn struct {
 	// attempts counts password prompts across authentication methods.
 	attempts   int
 	lastMethod string
+	route      net.Conn // first hop only, guarded by mu
 	closers    []io.Closer
 	// closersClosed is set by closeAuxiliary under mu: a closer registered
 	// afterwards is closed at once instead of waiting for a drain that already
@@ -681,6 +682,11 @@ func (endpoint Endpoint) address() string {
 func (conn *Conn) run() {
 	defer conn.finish()
 	defer conn.closeAuxiliary()
+	// Close the outer transport before waiting on nested SSH channel closes.
+	// Cancellation also applies during downstream handshakes and relay setup.
+	defer conn.closeRoute()
+	stopRoute := context.AfterFunc(conn.ctx, conn.closeRoute)
+	defer stopRoute()
 	// A connection that ends before its shell opened (or one that never opens
 	// one) must not leave the optional probes waiting for a session that will
 	// not come.
@@ -842,11 +848,28 @@ func (conn *Conn) dialTCP(endpoint Endpoint) (net.Conn, error) {
 	return dialer.DialContext(conn.ctx, "tcp", address)
 }
 
+func (conn *Conn) closeRoute() {
+	conn.mu.Lock()
+	route := conn.route
+	conn.route = nil
+	conn.mu.Unlock()
+	if route != nil {
+		route.Close()
+	}
+}
+
 func (conn *Conn) dialEndpoint(endpoint Endpoint, role EndpointRole, known *hostKeys) (*ssh.Client, error) {
 	conn.beginEndpoint(endpoint, role)
 	socket, err := conn.dialTCP(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", endpoint.address(), err)
+	}
+	conn.mu.Lock()
+	conn.route = socket
+	conn.mu.Unlock()
+	if conn.ctx.Err() != nil {
+		conn.closeRoute()
+		return nil, ErrCanceled
 	}
 	client, _, err := conn.handshake(endpoint, socket, known)
 	return client, err
