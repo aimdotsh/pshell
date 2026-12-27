@@ -5,12 +5,14 @@ package workbench
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"pshell/internal/autofill"
+	"pshell/internal/sshconn"
 
 	"pshell/internal/vault"
 
@@ -96,9 +98,25 @@ var autofillSendKinds = [...]struct {
 
 // autofillAsk is a rule waiting for the user's word before it answers.
 type autofillAsk struct {
-	sessionID uint32
-	rule      *autofill.Rule
-	line      string
+	shell         Shell
+	endpoint      sshconn.Endpoint
+	hostID        string
+	version       uint32
+	row, inputSeq uint64
+	exec          *aiExec
+	key           string
+	sessionID     uint32
+	rule          *autofill.Rule
+	line          string
+}
+
+// Bind permission to the action and scope, not a reusable rule ID. Display
+// names do not affect the action. Rule secrets live separately in the vault.
+func autofillApprovalKey(rule *autofill.Rule) string {
+	copy := *rule
+	copy.Name = ""
+	key, _ := json.Marshal(copy)
+	return string(key)
 }
 
 func autofillSecretName(rule *autofill.Rule) string { return "autofill:" + rule.ID }
@@ -138,7 +156,7 @@ func (state *State) scanAutofill(session *Session) {
 		state.scanPasswordAssist(session, line)
 		return
 	}
-	if t.autofill.Allowed(rule.ID) {
+	if t.autofill.Allowed(autofillApprovalKey(rule)) {
 		t.autofill.Fired(rule.ID, line)
 		state.sendAutofill(session, rule)
 		return
@@ -148,7 +166,10 @@ func (state *State) scanAutofill(session *Session) {
 		return
 	}
 	t.autofill.Fired(rule.ID, line)
-	state.autofillRules.ask = autofillAsk{sessionID: session.ID, rule: rule, line: line}
+	row := screen.Row(cursor.Y)
+	state.autofillRules.ask = autofillAsk{sessionID: session.ID, rule: rule, line: line,
+		shell: t.shell, endpoint: session.endpoint, hostID: session.host.CatalogID,
+		row: row.ID, version: row.Version, inputSeq: t.autofillInputSeq, exec: t.exec, key: autofillApprovalKey(rule)}
 	state.modal = modalAutofillConfirm
 	state.modalSession = session.ID
 }
@@ -216,18 +237,52 @@ func (state *State) passwordAssistWantsFrame(session *Session) bool {
 		t.passwordHint != "" && session.endpoint.Host != "" && state.secrets.vault != nil && state.secrets.vault.Len() > 0)
 }
 
+// Adapted from Motty 4d3b758ea2. A replacement prompt may have identical text.
+func (ask autofillAsk) current(state *State, session *Session) *autofill.Rule {
+	t := session.term
+	if t == nil || t.shell == nil || t.shell != ask.shell || t.screen == nil || ask.rule == nil || state.appAccessBlocked() {
+		return nil
+	}
+	if t.takeOutput != nil {
+		t.takeOutput()
+	}
+	if t != session.term || t.shell != ask.shell || t.ended || session.disconnected || session.endpoint != ask.endpoint || session.host.CatalogID != ask.hostID ||
+		t.autofillInputSeq != ask.inputSeq || t.autofill.HasInput() || t.preedit.Composing || t.transferHoldsInput || session.transferBusy() ||
+		t.exec != ask.exec || len(t.rx) != 0 || t.screen.Modes().AltScreen || t.scrolledBack() {
+		return nil
+	}
+	select {
+	case <-t.shell.Done():
+		return nil
+	default:
+	}
+	y := t.screen.Cursor().Y
+	_, height := t.screen.Size()
+	if y < 0 || y >= height {
+		return nil
+	}
+	row := t.screen.Row(y)
+	if row.ID != ask.row || row.Version != ask.version || t.screen.RowText(y) != ask.line {
+		return nil
+	}
+	for _, r := range state.autofillRules.rules {
+		if r.ID == ask.rule.ID && r.Enabled && r.AppliesTo(session.host.Label, session.host.Group) && autofillApprovalKey(r) == ask.key && r.Matches(ask.line) {
+			return r
+		}
+	}
+	return nil
+}
+
 func (state *State) clickAutofillConfirm(id gfx.ID) {
 	ask := state.autofillRules.ask
 	switch id {
 	case hitAutofillAllow:
 		session, ok := state.sessionByIDPointer(ask.sessionID)
 		state.closeModal()
-		if ok && session.term != nil && session.term.shell != nil && session.term.screen != nil {
-			// The prompt may be gone by now: only the same line is answered.
-			cursor := session.term.screen.Cursor()
-			if cursor.Y >= 0 && session.term.screen.RowText(cursor.Y) == ask.line && !session.term.screen.Modes().AltScreen {
-				session.term.autofill.Allow(ask.rule.ID)
-				state.sendAutofill(session, ask.rule)
+		if ok {
+			if rule := ask.current(state, session); rule != nil {
+				session.term.autofill.Allow(ask.key)
+				state.sendAutofill(session, rule)
 			}
 		}
 	case hitAutofillDeny, hitAutofillConfirmClose, hitAutofillConfirmAway:

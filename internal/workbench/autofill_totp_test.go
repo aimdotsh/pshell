@@ -75,3 +75,46 @@ func TestAutofillTOTPSerializesAndRechecksPrompt(t *testing.T) {
 		t.Fatal("stale prompt or incorrect TOTP period")
 	}
 }
+
+func TestAutofillApprovalRequiresLiveActionAndPrompt(t *testing.T) {
+	for _, change := range []string{"same", "reconnect", "repaint", "input", "disabled", "deleted", "edited", "scope", "endpoint", "ended"} {
+		t.Run(change, func(t *testing.T) {
+			s, _ := totpTerminals(t)
+			a := &s.sessions[0]
+			term := a.term
+			shell := term.shell.(*fakeShell)
+			term.screen.Write([]byte("\r\nSelect:"))
+			term.autofill.Retry(s.now())
+			s.scanAutofill(a)
+			ask := s.autofillRules.ask
+			if ask.rule == nil {
+				t.Fatal("no approval")
+			}
+			switch change {
+			case "reconnect":
+				term.shell = &fakeShell{}
+			case "repaint":
+				term.screen.Write([]byte("\r\nSelect:"))
+			case "input":
+				term.autofillInputSeq++
+			case "disabled":
+				ask.rule.Enabled = false
+			case "deleted":
+				s.autofillRules.rules = nil
+			case "edited":
+				ask.rule.Enter = false
+			case "scope":
+				a.host.Label = "B"
+			case "endpoint":
+				a.endpoint.Port++
+			case "ended":
+				term.ended = true
+			}
+			s.clickAutofillConfirm(hitAutofillAllow)
+			allowed := change == "same"
+			if term.autofill.Allowed(ask.key) != allowed || (shell.typed() != "") != allowed || (term.shell.(*fakeShell).typed() != "") != allowed {
+				t.Fatal("approval did not match live prompt")
+			}
+		})
+	}
+}

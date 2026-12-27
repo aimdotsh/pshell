@@ -254,7 +254,8 @@ type terminal struct {
 	outputWatch outputWatch
 	// passwordHint is the recognised account password prompt: set
 	// while that line is still under the cursor and nothing was sent since.
-	passwordHint string
+	passwordHint     string
+	autofillInputSeq uint64
 	// passwordOffered is the last prompt whose manual password list was shown.
 	// A new row can offer another password after a refused authentication.
 	passwordOffered terminalPasswordPrompt
@@ -953,6 +954,7 @@ func (t *terminal) sendLogicalInput(p, logical []byte, drain, typing, unknown bo
 		t.scrollToBottom()
 	}
 	t.cancelTOTPWait()
+	t.autofillInputSeq++
 	if unknown {
 		t.autofill.UnknownInput()
 	} else if len(logical) > 0 {

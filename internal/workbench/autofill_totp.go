@@ -77,7 +77,7 @@ func (state *State) advanceTOTPWait(session *Session) {
 		return
 	}
 	t.cancelTOTPWait()
-	if t.shell != w.shell || t.ended || t.autofill.HasInput() || t.preedit.Composing || t.screen.Modes().AltScreen || t.screen.ViewOffset() != 0 || !t.autofill.Allowed(w.rule.ID) {
+	if t.shell != w.shell || t.ended || t.autofill.HasInput() || t.preedit.Composing || t.screen.Modes().AltScreen || t.screen.ViewOffset() != 0 || !t.autofill.Allowed(autofillApprovalKey(w.rule)) {
 		return
 	}
 	y := t.screen.Cursor().Y
