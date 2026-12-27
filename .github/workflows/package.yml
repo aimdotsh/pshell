@@ -62,14 +62,14 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: pshell-*
-          path: incoming
+          name: pshell-0.5.37-mac
+          path: incoming/pshell-0.5.37-mac
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
           run-id: 52020104891
           artifact-ids: 17940825162,17939928270
-          path: incoming
+          path: incoming/pshell-0.5.37-mac
       - name: Recheck all three platform archives
         run: |
           export LC_ALL=C
