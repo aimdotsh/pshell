@@ -283,3 +283,19 @@ func TestResizeClampsASavedCursorTheShrunkScreenDoesNotHave(t *testing.T) {
 		t.Fatalf("restored cursor %d,%d is not on a %dx%d screen", terminal.cx, terminal.cy, terminal.cols, terminal.rows)
 	}
 }
+
+func TestHistoryReflowPartitionsKeepWideCellsAndColor(t *testing.T) {
+	screen := New(16, 3, 30)
+	feed(screen, "\x1b[32mabc界defgh\x1b[0m\r\n1\r\n2\r\n3")
+	want := append([]Cell(nil), screen.histAt(0).cells...)
+	screen.Resize(4, 3)
+	if got := screen.histAt(0); len(got.cells) != 3 || cap(got.cells) != 3 || !got.wrapped {
+		t.Fatalf("first row length %d capacity %d wrapped %v", len(got.cells), cap(got.cells), got.wrapped)
+	}
+	for _, cols := range []int{7, 2, 10, 16} {
+		screen.Resize(cols, 3)
+	}
+	if got := screen.histAt(0).cells; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after widening %v want %v", got, want)
+	}
+}

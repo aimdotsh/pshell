@@ -358,21 +358,22 @@ func (t *Terminal) rewrap(first, last int, anchors *[3]reflowAnchor) {
 	// the next row whole.
 	r.ends = r.ends[:0]
 	for at := 0; at < len(r.cells) || len(r.ends) == 0; {
-		col := 0
-		for at < len(r.cells) && col < t.cols {
-			if r.cells[at].Attr&WideHead != 0 && t.cols >= 2 && col == t.cols-1 {
-				break
-			}
-			step := 1
-			if r.cells[at].Attr&WideHead != 0 && at+1 < len(r.cells) && r.cells[at+1].Attr&WideTail != 0 && t.cols >= 2 {
-				step = 2
-			}
-			at += step
-			col += step
+		// Cell indices already include wide tails. Only the boundary can
+		// split a pair, so there is no need to walk the interior again.
+		at = min(at+t.cols, len(r.cells))
+		if t.cols >= 2 && at < len(r.cells) && r.cells[at-1].Attr&WideHead != 0 {
+			at--
 		}
 		r.ends = append(r.ends, at)
 	}
 
+	// A single compact history row can be partitioned in place. Each
+	// slice ends at its own capacity so growing one cannot overwrite its
+	// neighbour. Keep the normal copy path for joins and writable rows.
+	var original []Cell
+	if first == last && first < t.histCount && len(r.ends) > 1 && cap(r.run[0].cells) == len(r.cells) {
+		original = r.run[0].cells
+	}
 	from := 0
 	logical := r.run[0].logical
 	for k, to := range r.ends {
@@ -386,12 +387,16 @@ func (t *Terminal) rewrap(first, last int, anchors *[3]reflowAnchor) {
 		}
 		l.logical = logical
 		need := to - from
-		if cap(l.cells) < need {
-			l.cells = make([]Cell, need)
+		if original != nil {
+			l.cells = original[from:to:to]
 		} else {
-			l.cells = l.cells[:need]
+			if cap(l.cells) < need {
+				l.cells = make([]Cell, need)
+			} else {
+				l.cells = l.cells[:need]
+			}
+			copy(l.cells, r.cells[from:to])
 		}
-		copy(l.cells, r.cells[from:to])
 		for x := range l.cells {
 			// A wide character in a one-column terminal, or half of one, cannot
 			// be shown; its cell is left blank.
