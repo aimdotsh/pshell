@@ -863,3 +863,26 @@ func TestTheWheelPageScrollsOneScreenOfTheTerminal(t *testing.T) {
 		t.Fatalf("a page notch down left offset %d, want the bottom", got)
 	}
 }
+
+// Adapted from Motty 2c06b2ee45.
+
+// An account password prompt in the terminal keeps the host input method off
+// the terminal's native input, as a masked field does, and gives it back when
+// output moves past the prompt.
+func TestTerminalPasswordPromptKeepsHostInputMethodOff(t *testing.T) {
+	state, _, _, _ := liveSession(t)
+	state.Paint(&gfx.Canvas{}, gfx.Size{Width: 1400, Height: 900})
+	session := &state.sessions[0]
+	context := app.TextInputContext{ID: terminalHit(state, 0), Terminal: true}
+	if input := state.TerminalInput(context); input == nil || input.DisableIME {
+		t.Fatalf("terminal input before the prompt = %+v, want the host input method on", input)
+	}
+	state.applyOutput(session, []byte("su\r\nPassword: "), false)
+	if input := state.TerminalInput(context); input == nil || !input.DisableIME {
+		t.Fatalf("terminal input at a password prompt = %+v, want the host input method off", input)
+	}
+	state.applyOutput(session, []byte("\r\nroot@server:~# "), false)
+	if input := state.TerminalInput(context); input == nil || input.DisableIME {
+		t.Fatalf("terminal input after the prompt = %+v, want the host input method on", input)
+	}
+}

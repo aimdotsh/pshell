@@ -2086,6 +2086,8 @@ func (state *State) terminalTextInputFor(session *Session) *app.TextInput {
 	t.input.MonoFace = state.terminalFontFace
 	t.input.Color = state.termPal.termFG
 	t.input.State = t.preedit
+	// Keep recognized password prompts out of host IME composition.
+	t.input.DisableIME = t.passwordHint != ""
 	t.input.AltSendsEscape = state.terminalOption == terminalOptionMeta
 	// A program that asked for kitty keyboard enhancements needs presses,
 	// releases and raw printable keys, which Viva only delivers when the
