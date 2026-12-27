@@ -1,0 +1,14 @@
+{
+  "zh": {
+    "summary": "SSH 自动填充会在发送前重新核对提示。长终端记录先显示当前屏幕的匹配项，远程桌面图像处理和大目录筛选更快。",
+    "sec": "重连、提示行变化、手动输入或规则变更后，旧的自动填充确认失效。识别到账号密码提示时暂停本机输入法组合。向终端插入文件路径时，整批拒绝含控制字符的路径。",
+    "fix": "取消连接时优先断开卡住的 SSH 跳板隧道。关闭 RDP 标签会中止拨号、握手和重连，断开时释放图形、剪贴板和音频资源。",
+    "perf": "终端查找分批统计历史匹配项，缩窄窗口时复用历史行存储。SFTP 筛选减少重复遍历。RDP 减少小图块解码和颜色数据复制的开销，并行转换大块 AVC444 画面。"
+  },
+  "en": {
+    "summary": "SSH autofill rechecks the prompt before sending. Terminal search highlights visible matches first, and remote desktop rendering and large directory filters are faster.",
+    "sec": "Reconnecting, changing the prompt, typing or editing the rule invalidates a pending autofill confirmation. Recognized account password prompts suspend local IME composition. Terminal path insertion rejects the entire selection if any path contains control characters.",
+    "fix": "Cancelling a stalled SSH jump connection now interrupts its tunnel first. Closing an RDP tab stops pending dials, handshakes and reconnects. Disconnects release graphics, clipboard and audio resources.",
+    "perf": "Terminal search counts history matches in batches and reuses scrollback storage when narrowing the window. SFTP filters scan listings in one pass. RDP reduces tile decoding and color plane copies and converts large AVC444 regions in parallel."
+  }
+}
