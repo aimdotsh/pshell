@@ -144,6 +144,10 @@
             <p>If the target host is reachable only through a jump host, add and verify the jump connection first, then select it in the target host’s configuration. For Mosh, make sure Mosh is installed on the remote host and the UDP ports it uses are reachable.</p>
             <p>Look up split panes, tab switching, and clear-screen shortcuts under Settings → Shortcuts. For key or terminal input issues, see the project’s dedicated notes.</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh notes</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH keys</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/terminal-input-compatibility.md">Terminal input compatibility</a></p>
+            <h3>When an autofill confirmation expires</h3>
+            <p>Starting in v0.5.38, reconnecting, typing or editing a rule before you confirm cancels the pending autofill. Check the current host and login prompt before entering credentials, even if the new prompt looks identical.</p>
+            <h3>Find text in long terminal sessions</h3>
+            <p>Visible matches are highlighted first. An ellipsis in the counter means pshell is still searching scrollback. Changing the query cancels the previous search. Press <kbd>Enter</kbd> to finish the search and jump to the next match.</p>
           </section>
 
           <section id="ssh-logs" aria-labelledby="ssh-logs-title">
@@ -174,6 +178,7 @@
               <li>If a transfer fails, check write permission and free space in the target directory first, then read the transfer task’s error message.</li>
             </ol>
             <p>If SFTP startup or a directory listing times out, refresh the file panel. Keep the SSH terminal open. Large listings can continue while data is arriving.</p>
+            <p>When you insert paths from the Files panel into the terminal, a control character such as a newline in any path blocks the entire selection. Check the names, deselect the affected files and try again.</p>
           </section>
 
           <section id="network" aria-labelledby="network-title">

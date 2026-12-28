@@ -144,6 +144,10 @@
             <p>如果目标主机需要经跳板访问，先添加并验证跳板连接，再在目标主机配置里选择它。使用 Mosh 时，请确认远端已安装 Mosh，且所用 UDP 端口可达。</p>
             <p>可在设置里的“快捷键”查找分屏、切换标签和清屏操作。遇到密钥或终端输入问题，可阅读项目里的专项说明。</p>
             <p class="docs-links"><a href="https://github.com/aimdotsh/pshell/blob/main/docs/mosh.md">Mosh 说明</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/security-keys.md">SSH 密钥</a><a href="https://github.com/aimdotsh/pshell/blob/main/docs/terminal-input-compatibility.md">终端输入兼容性</a></p>
+            <h3>自动填充确认失效时</h3>
+            <p>从 v0.5.38 开始，如果你在确认前重连、手动输入内容或修改规则，pshell 会取消这次填充。即使新提示与原文相同，也请先核对当前主机和登录提示，再决定是否输入凭据。</p>
+            <h3>查找长终端记录</h3>
+            <p>输入关键词后，当前屏幕的匹配项会先高亮。计数处的“…”表示仍在搜索历史记录。更换关键词会取消上一次查找。按 <kbd>Enter</kbd> 可完成本次搜索并跳到下一处匹配。</p>
           </section>
 
           <section id="ssh-logs" aria-labelledby="ssh-logs-title">
@@ -174,6 +178,7 @@
               <li>如果传输失败，先检查目标目录的写入权限和剩余空间，再查看传输任务的错误信息。</li>
             </ol>
             <p>如果 SFTP 启动或读取目录超时，先刷新文件面板。无需关闭 SSH 终端。持续收到数据的大目录可以继续加载。</p>
+            <p>从文件面板向终端插入路径时，如果选择中有路径含换行等控制字符，整批路径都不会写入终端。请检查文件名，取消选中有问题的文件后重试。</p>
           </section>
 
           <section id="network" aria-labelledby="network-title">
