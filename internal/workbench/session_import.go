@@ -51,6 +51,7 @@ var (
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
+	hitImportFileZilla       = tree.ID(sessionImportHits, "import-filezilla")
 	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
 	hitImportPreviewCancel   = tree.ID(sessionImportHits, "import-preview-cancel")
@@ -106,6 +107,8 @@ func importClientName(client sessionimport.Client) string {
 		return "Tabby"
 	case sessionimport.WinSCP:
 		return "WinSCP"
+	case sessionimport.FileZilla:
+		return "FileZilla"
 	case sessionimport.RDM:
 		return "Remote Desktop Manager"
 	}
@@ -138,6 +141,8 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importTabby()
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
+	case hitImportFileZilla:
+		state.importSessions(sessionimport.FileZilla)
 	case hitImportRDM:
 		state.importSessions(sessionimport.RDM)
 	case hitImportGuide:
@@ -159,9 +164,13 @@ func (state *State) importSessionsWithOptions(client sessionimport.Client, optio
 		state.importSessionFolder(client, options)
 		return
 	}
-	paths, err := state.options.openConfigFiles(app.OpenFileOptions{
+	picker := app.OpenFileOptions{
 		Title: fmt.Sprintf(m.ImportPickerFmt, importClientName(client)), AllowMultiple: true,
-	})
+	}
+	if client == sessionimport.FileZilla {
+		picker.Filters = []app.FileFilter{{Name: "FileZilla XML", Pattern: "*.xml"}}
+	}
+	paths, err := state.options.openConfigFiles(picker)
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		state.status = m.ImportCanceled
 		return
@@ -252,7 +261,9 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 		plan.warnings = append(plan.warnings, m.ImportWarningLoopback)
 	}
 	plan.warnings = append(plan.warnings, result.Warnings...)
-	if result.PlainSecrets > 0 {
+	if client == sessionimport.FileZilla {
+		plan.warnings = append(plan.warnings, m.ImportFileZillaNotice)
+	} else if result.PlainSecrets > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningCleartextFmt, result.PlainSecrets))
 	} else if client != sessionimport.Tabby {
 		plan.warnings = append(plan.warnings, m.ImportWarningPasswords)
@@ -262,7 +273,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if conflicts > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
-	connectionsOnly := client == sessionimport.WinSCP
+	connectionsOnly := client == sessionimport.WinSCP || client == sessionimport.FileZilla
 	// A Remote Desktop Manager export that carries no readable password still
 	// goes through the preview, so the user can cancel or import its
 	// connections alone before anything is saved.
@@ -395,6 +406,7 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
 		{hitImportRDM, "Remote Desktop Manager"},
+		{hitImportFileZilla, "FileZilla"},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -727,7 +739,7 @@ func (state *State) sessionImportPlan(result sessionimport.Result) hostImportPla
 		host := Host{
 			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group,
 			Address: entry.Host, User: entry.User, Port: port,
-			LoginCommand: restoredLoginCommand(entry.Command),
+			Notes: entry.Notes, LoginCommand: restoredLoginCommand(entry.Command),
 		}
 		if settings := entry.SSHSettings; settings != nil {
 			switch settings.Auth {

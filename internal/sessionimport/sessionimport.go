@@ -1,6 +1,6 @@
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
 // Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
-// Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
+// Xterminal, XPipe, Tabby, WinSCP, FileZilla and Remote Desktop Manager, into the host fields
 // pshell keeps. It reads files or folders the user chose and never executes,
 // resolves or contacts anything in them.
 //
@@ -69,6 +69,7 @@ type Entry struct {
 	Flow     string
 
 	Name        string
+	Notes       string
 	Group       string // folders joined with "/", empty at the top
 	Host        string
 	Port        int // zero when the file named none
@@ -434,6 +435,8 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 			part, err = ParseTabby(path)
 		case WinSCP:
 			part, err = ParseWinSCP(path)
+		case FileZilla:
+			part, err = ParseFileZilla(path)
 		case RDM:
 			part, err = ParseRDM(path)
 		default:
@@ -474,6 +477,7 @@ const (
 	Tabby
 	WinSCP
 	RDM
+	FileZilla
 )
 
 // ---- PuTTY ----
