@@ -3318,7 +3318,7 @@ var traditionalDesktop = DesktopMessages{
 	Disconnected:              "已中斷",
 	DisconnectedFmt:           "遠端桌面結束了連線：%s",
 	Reconnect:                 "重新連線",
-	ReconnectHint:             "按 Enter 重新連線",
+	ReconnectHint:             "按 Enter 重新連線，按 Esc 關閉分頁",
 	AccessibleFmt:             "遠端桌面 %s",
 	StatusReleased:            "鍵盤已從遠端桌面釋放。",
 	StatusCaptured:            "鍵盤交給遠端桌面。",

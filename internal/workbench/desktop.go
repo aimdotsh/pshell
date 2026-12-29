@@ -39,6 +39,7 @@ var (
 	hitDesktopCapture    = tree.ID(desktopHits, "capture")
 	hitDesktopCtrlAltDel = tree.ID(desktopHits, "ctrl-alt-del")
 	hitDesktopFillOTP    = tree.ID(desktopHits, "fill-otp")
+	hitDesktopCloseTab   = tree.ID(desktopHits, "close-tab")
 	hitDesktopReconnect  = tree.ID(desktopHits, "reconnect")
 	hitDesktopFullscreen = tree.ID(desktopHits, "fullscreen")
 	hitDesktopBarPin     = tree.ID(desktopHits, "bar-pin")
@@ -1369,15 +1370,19 @@ func (state *State) desktopKey(session *Session, event gfx.KeyEvent) gfx.EventRe
 	state.ai.panel.focused = false
 	view := session.desk
 	view.cancelOTPFill()
-	if isEscapeChord(event) {
-		return state.desktopShortcut(view, event)
-	}
 	if view.ended {
+		if event.Key == gfx.KeyEscape && !event.Release && !event.Repeat {
+			state.requestCloseSession(session.ID)
+			return gfx.EventResult{Handled: true, Repaint: true}
+		}
 		if event.Key == gfx.KeyEnter && !event.Repeat && state.canReconnect(session) {
 			state.reconnect(session)
 			return gfx.EventResult{Handled: true, Repaint: true}
 		}
 		return gfx.EventResult{Handled: true}
+	}
+	if isEscapeChord(event) {
+		return state.desktopShortcut(view, event)
 	}
 	if view.released {
 		return gfx.EventResult{}
@@ -1799,6 +1804,10 @@ func (state *State) clickDesktop(id gfx.ID) bool {
 		}
 	case hitDesktopFillOTP:
 		state.fillDesktopOTP(session)
+	case hitDesktopCloseTab:
+		if view.ended {
+			state.requestCloseSession(session.ID)
+		}
 	case hitDesktopReconnect:
 		if state.canReconnect(session) {
 			state.reconnect(session)
@@ -2055,13 +2064,16 @@ func (state *State) declareDesktopEnded(c ui.C, session *Session, left, top floa
 				} else {
 					ui.Slot(c).Grow(1).MinHeight(0)
 				}
-				if state.canReconnect(session) {
-					ui.Row(c).FillWidth().Height(28).Shrink(0).Items(ui.Center).Justify(ui.End).Children(func() {
+				canReconnect := state.canReconnect(session)
+				ui.Row(c).FillWidth().Height(28).Shrink(0).Gap(8).Items(ui.Center).Justify(ui.End).Children(func() {
+					closeLabel := state.messages.LabelCloseTab
+					ui.Button(c, closeLabel).Small().Secondary().Hit(state.paneIdentity(session, hitDesktopCloseTab), closeLabel)
+					if canReconnect {
 						ui.Button(c, m.Reconnect).Small().Hit(state.paneIdentity(session, hitDesktopReconnect), m.Reconnect)
-					})
-					if cardHeight >= 140 {
-						ui.Text(c, m.ReconnectHint).FontSize(metrics.FontSizeS).Color(pal.faint).LineHeight(18).Shrink(0).Ellipsis()
 					}
+				})
+				if canReconnect && cardHeight >= 140 {
+					ui.Text(c, m.ReconnectHint).FontSize(metrics.FontSizeS).Color(pal.faint).LineHeight(18).Shrink(0).Ellipsis()
 				}
 			})
 		})

@@ -3319,7 +3319,7 @@ var chineseDesktop = DesktopMessages{
 	Disconnected:              "已断开",
 	DisconnectedFmt:           "远程桌面结束了连接：%s",
 	Reconnect:                 "重新连接",
-	ReconnectHint:             "按 Enter 重新连接",
+	ReconnectHint:             "按 Enter 重新连接，按 Esc 关闭标签页",
 	AccessibleFmt:             "远程桌面 %s",
 	StatusReleased:            "键盘已从远程桌面释放。",
 	StatusCaptured:            "键盘交给远程桌面。",

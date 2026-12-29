@@ -3319,7 +3319,7 @@ var englishDesktop = DesktopMessages{
 	Disconnected:              "Disconnected",
 	DisconnectedFmt:           "The remote desktop ended the connection: %s",
 	Reconnect:                 "Reconnect",
-	ReconnectHint:             "Press Enter to reconnect",
+	ReconnectHint:             "Press Enter to reconnect or Esc to close the tab",
 	AccessibleFmt:             "Remote desktop %s",
 	StatusReleased:            "Keyboard released from the remote desktop.",
 	StatusCaptured:            "Keyboard goes to the remote desktop.",
