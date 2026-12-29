@@ -228,6 +228,8 @@ var (
 	hitForwardDialogResumeHelp      = tree.ID(forwardsHits, "forward-dialog-resume-help")
 	hitForwardDialogViaShell        = tree.ID(forwardsHits, "forward-dialog-via-shell")
 	hitForwardDialogViaShellHelp    = tree.ID(forwardsHits, "forward-dialog-via-shell-help")
+	hitForwardDialogAuth            = tree.ID(forwardsHits, "forward-dialog-auth")
+	hitForwardDialogAllowlist       = tree.ID(forwardsHits, "forward-dialog-allowlist")
 	hitForwardDialogRelay           = tree.ID(forwardsHits, "forward-dialog-relay")
 	hitForwardScrollThumb           = tree.ID(forwardsHits, "forward-scroll-thumb")
 	hitForwardRowList               = tree.Sub(forwardsHits, tree.Name("forward-row"))
@@ -1736,6 +1738,9 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
 		if hit == hitForwardDialogLabel || hit == hitForwardDialogBindAddress || hit == hitForwardDialogLocalPort ||
 			hit == hitForwardDialogDestination || hit == hitForwardDialogDestinationPort {
 			return state.forwardEditor.field(forwardDialogField(hit))
+		}
+		if hit == hitForwardDialogAllowlist && state.forwardEditor.usesClientDestination() {
+			return &state.forwardEditor.allowlist
 		}
 		if hit == hitForwardDialogRelay && state.forwardEditor.viaShell {
 			return state.forwardEditor.field(forwardDialogField(hit))

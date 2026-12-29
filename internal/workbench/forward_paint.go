@@ -225,6 +225,12 @@ func (state *State) declareForwardDialog(c ui.C) {
 			bodyHeight += dialogRowHeight(c.Theme())
 		}
 	}
+	if state.forwardEditor.usesClientDestination() {
+		bodyHeight += dialogRowHeight(c.Theme()) + dialogCheckRowHeight
+		if state.forwardEditor.requireAuth {
+			bodyHeight += 76
+		}
+	}
 	if state.forwardEditor.bindExposed() {
 		bodyHeight += 38
 	}
@@ -294,6 +300,13 @@ func (state *State) declareForwardDialogBody(c ui.C) {
 				})
 			}
 		})
+		if editor.usesClientDestination() {
+			state.declareForwardDialogField(c, hitForwardDialogAllowlist, forwardFieldAllowlist, messages.ForwardTargets, "*.example.com:443, 10.0.0.0/8").FillWidth()
+			state.declareDialogCheck(c, hitForwardDialogAuth, messages.ForwardAuth, editor.requireAuth, dialogCheckGapAbove, dialogCheckGapBelow)
+			if editor.requireAuth {
+				state.declareProxyCredentials(c)
+			}
+		}
 		if editor.bindExposed() {
 			ui.Wrap(c, messages.ForwardBindWarning).Height(38).FontSize(c.Theme().Metrics.FontSizeS).
 				Weight(gfx.WeightMedium).Color(state.pal.danger).MarginSides(6, 0, 0, 0)
@@ -369,5 +382,41 @@ func (state *State) declareForwardDialogField(c ui.C, id gfx.ID, field forwardFi
 	}
 	return ui.FormField(c, &editor.rows[field], title).Height(dialogRowHeight(c.Theme())).Children(func() {
 		ui.TextField(c, &editor.texts[field], title, placeholder, ui.WithID(id))
+	})
+}
+
+func (state *State) declareProxyCredentials(c ui.C) {
+	e, m := &state.forwardEditor, state.messages
+	password, show := "••••••••", m.ShowSecret
+	if e.reveal {
+		password, show = e.password, m.HideSecret
+	}
+	button := func(label string, disabled bool, action func()) {
+		if dialogButton(c, label, components.ButtonSecondary, disabled).Clicked() {
+			c.After(action)
+		}
+	}
+	copyButton := func(label, value string) {
+		button(label, value == "", func() {
+			if state.options.SetClipboardText == nil || state.options.SetClipboardText(value) != nil {
+				state.forwardDialogError = m.ErrForwardCopy
+			} else if state.forwardDialogError == m.ErrForwardCopy {
+				state.forwardDialogError = ""
+			}
+		})
+	}
+	ui.Row(c).Height(38).Items(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, m.FieldUser+"  "+e.username).FontSize(metrics.FontSizeS).Grow(1)
+		copyButton(m.ForwardCopyUser, e.username)
+		rotate := m.ForwardGenerate
+		if e.secretID != "" {
+			rotate = m.ForwardRotate
+		}
+		button(rotate, false, state.regenerateProxyCredentials)
+	})
+	ui.Row(c).Height(38).Items(ui.Center).Gap(6).Children(func() {
+		ui.Text(c, m.FieldPassword+"  "+password).FontSize(metrics.FontSizeS).Grow(1)
+		button(show, e.password == "", func() { e.reveal = !e.reveal })
+		copyButton(m.ForwardCopyPassword, e.password)
 	})
 }

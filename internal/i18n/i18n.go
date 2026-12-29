@@ -1123,6 +1123,15 @@ type Messages struct {
 	ForwardAutoStartHelp          string
 	ForwardFieldResume            string
 	ForwardResumeHelp             string
+	ForwardAuth                   string
+	ForwardTargets                string
+	ForwardRotate                 string
+	ForwardGenerate               string
+	ForwardCopyUser               string
+	ForwardCopyPassword           string
+	ErrForwardCopy                string
+	ErrForwardCredentials         string
+	ErrForwardTargetFmt           string
 	ForwardFieldViaShell          string
 	ForwardViaShellHelp           string
 	ForwardFieldRelay             string

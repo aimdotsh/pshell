@@ -23,14 +23,16 @@ import (
 const defaultForwardBindAddress = "127.0.0.1"
 
 type forwardRecord struct {
-	ID            uint32
-	Label         string
-	Mode          portforward.Mode
-	HostCatalogID string
-	HostLabel     string
-	HostAddress   string
-	HostUser      string
-	HostPort      uint16
+	RequireAuth                    bool
+	ProxySecretID, TargetAllowlist string
+	ID                             uint32
+	Label                          string
+	Mode                           portforward.Mode
+	HostCatalogID                  string
+	HostLabel                      string
+	HostAddress                    string
+	HostUser                       string
+	HostPort                       uint16
 	// BindAddress is the address this device's listener binds to. Empty means
 	// defaultForwardBindAddress; a non-loopback address comes only from this
 	// device's ForwardBindAddresses or the user editing the dialog here.
@@ -324,12 +326,15 @@ func (forward *forwardRecord) hold() {
 }
 
 type forwardEditor struct {
-	label           text.Editor
-	bindAddress     text.Editor
-	localPort       text.Editor
-	destinationHost text.Editor
-	destinationPort text.Editor
-	hostID          uint32
+	requireAuth, reveal          bool
+	secretID, username, password string
+	allowlist                    text.Editor
+	label                        text.Editor
+	bindAddress                  text.Editor
+	localPort                    text.Editor
+	destinationHost              text.Editor
+	destinationPort              text.Editor
+	hostID                       uint32
 	// hostChoice is the page host combobox's value: when the user picks a host
 	// it changes, and the dialog adopts it.
 	hostChoice uint32
@@ -371,6 +376,7 @@ const (
 	forwardFieldDestinationHost
 	forwardFieldDestinationPort
 	forwardFieldRelay
+	forwardFieldAllowlist
 	forwardFieldCount
 )
 
@@ -384,6 +390,8 @@ func (editor *forwardEditor) field(field forwardField) *text.Editor {
 		return &editor.localPort
 	case forwardFieldDestinationHost:
 		return &editor.destinationHost
+	case forwardFieldAllowlist:
+		return &editor.allowlist
 	case forwardFieldRelay:
 		return &editor.relay
 	default:
@@ -420,6 +428,8 @@ func (editor *forwardEditor) load(forward forwardRecord, hostID uint32) {
 	digits := func(value rune) bool { return value >= '0' && value <= '9' }
 	editor.localPort.Restrict(digits, 5)
 	editor.destinationPort.Restrict(digits, 5)
+	editor.requireAuth, editor.secretID = forward.RequireAuth, forward.ProxySecretID
+	editor.allowlist.Insert(forward.TargetAllowlist)
 	editor.label.Insert(forward.Label)
 	editor.bindAddress.Insert(forward.listenHost())
 	editor.localPort.Insert(strconv.Itoa(int(forward.LocalPort)))
@@ -496,6 +506,11 @@ func (editor *forwardEditor) validate(state *State) string {
 	if !validForwardBindAddress(editor.value(forwardFieldBindAddress)) {
 		return state.messages.ErrForwardBindInvalid
 	}
+	if editor.usesClientDestination() {
+		if _, msg := state.proxyTargets(editor.allowlist.String()); msg != "" {
+			return msg
+		}
+	}
 	if editor.usesClientDestination() && editor.bindExposed() {
 		return state.messages.ErrForwardProxyBind
 	}
@@ -540,7 +555,13 @@ func (editor *forwardEditor) record(id uint32, host Host) forwardRecord {
 	if editor.viaShell && modeUsesServerDestination(editor.mode) {
 		forward.ViaShell, forward.Relay = true, editor.relayCommand()
 	}
-	if !editor.usesClientDestination() {
+	if editor.usesClientDestination() {
+		forward.TargetAllowlist = editor.value(forwardFieldAllowlist)
+		if editor.requireAuth {
+			forward.RequireAuth = true
+			forward.ProxySecretID = editor.secretID
+		}
+	} else {
 		forward.DestinationHost = editor.value(forwardFieldDestinationHost)
 		forward.DestinationPort, _ = editor.port(forwardFieldDestinationPort)
 	}
@@ -608,6 +629,9 @@ func (state *State) openEditForwardID(id uint32) {
 	}
 	state.forwardEditor.load(forward, hostID)
 	state.forwardDialogError = ""
+	if forward.RequireAuth {
+		state.loadProxyCredentials()
+	}
 	state.modal = modalNewForward
 }
 
@@ -616,6 +640,14 @@ func (state *State) clickForwardDialog(id gfx.ID) {
 	case hitForwardDialogClose, hitForwardDialogCancel:
 		state.closeForwardDialog()
 		state.status = state.messages.StatusEditCanceled
+	case hitForwardDialogAuth:
+		e := &state.forwardEditor
+		e.requireAuth = !e.requireAuth
+		e.reveal = false
+		state.forwardDialogError = ""
+		if e.requireAuth && e.password == "" {
+			state.loadProxyCredentials()
+		}
 	case hitForwardDialogResume:
 		state.forwardEditor.resume = !state.forwardEditor.resume
 	case hitForwardDialogAutoStart:
@@ -638,32 +670,12 @@ func (state *State) submitForwardDialog() {
 				continue
 			}
 			f := &state.forwards[index]
+			if !state.saveProxyCredentials(f) {
+				return
+			}
 			tunnelID := f.sessionID
 			f.stop()
-			localPort, _ := state.forwardEditor.port(forwardFieldLocalPort)
-			f.Label = state.forwardEditor.value(forwardFieldLabel)
-			f.Mode = state.forwardEditor.mode
-			f.HostCatalogID = host.CatalogID
-			f.HostLabel = host.Label
-			f.HostAddress = host.Address
-			f.HostUser = host.User
-			f.HostPort = host.Port
-			f.BindAddress = bindAddressForSave(state.forwardEditor.bindHost())
-			f.LocalPort = localPort
-			f.Resume = state.forwardEditor.resume
-			f.AutoStart = state.forwardEditor.autoStart
-			f.ViaShell, f.Relay = false, ""
-			if state.forwardEditor.viaShell && modeUsesServerDestination(state.forwardEditor.mode) {
-				f.ViaShell, f.Relay = true, state.forwardEditor.relayCommand()
-			}
-			f.lastError = ""
-			if !state.forwardEditor.usesClientDestination() {
-				f.DestinationHost = state.forwardEditor.value(forwardFieldDestinationHost)
-				f.DestinationPort, _ = state.forwardEditor.port(forwardFieldDestinationPort)
-			} else {
-				f.DestinationHost = ""
-				f.DestinationPort = 0
-			}
+			*f = state.forwardEditor.record(f.ID, host)
 			f.refresh(state.messages, state.forwardHostAvailable(*f))
 			state.releaseForwardTunnel(tunnelID)
 			state.syncLinkWatch()
@@ -675,6 +687,9 @@ func (state *State) submitForwardDialog() {
 		// The forward this dialog was opened on is gone: saving must not quietly
 		// become a second copy of it under a new number.
 		state.forwardDialogError = state.messages.ErrForwardEditMissing
+		return
+	}
+	if !state.saveProxyCredentials(nil) {
 		return
 	}
 	forward := state.forwardEditor.record(state.nextForwardID, host)
@@ -737,6 +752,10 @@ func (state *State) removeForwardByID(id uint32) {
 			continue
 		}
 		removed := state.forwards[index]
+		if !state.deleteProxySecret(removed.ProxySecretID) {
+			state.status = state.messages.ErrForwardCredentials
+			return
+		}
 		state.forwards[index].stop()
 		state.forwards = slices.Delete(state.forwards, index, index+1)
 		state.releaseForwardTunnel(removed.sessionID)
@@ -769,6 +788,10 @@ func (state *State) toggleForwardByID(id uint32) {
 		state.releaseForwardTunnel(tunnelID)
 		state.syncLinkWatch()
 		state.status = state.messages.ForwardStoppedStatus + forward.Label
+		return
+	}
+	if _, msg := state.forwardProxyConfig(*forward); msg != "" {
+		state.failForward(forward, msg)
 		return
 	}
 	forward.reviveSessionID = 0
@@ -883,6 +906,11 @@ func (state *State) startForward(forward *forwardRecord, session *Session) {
 		state.startRemoteForward(forward, session)
 		return
 	}
+	config, msg := state.forwardProxyConfig(*forward)
+	if msg != "" {
+		state.failForward(forward, msg)
+		return
+	}
 	dial := session.conn.DialContext
 	if forward.ViaShell {
 		// The server refuses forwarded channels but gives a shell: each accepted
@@ -893,14 +921,13 @@ func (state *State) startForward(forward *forwardRecord, session *Session) {
 			return session.conn.DialShellContext(ctx, command, address)
 		}
 	}
-	runner, err := portforward.Start(portforward.Config{
-		ListenAddress:    forward.listenAddress(),
-		Destination:      forward.destination(),
-		Mode:             forward.Mode,
-		AllowNonLoopback: forward.Mode == portforward.ModeLocal,
-		Dial:             dial,
-		Notify:           state.options.Invalidate,
-	})
+	config.ListenAddress = forward.listenAddress()
+	config.Destination = forward.destination()
+	config.Mode = forward.Mode
+	config.AllowNonLoopback = forward.Mode == portforward.ModeLocal
+	config.Dial = dial
+	config.Notify = state.options.Invalidate
+	runner, err := portforward.Start(config)
 	if err != nil {
 		state.failForward(forward, err.Error())
 		return
@@ -1183,6 +1210,9 @@ func (state *State) restoreForwardsWithBindAddresses(saved []savedForward, addre
 			HostCatalogID: entry.HostCatalogID, HostLabel: entry.HostLabel, HostAddress: entry.HostAddress, HostUser: entry.HostUser, HostPort: entry.HostPort,
 			LocalPort: entry.LocalPort, Resume: entry.Resume, AutoStart: entry.AutoStart, ViaShell: entry.ViaShell, Relay: entry.Relay,
 		}
+		if modeUsesClientDestination(mode) {
+			forward.RequireAuth, forward.ProxySecretID, forward.TargetAllowlist = entry.RequireAuth, entry.ProxySecretID, entry.TargetAllowlist
+		}
 		if !modeUsesServerDestination(mode) {
 			forward.ViaShell, forward.Relay = false, ""
 		}
@@ -1249,7 +1279,8 @@ func highestRecordNumber(forwards []forwardRecord) uint32 {
 // sameAs says whether two records are the same forward: what is listened on and
 // where it goes, whatever it is called.
 func (forward forwardRecord) sameAs(other forwardRecord) bool {
-	return forward.HostCatalogID == other.HostCatalogID && forward.Mode == other.Mode && forward.HostAddress == other.HostAddress && forward.HostUser == other.HostUser &&
+	return forward.RequireAuth == other.RequireAuth && forward.ProxySecretID == other.ProxySecretID && forward.TargetAllowlist == other.TargetAllowlist &&
+		forward.HostCatalogID == other.HostCatalogID && forward.Mode == other.Mode && forward.HostAddress == other.HostAddress && forward.HostUser == other.HostUser &&
 		forward.HostPort == other.HostPort && forward.listenHost() == other.listenHost() && forward.LocalPort == other.LocalPort &&
 		forward.DestinationHost == other.DestinationHost && forward.DestinationPort == other.DestinationPort &&
 		forward.ViaShell == other.ViaShell && forward.relayCommand() == other.relayCommand()
@@ -1354,6 +1385,8 @@ func forwardDialogField(id gfx.ID) forwardField {
 		return forwardFieldDestinationHost
 	case hitForwardDialogDestinationPort:
 		return forwardFieldDestinationPort
+	case hitForwardDialogAllowlist:
+		return forwardFieldAllowlist
 	case hitForwardDialogRelay:
 		return forwardFieldRelay
 	default:

@@ -32,6 +32,16 @@ type targetRule struct {
 	port     string
 }
 
+// InvalidTargetEntry returns the first invalid entry's one-based index, or zero.
+func InvalidTargetEntry(entries []string) int {
+	for i, entry := range entries {
+		if _, ok := parseTargetRule(entry); !ok {
+			return i + 1
+		}
+	}
+	return 0
+}
+
 func (f *proxyPolicy) configureProxy(c Config) error {
 	if c.ProxyUsername != "" || c.ProxyPassword != "" {
 		if c.ProxyUsername == "" || c.ProxyPassword == "" {
