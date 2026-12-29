@@ -131,6 +131,17 @@ func routeKey(event desktop.KeyEvent) (phys physicalKey, hasPhys bool, mapped sc
 	if isLayoutKey(event.Scan) {
 		return physicalKey{code: event.Scan}, true, scancode{}, false
 	}
+	// macOS can name a raw punctuation key by its full-width glyph
+	// without providing a PC scan. Forward the key for nested mstsc and
+	// let the remote layout/IME apply modifiers. Never rewrite SendText.
+	if event.Scan == 0 {
+		switch event.Rune {
+		case '。', '．':
+			return physicalKey{code: 0x34}, true, scancode{}, false
+		case '／':
+			return physicalKey{code: 0x35}, true, scancode{}, false
+		}
+	}
 	if event.Rune != 0 {
 		if code, ok := runeCode(event.Rune); ok {
 			return physicalKey{}, false, code, true

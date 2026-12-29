@@ -43,3 +43,31 @@ func TestRouteKeyPrefersPhysicalScancodeForMainBlockAndCharacterForNumpad(t *tes
 		t.Fatalf("synthetic '!': hasPhys=%v hasMapped=%v mapped=%+v, want mapped 0x02 shifted", hasPhys, hasMapped, mapped)
 	}
 }
+
+// macOS supplies no Win32 scan. A punctuation key identified by a
+// full-width glyph still needs a physical key for the next mstsc hop.
+func TestRDPPathPunctuationWithoutHostScan(t *testing.T) {
+	for _, tc := range []struct {
+		r    rune
+		want uint16
+	}{
+		{'.', 0x34}, {'。', 0x34}, {'．', 0x34}, {'/', 0x35}, {'／', 0x35},
+	} {
+		for _, down := range []bool{true, false} {
+			phys, physical, mapped, ok := routeKey(desktop.KeyEvent{Rune: tc.r, Down: down})
+			if !(physical && phys.code == tc.want || ok && mapped.code == tc.want && !mapped.shift) {
+				t.Errorf("key %q down=%v: physical=%#x mapped=%#x, want %#x", tc.r, down, phys.code, mapped.code, tc.want)
+			}
+		}
+	}
+	phys, ok, _, _ := routeKey(desktop.KeyEvent{Rune: '。', Scan: 0x33})
+	if !ok || phys.code != 0x33 {
+		t.Fatal("explicit scan must win")
+	}
+	if _, physical, _, mapped := routeKey(desktop.KeyEvent{Rune: '中'}); physical || mapped {
+		t.Fatal("unrelated character must stay Unicode")
+	}
+	if _, ok := runeCode('。'); ok {
+		t.Fatal("literal text must not use the raw-key fallback")
+	}
+}
