@@ -199,11 +199,15 @@ func (s *server) handshake(version string, security byte, password string, width
 	return encodings
 }
 
+type loopbackPipe struct{ net.Conn }
+
+func (loopbackPipe) RemoteAddr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)} }
+
 func pair(t *testing.T) (client, serverSide net.Conn) {
 	t.Helper()
 	a, b := net.Pipe()
 	t.Cleanup(func() { a.Close(); b.Close() })
-	return a, b
+	return loopbackPipe{a}, b
 }
 
 func connect(t *testing.T, config Config, script func(*server)) (*Client, error) {
@@ -976,4 +980,42 @@ func TestCursorPseudoEncoding(t *testing.T) {
 
 	client.Close()
 	wait(t, done)
+}
+
+func TestNoneRequiresTrustedTransport(t *testing.T) {
+	for _, version := range []string{"003", "007", "008"} {
+		t.Run(version, func(t *testing.T) {
+			for _, cfg := range []Config{{}, {TargetAddress: "remote.example:5900"}} {
+				_, err := connectOver(t, func(conn net.Conn) net.Conn {
+					if cfg.TargetAddress == "" {
+						return conn.(loopbackPipe).Conn
+					}
+					return conn
+				}, cfg, func(s *server) {
+					s.write([]byte("RFB 003." + version + "\n"))
+					s.read(12)
+					if version == "003" {
+						s.write(u32(1))
+					} else {
+						s.write([]byte{1, 1})
+					}
+				})
+				if !errors.Is(err, ErrAuthenticationMissing) {
+					t.Fatalf("None accepted or wrong error: %v", err)
+				}
+			}
+			_, err := connectOver(t, func(conn net.Conn) net.Conn { return conn.(loopbackPipe).Conn }, Config{SSHTunnel: true}, func(s *server) { s.handshake(version, 1, "", 2, 2) })
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestRA2BeforeAllLegacyTypes(t *testing.T) {
+	for _, allowNone := range []bool{true, false} {
+		if got := chooseSecurity([]byte{1, 30, 2, 5}, true, true, allowNone); got != 5 {
+			t.Fatalf("selected %d", got)
+		}
+	}
 }

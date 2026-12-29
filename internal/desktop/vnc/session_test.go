@@ -47,7 +47,7 @@ func open(t *testing.T, opts desktop.Options) (*Session, net.Conn) {
 	}
 	t.Cleanup(func() { clientSide.Close(); serverSide.Close() })
 	go fakeServer(t, serverSide)
-	session, err := Open(context.Background(), func(context.Context, string, string) (net.Conn, error) { return clientSide, nil }, "x:5900", opts)
+	session, err := Open(context.Background(), func(context.Context, string, string) (net.Conn, error) { return clientSide, nil }, listener.Addr().String(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestSessionAsksTheServerForTheHostsQuality(t *testing.T) {
 		}()
 		session, err := Open(context.Background(), func(ctx context.Context, network, address string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
-		}, "x:5900", test.opts)
+		}, listener.Addr().String(), test.opts)
 		if err != nil {
 			t.Fatal(err)
 		}

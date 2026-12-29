@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -40,8 +42,8 @@ var (
 	// ErrAuthFailed means the server refused the password.
 	ErrAuthFailed = errors.New("rfb: authentication failed")
 	// ErrAuthenticationMissing means the server offered no way to authenticate
-	// although this connection has configured credentials.
-	ErrAuthenticationMissing = errors.New("rfb: the server only offers unauthenticated access, but this connection has configured credentials")
+	// and policy forbids anonymous access.
+	ErrAuthenticationMissing = errors.New("rfb: the server only offers unauthenticated access, which requires loopback or SSH and no configured credentials")
 	// ErrServerKeyRequired means RSA-AES was offered without a way to verify
 	// the server's identity. Credentials must not be sent to an unverified key.
 	ErrServerKeyRequired = errors.New("rfb: the server's RSA key must be verified")
@@ -121,6 +123,9 @@ type Sink interface {
 
 // Config describes how to connect.
 type Config struct {
+	// TargetAddress distinguishes a remote target behind a local proxy from a loopback server.
+	TargetAddress string
+	SSHTunnel     bool
 	// Username is the system account for RSA-AES UserPass and Apple Remote
 	// Desktop (ARD) authentication. Traditional VNC Authentication ignores it.
 	Username string
@@ -244,6 +249,18 @@ func Connect(conn net.Conn, config Config) (*Client, error) {
 // Size is the framebuffer's size at the time of the handshake.
 func (client *Client) Size() (width, height int) { return client.width, client.height }
 
+func loopbackServer(conn net.Conn, target string) bool {
+	peer, ok := conn.RemoteAddr().(*net.TCPAddr)
+	if !ok || peer == nil || !peer.IP.IsLoopback() {
+		return false
+	}
+	if target == "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(target)
+	return err == nil && (net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost"))
+}
+
 func (client *Client) handshake(config Config) error {
 	var banner [12]byte
 	if _, err := io.ReadFull(client.r, banner[:]); err != nil {
@@ -272,7 +289,7 @@ func (client *Client) handshake(config Config) error {
 		return err
 	}
 	var security uint8
-	allowNone := config.Password == "" && config.Username == ""
+	allowNone := config.Password == "" && config.Username == "" && (config.SSHTunnel || loopbackServer(client.conn, config.TargetAddress))
 	switch client.Version {
 	case 3:
 		var value uint32
@@ -345,6 +362,7 @@ func (client *Client) handshake(config Config) error {
 			password = asked
 			_ = client.conn.SetDeadline(time.Now().Add(client.timeout))
 		}
+		slog.Warn("rfb: weak VNC DES authentication uses only the first 8 password bytes", "truncated", len(password) > 8)
 		response := vncResponse(challenge, password)
 		if _, err := client.conn.Write(response[:]); err != nil {
 			return err
