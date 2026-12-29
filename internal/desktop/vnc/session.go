@@ -79,7 +79,8 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	// The handshake has its own timeout; cancelling the context must end it too.
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	config := rfb.Config{
-		Username: opts.Username, Password: opts.Password,
+		TargetSSHTunnel: opts.TargetSSHTunnel,
+		Username:        opts.Username, Password: opts.Password,
 		AskPassword: opts.AskPassword, AskCredentials: opts.AskCredentials,
 		PixelFormat: pixelFormat(opts.ColorDepth), Encodings: encodings(opts.Encoding),
 	}

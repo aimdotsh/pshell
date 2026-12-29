@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -477,5 +478,33 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 	x, y, buttons = readPointerEvent()
 	if x != 105 || y != 200 || buttons != 0 {
 		t.Fatalf("pointer event = %d,%d, btn %d; want 105,200, btn 0", x, y, buttons)
+	}
+}
+
+func TestARDRequiresTargetTunnelEvenOnEncryptedTransport(t *testing.T) {
+	for _, target := range []bool{false, true} {
+		client, server := net.Pipe()
+		t.Cleanup(func() { client.Close(); server.Close() })
+		choice := make(chan byte, 1)
+		go func() {
+			defer server.Close()
+			server.Write([]byte("RFB 003.008\n"))
+			io.ReadFull(server, make([]byte, 12))
+			server.Write([]byte{1, 30})
+			var selected [1]byte
+			io.ReadFull(server, selected[:])
+			choice <- selected[0]
+		}()
+		_, err := Open(t.Context(), func(context.Context, string, string) (net.Conn, error) {
+			return client, nil
+		}, "mac:5900", desktop.Options{Encrypted: true, TargetSSHTunnel: target})
+		got := <-choice
+		if target {
+			if got != 30 {
+				t.Fatalf("target SSH selected %d, want ARD", got)
+			}
+		} else if got != 0 || !errors.Is(err, rfb.ErrARDRequiresSSH) {
+			t.Fatalf("non-target tunnel selected %d, err = %v", got, err)
+		}
 	}
 }

@@ -45,6 +45,9 @@ var (
 	// ErrServerKeyRequired means RSA-AES was offered without a way to verify
 	// the server's identity. Credentials must not be sent to an unverified key.
 	ErrServerKeyRequired = errors.New("rfb: the server's RSA key must be verified")
+	// ErrARDRequiresSSH is a transport policy failure, never a password retry.
+	ErrARDRequiresSSH = errors.New("rfb: Apple Remote Desktop cannot verify the server identity; use SSH to the Mac itself with loopback forwarding")
+
 	// ErrUnsupported means the server offers nothing this client can speak.
 	ErrUnsupported = errors.New("rfb: no supported security type")
 	// ErrProtocol means the server broke the protocol or exceeded a limit.
@@ -121,6 +124,9 @@ type Sink interface {
 
 // Config describes how to connect.
 type Config struct {
+	// TargetSSHTunnel means SSH authenticates the desktop host itself and
+	// forwards to its loopback. ARD cannot authenticate the server on its own.
+	TargetSSHTunnel bool
 	// Username is the system account for RSA-AES UserPass and Apple Remote
 	// Desktop (ARD) authentication. Traditional VNC Authentication ignores it.
 	Username string
@@ -303,6 +309,11 @@ func (client *Client) handshake(config Config) error {
 			return err
 		}
 		security = chooseSecurity(types, config.Password != "" || config.AskPassword != nil, accountCredentials(config), allowNone)
+		// Check the chosen type before sending the selection. Filtering the
+		// offer instead could silently downgrade an account to legacy VNC.
+		if security == 30 && !config.TargetSSHTunnel {
+			return ErrARDRequiresSSH
+		}
 		if security == 0 {
 			if !allowNone && slices.Contains(types, 1) {
 				return ErrAuthenticationMissing

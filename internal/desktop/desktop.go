@@ -521,6 +521,9 @@ type Options struct {
 	// Encrypted says the stream the Dialer returns is already protected, as a
 	// channel through an SSH connection is: the backend reports it in Info.
 	Encrypted bool
+	// TargetSSHTunnel permits ARD only over SSH to the desktop host's loopback.
+	// A jump host can protect just the first leg of an Encrypted connection.
+	TargetSSHTunnel bool
 	// Clipboard allows the clipboard to cross in both directions. Off, the
 	// backend neither sends the local clipboard nor keeps the remote's.
 	Clipboard bool
