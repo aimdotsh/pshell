@@ -479,3 +479,65 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 		t.Fatalf("pointer event = %d,%d, btn %d; want 105,200, btn 0", x, y, buttons)
 	}
 }
+
+func TestViewOnlyBlocksInputAndClipboardUntilDisabled(t *testing.T) {
+	s, server := open(t, desktop.Options{Clipboard: true, VNCViewOnly: true})
+	defer s.Close()
+	server.SetDeadline(time.Now().Add(5 * time.Second))
+	read := func(n int) []byte {
+		t.Helper()
+		b := make([]byte, n)
+		if _, err := io.ReadFull(server, b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// The next framebuffer request is a barrier for both directions.
+	frame := func() {
+		t.Helper()
+		if _, err := server.Write([]byte{3, 0, 0, 0, 0, 0, 0, 1, 'x', 0, 0, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
+		if b := read(10); b[0] != 3 {
+			t.Fatalf("unexpected input before update request: %x", b)
+		}
+	}
+	read(10)
+	input := func() {
+		t.Helper()
+		for _, err := range []error{
+			s.SendKey(desktop.KeyEvent{Key: desktop.KeyF2, Down: true}),
+			s.SendText("a"), s.SendPointer(1, 1, 0), s.SendPointer(1, 1, desktop.ButtonLeft),
+			s.SendWheel(1, 1, desktop.Wheel{X: 1, Y: 1}, 0), s.SetClipboard("x"),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	input()
+	frame()
+	if _, ok := s.RemoteClipboard(); ok {
+		t.Fatal("received remote clipboard in view-only mode")
+	}
+	input()
+	s.SetViewOnly(false)
+	input()
+	for _, kind := range []byte{4, 4, 4, 5, 5, 5, 5, 5, 5, 6} {
+		if b := read(map[byte]int{4: 8, 5: 6, 6: 9}[kind]); b[0] != kind {
+			t.Fatalf("want %d, got %x", kind, b)
+		}
+	}
+	frame()
+	if text, ok := s.RemoteClipboard(); !ok || text != "x" {
+		t.Fatal("clipboard did not resume")
+	}
+	frame()
+	s.SetViewOnly(true)
+	input()
+	frame()
+	s.SetViewOnly(false)
+	if _, ok := s.RemoteClipboard(); ok {
+		t.Fatal("stale remote clipboard")
+	}
+}

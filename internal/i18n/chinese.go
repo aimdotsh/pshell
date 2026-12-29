@@ -3234,6 +3234,7 @@ var chineseDesktop = DesktopMessages{
 	ViaSSH:                    "通过 SSH 连接(从 SSH 服务器访问远程桌面端口)",
 	ViaSSHRouted:              "通过 SSH 连接(由该主机的跳板路由接管)",
 	ViaSSHNote:                "传统 VNC 认证只使用密码的前 8 个字节。直连 VNC 会话只有使用 RA2 时才会加密。请在不受信任的网络上通过 SSH 隧道连接。",
+	ViewOnly:                  "只读",
 	ShareClipboard:            "与远程桌面共享剪贴板",
 	AllowClipboardHost:        "本主机不再询问",
 	PasteFailed:               "未能完整粘贴文本。检查远程输入状态后，可分段粘贴。",

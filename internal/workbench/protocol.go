@@ -225,6 +225,7 @@ type savedTransport struct {
 	// the user says so.
 	ViaSSH           bool `json:"via_ssh,omitempty"`
 	Clipboard        bool `json:"clipboard,omitempty"`
+	VNCViewOnly      bool `json:"vnc_view_only,omitempty"`
 	ClipboardAllow   bool `json:"clipboard_allow,omitempty"`
 	Console          bool `json:"console,omitempty"`
 	NoAudio          bool `json:"no_audio,omitempty"`
@@ -271,6 +272,7 @@ func (host Host) transport() savedTransport {
 		return transport
 	case protocolVNC:
 		transport.Protocol, transport.ViaSSH, transport.Clipboard, transport.Chromeless = "vnc", host.ViaSSH, host.Clipboard, host.Chromeless
+		transport.VNCViewOnly = host.VNCViewOnly
 		transport.ClipboardAllow = host.ClipboardAllow
 		transport.ColorDepth, transport.DesktopEncoding = host.ColorDepth, host.PreferredEncoding
 		transport.DisplayLevels = host.DisplayLevels
@@ -406,6 +408,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.Backspace = restoredBackspace(transport.Backspace)
 	case "vnc":
 		host.Protocol, host.ViaSSH, host.Clipboard, host.Chromeless = protocolVNC, transport.ViaSSH, transport.Clipboard, transport.Chromeless
+		host.VNCViewOnly = transport.VNCViewOnly
 		host.ClipboardAllow = transport.ClipboardAllow
 		host.ColorDepth, host.PreferredEncoding = vncColorDepth(transport.ColorDepth), vncEncoding(transport.DesktopEncoding)
 		host.DisplayLevels = transport.DisplayLevels

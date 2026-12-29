@@ -72,6 +72,7 @@ type desktopView struct {
 	inputScheduler desktop.InputScheduler
 	surface        gfx.Surface
 	clipboard      bool
+	viewOnly       bool
 	// fit scales the picture to the pane; off shows it at its own size, panning
 	// with the pointer when it is larger than the pane.
 	fit bool
@@ -214,6 +215,9 @@ func newDesktopView(session desktop.Session, clipboard bool) *desktopView {
 }
 
 func (view *desktopView) scheduleInput(move bool, send func()) error {
+	if view.viewOnly {
+		return nil
+	}
 	if view.inputScheduler != nil {
 		return view.inputScheduler.ScheduleInput(move, send)
 	}
@@ -2007,7 +2011,11 @@ func (state *State) declareDesktopTools(c ui.C, session *Session, view *desktopV
 		if view.ended {
 			fullscreen = fullscreen.Disabled(true)
 		}
-		quality := ui.Button(c, m.Quality).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopQuality), m.Quality)
+		qualityLabel := m.Quality
+		if view.viewOnly {
+			qualityLabel += " · " + m.ViewOnly
+		}
+		quality := ui.Button(c, qualityLabel).XSmall().Ghost().Hit(state.paneIdentity(session, hitDesktopQuality), qualityLabel)
 		if view.ended {
 			quality = quality.Disabled(true)
 		}
@@ -2308,6 +2316,9 @@ func (state *State) desktopStripLeft(view *desktopView, session *Session) string
 		}
 	default:
 		parts = append(parts, m.StripPlain)
+	}
+	if view.viewOnly {
+		parts = append(parts, m.ViewOnly)
 	}
 	if view.clipboard {
 		parts = append(parts, m.StripClipboard)

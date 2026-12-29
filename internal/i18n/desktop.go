@@ -27,6 +27,7 @@ type DesktopMessages struct {
 	ViaSSH                    string
 	ViaSSHRouted              string
 	ViaSSHNote                string
+	ViewOnly                  string
 	ShareClipboard            string
 	AllowClipboardHost        string
 	PasteFailed               string

@@ -181,6 +181,9 @@ type Client struct {
 	timeout       time.Duration
 
 	writeMu sync.Mutex
+	// inputMu keeps mode changes atomic with input writes, including deferred clipboard replies.
+	inputMu  sync.RWMutex
+	viewOnly bool
 
 	mu      sync.Mutex
 	active  bool // the user can see the desktop: ask for updates
@@ -598,6 +601,11 @@ func (client *Client) request(incremental bool) error {
 // held: bit 0 left, 1 middle, 2 right, 3 and 4 wheel up and down, 5 and 6 wheel
 // left and right.
 func (client *Client) SendPointer(x, y int, buttons uint8) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	var message [6]byte
 	message[0] = 5
 	message[1] = buttons
@@ -608,6 +616,11 @@ func (client *Client) SendPointer(x, y int, buttons uint8) error {
 
 // SendKey presses or releases the key with this X11 keysym.
 func (client *Client) SendKey(keysym uint32, down bool) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	var message [8]byte
 	message[0] = 4
 	if down {
@@ -627,6 +640,27 @@ func (client *Client) SendKey(keysym uint32, down bool) error {
 // Text given earlier is held, only the latest of it, and sent then; sending it
 // at once would give a server that speaks UTF-8 a text already cut to Latin-1.
 func (client *Client) SendClipboard(text string) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	return client.sendClipboard(text)
+}
+
+// SetViewOnly discards both queued and previously advertised clipboard text.
+func (client *Client) SetViewOnly(enabled bool) {
+	client.inputMu.Lock()
+	defer client.inputMu.Unlock()
+	client.viewOnly = enabled
+	if enabled {
+		client.mu.Lock()
+		client.clip, client.clipPending, client.clipWaiting = nil, "", false
+		client.mu.Unlock()
+	}
+}
+
+func (client *Client) sendClipboard(text string) error {
+	if client.viewOnly {
+		return nil
+	}
 	client.mu.Lock()
 	if !client.clipSettled {
 		client.clipPending, client.clipWaiting = text, true

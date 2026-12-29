@@ -106,6 +106,7 @@ func Open(ctx context.Context, dial desktop.Dialer, address string, opts desktop
 	session.frame = desktop.NewFrame(nil)
 	session.frame.SetDisplayLevels(opts.DisplayLevels)
 	session.info = desktop.Info{Protocol: "VNC", Name: client.Name, Encrypted: opts.Encrypted || client.Encrypted}
+	client.SetViewOnly(opts.VNCViewOnly)
 	go session.run(conn)
 	return session, nil
 }
@@ -180,7 +181,7 @@ func (s sink) Cursor(hotX, hotY, width, height int, bgra []byte) {
 
 func (s sink) ServerText(text string) {
 	s.session.mu.Lock()
-	if !s.session.opts.Clipboard {
+	if !s.session.opts.Clipboard || s.session.opts.VNCViewOnly {
 		s.session.mu.Unlock()
 		return
 	}
@@ -254,6 +255,18 @@ func (session *Session) Bells() int {
 	return bells
 }
 
+// SetViewOnly isolates both clipboard directions without changing the sharing preference.
+func (session *Session) SetViewOnly(enabled bool) {
+	session.client.SetViewOnly(enabled)
+	session.mu.Lock()
+	session.opts.VNCViewOnly = enabled
+	session.hasPointer = false
+	if enabled {
+		session.remote, session.hasText = "", false
+	}
+	session.mu.Unlock()
+}
+
 // SetClipboardSharing 实时开启或关闭当前 VNC 会话的剪贴板共享，无需断开重连。
 func (session *Session) SetClipboardSharing(enabled bool) {
 	session.mu.Lock()
@@ -301,7 +314,7 @@ func rfbButtons(buttons desktop.Buttons) uint8 {
 
 func (session *Session) SendPointer(x, y int, buttons desktop.Buttons) error {
 	session.mu.Lock()
-	if session.hasPointer && session.lastX == x && session.lastY == y && session.lastButtons == buttons {
+	if session.opts.VNCViewOnly || session.hasPointer && session.lastX == x && session.lastY == y && session.lastButtons == buttons {
 		session.mu.Unlock()
 		return nil
 	}

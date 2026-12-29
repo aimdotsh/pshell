@@ -122,6 +122,11 @@ func (client *Client) extendedCutText(sink Sink, length uint32) error {
 		return client.clipboardPeeked()
 	case flags&clipNotify != 0:
 		if flags&clipUTF8 != 0 {
+			client.inputMu.RLock()
+			defer client.inputMu.RUnlock()
+			if client.viewOnly {
+				return nil
+			}
 			return client.write(extendedMessage(clipRequest|clipUTF8, nil))
 		}
 	}
@@ -152,6 +157,8 @@ func (client *Client) clipboardCaps(flags uint32) error {
 // first update, which a server sends them before, and sends what SendClipboard
 // held in the meantime.
 func (client *Client) settleClipboard() error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
 	client.mu.Lock()
 	if client.clipSettled {
 		client.mu.Unlock()
@@ -164,7 +171,7 @@ func (client *Client) settleClipboard() error {
 	if !waiting {
 		return nil
 	}
-	return client.SendClipboard(text)
+	return client.sendClipboard(text)
 }
 
 // clipboardProvided delivers the text of a Provide. Text is the first format,
@@ -200,6 +207,11 @@ func (client *Client) clipboardProvided(sink Sink, flags uint32, payload []byte)
 
 // clipboardRequested answers a Request with the text last sent by SendClipboard.
 func (client *Client) clipboardRequested(flags uint32) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	client.mu.Lock()
 	wire := client.clip
 	client.mu.Unlock()
@@ -215,6 +227,11 @@ func (client *Client) clipboardRequested(flags uint32) error {
 
 // clipboardPeeked answers a Peek with what is available.
 func (client *Client) clipboardPeeked() error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	client.mu.Lock()
 	have := client.clip != nil
 	client.mu.Unlock()

@@ -172,6 +172,7 @@ type hostEditor struct {
 	// allowClipboardHost is the host's standing grant for clipboard transfers,
 	// shown so it can be seen and withdrawn without opening a session.
 	allowClipboardHost bool
+	vncViewOnly        bool
 	// colorDepth, desktopEncoding and effects are a desktop host's quality
 	// choices: the bits per pixel (zero is 32), the VNC encoding listed first,
 	// and the visual effects an RDP server may render.
@@ -481,6 +482,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.terminal = host.Terminal
 	editor.viaSSH, editor.clipboard, editor.chromeless = host.ViaSSH, host.Clipboard, host.Chromeless
 	editor.allowClipboardHost = host.ClipboardAllow
+	editor.vncViewOnly = host.VNCViewOnly
 	editor.console = host.Protocol == protocolRDP && host.Console
 	editor.noAudio = host.Protocol == protocolRDP && host.NoAudio
 	editor.standardSecurity = host.Protocol == protocolRDP && host.StandardSecurity
@@ -577,6 +579,7 @@ func (editor *hostEditor) host(id uint32) Host {
 		}
 	}
 	if editor.protocol == protocolVNC {
+		host.VNCViewOnly = editor.vncViewOnly
 		host.ColorDepth, host.PreferredEncoding = vncColorDepth(editor.colorDepth), vncEncoding(editor.desktopEncoding)
 	}
 	if editor.protocol == protocolSSH {
@@ -673,6 +676,7 @@ func (editor *hostEditor) reset() {
 	editor.backspace = backspaceDEL
 	editor.viaSSH, editor.clipboard, editor.console, editor.noAudio, editor.standardSecurity, editor.legacyTLS, editor.h264, editor.chromeless = false, false, false, false, false, false, false, false
 	editor.allowClipboardHost = false
+	editor.vncViewOnly = false
 	editor.allowTLSOnly = false
 	editor.colorDepth, editor.desktopEncoding, editor.displayLevels, editor.effects = 0, desktop.EncodingAuto, desktop.DisplayLevelsFull, desktop.DefaultEffects()
 }

@@ -142,6 +142,7 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 	if !request.ViaSSH {
 		options.Username = host.User
 	}
+	options.VNCViewOnly = host.VNCViewOnly
 	options.Encoding = host.PreferredEncoding
 	options.AskCredentials = request.AskCredentials
 	if request.VerifyServerKey != nil {

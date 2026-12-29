@@ -280,3 +280,31 @@ func TestDesktopQualityRDPBitmapEncodingPersistsAndAsksToReconnect(t *testing.T)
 		t.Fatalf("transport round-trip lost EncodingBitmap or DisplayLevelsClean: %+v", restored)
 	}
 }
+
+type viewOnlyTracker struct {
+	*pictureOnly
+	enabled bool
+}
+
+func (v *viewOnlyTracker) SetViewOnly(on bool) { v.enabled = on }
+
+func TestVNCViewOnlyMenuAndPersistence(t *testing.T) {
+	tracker := &viewOnlyTracker{pictureOnly: newPictureOnly()}
+	state, session := openedDesktopSession(t, Host{Label: "Box", Address: "box.example.com", Protocol: protocolVNC, Clipboard: true}, tracker)
+	for _, on := range []bool{true, false} {
+		state.setDesktopQuality(session, func(h *Host) { h.VNCViewOnly = on })
+		saved, _ := state.hostByID(session.HostID)
+		if tracker.enabled != on || session.desk.viewOnly != on || session.desk.clipboard == on || !saved.Clipboard || state.modal != modalNone {
+			t.Fatalf("view-only %v did not apply live", on)
+		}
+		data, err := json.Marshal(saved.transport())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var transport savedTransport
+		var restored Host
+		if json.Unmarshal(data, &transport) != nil || !restored.applyTransport(transport) || restored.VNCViewOnly != on || strings.Contains(string(data), "vnc_view_only") != on {
+			t.Fatalf("round trip %v: %s", on, data)
+		}
+	}
+}
