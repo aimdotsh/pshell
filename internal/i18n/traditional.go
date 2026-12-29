@@ -145,7 +145,7 @@ var TraditionalMessages = Messages{
 	},
 
 	Transfers: TransferCenterMessages{
-		Pending: "待處理", ConflictTitle: "檔案已存在", ConflictPromptFmt: "%s 已存在，是否覆寫？目前連線有 %d 個待處理衝突。",
+		Pending: "待處理", ConflictTitle: "檔案已存在", ConflictPromptFmt: "%s 已存在。目前連線有 %d 個待處理衝突。",
 		Title: "傳輸中心", Description: "所有連線的上傳、下載與傳輸記錄", Close: "關閉傳輸中心",
 		Empty: "還沒有傳輸任務", EmptyFiltered: "暫無此類傳輸任務",
 		EmptyHint: "上傳或下載檔案後，進度和記錄會顯示在這裡。", EmptyFilteredHint: "試試切換篩選條件，或清除檔案名稱搜尋。",
@@ -157,6 +157,7 @@ var TraditionalMessages = Messages{
 		ShowInFolder: "開啟所在位置", ShowInFolderFailed: "無法啟動檔案管理器，請稍後重試。", ShowInFolderMissing: "下載檔案已移動或刪除，無法開啟所在位置。",
 		Hosts: "主機", AllHosts: "全部主機", ScopeFmt: "%s · %s · 顯示 %d 項", CancelVisible: "取消篩選項目", ClearVisible: "清空篩選記錄",
 		RetryFailedFmt: "重試失敗項 (%d)", ConflictCountFmt: "衝突 (%d)", ConfirmBatchFmt: "%s %d 個衝突任務？",
+		KeepBoth: "保留兩份", KeepBothAll: "全部保留兩份",
 		ReplaceAll: "全部覆蓋", SkipAll: "全部跳過",
 		BatchScopeFmt:   "範圍：%s。僅處理本次選取的工作。",
 		RunningCountFmt: "正在傳輸 %d 項", WaitingCountFmt: "%d 項等待傳輸", RemainingFmt: "剩餘 %s", DurationFmt: "耗時 %s",

@@ -145,7 +145,7 @@ var ChineseMessages = Messages{
 	},
 
 	Transfers: TransferCenterMessages{
-		Pending: "待处理", ConflictTitle: "文件已存在", ConflictPromptFmt: "%s 已存在，是否覆盖？当前连接有 %d 个待处理冲突。",
+		Pending: "待处理", ConflictTitle: "文件已存在", ConflictPromptFmt: "%s 已存在。当前连接有 %d 个待处理冲突。",
 		Title: "传输中心", Description: "所有连接的上传、下载与传输记录", Close: "关闭传输中心",
 		Empty: "还没有传输任务", EmptyFiltered: "暂无此类传输任务",
 		EmptyHint: "上传或下载文件后，进度和记录会显示在这里。", EmptyFilteredHint: "试试切换筛选条件，或清空文件名搜索。",
@@ -157,6 +157,7 @@ var ChineseMessages = Messages{
 		ShowInFolder: "打开所在位置", ShowInFolderFailed: "无法启动文件管理器，请稍后重试。", ShowInFolderMissing: "下载文件已移动或删除，无法打开所在位置。",
 		Hosts: "主机", AllHosts: "全部主机", ScopeFmt: "%s · %s · 显示 %d 项", CancelVisible: "取消筛选项", ClearVisible: "清空筛选记录",
 		RetryFailedFmt: "重试失败项 (%d)", ConflictCountFmt: "冲突 (%d)", ConfirmBatchFmt: "%s %d 个冲突任务？",
+		KeepBoth: "保留两份", KeepBothAll: "全部保留两份",
 		ReplaceAll: "全部覆盖", SkipAll: "全部跳过",
 		BatchScopeFmt:   "范围：%s。仅处理本次选中的任务。",
 		RunningCountFmt: "正在传输 %d 项", WaitingCountFmt: "%d 项等待传输", RemainingFmt: "剩余 %s", DurationFmt: "用时 %s",

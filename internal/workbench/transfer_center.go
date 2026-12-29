@@ -41,6 +41,7 @@ var (
 	hitTransfersRetry     = tree.Sub(transferCenterHits, tree.Name("retry"))
 	hitTransfersReplace   = tree.Sub(transferCenterHits, tree.Name("replace"))
 	hitTransfersResume    = tree.Sub(transferCenterHits, tree.Name("resume"))
+	hitTransfersKeepBoth  = tree.Sub(transferCenterHits, tree.Name("keep-both"))
 	hitTransfersSkip      = tree.Sub(transferCenterHits, tree.Name("skip"))
 	hitTransfersStatus    = tree.Sub(transferCenterHits, tree.Name("status"))
 )
@@ -281,6 +282,9 @@ func transferActive(snapshot sftpclient.TransferSnapshot) bool {
 // download continues from the partial file it kept, so a network failure does
 // not send the whole file again; anything else asks for the request again.
 func transferRetryPolicy(snapshot sftpclient.TransferSnapshot) sftpclient.ExistingPolicy {
+	if snapshot.Policy == sftpclient.ExistingKeepBoth {
+		return snapshot.Policy
+	}
 	switch snapshot.Operation {
 	case sftpclient.OperationUpload, sftpclient.OperationDownload:
 		return sftpclient.ExistingResume
@@ -500,18 +504,18 @@ func (state *State) resumeInterruptedTransfers(view *sftpView) {
 		var queued bool
 		switch snapshot.Operation {
 		case sftpclient.OperationUpload:
-			if !snapshot.Recursive && snapshot.BytesDone > 0 && snapshot.BytesTotal > 0 {
+			if snapshot.Policy != sftpclient.ExistingKeepBoth && !snapshot.Recursive && snapshot.BytesDone > 0 && snapshot.BytesTotal > 0 {
 				id, queued = view.worker.QueueUploadResume(snapshot.Source, snapshot.Destination, snapshot.BytesDone, snapshot.BytesTotal, snapshot.SourceModTime)
 			} else {
-				id, queued = view.worker.QueueUpload(snapshot.Source, snapshot.Destination, snapshot.Recursive, sftpclient.ExistingResume)
+				id, queued = view.worker.QueueUpload(snapshot.Source, snapshot.Destination, snapshot.Recursive, transferRetryPolicy(snapshot))
 			}
 		case sftpclient.OperationDownload:
 			// An organized download keeps the root it was queued with, so the
 			// connection coming back does not let it escape the download root.
 			if snapshot.LocalRoot != "" {
-				id, queued = view.worker.QueueDownloadWithin(snapshot.Source, snapshot.Destination, snapshot.LocalRoot, snapshot.Recursive, sftpclient.ExistingResume)
+				id, queued = view.worker.QueueDownloadWithin(snapshot.Source, snapshot.Destination, snapshot.LocalRoot, snapshot.Recursive, transferRetryPolicy(snapshot))
 			} else {
-				id, queued = view.worker.QueueDownload(snapshot.Source, snapshot.Destination, snapshot.Recursive, sftpclient.ExistingResume)
+				id, queued = view.worker.QueueDownload(snapshot.Source, snapshot.Destination, snapshot.Recursive, transferRetryPolicy(snapshot))
 			}
 		default:
 			continue
@@ -997,6 +1001,8 @@ func (state *State) clickTransferTask(id gfx.ID, view *sftpView) bool {
 			retrying = worker.Retry(snapshot.ID, sftpclient.ExistingReplace)
 		case hitTransfersResume:
 			retrying = worker.Retry(snapshot.ID, sftpclient.ExistingResume)
+		case hitTransfersKeepBoth:
+			retrying = worker.Retry(snapshot.ID, sftpclient.ExistingKeepBoth)
 		case hitTransfersSkip:
 			retrying = worker.Retry(snapshot.ID, sftpclient.ExistingSkip)
 		default:

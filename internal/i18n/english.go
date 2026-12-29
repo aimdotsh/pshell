@@ -145,7 +145,7 @@ var EnglishMessages = Messages{
 	},
 
 	Transfers: TransferCenterMessages{
-		Pending: "Pending", ConflictTitle: "File already exists", ConflictPromptFmt: "%s already exists. Replace it? Pending conflicts in this selection: %d.",
+		Pending: "Pending", ConflictTitle: "File already exists", ConflictPromptFmt: "%s already exists. Pending conflicts in this selection: %d.",
 		Title: "Transfers", Description: "Uploads, downloads and history across all connections", Close: "Close transfers",
 		Empty: "No transfers yet", EmptyFiltered: "No transfers in this view",
 		EmptyHint: "Upload or download a file to see its progress and history here.", EmptyFilteredHint: "Try changing the filters or clearing the file name search.",
@@ -157,6 +157,7 @@ var EnglishMessages = Messages{
 		ShowInFolder: "Show in folder", ShowInFolderFailed: "Could not start the file manager. Try again later.", ShowInFolderMissing: "The downloaded file was moved or deleted, so its location cannot be opened.",
 		Hosts: "Host", AllHosts: "All hosts", ScopeFmt: "%s · %s · %d shown", CancelVisible: "Cancel visible", ClearVisible: "Clear visible",
 		RetryFailedFmt: "Retry %d failed", ConflictCountFmt: "Conflicts (%d)", ConfirmBatchFmt: "%s %d conflicting transfers?",
+		KeepBoth: "Keep both", KeepBothAll: "Keep both for all",
 		ReplaceAll: "Overwrite all", SkipAll: "Skip all",
 		BatchScopeFmt:   "Scope: %s. Only the selected tasks will be processed.",
 		RunningCountFmt: "Transferring %d items", WaitingCountFmt: "%d items waiting", RemainingFmt: "%s left", DurationFmt: "Took %s",

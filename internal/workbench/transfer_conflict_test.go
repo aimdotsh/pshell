@@ -161,3 +161,29 @@ func TestNonRetryableConflictSettlesTerminalUploadAndCountsAsFailed(t *testing.T
 			len(state.transfers.groups[transferFilterFailed].members))
 	}
 }
+
+func TestTransferConflictKeepBothSingleThenAll(t *testing.T) {
+	_, options := newWorld(t)
+	state := newTestState(t, options)
+	view, remote := bulkTestView(t, state)
+	first, a := bulkConflict(t, state, view, remote, "first", "old")
+	second, b := bulkConflict(t, state, view, remote, "second", "old")
+	third, c := bulkConflict(t, state, view, remote, "third", "old")
+	state.showTransferConflict(view)
+	state.Click(hitTransferConflictKeepBoth)
+	bulkAwait(t, state, view, first, sftpclient.TransferCompleted)
+	if len(view.conflictPrompt.targets) != 2 {
+		t.Fatal("remaining conflicts lost")
+	}
+	state.Click(hitTransferConflictKeepBothAll)
+	bulkAwait(t, state, view, second, sftpclient.TransferCompleted)
+	bulkAwait(t, state, view, third, sftpclient.TransferCompleted)
+	for _, name := range []string{a, b, c} {
+		if got, _ := os.ReadFile(name); string(got) != "old" {
+			t.Fatalf("%s overwritten", name)
+		}
+		if got, _ := os.ReadFile(name + " (1)"); string(got) != "hello world" {
+			t.Fatalf("%s copy: %q", name, got)
+		}
+	}
+}
