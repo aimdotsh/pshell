@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/workbench/connection_timings.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -759,6 +760,7 @@ type State struct {
 	languageChosen       bool // the user picked it; until then it follows the system
 	messages             i18n.Messages
 	editMenu             ui.EditMenuLabels // the words of every text field's edit menu, which each window's page points at
+	timingSession        uint32
 	modal                modalKind
 	modalSession         uint32
 	dialogError          string
@@ -2080,6 +2082,11 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		return
 	case modalDeleteRule:
 		state.clickDeleteRuleDialog(id)
+		return
+	case modalConnectionTimings:
+		if id == hitTimingsClose || id == hitTimingsDismiss {
+			state.closeModal()
+		}
 		return
 	case modalXshellCommands:
 		if id == hitXshellClose {

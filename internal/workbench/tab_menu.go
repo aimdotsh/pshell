@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/workbench/connection_timings.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -197,6 +198,11 @@ func (state *State) declareTabMenu(c ui.C) {
 	if reconnect || restart || disconnect {
 		rows.separate()
 	}
+	if hasSession {
+		if _, ok := session.conn.(connectionTimer); ok {
+			rows.add(components.ContextMenuItem{ID: hitTabTimings, Label: state.language.ConnectionTimings().Title, Icon: icon(iconInfo)})
+		}
+	}
 	if reconnect {
 		rows.add(components.ContextMenuItem{ID: hitTabMenuReconnect, Label: messages.SessionReconnect, Icon: icon(iconRefresh)})
 	}
@@ -321,6 +327,11 @@ func (state *State) chooseTabMenu(id gfx.ID) {
 			}
 			return false
 		})
+	case hitTabTimings:
+		if session, ok := state.tabMenuSessionFor(workspace); ok {
+			state.timingSession = session.ID
+			state.modal = modalConnectionTimings
+		}
 	case hitTabMenuReconnect:
 		if session, ok := state.tabMenuSessionFor(workspace); ok && state.canReconnect(session) {
 			state.activateWorkspace(workspace)

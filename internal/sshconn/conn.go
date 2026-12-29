@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/sshconn/conn.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 // Package sshconn dials an SSH server, optionally through SSH jump hosts, and
@@ -337,10 +338,11 @@ type Config struct {
 
 // Conn is one SSH connection. Methods are safe for concurrent use.
 type Conn struct {
-	config Config
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	timings routeTimings
+	config  Config
+	ctx     context.Context
+	cancel  context.CancelFunc
+	done    chan struct{}
 
 	mu      sync.Mutex
 	status  Status
@@ -842,10 +844,16 @@ func tcpDialer(timeout time.Duration) net.Dialer {
 func (conn *Conn) dialTCP(endpoint Endpoint) (net.Conn, error) {
 	address := endpoint.address()
 	if conn.config.Proxy.Uses(address) {
-		return conn.config.Proxy.DialAs(conn.ctx, conn.config.DialTimeout, address, endpoint.User)
+		conn.timings.start(ConnectTransport)
+		socket, err := conn.config.Proxy.DialAs(conn.ctx, conn.config.DialTimeout, address, endpoint.User)
+		conn.timings.finish(conn.ctx, err)
+		return socket, err
 	}
 	dialer := tcpDialer(conn.config.DialTimeout)
-	return dialer.DialContext(conn.ctx, "tcp", address)
+	ctx, finish := conn.timings.dialTrace(conn.ctx)
+	socket, err := dialer.DialContext(ctx, "tcp", address)
+	finish(err)
+	return socket, err
 }
 
 func (conn *Conn) closeRoute() {
@@ -877,7 +885,9 @@ func (conn *Conn) dialEndpoint(endpoint Endpoint, role EndpointRole, known *host
 
 // dialHop opens the connection to next from the hop before it: a direct-tcpip
 // channel, or the relay the configuration names for next.
-func (conn *Conn) dialHop(previous *ssh.Client, previousEndpoint, next Endpoint) (net.Conn, error) {
+func (conn *Conn) dialHop(previous *ssh.Client, previousEndpoint, next Endpoint) (socket net.Conn, err error) {
+	conn.timings.start(ConnectTransport)
+	defer func() { conn.timings.finish(conn.ctx, err) }()
 	if relay, ok := conn.config.Relays[next]; ok {
 		return conn.dialRelay(previous, previousEndpoint, relay, next)
 	}
@@ -918,6 +928,7 @@ func (conn *Conn) beginEndpoint(endpoint Endpoint, role EndpointRole) {
 }
 
 func (conn *Conn) handshake(endpoint Endpoint, socket net.Conn, known *hostKeys) (*ssh.Client, string, error) {
+	conn.timings.start(ConnectPreparation)
 	keepAlive := conn.keepAliveFor(endpoint)
 	target := (Endpoint{Host: conn.config.Host, Port: conn.config.Port, User: conn.config.User}).normalized()
 	// Restricted gateways can end the transport on a global keepalive request;
@@ -939,7 +950,9 @@ func (conn *Conn) handshake(endpoint Endpoint, socket net.Conn, known *hostKeys)
 	authentication := conn.authentication(endpoint)
 	if authentication.Methods&AuthKerberos != 0 && !KerberosAvailable {
 		socket.Close()
-		return nil, "", errors.New("Kerberos authentication is not available in this build")
+		err := errors.New("Kerberos authentication is not available in this build")
+		conn.timings.finish(conn.ctx, err)
+		return nil, "", err
 	}
 	clientConfig := &ssh.ClientConfig{
 		Config: ssh.Config{KeyExchanges: wanted.KeyExchanges, Ciphers: wanted.Ciphers, MACs: wanted.MACs},
@@ -952,8 +965,9 @@ func (conn *Conn) handshake(endpoint Endpoint, socket net.Conn, known *hostKeys)
 			conn.update(func(status *Status) { status.Banner = message })
 			return nil
 		},
-		HostKeyAlgorithms: hostKeyAlgorithms(known.algorithms(address), wanted.HostKeys),
-		ClientVersion:     "SSH-2.0-pshell",
+		HostKeyAlgorithms:     hostKeyAlgorithms(known.algorithms(address), wanted.HostKeys),
+		ClientVersion:         "SSH-2.0-pshell",
+		AuthenticationStarted: func() { conn.timings.finish(conn.ctx, nil); conn.timings.start(ConnectAuthentication) },
 	}
 
 	if authentication.RequirePublicKey {
@@ -965,7 +979,10 @@ func (conn *Conn) handshake(endpoint Endpoint, socket net.Conn, known *hostKeys)
 	stop := context.AfterFunc(conn.ctx, func() { socket.Close() })
 	defer stop()
 
+	conn.timings.finish(conn.ctx, nil)
+	conn.timings.start(ConnectKeyExchange)
 	sshConn, channels, requests, err := ssh.NewClientConn(socket, address, clientConfig)
+	conn.timings.finish(conn.ctx, err)
 	if err != nil {
 		socket.Close()
 		return nil, "", conn.explain(err)
