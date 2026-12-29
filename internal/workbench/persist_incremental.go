@@ -308,6 +308,7 @@ func sameSavedHost(left, right savedHost) bool {
 		left.SSHOptions.Equal(right.SSHOptions) && left.IdentitiesOnly == right.IdentitiesOnly &&
 		left.ForwardX11 == right.ForwardX11 && left.AgentForward == right.AgentForward &&
 		left.InteractiveOnly == right.InteractiveOnly &&
+		left.OTPAppendToPassword == right.OTPAppendToPassword &&
 		left.NoAIHistory == right.NoAIHistory && left.NoSSHLog == right.NoSSHLog &&
 		left.NoHistory == right.NoHistory && left.AutoSSHLog == right.AutoSSHLog && left.LoginCommand == right.LoginCommand &&
 		left.SSHLogDir == right.SSHLogDir && left.SSHLogName == right.SSHLogName &&

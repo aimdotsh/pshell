@@ -3011,6 +3011,8 @@ var englishTools = ToolsMessages{
 	OTPPlaceholder:                    "Optional: otpauth:// address or base32 secret",
 	OTPSavedPlaceholder:               "Saved. Type a new secret to replace it",
 	OTPRemovingPlaceholder:            "It will be removed when you save",
+	OTPAppend:                         "Append TOTP to password",
+	OTPAppendRisk:                     "Storing password and seed together weakens factor separation.",
 	OTPRemove:                         "Remove",
 	OTPScan:                           "Scan QR image",
 	OTPPaste:                          "Paste image",

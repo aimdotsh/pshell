@@ -3010,6 +3010,8 @@ var traditionalTools = ToolsMessages{
 	OTPPlaceholder:                    "可選：otpauth:// 位址或 base32 金鑰",
 	OTPSavedPlaceholder:               "已儲存。輸入新金鑰可取代",
 	OTPRemovingPlaceholder:            "儲存時將被刪除",
+	OTPAppend:                         "密碼後附加動態碼（TOTP）",
+	OTPAppendRisk:                     "密碼與種子同存會降低第二因素的隔離性。",
 	OTPRemove:                         "刪除",
 	OTPScan:                           "掃描 QR Code 圖片",
 	OTPPaste:                          "貼上圖片",

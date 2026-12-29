@@ -3011,6 +3011,8 @@ var chineseTools = ToolsMessages{
 	OTPPlaceholder:                    "可选:otpauth:// 地址或 base32 密钥",
 	OTPSavedPlaceholder:               "已保存。输入新密钥可替换",
 	OTPRemovingPlaceholder:            "保存时将被删除",
+	OTPAppend:                         "密码后追加动态码（TOTP）",
+	OTPAppendRisk:                     "密码与种子同存会降低第二因素的隔离性。",
 	OTPRemove:                         "删除",
 	OTPScan:                           "扫描二维码图片",
 	OTPPaste:                          "粘贴图片",

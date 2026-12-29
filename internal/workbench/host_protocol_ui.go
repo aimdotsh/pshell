@@ -70,6 +70,7 @@ var (
 	hitDialogAgentAccess          = tree.ID(hostProtocolUiHits, "dialog-agent-access")
 	hitDialogAgentAccessHelp      = tree.ID(hostProtocolUiHits, "dialog-agent-access-help")
 	hitDialogOTP                  = tree.ID(hostProtocolUiHits, "dialog-otp")
+	hitDialogOTPAppend            = tree.ID(hostProtocolUiHits, "dialog-otp-append")
 	hitDialogOTPRemove            = tree.ID(hostProtocolUiHits, "dialog-otp-remove")
 	hitDialogOTPScan              = tree.ID(hostProtocolUiHits, "dialog-otp-scan")
 	hitDialogOTPPaste             = tree.ID(hostProtocolUiHits, "dialog-otp-paste")
@@ -667,6 +668,8 @@ func (state *State) clickHostProtocol(id gfx.ID) bool {
 	case state.clickHostAuthentication(id):
 	case state.clickHostCredential(id):
 	case state.clickHostColor(id):
+	case id == hitDialogOTPAppend:
+		state.editor.otpAppendToPassword = !state.editor.otpAppendToPassword
 	case id == hitDialogOTPRemove:
 		editor.otpRemove = !editor.otpRemove
 	case id == hitDialogOTPShow:
@@ -851,7 +854,7 @@ func (state *State) sshAdvancedRowsHeight() float32 {
 	if !state.editor.moshTerminal() {
 		rows++
 	}
-	height := rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow
+	height := rows*hostFormRowHeight + loginCommandAreaHeight + hostFormRowHeight + otpFieldHeight + otpButtonsRow + dialogCheckHeight + 22
 	if state.editor.otpSaved {
 		height += otpCodeRow
 	}
@@ -921,6 +924,8 @@ const otpCodeRow = 38
 // from the vault on the paint that shows it.
 func (state *State) declareHostDialogOTPCodeRow(c ui.C) (show, copyButton ui.Box) {
 	editor, m, pal := &state.editor, state.messages.Tools, state.pal
+	state.declareDialogCheck(c, hitDialogOTPAppend, m.OTPAppend, editor.otpAppendToPassword, 0, 0)
+	ui.Text(c, m.OTPAppendRisk).FontSize(metrics.FontSizeS).Color(pal.muted).Height(22)
 	if !editor.otpSaved {
 		return show, copyButton
 	}
@@ -1115,7 +1120,7 @@ const vncRowsHeight = 4 + dialogCheckHeight + 3*(12+dialogCheckHeight) + 16
 
 // RDP adds console, audio, legacy TLS, TLS-only and Standard Security,
 // followed by the one-time code field and its buttons.
-const rdpRowsHeight = vncRowsHeight + 6*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow
+const rdpRowsHeight = vncRowsHeight + 6*(12+dialogCheckHeight) + otpFieldHeight + otpButtonsRow + dialogCheckHeight + 22
 
 // desktopRowsHeight is the room paintVNCRows takes for the protocol on screen.
 func (state *State) desktopRowsHeight() float32 {

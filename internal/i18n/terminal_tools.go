@@ -1047,6 +1047,8 @@ type ToolsMessages struct {
 	OTPPlaceholder                    string
 	OTPSavedPlaceholder               string
 	OTPRemovingPlaceholder            string
+	OTPAppend                         string
+	OTPAppendRisk                     string
 	OTPRemove                         string
 	OTPScan                           string
 	OTPPaste                          string

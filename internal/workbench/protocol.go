@@ -192,12 +192,13 @@ type savedTransport struct {
 	// requires. A host that refused the client's probes is saved this way.
 	InteractiveOnly bool `json:"interactive_only,omitempty"`
 	// NoHistory is set for an SSH host whose commands are not remembered.
-	NoAIHistory bool   `json:"no_ai_history,omitempty"`
-	NoSSHLog    bool   `json:"no_ssh_log,omitempty"`
-	NoHistory   bool   `json:"no_history,omitempty"`
-	AutoSSHLog  bool   `json:"auto_ssh_log,omitempty"`
-	SSHLogDir   string `json:"ssh_log_dir,omitempty"`
-	SSHLogName  string `json:"ssh_log_name,omitempty"`
+	OTPAppendToPassword bool   `json:"otp_append_to_password,omitempty"`
+	NoAIHistory         bool   `json:"no_ai_history,omitempty"`
+	NoSSHLog            bool   `json:"no_ssh_log,omitempty"`
+	NoHistory           bool   `json:"no_history,omitempty"`
+	AutoSSHLog          bool   `json:"auto_ssh_log,omitempty"`
+	SSHLogDir           string `json:"ssh_log_dir,omitempty"`
+	SSHLogName          string `json:"ssh_log_name,omitempty"`
 	// LoginCommand is the command lines an SSH host types into its shell after login.
 	LoginCommand       string `json:"login_command,omitempty"`
 	LoginCommandPolicy string `json:"login_command_policy,omitempty"`
@@ -246,7 +247,7 @@ type savedTransport struct {
 }
 
 func (host Host) transport() savedTransport {
-	transport := savedTransport{NoAIHistory: host.NoAIHistory, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
+	transport := savedTransport{OTPAppendToPassword: host.OTPAppendToPassword, NoAIHistory: host.NoAIHistory, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
 		ProxyProfile: host.ProxyProfile, ProxyBypass: host.ProxyBypass}
 	// UTF-8 is the empty value, so a host that never chose a charset keeps its
 	// old record byte-for-byte.
@@ -333,6 +334,7 @@ func (host Host) transport() savedTransport {
 // serial line that cannot be used, so a damaged entry is dropped rather than
 // opened with a guess.
 func (host *Host) applyTransport(transport savedTransport) bool {
+	host.OTPAppendToPassword = transport.OTPAppendToPassword
 	host.NoAIHistory, host.NoSSHLog = transport.NoAIHistory, transport.NoSSHLog
 	host.Proxy = restoredHostProxy(transport.Proxy)
 	host.Credential = strings.TrimSpace(transport.Credential)
