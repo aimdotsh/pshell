@@ -412,6 +412,7 @@ type ToolsMessages struct {
 	// ImportConnectionsBodyFmt is the preview text for a source that carries no
 	// passwords: the host count and what stays out.
 	ImportConnectionsBodyFmt     string
+	ImportMRemoteNGPasswords     string
 	ImportConnectionsOnly        string
 	ImportSavePasswords          string
 	ImportPasswordsSavedFmt      string

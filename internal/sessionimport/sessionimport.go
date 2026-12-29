@@ -1,6 +1,6 @@
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
 // Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
-// Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
+// Xterminal, XPipe, Tabby, WinSCP, mRemoteNG and Remote Desktop Manager, into the host fields
 // pshell keeps. It reads files or folders the user chose and never executes,
 // resolves or contacts anything in them.
 //
@@ -69,6 +69,7 @@ type Entry struct {
 	Flow     string
 
 	Name        string
+	Notes       string
 	Group       string // folders joined with "/", empty at the top
 	Host        string
 	Port        int // zero when the file named none
@@ -118,8 +119,9 @@ type Result struct {
 	// PlainSecrets counts imported sessions whose file carried a password, key
 	// passphrase or private key in readable text, so the user can be told to
 	// protect the export even if password saving was declined.
-	PlainSecrets int
-	Warnings     []string
+	PlainSecrets     int
+	PasswordsOmitted bool // source deliberately imports connections only
+	Warnings         []string
 }
 
 func (result *Result) warn(format string, args ...any) {
@@ -164,6 +166,7 @@ func (result *Result) merge(other Result) {
 		result.add(entry)
 	}
 	result.Skipped += other.Skipped
+	result.PasswordsOmitted = result.PasswordsOmitted || other.PasswordsOmitted
 	result.Keys += other.Keys
 	result.PlainSecrets += other.PlainSecrets
 	for _, warning := range other.Warnings {
@@ -434,6 +437,8 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 			part, err = ParseTabby(path)
 		case WinSCP:
 			part, err = ParseWinSCP(path)
+		case MRemoteNG:
+			part, err = ParseMRemoteNG(path)
 		case RDM:
 			part, err = ParseRDM(path)
 		default:
@@ -474,6 +479,7 @@ const (
 	Tabby
 	WinSCP
 	RDM
+	MRemoteNG
 )
 
 // ---- PuTTY ----

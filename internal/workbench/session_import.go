@@ -19,7 +19,7 @@ import (
 )
 
 // Importing the saved sessions of PuTTY, Xshell, MobaXterm, WindTerm, Electerm,
-// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby and Remote Desktop
+// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby, WinSCP, mRemoteNG and Remote Desktop
 // Manager. The files are read by internal/sessionimport; this file picks them,
 // turns their sessions into hosts and shows what came of it in the same result
 // dialog as an OpenSSH config.
@@ -51,6 +51,7 @@ var (
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
+	hitImportMRemoteNG       = tree.ID(sessionImportHits, "import-mremoteng")
 	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
 	hitImportPreviewCancel   = tree.ID(sessionImportHits, "import-preview-cancel")
@@ -65,15 +66,16 @@ type sessionImportPassword struct {
 }
 
 type sessionImportPreview struct {
-	base            *configBase
-	plan            hostImportPlan
-	summary         string
-	passwords       []sessionImportPassword
-	conflicts       int
-	eligible        int
-	tabby           []sessionimport.Entry
-	tabbyVault      bool
-	connectionsOnly bool
+	base             *configBase
+	plan             hostImportPlan
+	summary          string
+	passwords        []sessionImportPassword
+	conflicts        int
+	eligible         int
+	tabby            []sessionimport.Entry
+	tabbyVault       bool
+	connectionsOnly  bool
+	passwordsOmitted bool
 }
 
 type mobaEncodingPrompt struct {
@@ -106,6 +108,8 @@ func importClientName(client sessionimport.Client) string {
 		return "Tabby"
 	case sessionimport.WinSCP:
 		return "WinSCP"
+	case sessionimport.MRemoteNG:
+		return "mRemoteNG"
 	case sessionimport.RDM:
 		return "Remote Desktop Manager"
 	}
@@ -138,6 +142,8 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importTabby()
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
+	case hitImportMRemoteNG:
+		state.importSessions(sessionimport.MRemoteNG)
 	case hitImportRDM:
 		state.importSessions(sessionimport.RDM)
 	case hitImportGuide:
@@ -159,9 +165,14 @@ func (state *State) importSessionsWithOptions(client sessionimport.Client, optio
 		state.importSessionFolder(client, options)
 		return
 	}
-	paths, err := state.options.openConfigFiles(app.OpenFileOptions{
+	picker := app.OpenFileOptions{
 		Title: fmt.Sprintf(m.ImportPickerFmt, importClientName(client)), AllowMultiple: true,
-	})
+	}
+	if client == sessionimport.MRemoteNG {
+		picker.Title = fmt.Sprintf(m.ImportPickerFmt, "mRemoteNG (confCons.xml)")
+		picker.Filters = []app.FileFilter{{Name: "mRemoteNG (confCons.xml)", Pattern: "*.xml"}}
+	}
+	paths, err := state.options.openConfigFiles(picker)
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		state.status = m.ImportCanceled
 		return
@@ -252,7 +263,9 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 		plan.warnings = append(plan.warnings, m.ImportWarningLoopback)
 	}
 	plan.warnings = append(plan.warnings, result.Warnings...)
-	if result.PlainSecrets > 0 {
+	if result.PasswordsOmitted {
+		plan.warnings = append(plan.warnings, m.ImportMRemoteNGPasswords)
+	} else if result.PlainSecrets > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningCleartextFmt, result.PlainSecrets))
 	} else if client != sessionimport.Tabby {
 		plan.warnings = append(plan.warnings, m.ImportWarningPasswords)
@@ -262,7 +275,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if conflicts > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
-	connectionsOnly := client == sessionimport.WinSCP
+	connectionsOnly := client == sessionimport.WinSCP || client == sessionimport.MRemoteNG
 	// A Remote Desktop Manager export that carries no readable password still
 	// goes through the preview, so the user can cancel or import its
 	// connections alone before anything is saved.
@@ -270,7 +283,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if previewWithoutPasswords || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
 		state.sessionImport = sessionImportPreview{
 			base: state.configBase, plan: plan, summary: summary, passwords: passwords, conflicts: conflicts,
-			connectionsOnly: previewWithoutPasswords,
+			connectionsOnly: previewWithoutPasswords, passwordsOmitted: result.PasswordsOmitted,
 		}
 		if client == sessionimport.Tabby {
 			state.sessionImport.tabby = result.Entries
@@ -395,6 +408,7 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
 		{hitImportRDM, "Remote Desktop Manager"},
+		{hitImportMRemoteNG, "mRemoteNG"},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -498,6 +512,9 @@ func (state *State) declareSessionImportPreview(c ui.C) {
 	if state.sessionImport.connectionsOnly {
 		title = m.ImportChooserTitle
 		description = fmt.Sprintf(m.ImportConnectionsBodyFmt, len(state.sessionImport.plan.hosts))
+		if state.sessionImport.passwordsOmitted {
+			description += " " + m.ImportMRemoteNGPasswords
+		}
 	}
 	if state.sessionImport.tabby != nil {
 		title, saveLabel = m.TabbyImportTitle, m.TabbyImportSave
@@ -725,7 +742,7 @@ func (state *State) sessionImportPlan(result sessionimport.Result) hostImportPla
 			port = defaultPort
 		}
 		host := Host{
-			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group,
+			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group, Notes: entry.Notes,
 			Address: entry.Host, User: entry.User, Port: port,
 			LoginCommand: restoredLoginCommand(entry.Command),
 		}
@@ -799,7 +816,7 @@ func planHasSameHost(plan hostImportPlan, host Host) bool {
 
 func (state *State) planStreamImport(plan *hostImportPlan, usedIDs map[string]struct{}, entry sessionimport.Entry) {
 	host := Host{
-		ID: plan.nextHostID, Label: entry.Name, Group: entry.Group,
+		ID: plan.nextHostID, Label: entry.Name, Group: entry.Group, Notes: entry.Notes,
 		Address: entry.Host, Port: uint16(entry.Port), User: entry.User,
 	}
 	switch entry.Protocol {
