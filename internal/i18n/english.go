@@ -1,4 +1,4 @@
-// Modified for pshell in 2026 under the Apache License, Version 2.0.
+// Derived from t8y2/Motty 0.5.18 (internal/i18n/english.go), modified for pshell under Apache-2.0.
 
 package i18n
 
@@ -2339,7 +2339,7 @@ var englishTools = ToolsMessages{
 	ImportFailedFmt:              "Could not import: %v",
 	ImportSummaryFmt:             "Imported %d hosts from %s; skipped %d already saved.",
 	ImportWarningKeysFmt:         "%d sessions use a private key file. Keys are not imported; add them under Keychain.",
-	ImportWarningSkippedFmt:      "%d sessions are of a kind that is not imported (remote desktop, file transfer, serial ports from this client…) and were skipped.",
+	ImportWarningSkippedFmt:      "%d sessions are of a kind that is not imported (file transfer, serial ports from this client…) and were skipped.",
 	ImportWarningSkippedHostFmt:  "%s (%s) was not imported: a host with the same name and address is already in the list.",
 	ImportWarningPasswords:       "No readable SSH passwords were found in this export. Encrypted credentials are not imported.",
 	ImportWarningCleartextFmt:    "%d sessions contain readable passwords or key material in this export. Protect or delete the source file when you are done.",

@@ -1,3 +1,5 @@
+// Derived from t8y2/Motty 0.5.18 (internal/sessionimport/sessionimport.go), modified for pshell under Apache-2.0.
+
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
 // Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
 // Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
@@ -767,8 +769,8 @@ func parseXshellArchive(path string) (Result, error) {
 
 // ParseMobaXterm reads an exported MobaXterm sessions file (.mxtsessions), or the
 // [Bookmarks] sections of MobaXterm.ini. A session is a line
-// Name=#icon#type%host%port%user%...; type 0 is SSH. Folders are the SubRep of
-// each [Bookmarks] section.
+// Name=#icon#type%host%port%user%...; types 0/1/4/5 are SSH/Telnet/RDP/VNC.
+// Folders come from SubRep in each [Bookmarks] section.
 func ParseMobaXterm(path string) (Result, error) {
 	return ParseMobaXtermWithEncoding(path, MobaAuto)
 }
@@ -786,12 +788,12 @@ func ParseMobaXtermWithEncoding(path string, encoding MobaEncoding) (Result, err
 			continue
 		}
 		found = true
-		group := strings.Trim(strings.ReplaceAll(section.values["subrep"], `\`, "/"), "/")
+		group := mobaEscapes.Replace(strings.Trim(strings.ReplaceAll(section.values["subrep"], `\`, "/"), "/"))
 		for _, key := range section.order {
 			if strings.EqualFold(key, "SubRep") || strings.EqualFold(key, "ImgNum") {
 				continue
 			}
-			parseMobaSession(&result, key, strings.TrimSpace(section.raw[key]), group, filepath.Base(path))
+			parseMobaSession(&result, mobaEscapes.Replace(key), strings.TrimSpace(section.raw[key]), group, filepath.Base(path))
 		}
 	}
 	if !found {
@@ -799,6 +801,12 @@ func ParseMobaXtermWithEncoding(path string, encoding MobaEncoding) (Result, err
 	}
 	return result, nil
 }
+
+// Decode individual fields after splitting so escaped delimiters stay literal.
+var mobaEscapes = strings.NewReplacer(
+	"__PTVIRG__", ";", "__DBLQUO__", `"`, "__PIPE__", "|",
+	"__PERCENT__", "%", "__DIEZE__", "#", "__EQUAL__", "=",
+)
 
 func parseMobaSession(result *Result, name, value, group, source string) {
 	if !strings.HasPrefix(value, "#") {
@@ -809,19 +817,31 @@ func parseMobaSession(result *Result, name, value, group, source string) {
 	if hash < 0 {
 		return
 	}
-	fields := strings.Split(rest[hash+1:], "%")
+	fields := strings.SplitN(rest[hash+1:], "%", 5)
+	entry := Entry{Name: name, Group: group, Source: source}
+	switch fields[0] {
+	case "0":
+		entry.Protocol = SSH
+	case "1":
+		entry.Protocol = Telnet
+	case "4":
+		entry.Protocol = RDP
+	case "5":
+		entry.Protocol = VNC
+	default:
+		result.Skipped++
+		return
+	}
 	if len(fields) < 4 {
 		return
 	}
-	port, _ := strconv.Atoi(fields[2])
-	switch fields[0] {
-	case "0":
-		result.add(Entry{Name: name, Group: group, Host: fields[1], Port: port, User: mobaUsername(fields[3]), Source: source})
-	case "1":
-		result.add(Entry{Name: name, Group: group, Protocol: Telnet, Host: fields[1], Port: port, Source: source})
-	default:
-		result.Skipped++
+	entry.Host = mobaEscapes.Replace(fields[1])
+	entry.Port, _ = strconv.Atoi(fields[2])
+	// VNC stores a setting in the fourth field, not a login.
+	if entry.Protocol == SSH || entry.Protocol == RDP {
+		entry.User = mobaUsername(mobaEscapes.Replace(fields[3]))
 	}
+	result.add(entry)
 }
 
 // mobaUsername returns the login of a MobaXterm session. MobaXterm shows a

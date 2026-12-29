@@ -1,0 +1,12 @@
+; Based on Motty 0.5.18 session import examples, modified for pshell (Apache-2.0).
+[Bookmarks]
+SubRep=Clients\Acme
+ImgNum=42
+Web=#109#0%web.acme.test%2222%root%
+Production=#109#0%prod.example.com%22%deploy%
+Console=#98#1%console.example.test%2323%-1%
+[Bookmarks_1]
+SubRep=Lab__PIPE__A__PTVIRG__B
+Desktop__EQUAL____DBLQUO__A__DBLQUO__=#91#4%desktop.example.test%3390%[ops__DIEZE__1]%
+Screen=#92#5%fe80::1__PERCENT__eth0%5901%-1%
+Unknown=#99#99%unknown.example.test%1234%ignored%
