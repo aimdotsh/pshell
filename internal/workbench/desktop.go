@@ -1062,6 +1062,13 @@ func (view *desktopView) remoteHolds(event desktop.KeyEvent, except int) bool {
 // the key down.
 func (view *desktopView) press(local gfx.Key, text string, event desktop.KeyEvent) {
 	index := view.holding(local, text)
+	// A fresh printable press can arrive after a missed release. Retire
+	// the old RDP stroke first, or the new character silently disappears.
+	// Real auto-repeat continues to use the original key below.
+	if index >= 0 && !event.Repeat && event.Key == desktop.KeyNone && event.Rune != 0 && view.isRDP() {
+		view.release(local, text)
+		index = -1
+	}
 	if index < 0 {
 		if event.Repeat {
 			return

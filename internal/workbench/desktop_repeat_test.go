@@ -162,3 +162,21 @@ func TestRDPPunctuationWithHeldModifiers(t *testing.T) {
 		t.Fatalf("physical chords: got %+v, want %+v", got, want)
 	}
 }
+
+// A fresh press after the matching release was lost must start a new stroke.
+// A swallowed dot changes ./xxx.sh into /xxx.sh.
+func TestRDPPathAfterMissingPeriodRelease(t *testing.T) {
+	remote := newFileDesktop()
+	state, session := fileDesktopState(t, remote, false, Options{})
+	hit := hitTerminalList.At(int(session.ID))
+	state.Key(gfx.KeyEvent{Target: hit, Text: "."})
+	want := []desktop.KeyEvent{{Rune: '.', Down: true}, {Rune: '.'}}
+	for _, r := range "./xxx.sh" {
+		state.Key(gfx.KeyEvent{Target: hit, Text: string(r)})
+		state.Key(gfx.KeyEvent{Target: hit, Text: string(r), Release: true})
+		want = append(want, desktop.KeyEvent{Rune: r, Down: true}, desktop.KeyEvent{Rune: r})
+	}
+	if got := remote.sentKeys(); !slices.Equal(got, want) || len(session.desk.held) != 0 {
+		t.Fatalf("got %d events, want %d, first 5: %+v, held=%d", len(got), len(want), got[:min(5, len(got))], len(session.desk.held))
+	}
+}
