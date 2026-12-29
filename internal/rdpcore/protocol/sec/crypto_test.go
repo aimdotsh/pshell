@@ -279,14 +279,25 @@ func TestKeyUpdateAt4096_Decrypt(t *testing.T) {
 		t.Fatalf("NewRDPCrypto: %v", err)
 	}
 
-	data := make([]byte, 9) // 8 MAC + 1 ciphertext byte
-
-	for i := 0; i < keyUpdateThreshold; i++ {
-		rc.Decrypt(data)
+	// Mirror the inbound key on a sender so every packet, including the
+	// first after the key update, carries a valid MAC.
+	sender, err := NewRDPCrypto(clientRandom, serverRandom, Method128Bit, slog.Default())
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	// Next Decrypt triggers key update
-	rc.Decrypt(data)
+	sender.encryptKey = rc.decryptKey
+	sender.initialEncKey = rc.initialDecKey
+	sender.encryptCipher, err = rc4.NewCipher(sender.encryptKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= keyUpdateThreshold; i++ {
+		packet := sender.Encrypt([]byte{byte(i)}, Encrypt)
+		plain, err := rc.Decrypt(packet[4:])
+		if err != nil || !bytes.Equal(plain, []byte{byte(i)}) {
+			t.Fatalf("packet %d: %x, %v", i, plain, err)
+		}
+	}
 
 	if rc.decryptCount != 1 {
 		t.Errorf("decryptCount after key update = %d, want 1", rc.decryptCount)

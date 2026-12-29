@@ -7,9 +7,13 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"pshell/internal/rdpcore/protocol/lic"
+	"pshell/internal/rdpcore/protocol/mcs"
+	"pshell/internal/rdpcore/protocol/sec"
 	"pshell/internal/rdpcore/protocol/tpkt"
 	"pshell/internal/rdpcore/protocol/x224"
 )
@@ -176,4 +180,72 @@ func TestConnectHoldsTheSecurityChoice(t *testing.T) {
 			t.Fatalf("connect error = %v, want a negotiation failure", err)
 		}
 	})
+}
+
+func TestStandardSecurityMethods(t *testing.T) {
+	if standardEncryptionMethod != sec.Method128Bit {
+		t.Fatalf("advertised methods %#x", standardEncryptionMethod)
+	}
+	for _, method := range []uint32{0, sec.Method40Bit, sec.Method56Bit, sec.MethodFIPS, sec.Method128Bit | sec.Method40Bit} {
+		c := &Client{logSec: discardLogger, serverSec: &mcs.ServerSecurityData{EncryptionMethod: method, RawData: []byte{1}}}
+		if err := c.securityExchange(); !errors.Is(err, ErrSecurityExchangeFailed) || !strings.Contains(err.Error(), "unsupported Standard RDP encryption method") {
+			t.Errorf("method %#x: %v", method, err)
+		}
+	}
+}
+
+func TestStandardSecurityBadMACClosesTransport(t *testing.T) {
+	for _, fast := range []bool{false, true} {
+		conn, peer := net.Pipe()
+		defer peer.Close()
+		keys, err := sec.NewRDPCrypto(make([]byte, 32), make([]byte, 32), sec.Method128Bit, discardLogger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &Client{conn: conn, crypto: keys, logSec: discardLogger, done: make(chan struct{}), opts: DefaultOptions()}
+		if fast {
+			c.handleFastPathPDU(0x80, make([]byte, 9))
+		} else {
+			packet := make([]byte, 13)
+			binary.LittleEndian.PutUint16(packet, sec.Encrypt)
+			if got := c.decryptSlowPath(packet); got != nil {
+				t.Fatal("returned unauthenticated data")
+			}
+		}
+		if !c.closed {
+			t.Fatalf("fast=%v: session still active", fast)
+		}
+		if err := conn.SetDeadline(time.Now()); err == nil {
+			t.Fatal("transport still open")
+		}
+	}
+}
+
+func TestNegotiationPrefersNLAWithTLSFallbackEnabled(t *testing.T) {
+	address, requests := negotiationServer(t, func(uint32) []byte { return connectionConfirm(x224.TypeRDPNegRsp, x224.ProtocolHybrid) })
+	c := clientAt(t, address, SecurityNegotiate)
+	c.opts.AllowTLSOnly = true
+	if err := c.negotiateX224WithFallback(); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-requests; got != x224.ProtocolSSL|x224.ProtocolHybrid || c.selectedProtocol != x224.ProtocolHybrid {
+		t.Fatalf("requested %#x selected %#x", got, c.selectedProtocol)
+	}
+}
+
+func TestPlatformChallengeMAC(t *testing.T) {
+	keys := lic.DeriveLicenseKeys(make([]byte, 48), make([]byte, 32), make([]byte, 32))
+	challenge := []byte("challenge")
+	pc := &lic.PlatformChallengeData{MACData: keys.MAC(challenge)}
+	pc.EncryptedChallenge.Data = keys.Encrypt(challenge)
+	if got, err := verifyPlatformChallenge(keys, pc); err != nil || string(got) != string(challenge) {
+		t.Fatalf("valid challenge: %x, %v", got, err)
+	}
+	pc.MACData[15] ^= 1
+	for _, mac := range [][]byte{pc.MACData, pc.MACData[:15]} {
+		pc.MACData = mac
+		if got, err := verifyPlatformChallenge(keys, pc); got != nil || !errors.Is(err, ErrLicensingFailed) {
+			t.Fatalf("invalid challenge: %x, %v", got, err)
+		}
+	}
 }
