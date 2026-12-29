@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/i18n/english.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package i18n
@@ -1389,6 +1390,7 @@ var EnglishMessages = Messages{
 
 	TerminalFindLabel:       "Find in terminal",
 	TerminalFindPlaceholder: "Find",
+	TerminalFindSelection:   "Find in selection",
 	TerminalFindPrevious:    "Previous match",
 	TerminalFindNext:        "Next match",
 	TerminalFindClose:       "Close find",

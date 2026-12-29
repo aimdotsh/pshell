@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/i18n/chinese.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package i18n
@@ -1389,6 +1390,7 @@ var ChineseMessages = Messages{
 
 	TerminalFindLabel:       "在终端中查找",
 	TerminalFindPlaceholder: "查找",
+	TerminalFindSelection:   "仅在选区内查找",
 	TerminalFindPrevious:    "上一个匹配项",
 	TerminalFindNext:        "下一个匹配项",
 	TerminalFindClose:       "关闭查找",

@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/workbench/terminal.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -1919,7 +1920,16 @@ func (state *State) fitTerminal(session *Session) {
 		// from the line it last wrote; everything before that is already marked.
 		t.aiFront = t.cursorLine()
 	}
-	t.selection.clear()
+	// Opening find changes only the height. Main-buffer line numbers
+	// survive this resize, unless the selected rows were discarded.
+	if t.find.open && cols == geometry.cols && !t.screen.Modes().AltScreen && t.selection.selected {
+		t.selection.trim(t.screen)
+		if _, ok := terminalSelectionSearchRange(t); !ok {
+			t.selection.clear()
+		}
+	} else {
+		t.selection.clear()
+	}
 	t.find.refreshIfChanged(t, state.messages, 0)
 	if t.shell != nil {
 		state.resizeShell(session, geometry.cols, geometry.rows)

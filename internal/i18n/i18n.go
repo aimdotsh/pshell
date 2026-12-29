@@ -1,3 +1,6 @@
+// Derived from Motty 0.5.18 (internal/i18n/i18n.go), Copyright 2026 Motty contributors.
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
 // Package i18n holds the workbench string catalog. Language selection is
 // plain data: the state carries one Messages value and every paint reads
 // from it, so switching languages is one assignment plus a repaint.
@@ -1408,6 +1411,7 @@ type Messages struct {
 	// Terminal find bar.
 	TerminalFindLabel        string
 	TerminalFindPlaceholder  string
+	TerminalFindSelection    string
 	TerminalFindPrevious     string
 	TerminalFindNext         string
 	TerminalFindClose        string
