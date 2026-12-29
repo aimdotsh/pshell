@@ -14,6 +14,7 @@ import (
 const (
 	socks5Version           = 5
 	socks5MethodNone        = 0
+	socks5MethodPassword    = 2
 	socks5MethodUnavailable = 0xff
 	socks5CommandConnect    = 1
 	socks5AddressIPv4       = 1
@@ -22,6 +23,7 @@ const (
 
 	socks5ReplySucceeded              = 0
 	socks5ReplyGeneralFailure         = 1
+	socks5ReplyNotAllowed             = 2
 	socks5ReplyNetworkUnreachable     = 3
 	socks5ReplyHostUnreachable        = 4
 	socks5ReplyConnectionRefused      = 5
@@ -29,7 +31,8 @@ const (
 	socks5ReplyAddressTypeUnsupported = 8
 )
 
-func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
+func (policy proxyPolicy) readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
+	auth := policy.auth
 	var greeting [2]byte
 	if _, err := io.ReadFull(reader, greeting[:]); err != nil {
 		return "", fmt.Errorf("SOCKS5 greeting: %w", err)
@@ -41,12 +44,26 @@ func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
 	if _, err := io.ReadFull(reader, methods); err != nil {
 		return "", fmt.Errorf("SOCKS5 methods: %w", err)
 	}
-	if !hasSOCKS5Method(methods, socks5MethodNone) {
+	method := byte(socks5MethodNone)
+	if auth != nil {
+		method = socks5MethodPassword
+	}
+	if !hasSOCKS5Method(methods, method) {
 		_ = writeSOCKS5Method(writer, socks5MethodUnavailable)
 		return "", errors.New("SOCKS5 authentication: no supported method")
 	}
-	if err := writeSOCKS5Method(writer, socks5MethodNone); err != nil {
+	if err := writeSOCKS5Method(writer, method); err != nil {
 		return "", fmt.Errorf("SOCKS5 method reply: %w", err)
+	}
+
+	if auth != nil {
+		if !auth.authenticateSOCKS5(reader) {
+			_ = writeMessage(writer, []byte{1, 1})
+			return "", errors.New("SOCKS5 authentication failed")
+		}
+		if err := writeMessage(writer, []byte{1, 0}); err != nil {
+			return "", err
+		}
 	}
 
 	var request [4]byte
@@ -81,6 +98,25 @@ func readSOCKS5Request(reader io.Reader, writer io.Writer) (string, error) {
 		return "", errors.New("SOCKS5 destination port: zero is invalid")
 	}
 	return net.JoinHostPort(host, strconv.Itoa(int(port))), nil
+}
+
+// RFC 1929 uses a one-byte length for each nonempty field.
+func (auth *proxyAuth) authenticateSOCKS5(reader io.Reader) bool {
+	var header [2]byte
+	if _, err := io.ReadFull(reader, header[:]); err != nil || header[0] != 1 || header[1] == 0 {
+		return false
+	}
+	username := make([]byte, header[1])
+	if _, err := io.ReadFull(reader, username); err != nil {
+		return false
+	}
+	var length [1]byte
+	if _, err := io.ReadFull(reader, length[:]); err != nil || length[0] == 0 {
+		return false
+	}
+	password := make([]byte, length[0])
+	_, err := io.ReadFull(reader, password)
+	return err == nil && auth.matches(username, password)
 }
 
 func hasSOCKS5Method(methods []byte, method byte) bool {

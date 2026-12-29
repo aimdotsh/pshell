@@ -108,7 +108,7 @@ func TestReadSOCKS5RequestRejectsInvalidFrames(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readSOCKS5Request(bytes.NewReader(test.frame), &reply)
+			_, err := (proxyPolicy{}).readSOCKS5Request(bytes.NewReader(test.frame), &reply)
 			if err == nil || !strings.Contains(err.Error(), test.wantError) {
 				t.Fatalf("error = %v, want containing %q", err, test.wantError)
 			}
@@ -251,7 +251,7 @@ func FuzzReadSOCKS5Request(f *testing.F) {
 	f.Add([]byte{socks5Version, 1, 2})
 	f.Fuzz(func(t *testing.T, frame []byte) {
 		var reply bytes.Buffer
-		_, _ = readSOCKS5Request(bytes.NewReader(frame), &reply)
+		_, _ = (proxyPolicy{}).readSOCKS5Request(bytes.NewReader(frame), &reply)
 		if reply.Len() > 12 {
 			t.Fatalf("reply length = %d", reply.Len())
 		}
@@ -264,7 +264,7 @@ func BenchmarkSOCKS5HandshakeDomain(b *testing.B) {
 	frame = append(frame, 0, 22)
 	b.ReportAllocs()
 	for b.Loop() {
-		if destination, err := readSOCKS5Request(bytes.NewReader(frame), io.Discard); err != nil || destination != "ssh.internal:22" {
+		if destination, err := (proxyPolicy{}).readSOCKS5Request(bytes.NewReader(frame), io.Discard); err != nil || destination != "ssh.internal:22" {
 			b.Fatalf("destination=%q error=%v", destination, err)
 		}
 	}

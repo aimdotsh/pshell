@@ -35,6 +35,10 @@ type Config struct {
 	Destination   string
 	Mode          Mode
 	MaxStreams    int // Zero uses the default of 64 for dynamic proxies.
+	// Dynamic proxies only. Leave both credentials empty to disable auth.
+	ProxyUsername   string
+	ProxyPassword   string
+	TargetAllowlist []string // Empty permits all destinations.
 	// AllowNonLoopback accepts a listen address that is not a loopback IP,
 	// including a wildcard such as 0.0.0.0. Set it only for an address the user
 	// chose on this device; never for a listener this code places by itself, and
@@ -60,6 +64,7 @@ type Status struct {
 
 // Forward owns one TCP listener and the streams accepted from it.
 type Forward struct {
+	policy      proxyPolicy
 	listener    net.Listener
 	destination string
 	mode        Mode
@@ -105,8 +110,12 @@ func Start(config Config) (*Forward, error) {
 	if err := validateListenAddress(config.ListenAddress, config.AllowNonLoopback && !dynamic); err != nil {
 		return nil, fmt.Errorf("portforward: listen address: %w", err)
 	}
+	var policy proxyPolicy
 	switch config.Mode {
 	case ModeLocal, ModeRemote:
+		if config.ProxyUsername != "" || config.ProxyPassword != "" || len(config.TargetAllowlist) > 0 {
+			return nil, errors.New("portforward: proxy options require SOCKS5 or HTTP CONNECT")
+		}
 		if err := validateDestination(config.Destination); err != nil {
 			return nil, fmt.Errorf("portforward: destination: %w", err)
 		}
@@ -116,6 +125,9 @@ func Start(config Config) (*Forward, error) {
 	case ModeSOCKS5, ModeHTTPConnect:
 		if config.Destination != "" {
 			return nil, errors.New("portforward: proxy destination must be selected by the client")
+		}
+		if err := policy.configureProxy(config); err != nil {
+			return nil, err
 		}
 		if config.MaxStreams <= 0 {
 			config.MaxStreams = 64
@@ -137,6 +149,7 @@ func Start(config Config) (*Forward, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	forward := &Forward{
+		policy:   policy,
 		listener: listener, destination: config.Destination, mode: config.Mode, dial: config.Dial, notify: config.Notify,
 		ctx: ctx, cancel: cancel, done: make(chan struct{}), peers: make(map[*peer]struct{}), streams: streams,
 	}
@@ -255,7 +268,7 @@ func (forward *Forward) serve(connection *peer) {
 	switch forward.mode {
 	case ModeSOCKS5:
 		var err error
-		destination, err = readSOCKS5Request(connection.local, connection.local)
+		destination, err = forward.policy.readSOCKS5Request(connection.local, connection.local)
 		if err != nil {
 			_ = connection.local.Close()
 			forward.finish(connection, 0, 0, err)
@@ -264,13 +277,23 @@ func (forward *Forward) serve(connection *peer) {
 	case ModeHTTPConnect:
 		reader := bufio.NewReaderSize(connection.local, httpConnectBufferSize)
 		var err error
-		destination, err = readHTTPConnectRequest(reader, connection.local)
+		destination, err = forward.policy.readHTTPConnectRequest(reader, connection.local)
 		if err != nil {
 			_ = connection.local.Close()
 			forward.finish(connection, 0, 0, err)
 			return
 		}
 		localReader = reader
+	}
+	if !forward.policy.allowsTarget(destination) {
+		if forward.mode == ModeSOCKS5 {
+			_ = writeSOCKS5Reply(connection.local, socks5ReplyNotAllowed)
+		} else {
+			_ = writeHTTPConnectReply(connection.local, httpConnectReplyForbidden)
+		}
+		_ = connection.local.Close()
+		forward.finish(connection, 0, 0, errors.New("portforward: proxy target denied"))
+		return
 	}
 	remote, err := forward.dial(forward.ctx, "tcp", destination)
 	if err != nil {

@@ -128,7 +128,7 @@ func TestReadHTTPConnectRequestRejectsInvalidFrames(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
+			_, err := (proxyPolicy{}).readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
 			if err == nil || !strings.Contains(err.Error(), test.wantError) {
 				t.Fatalf("error = %v, want containing %q", err, test.wantError)
 			}
@@ -150,7 +150,7 @@ func TestHTTPConnectRejectsOversizedHeader(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var reply bytes.Buffer
-			_, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
+			_, err := (proxyPolicy{}).readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(test.frame), httpConnectBufferSize), &reply)
 			if !errors.Is(err, errHTTPConnectHeaderTooLarge) {
 				t.Fatalf("error = %v", err)
 			}
@@ -293,7 +293,7 @@ func FuzzReadHTTPConnectRequest(f *testing.F) {
 	f.Add([]byte("GET / HTTP/1.1\r\n\r\n"))
 	f.Fuzz(func(t *testing.T, frame []byte) {
 		var reply bytes.Buffer
-		_, _ = readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply)
+		_, _ = (proxyPolicy{}).readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), &reply)
 		if reply.Len() > 128 {
 			t.Fatalf("reply length = %d", reply.Len())
 		}
@@ -304,7 +304,7 @@ func BenchmarkHTTPConnectHandshakeDomain(b *testing.B) {
 	frame := []byte("CONNECT ssh.internal:22 HTTP/1.1\r\nHost: ssh.internal:22\r\n\r\n")
 	b.ReportAllocs()
 	for b.Loop() {
-		if destination, err := readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard); err != nil || destination != "ssh.internal:22" {
+		if destination, err := (proxyPolicy{}).readHTTPConnectRequest(bufio.NewReaderSize(bytes.NewReader(frame), httpConnectBufferSize), io.Discard); err != nil || destination != "ssh.internal:22" {
 			b.Fatalf("destination=%q error=%v", destination, err)
 		}
 	}

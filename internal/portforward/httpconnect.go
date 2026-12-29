@@ -3,6 +3,7 @@ package portforward
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,8 @@ type httpConnectReply uint8
 const (
 	httpConnectReplySuccess httpConnectReply = iota
 	httpConnectReplyBadRequest
+	httpConnectReplyAuthRequired
+	httpConnectReplyForbidden
 	httpConnectReplyMethodNotAllowed
 	httpConnectReplyHeaderTooLarge
 	httpConnectReplyBadGateway
@@ -30,7 +33,8 @@ const (
 
 var errHTTPConnectHeaderTooLarge = errors.New("HTTP CONNECT header limits exceeded")
 
-func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, error) {
+func (policy proxyPolicy) readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, error) {
+	auth := policy.auth
 	total := 0
 	requestLine, err := readHTTPConnectLine(reader, &total)
 	if err != nil {
@@ -44,6 +48,7 @@ func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, err
 	if err != nil {
 		return "", rejectHTTPConnect(writer, reply, err)
 	}
+	var seenAuth, authorized bool
 	for {
 		line, err := readHTTPConnectLine(reader, &total)
 		if err != nil {
@@ -56,11 +61,32 @@ func readHTTPConnectRequest(reader *bufio.Reader, writer io.Writer) (string, err
 		if len(line) == 2 {
 			break
 		}
-		if !validHTTPConnectField(line[:len(line)-2]) {
+		line = line[:len(line)-2]
+		if !validHTTPConnectField(line) {
 			return "", rejectHTTPConnect(writer, httpConnectReplyBadRequest, errors.New("HTTP CONNECT header field is malformed"))
 		}
+		if auth != nil {
+			name, value, _ := bytes.Cut(line, []byte(":"))
+			if bytes.EqualFold(name, []byte("Proxy-Authorization")) {
+				authorized = !seenAuth && auth.authenticateBasic(value)
+				seenAuth = true
+			}
+		}
+	}
+	if auth != nil && !authorized {
+		return "", rejectHTTPConnect(writer, httpConnectReplyAuthRequired, errors.New("HTTP CONNECT authentication failed"))
 	}
 	return destination, nil
+}
+
+func (auth *proxyAuth) authenticateBasic(value []byte) bool {
+	scheme, token, ok := strings.Cut(strings.TrimSpace(string(value)), " ")
+	if !ok || !strings.EqualFold(scheme, "Basic") {
+		return false
+	}
+	data, err := base64.StdEncoding.Strict().DecodeString(strings.TrimLeft(token, " "))
+	username, password, ok := bytes.Cut(data, []byte(":"))
+	return err == nil && ok && auth.matches(username, password)
 }
 
 func readHTTPConnectLine(reader *bufio.Reader, total *int) ([]byte, error) {
@@ -169,6 +195,10 @@ func writeHTTPConnectReply(writer io.Writer, reply httpConnectReply) error {
 	switch reply {
 	case httpConnectReplySuccess:
 		response = "HTTP/1.1 200 Connection Established\r\n\r\n"
+	case httpConnectReplyAuthRequired:
+		response = "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"pshell\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+	case httpConnectReplyForbidden:
+		response = "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 	case httpConnectReplyBadRequest:
 		response = "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 	case httpConnectReplyMethodNotAllowed:
