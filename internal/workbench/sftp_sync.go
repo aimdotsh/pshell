@@ -27,22 +27,30 @@ func (state *State) recordTerminalDirectory(sessionID uint32, cwd term.Cwd, repl
 	if !ok || session.term == nil || session.containerCommand != "" {
 		return
 	}
-	if session.term.folderIntegrationSeen && !session.term.promptStarted {
-		return // a running program or nested login is not this shell's prompt
+	// OSC 7 and 9;9 have no token. Accept one report inside the owning
+	// shell's token-checked OSC 133 A/B pair. Panel opens only replay
+	// the accepted snapshot, never the screen's most recent raw report.
+	if !session.term.folderIntegrationSeen || !session.term.promptStarted {
+		return
+	}
+	if !replay {
+		if !session.term.awaitingDirectory {
+			return
+		}
+		session.term.awaitingDirectory = false
 	}
 	if session.isLocal() {
 		// A nested SSH login's OSC 7 must not replace the local startup path.
 		if !localDirectoryHost(cwd.Host) || !validLocalDirectory(cwd.Path) {
 			return
 		}
-		if directory := filepath.Clean(cwd.Path); session.term.folderIntegrationSeen && session.term.promptStarted {
-			if directory != session.localDirectory {
-				session.localDirectory = directory
-				state.terminalDirectoryDirty = true
-			}
-			if session.HostID == localHostID {
-				state.noteLocalDirectory(directory)
-			}
+		directory := filepath.Clean(cwd.Path)
+		if directory != session.localDirectory {
+			session.localDirectory = directory
+			state.terminalDirectoryDirty = true
+		}
+		if session.HostID == localHostID {
+			state.noteLocalDirectory(directory)
 		}
 	} else {
 		if !validSyncDirectory(cwd.Path) {
@@ -52,7 +60,7 @@ func (state *State) recordTerminalDirectory(sessionID uint32, cwd term.Cwd, repl
 		}
 		// Only the shell integration's prompt proves this is the shell's own
 		// directory, rather than a program or nested login reporting one.
-		if session.hasServer() && session.term.folderIntegrationSeen && session.term.promptStarted {
+		if session.hasServer() {
 			if directory := path.Clean(cwd.Path); directory != session.startDirectory {
 				session.startDirectory = directory
 				state.terminalDirectoryDirty = true

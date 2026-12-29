@@ -510,6 +510,7 @@ type Messages struct {
 	ShortcutClearScreen                  string
 	RecordingStart                       string
 	RecordingStop                        string
+	ExportSensitiveWarning               string
 	RecordingExport                      string
 	RecordingStarted                     string
 	RecordingStopped                     string

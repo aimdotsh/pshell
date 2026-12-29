@@ -192,7 +192,7 @@ func TestTheFolderTheShellReportsMovesThePanelUnlessTurnedOff(t *testing.T) {
 	state, session, fake, _ := openTestSFTP(t)
 	view := session.files
 	shell := fake.shell(t)
-	shell.say("\x1b]7;file://box/home/test/docs\x07")
+	shell.say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x07")
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && view.path == "/home/test/docs" })
 
 	state.Click(hitSettingsFollowToggle)
@@ -201,7 +201,7 @@ func TestTheFolderTheShellReportsMovesThePanelUnlessTurnedOff(t *testing.T) {
 	}
 	state.openSFTPDirectory(view, "/home/test")
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && view.path == "/home/test" })
-	shell.say("\x1b]7;file://box/home/test/docs\x1b\\")
+	shell.say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x1b\\")
 	state.Wake()
 	time.Sleep(30 * time.Millisecond)
 	state.Wake()
@@ -238,7 +238,7 @@ func TestSFTPPanelFollowToggleButtonTogglesTerminalFollow(t *testing.T) {
 	}
 
 	// Follow terminal folder initially works
-	shell.say("\x1b]7;file://box/home/test/docs\x07")
+	shell.say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x07")
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && view.path == "/home/test/docs" })
 
 	// Click button to turn follow off
@@ -263,7 +263,7 @@ func TestSFTPPanelFollowToggleButtonTogglesTerminalFollow(t *testing.T) {
 	waitSFTP(t, state, session, func(view *sftpView) bool { return !view.busy && view.path == "/home/test" })
 
 	// Shell reports docs, but following is off so panel stays at /home/test
-	shell.say("\x1b]7;file://box/home/test/docs\x1b\\")
+	shell.say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x1b\\")
 	state.Wake()
 	time.Sleep(30 * time.Millisecond)
 	state.Wake()

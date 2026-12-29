@@ -106,6 +106,7 @@ func cleanConnectionLogDetail(value string) string {
 }
 
 func appendConnectionLog(dst []byte, session *Session) []byte {
+	start := len(dst)
 	dst = append(dst, "pshell connection log\n\nSession: "...)
 	dst = append(dst, session.Title...)
 	dst = append(dst, "\nTarget: "...)
@@ -123,6 +124,7 @@ func appendConnectionLog(dst []byte, session *Session) []byte {
 		dst = session.term.screen.AppendRetainedText(dst)
 	}
 	dst = append(dst, '\n')
+	redactTerminalText(dst[start:])
 	return dst
 }
 
@@ -158,8 +160,8 @@ func connectionEventText(event connectionEvent) string {
 
 func (state *State) exportConnectionLog(session *Session) {
 	path, err := state.options.SaveFile(app.SaveFileOptions{
-		Title:            state.messages.ConnExportLog,
-		SuggestedName:    connectionLogName(session.Title, time.Now()),
+		Title:            state.messages.ConnExportLog + " — " + state.messages.ExportSensitiveWarning,
+		SuggestedName:    connectionLogName(exportTitle(session.Title), time.Now()),
 		DefaultExtension: "txt",
 		Filters:          []app.FileFilter{{Name: "Text", Pattern: "*.txt"}},
 	})

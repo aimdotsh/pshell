@@ -135,6 +135,7 @@ type terminal struct {
 	reportedDirectory     term.Cwd         // last report accepted from this shell, rather than a running program
 	promptReady           bool
 	promptStarted         bool
+	awaitingDirectory     bool // one report between token-checked OSC 133 A and B
 	promptDirty           bool
 	promptVersion         uint64 // invalidates a reverse navigation while its directory is being listed
 	inputScreenVersion    uint64 // screen before the latest input; a plain prompt needs a later echo
@@ -640,6 +641,7 @@ func (state *State) configureTerminal(session *Session) {
 			t.promptVersion++
 			t.folderIntegrationSeen = true
 			t.promptStarted = true
+			t.awaitingDirectory = true
 			t.promptReady = false
 			t.keyedSincePrompt = false
 			t.inputLine = false
@@ -649,6 +651,7 @@ func (state *State) configureTerminal(session *Session) {
 	session.term.screen.SetPromptReady(func() {
 		if current, ok := state.sessionByIDPointer(sessionID); ok && current.term != nil {
 			t := current.term
+			t.awaitingDirectory = false
 			t.promptReady = t.promptStarted && !t.promptDirty && t.commandReporting && t.submittedLines == 0
 			// Readline redraws PS1 (including B) on resize without starting a
 			// new prompt. A dirty line is not idle for directory sync, but it
@@ -709,6 +712,7 @@ func (t *terminal) resetFolderSync() {
 	t.inputGuard = terminalInputGuard{}
 	t.suggestionPending = nil
 	t.pasteQueue = terminalPasteQueue{}
+	t.awaitingDirectory = false
 	t.folderToken = rand.Text()
 	t.screen.SetPromptToken(t.folderToken)
 	t.promptReady, t.promptStarted, t.promptDirty = false, false, false
@@ -993,7 +997,6 @@ func (t *terminal) sendLogicalInput(p, logical []byte, drain, typing, unknown bo
 		if bytes.ContainsAny(logical, "\r\n\x03\x04") {
 			t.suggestionPending = nil
 		}
-		t.recording.append(t.recordingNow(), terminalRecordingInput, p)
 		if unknown && t.completionUnknown != nil {
 			t.completionUnknown()
 		} else if t.completionInput != nil && len(logical) > 0 {
@@ -1117,7 +1120,7 @@ func (t *terminal) sendProtocol(p []byte) bool {
 	if t.shell == nil || len(p) == 0 {
 		return false
 	}
-	return t.recordProtocol(p, t.writeShellInput(p))
+	return t.noteProtocol(t.writeShellInput(p))
 }
 
 // answerQuery writes the terminal's answer to a query the program on the far
@@ -1130,13 +1133,12 @@ func (t *terminal) answerQuery(p []byte) bool {
 	if t.shell == nil || len(p) == 0 {
 		return false
 	}
-	return t.recordProtocol(p, t.shell.Write(p))
+	return t.noteProtocol(t.shell.Write(p))
 }
 
-func (t *terminal) recordProtocol(p []byte, accepted bool) bool {
+func (t *terminal) noteProtocol(accepted bool) bool {
 	if accepted {
 		t.noteInput()
-		t.recording.append(t.recordingNow(), terminalRecordingInput, p)
 	}
 	return accepted
 }

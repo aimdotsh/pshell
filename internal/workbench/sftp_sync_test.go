@@ -232,7 +232,7 @@ func TestFolderFollowRemembersReportsBeforePanelOpening(t *testing.T) {
 	state, session, fake, _ := openTestSFTP(t)
 	state.closeSFTP(session)
 	shell := fake.shell(t)
-	shell.say("\x1b]7;file://box/home/test/docs\x07")
+	shell.say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x07")
 	state.Wake()
 	state.openSFTP(session)
 	waitSFTP(t, state, session, func(view *sftpView) bool {
@@ -242,7 +242,7 @@ func TestFolderFollowRemembersReportsBeforePanelOpening(t *testing.T) {
 
 func TestFolderFollowReopeningUsesTheLastReportedDirectory(t *testing.T) {
 	state, session, fake, _ := openTestSFTP(t)
-	fake.shell(t).say("\x1b]7;file://box/home/test/docs\x07")
+	fake.shell(t).say(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x07")
 	waitSFTP(t, state, session, func(v *sftpView) bool { return !v.busy && v.path == "/home/test/docs" })
 	state.closeSFTP(session)
 	state.openSFTP(session)
@@ -269,7 +269,7 @@ func TestFolderFollowCoalescesBlockedReports(t *testing.T) {
 			case "local-pane":
 				view.local = true
 			}
-			fake.shell(t).say("\x1b]7;file://box/skip\x07\x1b]7;file://box/home/test/docs\x07")
+			fake.shell(t).say(folderSyncMarker(session, "A") + "\x1b]7;file://box/skip\x07" + folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\x07")
 			state.Wake()
 			if view.path != "/home/test" {
 				t.Fatalf("navigation interrupted %s: %q", blocker, view.path)
