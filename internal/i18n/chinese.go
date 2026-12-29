@@ -2339,6 +2339,8 @@ var chineseTools = ToolsMessages{
 	ImportFailedFmt:              "无法导入：%v",
 	ImportSummaryFmt:             "已从 %[2]s 导入 %[1]d 台主机；跳过 %[3]d 台已保存的主机。",
 	ImportWarningKeysFmt:         "有 %d 个会话使用私钥文件。密钥不会被导入，请在“密钥”页面添加。",
+	ImportXftpFolder:             "Xftp 会话文件夹",
+	ImportXftpSummaryFmt:         "已跳过 %d 个 FTP 和 %d 个其他会话。未导入 Xftp 密码。",
 	ImportWarningSkippedFmt:      "有 %d 个会话的类型不支持导入（远程桌面、文件传输、该软件的串口等），已跳过。",
 	ImportWarningSkippedHostFmt:  "未导入 %s（%s）：列表中已有同名同地址的主机。",
 	ImportWarningPasswords:       "这份导出中没有可读取的 SSH 密码；加密凭据暂不导入。",

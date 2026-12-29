@@ -2338,6 +2338,8 @@ var traditionalTools = ToolsMessages{
 	ImportFailedFmt:              "無法匯入：%v",
 	ImportSummaryFmt:             "已從 %[2]s 匯入 %[1]d 台主機；跳過 %[3]d 台已儲存的主機。",
 	ImportWarningKeysFmt:         "有 %d 個工作階段使用私密金鑰檔案。金鑰不會被匯入，請在「金鑰」頁面新增。",
+	ImportXftpFolder:             "Xftp 工作階段資料夾",
+	ImportXftpSummaryFmt:         "已跳過 %d 個 FTP 和 %d 個其他工作階段。未匯入 Xftp 密碼。",
 	ImportWarningSkippedFmt:      "有 %d 個工作階段的類型不支援匯入（遠端桌面、檔案傳輸、該軟體的串列連接埠等），已跳過。",
 	ImportWarningSkippedHostFmt:  "未匯入 %s（%s）：清單中已有同名同位址的主機。",
 	ImportWarningPasswords:       "這份匯出中沒有可讀取的 SSH 密碼；加密認證資訊暫不匯入。",

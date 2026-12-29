@@ -2339,6 +2339,8 @@ var englishTools = ToolsMessages{
 	ImportFailedFmt:              "Could not import: %v",
 	ImportSummaryFmt:             "Imported %d hosts from %s; skipped %d already saved.",
 	ImportWarningKeysFmt:         "%d sessions use a private key file. Keys are not imported; add them under Keychain.",
+	ImportXftpFolder:             "Xftp Sessions folder",
+	ImportXftpSummaryFmt:         "Skipped %d FTP and %d other sessions. Xftp passwords were not imported.",
 	ImportWarningSkippedFmt:      "%d sessions are of a kind that is not imported (remote desktop, file transfer, serial ports from this client…) and were skipped.",
 	ImportWarningSkippedHostFmt:  "%s (%s) was not imported: a host with the same name and address is already in the list.",
 	ImportWarningPasswords:       "No readable SSH passwords were found in this export. Encrypted credentials are not imported.",

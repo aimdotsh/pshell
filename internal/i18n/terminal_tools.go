@@ -402,6 +402,8 @@ type ToolsMessages struct {
 	ImportFailedFmt              string
 	ImportSummaryFmt             string // hosts, client, duplicates
 	ImportWarningKeysFmt         string
+	ImportXftpFolder             string
+	ImportXftpSummaryFmt         string
 	ImportWarningSkippedFmt      string
 	ImportWarningSkippedHostFmt  string // a skipped repeat: its label and address
 	ImportWarningPasswords       string

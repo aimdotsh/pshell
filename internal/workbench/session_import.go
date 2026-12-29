@@ -50,6 +50,8 @@ var (
 	hitImportXterminal       = tree.ID(sessionImportHits, "import-xterminal")
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
+	hitImportXftp            = tree.ID(sessionImportHits, "import-xftp")
+	hitImportXftpFolder      = tree.ID(sessionImportHits, "import-xftp-folder")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
 	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
@@ -104,6 +106,8 @@ func importClientName(client sessionimport.Client) string {
 		return "XPipe"
 	case sessionimport.Tabby:
 		return "Tabby"
+	case sessionimport.Xftp:
+		return "Xftp"
 	case sessionimport.WinSCP:
 		return "WinSCP"
 	case sessionimport.RDM:
@@ -136,6 +140,11 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importSessions(sessionimport.XPipe)
 	case hitImportTabby:
 		state.importTabby()
+	case hitImportXftp:
+		state.importSessions(sessionimport.Xftp)
+	case hitImportXftpFolder:
+		state.modal = modalNone
+		state.importSessionFolder(sessionimport.Xftp, sessionimport.ParseOptions{})
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
 	case hitImportRDM:
@@ -159,9 +168,13 @@ func (state *State) importSessionsWithOptions(client sessionimport.Client, optio
 		state.importSessionFolder(client, options)
 		return
 	}
-	paths, err := state.options.openConfigFiles(app.OpenFileOptions{
+	picker := app.OpenFileOptions{
 		Title: fmt.Sprintf(m.ImportPickerFmt, importClientName(client)), AllowMultiple: true,
-	})
+	}
+	if client == sessionimport.Xftp {
+		picker.Filters = []app.FileFilter{{Name: "Xftp", Pattern: "*.xfp;*.xts"}}
+	}
+	paths, err := state.options.openConfigFiles(picker)
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		state.status = m.ImportCanceled
 		return
@@ -245,7 +258,13 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if result.Keys > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningKeysFmt, result.Keys))
 	}
-	if result.Skipped > 0 {
+	if client == sessionimport.Xftp {
+		warnings := []string{fmt.Sprintf(m.ImportXftpSummaryFmt, len(result.SkippedFTP), result.Skipped-len(result.SkippedFTP))}
+		for _, source := range result.SkippedFTP {
+			warnings = append(warnings, "FTP · "+source)
+		}
+		plan.warnings = append(warnings, plan.warnings...)
+	} else if result.Skipped > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningSkippedFmt, result.Skipped))
 	}
 	if sessionImportHasLoopback(result) {
@@ -254,7 +273,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	plan.warnings = append(plan.warnings, result.Warnings...)
 	if result.PlainSecrets > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningCleartextFmt, result.PlainSecrets))
-	} else if client != sessionimport.Tabby {
+	} else if client != sessionimport.Tabby && client != sessionimport.Xftp {
 		plan.warnings = append(plan.warnings, m.ImportWarningPasswords)
 	}
 	summary := fmt.Sprintf(m.ImportSummaryFmt, len(plan.hosts), importClientName(client), plan.duplicateHosts)
@@ -262,7 +281,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if conflicts > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
-	connectionsOnly := client == sessionimport.WinSCP
+	connectionsOnly := client == sessionimport.WinSCP || client == sessionimport.Xftp
 	// A Remote Desktop Manager export that carries no readable password still
 	// goes through the preview, so the user can cancel or import its
 	// connections alone before anything is saved.
@@ -395,6 +414,8 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
 		{hitImportRDM, "Remote Desktop Manager"},
+		{hitImportXftp, "Xftp (.xfp, .xts)"},
+		{hitImportXftpFolder, m.ImportXftpFolder},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -727,6 +748,7 @@ func (state *State) sessionImportPlan(result sessionimport.Result) hostImportPla
 		host := Host{
 			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group,
 			Address: entry.Host, User: entry.User, Port: port,
+			Notes:        entry.Notes,
 			LoginCommand: restoredLoginCommand(entry.Command),
 		}
 		if settings := entry.SSHSettings; settings != nil {

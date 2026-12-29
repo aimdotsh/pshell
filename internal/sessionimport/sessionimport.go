@@ -1,5 +1,5 @@
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
-// Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
+// Xshell, Xftp, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
 // Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
 // pshell keeps. It reads files or folders the user chose and never executes,
 // resolves or contacts anything in them.
@@ -69,6 +69,7 @@ type Entry struct {
 	Flow     string
 
 	Name        string
+	Notes       string
 	Group       string // folders joined with "/", empty at the top
 	Host        string
 	Port        int // zero when the file named none
@@ -112,7 +113,8 @@ type Result struct {
 	Entries []Entry
 	// Skipped counts sessions of a kind that is not read (remote desktop, FTP,
 	// and the serial ports of clients whose serial settings are not read).
-	Skipped int
+	Skipped    int
+	SkippedFTP []string // Xftp source names, included in Skipped
 	// Keys counts sessions that name a private key file, which was not imported.
 	Keys int
 	// PlainSecrets counts imported sessions whose file carried a password, key
@@ -403,6 +405,9 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 	if len(paths) == 0 {
 		return result, errors.New("no file was chosen")
 	}
+	if client == Xftp {
+		return parseXftpPaths(paths)
+	}
 	var failed []string
 	for _, path := range paths {
 		var (
@@ -474,6 +479,7 @@ const (
 	Tabby
 	WinSCP
 	RDM
+	Xftp
 )
 
 // ---- PuTTY ----

@@ -1,0 +1,5 @@
+[Connection]
+Protocol=0
+Host=legacy.example
+Port=22
+Password=fake-ciphertext
