@@ -149,7 +149,7 @@ func toHex(data []byte) string {
 }
 
 // ed25519PPK builds a PPK writer for a fresh seed-derived key.
-func ed25519PPK(t *testing.T, version int, encryption string, passphrase []byte) ppkWriter {
+func ed25519PPK(t testing.TB, version int, encryption string, passphrase []byte) ppkWriter {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -352,5 +352,43 @@ func TestAMACOfTheWrongLengthDoesNotVerify(t *testing.T) {
 		if _, err := Parse([]byte(strings.Join(lines, "\n")), nil); err == nil {
 			t.Fatalf("version %d: a one-byte MAC was accepted", version)
 		}
+	}
+}
+
+func FuzzParsePPK(f *testing.F) {
+	key := ed25519PPK(f, 3, "none", nil)
+	f.Add(writePPK(key))
+	key.public = []byte{0, 0, 0}
+	f.Add(writePPK(key))
+	f.Add(writePPK(ed25519PPK(f, 2, "aes256-cbc", []byte("fixture"))))
+	for _, suffix := range []string{"Public-Lines: 99999999999999999999", "Encryption: none\nEncryption: none", "Comment: \xff", "Public-Lines: 1\n" + strings.Repeat("A", maxBlobBytes+1)} {
+		f.Add([]byte(Header + "3: ssh-ed25519\n" + suffix))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		pub, _, encrypted, err := ParsePublic(data)
+		if err == nil && pub == nil {
+			t.Fatal("missing public key without error")
+		}
+		if err != nil && err.Error() == "" {
+			t.Fatal("empty public key error")
+		}
+		signer, parseErr := Parse(data, nil)
+		if parseErr != nil {
+			if parseErr.Error() == "" {
+				t.Fatal("empty private key error")
+			}
+			return
+		}
+		if err != nil || encrypted || signer == nil || !bytes.Equal(pub.Marshal(), signer.PublicKey().Marshal()) {
+			t.Fatal("inconsistent public key")
+		}
+	})
+}
+
+func TestParsePublicRejectsMalformedBlob(t *testing.T) {
+	key := ed25519PPK(t, 3, "none", nil)
+	key.public = []byte{0, 0, 0}
+	if _, _, _, err := ParsePublic(writePPK(key)); err == nil || !strings.Contains(err.Error(), "invalid public key") {
+		t.Fatalf("expected invalid public key error, got %v", err)
 	}
 }

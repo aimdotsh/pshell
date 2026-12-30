@@ -19,7 +19,7 @@ func xshellUTF16LE(text string) []byte {
 	return out
 }
 
-func xshellZip(t *testing.T, files map[string][]byte) []byte {
+func xshellZip(t testing.TB, files map[string][]byte) []byte {
 	t.Helper()
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)
@@ -183,4 +183,20 @@ func TestParseXshellRejectsUnrelatedData(t *testing.T) {
 	if _, err := ParseXshell(nil); !errors.Is(err, ErrUnrecognized) {
 		t.Fatalf("nil: err = %v, want ErrUnrecognized", err)
 	}
+}
+
+func FuzzXshellCommands(f *testing.F) {
+	const qbl = "[Info]\nVersion=8.2\nCount=1\n[QuickButton]\nButton_0_Name=List\nButton_0_Type=1\nButton_0_Action=ls\n"
+	f.Add([]byte(qbl))
+	f.Add(xshellUTF16LE(qbl))
+	archive := xshellZip(f, map[string][]byte{"../../commands.qbl": []byte(qbl)})
+	f.Add(archive)
+	f.Add(archive[:len(archive)/2])
+	f.Add([]byte("[Info]\nCount=99999999999999999999\n[QuickButton]\n\xff"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, err := ParseXshell(data)
+		if err != nil && err.Error() == "" {
+			t.Fatal("empty command import error")
+		}
+	})
 }

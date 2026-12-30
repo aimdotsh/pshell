@@ -871,7 +871,7 @@ func TestFinalShellCountsFolderRecordsTowardTheLimit(t *testing.T) {
 
 // xtermStore writes an Xterminal local-store.db: the same local_store table
 // its generic SQLite service creates, with one JSON payload per row.
-func xtermStore(t *testing.T, path string, rows []struct{ key, payload string }) string {
+func xtermStore(t testing.TB, path string, rows []struct{ key, payload string }) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

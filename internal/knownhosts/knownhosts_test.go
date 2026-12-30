@@ -262,7 +262,7 @@ func TestReplaceRejectsChangedSource(t *testing.T) {
 	}
 }
 
-func testPublicKey(t *testing.T, seed byte) ssh.PublicKey {
+func testPublicKey(t testing.TB, seed byte) ssh.PublicKey {
 	t.Helper()
 	private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
 	key, err := ssh.NewPublicKey(private.Public())
@@ -281,4 +281,24 @@ func writeFile(t *testing.T, path string, data []byte, mode os.FileMode) {
 	if err := os.WriteFile(path, data, mode); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func FuzzKnownHosts(f *testing.F) {
+	line := "host ssh-ed25519 " + encodedKey(testPublicKey(f, 1)) + "\n"
+	f.Add([]byte(line + line))
+	f.Add([]byte("@revoked " + line))
+	f.Add([]byte("|1|AA==|\xff ssh-ed25519 AAAA"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		lines, entries := parseDocument(data)
+		end := 0
+		for _, line := range lines {
+			if line.start != end || line.end <= end {
+				t.Fatal("invalid document offsets")
+			}
+			end = line.end
+		}
+		if end != len(data) || len(entries) > len(lines) {
+			t.Fatal("invalid known_hosts document")
+		}
+	})
 }
