@@ -1,6 +1,6 @@
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
 // Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
-// Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
+// Xterminal, XPipe, Tabby, UniTerm and Remote Desktop Manager, into the host fields
 // pshell keeps. It reads files or folders the user chose and never executes,
 // resolves or contacts anything in them.
 //
@@ -69,6 +69,7 @@ type Entry struct {
 	Flow     string
 
 	Name        string
+	Notes       string
 	Group       string // folders joined with "/", empty at the top
 	Host        string
 	Port        int // zero when the file named none
@@ -118,8 +119,9 @@ type Result struct {
 	// PlainSecrets counts imported sessions whose file carried a password, key
 	// passphrase or private key in readable text, so the user can be told to
 	// protect the export even if password saving was declined.
-	PlainSecrets int
-	Warnings     []string
+	PlainSecrets       int
+	CredentialsOmitted bool
+	Warnings           []string
 }
 
 func (result *Result) warn(format string, args ...any) {
@@ -403,6 +405,12 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 	if len(paths) == 0 {
 		return result, errors.New("no file was chosen")
 	}
+	if client == UniTerm {
+		if len(paths) != 1 {
+			return Result{}, errors.New("choose one UniTerm .utm export")
+		}
+		return ParseUniTerm(paths[0])
+	}
 	var failed []string
 	for _, path := range paths {
 		var (
@@ -474,6 +482,7 @@ const (
 	Tabby
 	WinSCP
 	RDM
+	UniTerm
 )
 
 // ---- PuTTY ----
