@@ -500,6 +500,8 @@ var ChineseMessages = Messages{
 	MenuClearScreen:                          "清空屏幕",
 	MenuClearScrollback:                      "清除滚动历史",
 	MenuResourceMonitor:                      "资源监控",
+	ReopenLocalTab:                           "重开已关闭的本地标签页",
+	ReopenLocalFallback:                      "原工作目录不可用，已在默认目录启动。",
 	LocalTerminal:                            "本地终端",
 	LocalTerminalTitle:                       "本机",
 	TipStatsStart:                            "显示主机的 CPU、内存、网络和 GPU",

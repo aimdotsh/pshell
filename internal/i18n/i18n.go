@@ -467,6 +467,8 @@ type Messages struct {
 	MenuClearScreen                          string
 	MenuClearScrollback                      string
 	MenuResourceMonitor                      string
+	ReopenLocalTab                           string
+	ReopenLocalFallback                      string
 	LocalTerminal                            string
 	LocalTerminalTitle                       string
 	SettingsTerminalCommandBlocks            string

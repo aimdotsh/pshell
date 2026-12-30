@@ -500,6 +500,8 @@ var EnglishMessages = Messages{
 	MenuClearScreen:                          "Clear Screen",
 	MenuClearScrollback:                      "Clear Scrollback",
 	MenuResourceMonitor:                      "Resource Monitor",
+	ReopenLocalTab:                           "Reopen closed local tab",
+	ReopenLocalFallback:                      "The previous folder is unavailable. Started in the default folder.",
 	LocalTerminal:                            "Local Terminal",
 	LocalTerminalTitle:                       "This Computer",
 	TipStatsStart:                            "Show the host's CPU, memory, network and GPU",

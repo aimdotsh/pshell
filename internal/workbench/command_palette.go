@@ -183,6 +183,9 @@ func (state *State) rebuildCommandPalette() {
 		palette.add(messages.NewWindow, hitNewWindow)
 	}
 	palette.add(messages.LocalTerminal, hitLocalTerminal)
+	if len(state.closedLocalTabs) > 0 {
+		palette.add(messages.ReopenLocalTab, hitReopenLocalTab)
+	}
 	palette.add(messages.NewHost, hitAddHost)
 	palette.add(messages.SSHConfigImport, hitImportSSHConfig)
 	palette.add(messages.SSHConfigDefaultImport, hitImportHomeSSHConfig)

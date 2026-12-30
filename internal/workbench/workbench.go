@@ -382,6 +382,7 @@ var (
 	hitTerminalMenuClosePane      = tree.ID(terminalMenuHits, "terminal-menu-close-pane")
 	hitTerminalMenuFiles          = tree.ID(terminalMenuHits, "terminal-menu-files")
 	hitTerminalMenuStats          = tree.ID(terminalMenuHits, "terminal-menu-stats")
+	hitReopenLocalTab             = tree.ID(terminalMenuHits, "reopen-local-tab")
 	hitLocalTerminal              = tree.ID(terminalMenuHits, "local-terminal")
 	hitTerminalMenuReconnect      = tree.ID(terminalMenuHits, "terminal-menu-reconnect")
 	hitTerminalMenuRestart        = tree.ID(terminalMenuHits, "terminal-menu-restart")
@@ -820,6 +821,7 @@ type State struct {
 	// an open RDP session.
 	desktopResolution  desktopResolutionDialog
 	localStart         localStartPolicy
+	closedLocalTabs    []closedLocalTab
 	lastLocalDirectory string // where a local shell last was; a new local terminal starts there when no local tab is in front
 	localShellMenu     localShellSelect
 	// hiddenShells are the shells the pickers leave out, by their choice path.
@@ -2319,6 +2321,8 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		state.importDefaultSSHConfig()
 	case id == hitImportSSHConfig:
 		state.importSSHConfig()
+	case id == hitReopenLocalTab:
+		state.reopenLocalTab()
 	case id == hitLocalTerminal || id == hitWindowLocalTerminal:
 		state.openLocalTerminal()
 	case id == hitGitHub:
@@ -2505,6 +2509,9 @@ func (state *State) closeSession(id uint32) {
 	defer state.save()
 	defer memoryTrim.request()
 	session := &state.sessions[index]
+	if workspace, _, ok := state.deck.PaneForSession(layoutcore.SessionID(id)); ok && len(state.deck.Panes(workspace, nil)) == 1 {
+		state.rememberLocalTab(session)
+	}
 	session.closeSSHBrowser()
 	session.stopRemoteLogs()
 	state.leaveLocalProxy(session)
@@ -2630,6 +2637,12 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
 	sessions, err := state.deck.RemoveWorkspace(id, nil)
 	if err != nil {
 		return
+	}
+	// RemoveWorkspace already detached these sessions from the deck.
+	if len(sessions) == 1 {
+		if session, ok := state.sessionByIDPointer(uint32(sessions[0])); ok {
+			state.rememberLocalTab(session)
+		}
 	}
 	state.closeNoteSidebar(id)
 	delete(state.ai.openWorkspaces, id)

@@ -500,6 +500,8 @@ var TraditionalMessages = Messages{
 	MenuClearScreen:                          "清空螢幕",
 	MenuClearScrollback:                      "清除捲動歷史",
 	MenuResourceMonitor:                      "資源監控",
+	ReopenLocalTab:                           "重新開啟已關閉的本機分頁",
+	ReopenLocalFallback:                      "原工作目錄無法使用，已在預設目錄啟動。",
 	LocalTerminal:                            "本機終端機",
 	LocalTerminalTitle:                       "本機",
 	TipStatsStart:                            "顯示主機的 CPU、記憶體、網路和 GPU",
