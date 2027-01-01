@@ -89,3 +89,29 @@ func TestHostPasteNamesEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestParseHostPasteSSHOptions(t *testing.T) {
+	want := hostPaste{scheme: "ssh", user: "f007", address: "landan.heiyu.space", port: 1007, hasPort: true}
+	for _, input := range []string{
+		"ssh -p 1007 f007@landan.heiyu.space",
+		"ssh f007@landan.heiyu.space -p 1007",
+		"ssh -p1007 f007@landan.heiyu.space",
+		"ssh -l f007 -p 1007 landan.heiyu.space",
+		"ssh -p 1007 f007@landan.heiyu.space:1007",
+	} {
+		if got, ok := parseHostPaste(input); !ok || got != want {
+			t.Errorf("parseHostPaste(%q) = %+v, %t, want %+v", input, got, ok, want)
+		}
+	}
+	for _, input := range []string{
+		"ssh -i key host", "ssh -o BatchMode=yes host", "ssh -J jump host",
+		"ssh host uptime", "ssh -p 1007 host ls", "ssh -p 1007 host:22",
+		"ssh -p bad host", "ssh -p 0 host", "ssh -p65536 host", "ssh host -p",
+		"ssh -p 22", "ssh -l -p 22 host", "ssh -l alice bob@host",
+		"ssh -p 22 -p 23 host", "ssh://host -p 22",
+	} {
+		if got, ok := parseHostPaste(input); ok {
+			t.Errorf("parseHostPaste(%q) unexpectedly returned %+v", input, got)
+		}
+	}
+}
