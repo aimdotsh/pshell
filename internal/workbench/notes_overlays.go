@@ -10,7 +10,8 @@ import (
 // view: they are page overlays, over the section and over the note window.
 func (s *State) declareNoteOverlays(c ui.C, n *notesUI) {
 	v := &n.view
-	if v.menu != "" {
+	s.declareNoteOutline(c, n)
+	if v.menu != "" && v.menu != "outline" {
 		s.declareNoteMenu(c, n)
 	}
 	if v.popup == "tags" {

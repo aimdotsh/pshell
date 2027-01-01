@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mr:Connections xmlns:mr="http://mremoteng.org" FullFileEncryption="false">
+  <Node Type="Container" Name="实验室">
+    <Node Type="Container" Name="Linux">
+      <Node Type="Connection" Name="Shell" Protocol="SSH2" Hostname="shell.example.test" Port="2222" Username="ops" Descr="A &amp; B" Password="fake-ciphertext" SSHOptions="ignored"/>
+    </Node>
+    <Node Type="Connection" Name="Desktop" Protocol="RDP" Hostname="win.example.test" Domain="LAB" Username="tester" Descr="Windows" Password="fake-ciphertext"/>
+  </Node>
+  <Node Type="Connection" Name="Screen" Protocol="VNC" Hostname="screen.example.test"/>
+  <Node Type="Connection" Protocol="Telnet" Hostname="skip.example.test"/>
+  <Node Type="Connection" Protocol="HTTP"/>
+  <Node Type="Connection" Protocol="HTTPS"/>
+  <Node Type="Connection" Protocol="ICA"/>
+  <Node Type="Connection" Protocol="SSH1"/>
+  <Node Type="Connection"/>
+</mr:Connections>

@@ -74,7 +74,7 @@ func (c *Client) handleMessageChannel(data []byte) error {
 		if c.crypto == nil {
 			return fmt.Errorf("rdp network detection: encrypted packet without security context")
 		}
-		payload, err = c.crypto.Decrypt(payload)
+		payload, err = c.decryptStandard(payload)
 		if err != nil {
 			return fmt.Errorf("rdp network detection: %w", err)
 		}

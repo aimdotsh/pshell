@@ -1,6 +1,8 @@
+// Derived from t8y2/Motty 0.5.18 (internal/sessionimport/sessionimport.go), modified for pshell under Apache-2.0.
+
 // Package sessionimport reads the saved sessions of other clients, PuTTY,
-// Xshell, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
-// Xterminal, XPipe, Tabby and Remote Desktop Manager, into the host fields
+// Xshell, Xftp, MobaXterm, WindTerm, Electerm, Netcatty, SecureCRT, FinalShell,
+// Xterminal, XPipe, Tabby, WinSCP, mRemoteNG, FileZilla, UniTerm and Remote Desktop Manager, into the host fields
 // pshell keeps. It reads files or folders the user chose and never executes,
 // resolves or contacts anything in them.
 //
@@ -69,6 +71,7 @@ type Entry struct {
 	Flow     string
 
 	Name        string
+	Notes       string
 	Group       string // folders joined with "/", empty at the top
 	Host        string
 	Port        int // zero when the file named none
@@ -112,14 +115,17 @@ type Result struct {
 	Entries []Entry
 	// Skipped counts sessions of a kind that is not read (remote desktop, FTP,
 	// and the serial ports of clients whose serial settings are not read).
-	Skipped int
+	Skipped    int
+	SkippedFTP []string // Xftp source names, included in Skipped
 	// Keys counts sessions that name a private key file, which was not imported.
 	Keys int
 	// PlainSecrets counts imported sessions whose file carried a password, key
 	// passphrase or private key in readable text, so the user can be told to
 	// protect the export even if password saving was declined.
-	PlainSecrets int
-	Warnings     []string
+	PlainSecrets       int
+	PasswordsOmitted   bool // source deliberately imports connections only
+	Warnings           []string
+	CredentialsOmitted bool
 }
 
 func (result *Result) warn(format string, args ...any) {
@@ -164,6 +170,7 @@ func (result *Result) merge(other Result) {
 		result.add(entry)
 	}
 	result.Skipped += other.Skipped
+	result.PasswordsOmitted = result.PasswordsOmitted || other.PasswordsOmitted
 	result.Keys += other.Keys
 	result.PlainSecrets += other.PlainSecrets
 	for _, warning := range other.Warnings {
@@ -403,6 +410,15 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 	if len(paths) == 0 {
 		return result, errors.New("no file was chosen")
 	}
+	if client == Xftp {
+		return parseXftpPaths(paths)
+	}
+	if client == UniTerm {
+		if len(paths) != 1 {
+			return Result{}, errors.New("choose one UniTerm .utm export")
+		}
+		return ParseUniTerm(paths[0])
+	}
 	var failed []string
 	for _, path := range paths {
 		var (
@@ -434,6 +450,10 @@ func ParseWithOptions(client Client, paths []string, options ParseOptions) (Resu
 			part, err = ParseTabby(path)
 		case WinSCP:
 			part, err = ParseWinSCP(path)
+		case MRemoteNG:
+			part, err = ParseMRemoteNG(path)
+		case FileZilla:
+			part, err = ParseFileZilla(path)
 		case RDM:
 			part, err = ParseRDM(path)
 		default:
@@ -474,6 +494,10 @@ const (
 	Tabby
 	WinSCP
 	RDM
+	MRemoteNG
+	FileZilla
+	Xftp
+	UniTerm
 )
 
 // ---- PuTTY ----
@@ -767,8 +791,8 @@ func parseXshellArchive(path string) (Result, error) {
 
 // ParseMobaXterm reads an exported MobaXterm sessions file (.mxtsessions), or the
 // [Bookmarks] sections of MobaXterm.ini. A session is a line
-// Name=#icon#type%host%port%user%...; type 0 is SSH. Folders are the SubRep of
-// each [Bookmarks] section.
+// Name=#icon#type%host%port%user%...; types 0/1/4/5 are SSH/Telnet/RDP/VNC.
+// Folders come from SubRep in each [Bookmarks] section.
 func ParseMobaXterm(path string) (Result, error) {
 	return ParseMobaXtermWithEncoding(path, MobaAuto)
 }
@@ -786,12 +810,12 @@ func ParseMobaXtermWithEncoding(path string, encoding MobaEncoding) (Result, err
 			continue
 		}
 		found = true
-		group := strings.Trim(strings.ReplaceAll(section.values["subrep"], `\`, "/"), "/")
+		group := mobaEscapes.Replace(strings.Trim(strings.ReplaceAll(section.values["subrep"], `\`, "/"), "/"))
 		for _, key := range section.order {
 			if strings.EqualFold(key, "SubRep") || strings.EqualFold(key, "ImgNum") {
 				continue
 			}
-			parseMobaSession(&result, key, strings.TrimSpace(section.raw[key]), group, filepath.Base(path))
+			parseMobaSession(&result, mobaEscapes.Replace(key), strings.TrimSpace(section.raw[key]), group, filepath.Base(path))
 		}
 	}
 	if !found {
@@ -799,6 +823,12 @@ func ParseMobaXtermWithEncoding(path string, encoding MobaEncoding) (Result, err
 	}
 	return result, nil
 }
+
+// Decode individual fields after splitting so escaped delimiters stay literal.
+var mobaEscapes = strings.NewReplacer(
+	"__PTVIRG__", ";", "__DBLQUO__", `"`, "__PIPE__", "|",
+	"__PERCENT__", "%", "__DIEZE__", "#", "__EQUAL__", "=",
+)
 
 func parseMobaSession(result *Result, name, value, group, source string) {
 	if !strings.HasPrefix(value, "#") {
@@ -809,19 +839,31 @@ func parseMobaSession(result *Result, name, value, group, source string) {
 	if hash < 0 {
 		return
 	}
-	fields := strings.Split(rest[hash+1:], "%")
+	fields := strings.SplitN(rest[hash+1:], "%", 5)
+	entry := Entry{Name: name, Group: group, Source: source}
+	switch fields[0] {
+	case "0":
+		entry.Protocol = SSH
+	case "1":
+		entry.Protocol = Telnet
+	case "4":
+		entry.Protocol = RDP
+	case "5":
+		entry.Protocol = VNC
+	default:
+		result.Skipped++
+		return
+	}
 	if len(fields) < 4 {
 		return
 	}
-	port, _ := strconv.Atoi(fields[2])
-	switch fields[0] {
-	case "0":
-		result.add(Entry{Name: name, Group: group, Host: fields[1], Port: port, User: mobaUsername(fields[3]), Source: source})
-	case "1":
-		result.add(Entry{Name: name, Group: group, Protocol: Telnet, Host: fields[1], Port: port, Source: source})
-	default:
-		result.Skipped++
+	entry.Host = mobaEscapes.Replace(fields[1])
+	entry.Port, _ = strconv.Atoi(fields[2])
+	// VNC stores a setting in the fourth field, not a login.
+	if entry.Protocol == SSH || entry.Protocol == RDP {
+		entry.User = mobaUsername(mobaEscapes.Replace(fields[3]))
 	}
+	result.add(entry)
 }
 
 // mobaUsername returns the login of a MobaXterm session. MobaXterm shows a

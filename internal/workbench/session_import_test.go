@@ -1,4 +1,4 @@
-// Modified for pshell in 2026 under the Apache License, Version 2.0.
+// Derived from t8y2/Motty 0.5.18 (internal/workbench/session_import_test.go), modified for pshell under Apache-2.0.
 
 package workbench
 
@@ -97,14 +97,7 @@ func TestImportTabbyThroughChooserPreservesAuthentication(t *testing.T) {
 }
 
 func TestImportingMobaXtermSessionsAddsGroupedHostsOnceAndSaysWhatItLeftOut(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "sessions.mxtsessions")
-	content := "[Bookmarks]\nSubRep=Clients\\Acme\nImgNum=42\n" +
-		"Web=#109#0%web.acme.test%2222%root%\n" +
-		"Production=#109#0%prod.example.com%22%deploy%\n" +
-		"Desktop=#91#4%10.1.1.1%3389%Administrator%\n"
-	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	file := filepath.Join("..", "sessionimport", "testdata", "moba.mxtsessions")
 	options := freshOptions(t)
 	options.StatePath = filepath.Join(filepath.Dir(options.KnownHostsPath), "state.json")
 	options.Keystore = &memKeys{}
@@ -128,10 +121,10 @@ func TestImportingMobaXtermSessionsAddsGroupedHostsOnceAndSaysWhatItLeftOut(t *t
 	if !request.AllowMultiple || !strings.Contains(request.Title, "MobaXterm") {
 		t.Fatalf("OpenFiles request = %+v", request)
 	}
-	if state.modal != modalHostImportResult || len(state.hosts) != len(sampleHosts)+1 {
+	if state.modal != modalHostImportResult || len(state.hosts) != len(sampleHosts)+4 {
 		t.Fatalf("modal %d, hosts %d", state.modal, len(state.hosts))
 	}
-	host := state.hosts[len(state.hosts)-1]
+	host := state.hosts[len(sampleHosts)]
 	if host.Label != "Web" || host.Group != "Clients/Acme" || host.Address != "web.acme.test" || host.User != "root" || host.Port != 2222 {
 		t.Fatalf("host = %+v", host)
 	}
@@ -140,16 +133,29 @@ func TestImportingMobaXtermSessionsAddsGroupedHostsOnceAndSaysWhatItLeftOut(t *t
 		t.Fatalf("summary = %q", result.summary)
 	}
 	warnings := strings.Join(result.warnings[:result.visible], "\n")
-	if !strings.Contains(warnings, "not imported") || !strings.Contains(warnings, "No readable SSH passwords") {
+	if !strings.Contains(warnings, fmt.Sprintf(state.messages.Tools.ImportWarningSkippedFmt, 1)) || !strings.Contains(warnings, "No readable SSH passwords") {
 		t.Fatalf("warnings = %q", warnings)
 	}
 	if !strings.Contains(warnings, "Production (prod.example.com) was not imported") {
 		t.Fatalf("the skipped session is not named: %q", warnings)
 	}
 
-	// It is kept.
-	if restarted := newTestState(t, options); len(restarted.hosts) != len(sampleHosts)+1 {
+	// Check the saved desktop settings before importing the same file again.
+	restarted := newTestState(t, options)
+	if len(restarted.hosts) != len(sampleHosts)+4 {
 		t.Fatalf("restored %d hosts", len(restarted.hosts))
+	}
+	rdp, vnc := restarted.hosts[len(sampleHosts)+2], restarted.hosts[len(sampleHosts)+3]
+	if rdp.Protocol != protocolRDP || rdp.User != "ops#1" || rdp.Port != 3390 || rdp.Label != `Desktop="A"` {
+		t.Fatalf("restored RDP = %+v", rdp)
+	}
+	if vnc.Protocol != protocolVNC || vnc.User != "" || vnc.Port != 5901 || vnc.Address != "fe80::1%eth0" {
+		t.Fatalf("restored VNC = %+v", vnc)
+	}
+	restarted.Click(hitImportSessions)
+	restarted.Click(hitImportMobaXterm)
+	if len(restarted.hosts) != len(sampleHosts)+4 || !strings.Contains(restarted.hostImportResult.summary, "5 already saved") {
+		t.Fatalf("repeat import: %d hosts, %q", len(restarted.hosts), restarted.hostImportResult.summary)
 	}
 }
 

@@ -94,6 +94,9 @@ func (state *State) advanceTOTPWait(session *Session) {
 }
 
 func (state *State) sendOTPAnswer(session *Session, rule *autofill.Rule, expected *totpAccount) vaultResult {
+	if state.appendOTPEnabled(session.host, session.endpoint, session.role) {
+		return vaultMissing
+	}
 	name := state.otpSecretName(session)
 	raw, result := state.vaultSecret(name)
 	if result != vaultFound {

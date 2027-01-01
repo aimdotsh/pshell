@@ -65,7 +65,8 @@ type Host struct {
 	// Credential is the id of the saved password (see credentials.go) the host
 	// takes its password from; empty keeps the host's own. An id that no saved
 	// password has is treated as empty.
-	Credential string
+	Credential          string
+	OTPAppendToPassword bool
 	// ForwardX11 asks the server to forward the X11 connections of this host's
 	// shells to the local display. Off unless the user turned it on.
 	ForwardX11 bool
@@ -132,8 +133,9 @@ type Host struct {
 	// and AES-GCM) that an old server offers and Go leaves out by default.
 	// Chromeless is a desktop host's: its page shows the picture alone,
 	// without the bar above it and the status line under it.
-	ViaSSH    bool
-	Clipboard bool
+	ViaSSH      bool
+	Clipboard   bool
+	VNCViewOnly bool
 	// ClipboardAllow is a desktop host's standing grant: the user allowed this
 	// host's automatic clipboard transfers in the confirmation dialog, so they
 	// no longer ask. It is saved with the host and can be withdrawn from the

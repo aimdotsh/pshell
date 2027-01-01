@@ -32,7 +32,7 @@ func liveRecordingSession(t testing.TB, now *time.Duration) (*State, *fakeConn, 
 	return state, fake, shell
 }
 
-func TestTerminalRecordingCapturesAcceptedSplitInputAndOutputDeterministically(t *testing.T) {
+func TestTerminalRecordingRecordsOnlyOutputEvenWithSplitInput(t *testing.T) {
 	now := time.Second
 	state, _, shell := liveRecordingSession(t, &now)
 	session := &state.sessions[0]
@@ -55,7 +55,7 @@ func TestTerminalRecordingCapturesAcceptedSplitInputAndOutputDeterministically(t
 	state.toggleTerminalRecording(session)
 
 	recording := &session.term.recording
-	if recording.active || len(recording.events) != 3 {
+	if recording.active || len(recording.events) != 1 {
 		t.Fatalf("recording active=%t events=%d", recording.active, len(recording.events))
 	}
 	file, err := decodeRecordingFile(encodeAsciicast(recording, "title"))
@@ -73,14 +73,8 @@ func TestTerminalRecordingCapturesAcceptedSplitInputAndOutputDeterministically(t
 			t.Fatalf("event %d decoded as %+v, recorded %+v", index, got, event)
 		}
 	}
-	if got := string(recording.events[0].data); got != "ls" || recording.events[0].direction != terminalRecordingInput || recording.events[0].at != 0 {
-		t.Fatalf("first event=%+v data=%q", recording.events[0], got)
-	}
-	if got := string(recording.events[1].data); got != " one\rtwo" || recording.events[1].at != 50*time.Millisecond {
-		t.Fatalf("second event=%+v data=%q", recording.events[1], got)
-	}
-	if got := string(recording.events[2].data); got != "remote \xff output\r\n" || recording.events[2].direction != terminalRecordingOutput || recording.events[2].at != 150*time.Millisecond {
-		t.Fatalf("output event=%+v data=%q", recording.events[2], got)
+	if got := string(recording.events[0].data); got != "remote \xff output\r\n" || recording.events[0].direction != terminalRecordingOutput || recording.events[0].at != 150*time.Millisecond {
+		t.Fatalf("output event=%+v data=%q", recording.events[0], got)
 	}
 }
 
@@ -122,7 +116,7 @@ func TestTerminalRecordingStopsOnDisconnectAndIsBounded(t *testing.T) {
 	var recording terminalRecording
 	recording.start(0)
 	recording.bytes = terminalRecordingMaxBytes - 2
-	recording.append(time.Second, terminalRecordingInput, []byte("four"))
+	recording.append(time.Second, terminalRecordingOutput, []byte("four"))
 	if recording.active || !recording.truncated || recording.bytes != terminalRecordingMaxBytes {
 		t.Fatalf("bounded recording=%+v", recording)
 	}

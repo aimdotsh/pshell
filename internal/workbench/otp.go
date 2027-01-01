@@ -16,6 +16,7 @@ import (
 	"github.com/vivaui/viva/ui"
 
 	"pshell/internal/otp"
+	"pshell/internal/sshconn"
 	"pshell/internal/vault"
 )
 
@@ -771,4 +772,28 @@ func (state *State) stopCodeRefresh(target *chan struct{}) {
 	if done != nil {
 		close(done)
 	}
+}
+
+// A jump answers for its own account, never with the destination's seed.
+func (state *State) appendOTPEnabled(host Host, endpoint sshconn.Endpoint, role sshconn.EndpointRole) bool {
+	if role == sshconn.EndpointProxyJump {
+		host, _ = state.hostByConnection(endpoint.Host, endpoint.User, endpoint.Port)
+	}
+	return host.OTPAppendToPassword && otpProtocol(host.Protocol)
+}
+
+// Called only at submission. Keep the original password in the editor and vault.
+func (state *State) loginPassword(session *Session, password string) string {
+	if !state.appendOTPEnabled(session.host, session.endpoint, session.role) {
+		return password
+	}
+	raw, result := state.vaultSecret(state.otpSecretName(session))
+	if result != vaultFound {
+		return password
+	}
+	secret, err := otp.Parse(raw)
+	if err != nil || secret.Kind != otp.TOTP {
+		return password
+	}
+	return password + secret.Code(state.options.WallNow())
 }

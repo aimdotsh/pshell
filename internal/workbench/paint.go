@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/workbench/connection_timings.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -3310,6 +3311,8 @@ func (state *State) declareDialogs(c ui.C) {
 		state.declareProxyBatchDeleteConfirmDialog(c)
 	case modalXYTransfer:
 		state.declareXYDialog(c)
+	case modalConnectionTimings:
+		state.declareConnectionTimings(c)
 	case modalXshellCommands:
 		state.declareXshellCommands(c)
 	case modalSnippetDelete:

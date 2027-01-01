@@ -91,7 +91,7 @@ func (state *State) localPanelStart(session *Session) string {
 	if t == nil {
 		return home
 	}
-	if cwd, ok := t.screen.WorkingDirectory(); ok {
+	if cwd := t.reportedDirectory; cwd.Path != "" {
 		state.terminalDirectory(session.ID, cwd)
 	}
 	directory := t.followPath

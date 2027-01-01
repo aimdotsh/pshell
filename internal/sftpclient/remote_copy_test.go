@@ -180,6 +180,12 @@ func TestRemoteCopyPolicies(t *testing.T) {
 	if got, _ := os.ReadFile(destination); string(got) != "old content" {
 		t.Fatalf("skip policy changed the destination: %q", got)
 	}
+	copyFile(ExistingKeepBoth)
+	if result := waitTransferResult(t, worker); result.Err != nil {
+		t.Fatal(result.Err)
+	}
+	checkCopy(t, destination, "old content")
+	checkCopy(t, filepath.Join(destinationRoot, "report (1).txt"), string(content))
 	copyFile(ExistingReplace)
 	if result := waitTransferResult(t, worker); result.Err != nil {
 		t.Fatalf("replace policy result = %+v", result)

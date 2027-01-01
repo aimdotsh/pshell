@@ -163,30 +163,22 @@ func TestSFTPPasteRemoteClipboardAsksAboutExistingName(t *testing.T) {
 	}
 }
 
-func TestNumberedDownloadPathKeepsExtensionAndDotfiles(t *testing.T) {
-	directory := t.TempDir()
-	taken := map[string]bool{}
-	for _, name := range []string{"archive.tar.gz", ".bashrc"} {
-		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(filepath.Join(directory, "release.v1"), 0o700); err != nil {
+func TestSFTPDownloadKeepBothMergesExistingDirectory(t *testing.T) {
+	state, session, view, directory := openDownloadConflict(t)
+	folder := filepath.Join(directory, "docs")
+	if err := os.MkdirAll(folder, 0700); err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
-		name      string
-		directory bool
-		want      string
-	}{
-		{"archive.tar.gz", false, "archive.tar (1).gz"},
-		{".bashrc", false, ".bashrc (1)"},
-		{"release.v1", true, "release.v1 (1)"},
+	if err := os.WriteFile(filepath.Join(folder, "guide.md"), []byte("mine"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	for _, test := range cases {
-		target := filepath.Join(directory, test.name)
-		if got := filepath.Base(numberedDownloadPath(target, test.directory, taken)); got != test.want {
-			t.Errorf("numberedDownloadPath(%q, dir=%t) = %q, want %q", test.name, test.directory, got, test.want)
+	clickSFTPRow(t, state, view, "docs")
+	state.Click(hitSFTPDownload)
+	state.Click(hitSFTPDialogSubmit)
+	waitDownloadCompleted(t, state, session, 1)
+	for name, want := range map[string]string{"guide.md": "mine", "guide (1).md": "guide\n"} {
+		if got, err := os.ReadFile(filepath.Join(folder, name)); err != nil || string(got) != want {
+			t.Fatalf("%s: %q, %v", name, got, err)
 		}
 	}
 }

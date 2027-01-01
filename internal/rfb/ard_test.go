@@ -101,7 +101,7 @@ func (s *server) ardChallenge(t *testing.T, prime *big.Int, result uint32, reaso
 func TestARDAuthenticatesWithAccountCredentials(t *testing.T) {
 	prime := ardPrime(t)
 	accounts := make(chan ardAccount, 1)
-	client, err := connect(t, Config{Username: "alice", Password: "s3cret"}, func(s *server) {
+	client, err := connect(t, Config{TargetSSHTunnel: true, Username: "alice", Password: "s3cret"}, func(s *server) {
 		accounts <- s.ardChallenge(t, prime, 0, "")
 	})
 	if err != nil {
@@ -124,6 +124,7 @@ func TestARDAsksForAccountAndPassword(t *testing.T) {
 	asked := 0
 	accounts := make(chan ardAccount, 1)
 	client, err := connect(t, Config{
+		TargetSSHTunnel: true,
 		AskCredentials: func() (string, string, error) {
 			asked++
 			return "bob", "hunter2", nil
@@ -150,6 +151,7 @@ func TestARDAsksForCredentialsOnAConnectionWithoutDeadlines(t *testing.T) {
 	prime := ardPrime(t)
 	asked := 0
 	client, err := connectOver(t, func(conn net.Conn) net.Conn { return noDeadlineConn{conn} }, Config{
+		TargetSSHTunnel: true,
 		AskCredentials: func() (string, string, error) {
 			asked++
 			return "bob", "hunter2", nil
@@ -167,7 +169,7 @@ func TestARDAsksForCredentialsOnAConnectionWithoutDeadlines(t *testing.T) {
 
 func TestARDRefusalIsAnAuthenticationFailure(t *testing.T) {
 	prime := ardPrime(t)
-	_, err := connect(t, Config{Username: "alice", Password: "wrong"}, func(s *server) {
+	_, err := connect(t, Config{TargetSSHTunnel: true, Username: "alice", Password: "wrong"}, func(s *server) {
 		s.ardChallenge(t, prime, 1, "authentication failed")
 	})
 	if !errors.Is(err, ErrAuthFailed) {
@@ -177,7 +179,7 @@ func TestARDRefusalIsAnAuthenticationFailure(t *testing.T) {
 
 func TestARDWithoutCredentialsAsksForThem(t *testing.T) {
 	prime := ardPrime(t)
-	_, err := connect(t, Config{}, func(s *server) {
+	_, err := connect(t, Config{TargetSSHTunnel: true}, func(s *server) {
 		s.write([]byte("RFB 003.008\n"))
 		s.read(12)
 		s.write([]byte{1, 30})
@@ -191,7 +193,7 @@ func TestARDWithoutCredentialsAsksForThem(t *testing.T) {
 
 func TestARDRejectsCredentialsThatWouldNotFit(t *testing.T) {
 	prime := ardPrime(t)
-	_, err := connect(t, Config{Username: string(bytes.Repeat([]byte("u"), ardFieldBytes)), Password: "pw"}, func(s *server) {
+	_, err := connect(t, Config{TargetSSHTunnel: true, Username: string(bytes.Repeat([]byte("u"), ardFieldBytes)), Password: "pw"}, func(s *server) {
 		s.write([]byte("RFB 003.008\n"))
 		s.read(12)
 		s.write([]byte{1, 30})
@@ -281,4 +283,34 @@ func FuzzARDParameters(f *testing.F) {
 			t.Fatal("accepted a value larger than the bounded message")
 		}
 	})
+}
+
+func TestARDRequiresTargetSSHBeforeSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		offer  []byte
+		config Config
+	}{
+		{"saved account", []byte{1, 30}, Config{Username: "alice", Password: "secret"}},
+		{"no credentials", []byte{1, 30}, Config{}},
+		{"no downgrade or prompt", []byte{3, 2, 30, 1}, Config{
+			AskCredentials: func() (string, string, error) { t.Error("requested credentials"); return "", "", nil },
+			AskPassword:    func() (string, error) { t.Error("requested password"); return "", nil },
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := connect(t, tc.config, func(s *server) {
+				s.write([]byte("RFB 003.889\n"))
+				s.read(12)
+				s.write(tc.offer)
+				var choice [1]byte
+				if n, _ := s.conn.Read(choice[:]); n != 0 {
+					t.Errorf("sent security selection %d", choice[0])
+				}
+			})
+			if !errors.Is(err, ErrARDRequiresSSH) {
+				t.Fatalf("got %v, want SSH policy error", err)
+			}
+		})
+	}
 }

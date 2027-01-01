@@ -19,7 +19,7 @@ import (
 )
 
 // Importing the saved sessions of PuTTY, Xshell, MobaXterm, WindTerm, Electerm,
-// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby and Remote Desktop
+// Netcatty, SecureCRT, FinalShell, Xterminal, XPipe, Tabby, WinSCP, mRemoteNG and Remote Desktop
 // Manager. The files are read by internal/sessionimport; this file picks them,
 // turns their sessions into hosts and shows what came of it in the same result
 // dialog as an OpenSSH config.
@@ -50,7 +50,12 @@ var (
 	hitImportXterminal       = tree.ID(sessionImportHits, "import-xterminal")
 	hitImportXPipe           = tree.ID(sessionImportHits, "import-xpipe")
 	hitImportTabby           = tree.ID(sessionImportHits, "import-tabby")
+	hitImportXftp            = tree.ID(sessionImportHits, "import-xftp")
+	hitImportXftpFolder      = tree.ID(sessionImportHits, "import-xftp-folder")
+	hitImportUniTerm         = tree.ID(sessionImportHits, "import-uniterm")
 	hitImportWinSCP          = tree.ID(sessionImportHits, "import-winscp")
+	hitImportMRemoteNG       = tree.ID(sessionImportHits, "import-mremoteng")
+	hitImportFileZilla       = tree.ID(sessionImportHits, "import-filezilla")
 	hitImportRDM             = tree.ID(sessionImportHits, "import-rdm")
 	hitImportGuide           = tree.ID(sessionImportHits, "import-guide")
 	hitImportPreviewCancel   = tree.ID(sessionImportHits, "import-preview-cancel")
@@ -65,15 +70,16 @@ type sessionImportPassword struct {
 }
 
 type sessionImportPreview struct {
-	base            *configBase
-	plan            hostImportPlan
-	summary         string
-	passwords       []sessionImportPassword
-	conflicts       int
-	eligible        int
-	tabby           []sessionimport.Entry
-	tabbyVault      bool
-	connectionsOnly bool
+	base             *configBase
+	plan             hostImportPlan
+	summary          string
+	passwords        []sessionImportPassword
+	conflicts        int
+	eligible         int
+	tabby            []sessionimport.Entry
+	tabbyVault       bool
+	connectionsOnly  bool
+	passwordsOmitted bool
 }
 
 type mobaEncodingPrompt struct {
@@ -104,8 +110,16 @@ func importClientName(client sessionimport.Client) string {
 		return "XPipe"
 	case sessionimport.Tabby:
 		return "Tabby"
+	case sessionimport.Xftp:
+		return "Xftp"
+	case sessionimport.UniTerm:
+		return "UniTerm"
 	case sessionimport.WinSCP:
 		return "WinSCP"
+	case sessionimport.MRemoteNG:
+		return "mRemoteNG"
+	case sessionimport.FileZilla:
+		return "FileZilla"
 	case sessionimport.RDM:
 		return "Remote Desktop Manager"
 	}
@@ -136,8 +150,19 @@ func (state *State) clickImportSessions(id gfx.ID) {
 		state.importSessions(sessionimport.XPipe)
 	case hitImportTabby:
 		state.importTabby()
+	case hitImportXftp:
+		state.importSessions(sessionimport.Xftp)
+	case hitImportXftpFolder:
+		state.modal = modalNone
+		state.importSessionFolder(sessionimport.Xftp, sessionimport.ParseOptions{})
+	case hitImportUniTerm:
+		state.importSessions(sessionimport.UniTerm)
 	case hitImportWinSCP:
 		state.importSessions(sessionimport.WinSCP)
+	case hitImportMRemoteNG:
+		state.importSessions(sessionimport.MRemoteNG)
+	case hitImportFileZilla:
+		state.importSessions(sessionimport.FileZilla)
 	case hitImportRDM:
 		state.importSessions(sessionimport.RDM)
 	case hitImportGuide:
@@ -159,9 +184,23 @@ func (state *State) importSessionsWithOptions(client sessionimport.Client, optio
 		state.importSessionFolder(client, options)
 		return
 	}
-	paths, err := state.options.openConfigFiles(app.OpenFileOptions{
-		Title: fmt.Sprintf(m.ImportPickerFmt, importClientName(client)), AllowMultiple: true,
-	})
+	picker := app.OpenFileOptions{
+		Title: fmt.Sprintf(m.ImportPickerFmt, importClientName(client)), AllowMultiple: client != sessionimport.UniTerm,
+	}
+	if client == sessionimport.MRemoteNG {
+		picker.Title = fmt.Sprintf(m.ImportPickerFmt, "mRemoteNG (confCons.xml)")
+		picker.Filters = []app.FileFilter{{Name: "mRemoteNG (confCons.xml)", Pattern: "*.xml"}}
+	}
+	if client == sessionimport.FileZilla {
+		picker.Filters = []app.FileFilter{{Name: "FileZilla XML", Pattern: "*.xml"}}
+	}
+	if client == sessionimport.Xftp {
+		picker.Filters = []app.FileFilter{{Name: "Xftp", Pattern: "*.xfp;*.xts"}}
+	}
+	if client == sessionimport.UniTerm {
+		picker.Filters = []app.FileFilter{{Name: "UniTerm", Pattern: "*.utm"}}
+	}
+	paths, err := state.options.openConfigFiles(picker)
 	if errors.Is(err, app.ErrCanceled) || err == nil && len(paths) == 0 {
 		state.status = m.ImportCanceled
 		return
@@ -245,16 +284,33 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if result.Keys > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningKeysFmt, result.Keys))
 	}
-	if result.Skipped > 0 {
+	if client == sessionimport.Xftp {
+		warnings := []string{fmt.Sprintf(m.ImportXftpSummaryFmt, len(result.SkippedFTP), result.Skipped-len(result.SkippedFTP))}
+		for _, source := range result.SkippedFTP {
+			warnings = append(warnings, "FTP · "+source)
+		}
+		plan.warnings = append(warnings, plan.warnings...)
+	}
+	if client == sessionimport.UniTerm && result.Skipped > 0 {
+		plan.warnings = append(plan.warnings, fmt.Sprintf(m.UniTermSkippedFmt, result.Skipped))
+	} else if result.Skipped > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningSkippedFmt, result.Skipped))
 	}
 	if sessionImportHasLoopback(result) {
 		plan.warnings = append(plan.warnings, m.ImportWarningLoopback)
 	}
 	plan.warnings = append(plan.warnings, result.Warnings...)
-	if result.PlainSecrets > 0 {
+	if result.PasswordsOmitted {
+		plan.warnings = append(plan.warnings, m.ImportMRemoteNGPasswords)
+	}
+	if client == sessionimport.FileZilla {
+		plan.warnings = append(plan.warnings, m.ImportFileZillaNotice)
+	}
+	if result.CredentialsOmitted {
+		plan.warnings = append(plan.warnings, m.UniTermCredentials)
+	} else if result.PlainSecrets > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportWarningCleartextFmt, result.PlainSecrets))
-	} else if client != sessionimport.Tabby {
+	} else if client != sessionimport.Tabby && client != sessionimport.Xftp {
 		plan.warnings = append(plan.warnings, m.ImportWarningPasswords)
 	}
 	summary := fmt.Sprintf(m.ImportSummaryFmt, len(plan.hosts), importClientName(client), plan.duplicateHosts)
@@ -262,7 +318,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if conflicts > 0 {
 		plan.warnings = append(plan.warnings, fmt.Sprintf(m.ImportPasswordConflictFmt, conflicts))
 	}
-	connectionsOnly := client == sessionimport.WinSCP
+	connectionsOnly := client == sessionimport.WinSCP || client == sessionimport.MRemoteNG || client == sessionimport.FileZilla || client == sessionimport.Xftp || client == sessionimport.UniTerm
 	// A Remote Desktop Manager export that carries no readable password still
 	// goes through the preview, so the user can cancel or import its
 	// connections alone before anything is saved.
@@ -270,7 +326,7 @@ func (state *State) prepareSessionImport(client sessionimport.Client, result ses
 	if previewWithoutPasswords || tabbyVault || len(passwords) > 0 || client == sessionimport.Tabby && tabbyImportHasKeys(result.Entries) {
 		state.sessionImport = sessionImportPreview{
 			base: state.configBase, plan: plan, summary: summary, passwords: passwords, conflicts: conflicts,
-			connectionsOnly: previewWithoutPasswords,
+			connectionsOnly: previewWithoutPasswords, passwordsOmitted: result.PasswordsOmitted,
 		}
 		if client == sessionimport.Tabby {
 			state.sessionImport.tabby = result.Entries
@@ -394,7 +450,12 @@ func (state *State) declareImportSessions(c ui.C) {
 		{hitImportXPipe, "XPipe"},
 		{hitImportTabby, "Tabby"},
 		{hitImportWinSCP, "WinSCP"},
+		{hitImportUniTerm, "UniTerm"},
 		{hitImportRDM, "Remote Desktop Manager"},
+		{hitImportMRemoteNG, "mRemoteNG"},
+		{hitImportFileZilla, "FileZilla"},
+		{hitImportXftp, "Xftp (.xfp, .xts)"},
+		{hitImportXftpFolder, m.ImportXftpFolder},
 	}
 	const columns = 2
 	gap := theme.Metrics.GapItem
@@ -498,6 +559,9 @@ func (state *State) declareSessionImportPreview(c ui.C) {
 	if state.sessionImport.connectionsOnly {
 		title = m.ImportChooserTitle
 		description = fmt.Sprintf(m.ImportConnectionsBodyFmt, len(state.sessionImport.plan.hosts))
+		if state.sessionImport.passwordsOmitted {
+			description += " " + m.ImportMRemoteNGPasswords
+		}
 	}
 	if state.sessionImport.tabby != nil {
 		title, saveLabel = m.TabbyImportTitle, m.TabbyImportSave
@@ -725,7 +789,7 @@ func (state *State) sessionImportPlan(result sessionimport.Result) hostImportPla
 			port = defaultPort
 		}
 		host := Host{
-			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group,
+			ID: builder.plan.nextHostID, Label: entry.Name, Group: entry.Group, Notes: entry.Notes,
 			Address: entry.Host, User: entry.User, Port: port,
 			LoginCommand: restoredLoginCommand(entry.Command),
 		}
@@ -799,7 +863,7 @@ func planHasSameHost(plan hostImportPlan, host Host) bool {
 
 func (state *State) planStreamImport(plan *hostImportPlan, usedIDs map[string]struct{}, entry sessionimport.Entry) {
 	host := Host{
-		ID: plan.nextHostID, Label: entry.Name, Group: entry.Group,
+		ID: plan.nextHostID, Label: entry.Name, Group: entry.Group, Notes: entry.Notes,
 		Address: entry.Host, Port: uint16(entry.Port), User: entry.User,
 	}
 	switch entry.Protocol {

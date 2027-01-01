@@ -1,3 +1,5 @@
+// Derived from t8y2/Motty 0.5.18 (internal/sessionimport/sessionimport_test.go), modified for pshell under Apache-2.0.
+
 package sessionimport
 
 import (
@@ -183,7 +185,7 @@ func TestMobaXtermSessionsKeepFoldersAndSkipOtherProtocols(t *testing.T) {
 		"[Bookmarks_1]\r\nSubRep=Clients\\Acme\r\nImgNum=41\r\nWeb=#109#0%web.acme.test%2222%root%%-1%-1%%\r\nWindows=#91#4%10.1.1.1%3389%Administrator%\r\nFiles=#98#7%ftp.acme.test%21%u%\r\n"
 	dir := t.TempDir()
 	result, err := ParseMobaXterm(write(t, dir, "s.mxtsessions", []byte(text)))
-	if err != nil || len(result.Entries) != 2 || result.Skipped != 2 {
+	if err != nil || len(result.Entries) != 3 || result.Skipped != 1 {
 		t.Fatalf("%+v %v", result, err)
 	}
 	if got := result.Entries[0]; got.Name != "Local box" || got.Host != "127.0.0.1" || got.Port != 22 || got.User != "me" || got.Group != "" {
@@ -194,6 +196,26 @@ func TestMobaXtermSessionsKeepFoldersAndSkipOtherProtocols(t *testing.T) {
 	}
 	if _, err := ParseMobaXterm(write(t, dir, "x.txt", []byte("[Other]\na=b"))); err == nil {
 		t.Fatal("a file with no [Bookmarks] was accepted")
+	}
+}
+
+func TestMobaXtermProtocolsAndEscapes(t *testing.T) {
+	result, err := ParseMobaXterm(filepath.Join("testdata", "moba.mxtsessions"))
+	if err != nil || result.Skipped != 1 || len(result.Entries) != 5 {
+		t.Fatalf("%+v %v", result, err)
+	}
+	entries := result.Entries
+	if entries[0].Protocol != SSH || entries[0].User != "root" {
+		t.Errorf("SSH = %+v", entries[0])
+	}
+	if e := entries[2]; e.Protocol != Telnet || e.Port != 2323 || e.User != "" {
+		t.Errorf("Telnet = %+v", e)
+	}
+	if e := entries[3]; e.Protocol != RDP || e.Name != `Desktop="A"` || e.Group != "Lab|A;B" || e.User != "ops#1" || e.Port != 3390 || e.Host != "desktop.example.test" {
+		t.Errorf("RDP = %+v", e)
+	}
+	if e := entries[4]; e.Protocol != VNC || e.Host != "fe80::1%eth0" || e.Port != 5901 || e.User != "" {
+		t.Errorf("VNC = %+v", e)
 	}
 }
 
@@ -871,7 +893,7 @@ func TestFinalShellCountsFolderRecordsTowardTheLimit(t *testing.T) {
 
 // xtermStore writes an Xterminal local-store.db: the same local_store table
 // its generic SQLite service creates, with one JSON payload per row.
-func xtermStore(t *testing.T, path string, rows []struct{ key, payload string }) string {
+func xtermStore(t testing.TB, path string, rows []struct{ key, payload string }) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

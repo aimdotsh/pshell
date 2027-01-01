@@ -16,14 +16,15 @@ import (
 )
 
 var (
-	hitTransfersRetryFailed    = tree.ID(transferCenterHits, "retry-failed")
-	hitTransfersSkipVisible    = tree.ID(transferCenterHits, "skip-visible")
-	hitTransfersReplaceVisible = tree.ID(transferCenterHits, "replace-visible")
-	hitTransfersResumeVisible  = tree.ID(transferCenterHits, "resume-visible")
-	hitTransfersBulkConfirm    = tree.ID(transferCenterHits, "bulk-confirm")
-	hitTransfersBulkCancel     = tree.ID(transferCenterHits, "bulk-cancel")
-	hitTransfersScopeLabel     = tree.ID(transferCenterHits, "scope-label")
-	transferConnectionIDs      atomic.Uint64
+	hitTransfersRetryFailed     = tree.ID(transferCenterHits, "retry-failed")
+	hitTransfersKeepBothVisible = tree.ID(transferCenterHits, "keep-both-visible")
+	hitTransfersSkipVisible     = tree.ID(transferCenterHits, "skip-visible")
+	hitTransfersReplaceVisible  = tree.ID(transferCenterHits, "replace-visible")
+	hitTransfersResumeVisible   = tree.ID(transferCenterHits, "resume-visible")
+	hitTransfersBulkConfirm     = tree.ID(transferCenterHits, "bulk-confirm")
+	hitTransfersBulkCancel      = tree.ID(transferCenterHits, "bulk-cancel")
+	hitTransfersScopeLabel      = tree.ID(transferCenterHits, "scope-label")
+	transferConnectionIDs       atomic.Uint64
 )
 
 // Capture host identity at connection time, not from a mutable catalog or a tab's
@@ -474,9 +475,11 @@ func (state *State) clickTransferBulk(id gfx.ID) bool {
 		return true
 	}
 	switch id {
-	case hitTransfersRetryFailed, hitTransfersSkipVisible, hitTransfersReplaceVisible, hitTransfersResumeVisible:
+	case hitTransfersRetryFailed, hitTransfersKeepBothVisible, hitTransfersSkipVisible, hitTransfersReplaceVisible, hitTransfersResumeVisible:
 		policy := sftpclient.ExistingFail
 		switch id {
+		case hitTransfersKeepBothVisible:
+			policy = sftpclient.ExistingKeepBoth
 		case hitTransfersSkipVisible:
 			policy = sftpclient.ExistingSkip
 		case hitTransfersReplaceVisible:

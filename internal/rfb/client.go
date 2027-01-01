@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -40,11 +42,14 @@ var (
 	// ErrAuthFailed means the server refused the password.
 	ErrAuthFailed = errors.New("rfb: authentication failed")
 	// ErrAuthenticationMissing means the server offered no way to authenticate
-	// although this connection has configured credentials.
-	ErrAuthenticationMissing = errors.New("rfb: the server only offers unauthenticated access, but this connection has configured credentials")
+	// and policy forbids anonymous access.
+	ErrAuthenticationMissing = errors.New("rfb: the server only offers unauthenticated access, which requires loopback or SSH and no configured credentials")
 	// ErrServerKeyRequired means RSA-AES was offered without a way to verify
 	// the server's identity. Credentials must not be sent to an unverified key.
 	ErrServerKeyRequired = errors.New("rfb: the server's RSA key must be verified")
+	// ErrARDRequiresSSH is a transport policy failure, never a password retry.
+	ErrARDRequiresSSH = errors.New("rfb: Apple Remote Desktop cannot verify the server identity; use SSH to the Mac itself with loopback forwarding")
+
 	// ErrUnsupported means the server offers nothing this client can speak.
 	ErrUnsupported = errors.New("rfb: no supported security type")
 	// ErrProtocol means the server broke the protocol or exceeded a limit.
@@ -121,6 +126,12 @@ type Sink interface {
 
 // Config describes how to connect.
 type Config struct {
+	// TargetSSHTunnel means SSH authenticates the desktop host itself and
+	// forwards to its loopback. ARD cannot authenticate the server on its own.
+	TargetSSHTunnel bool
+	// TargetAddress distinguishes a remote target behind a local proxy from a loopback server.
+	TargetAddress string
+	SSHTunnel     bool
 	// Username is the system account for RSA-AES UserPass and Apple Remote
 	// Desktop (ARD) authentication. Traditional VNC Authentication ignores it.
 	Username string
@@ -181,6 +192,9 @@ type Client struct {
 	timeout       time.Duration
 
 	writeMu sync.Mutex
+	// inputMu keeps mode changes atomic with input writes, including deferred clipboard replies.
+	inputMu  sync.RWMutex
+	viewOnly bool
 
 	mu      sync.Mutex
 	active  bool // the user can see the desktop: ask for updates
@@ -244,6 +258,18 @@ func Connect(conn net.Conn, config Config) (*Client, error) {
 // Size is the framebuffer's size at the time of the handshake.
 func (client *Client) Size() (width, height int) { return client.width, client.height }
 
+func loopbackServer(conn net.Conn, target string) bool {
+	peer, ok := conn.RemoteAddr().(*net.TCPAddr)
+	if !ok || peer == nil || !peer.IP.IsLoopback() {
+		return false
+	}
+	if target == "" {
+		return true
+	}
+	host, _, err := net.SplitHostPort(target)
+	return err == nil && (net.ParseIP(host).IsLoopback() || strings.EqualFold(host, "localhost"))
+}
+
 func (client *Client) handshake(config Config) error {
 	var banner [12]byte
 	if _, err := io.ReadFull(client.r, banner[:]); err != nil {
@@ -272,7 +298,7 @@ func (client *Client) handshake(config Config) error {
 		return err
 	}
 	var security uint8
-	allowNone := config.Password == "" && config.Username == ""
+	allowNone := config.Password == "" && config.Username == "" && (config.SSHTunnel || loopbackServer(client.conn, config.TargetAddress))
 	switch client.Version {
 	case 3:
 		var value uint32
@@ -303,6 +329,11 @@ func (client *Client) handshake(config Config) error {
 			return err
 		}
 		security = chooseSecurity(types, config.Password != "" || config.AskPassword != nil, accountCredentials(config), allowNone)
+		// Check the chosen type before sending the selection. Filtering the
+		// offer instead could silently downgrade an account to legacy VNC.
+		if security == 30 && !config.TargetSSHTunnel {
+			return ErrARDRequiresSSH
+		}
 		if security == 0 {
 			if !allowNone && slices.Contains(types, 1) {
 				return ErrAuthenticationMissing
@@ -345,6 +376,7 @@ func (client *Client) handshake(config Config) error {
 			password = asked
 			_ = client.conn.SetDeadline(time.Now().Add(client.timeout))
 		}
+		slog.Warn("rfb: weak VNC DES authentication uses only the first 8 password bytes", "truncated", len(password) > 8)
 		response := vncResponse(challenge, password)
 		if _, err := client.conn.Write(response[:]); err != nil {
 			return err
@@ -598,6 +630,11 @@ func (client *Client) request(incremental bool) error {
 // held: bit 0 left, 1 middle, 2 right, 3 and 4 wheel up and down, 5 and 6 wheel
 // left and right.
 func (client *Client) SendPointer(x, y int, buttons uint8) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	var message [6]byte
 	message[0] = 5
 	message[1] = buttons
@@ -608,6 +645,11 @@ func (client *Client) SendPointer(x, y int, buttons uint8) error {
 
 // SendKey presses or releases the key with this X11 keysym.
 func (client *Client) SendKey(keysym uint32, down bool) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	if client.viewOnly {
+		return nil
+	}
 	var message [8]byte
 	message[0] = 4
 	if down {
@@ -627,6 +669,27 @@ func (client *Client) SendKey(keysym uint32, down bool) error {
 // Text given earlier is held, only the latest of it, and sent then; sending it
 // at once would give a server that speaks UTF-8 a text already cut to Latin-1.
 func (client *Client) SendClipboard(text string) error {
+	client.inputMu.RLock()
+	defer client.inputMu.RUnlock()
+	return client.sendClipboard(text)
+}
+
+// SetViewOnly discards both queued and previously advertised clipboard text.
+func (client *Client) SetViewOnly(enabled bool) {
+	client.inputMu.Lock()
+	defer client.inputMu.Unlock()
+	client.viewOnly = enabled
+	if enabled {
+		client.mu.Lock()
+		client.clip, client.clipPending, client.clipWaiting = nil, "", false
+		client.mu.Unlock()
+	}
+}
+
+func (client *Client) sendClipboard(text string) error {
+	if client.viewOnly {
+		return nil
+	}
 	client.mu.Lock()
 	if !client.clipSettled {
 		client.clipPending, client.clipWaiting = text, true

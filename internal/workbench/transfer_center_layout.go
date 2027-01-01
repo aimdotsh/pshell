@@ -315,6 +315,7 @@ func (state *State) declareTransferRecovery(c ui.C) {
 		if center.conflictCount > 0 {
 			ui.Spacer(c)
 			ui.Text(c, center.conflictLabel).Color(pal.muted).FontSize(metrics.FontSizeS).Ellipsis().MinWidth(0)
+			state.declareTransferAction(c, hitTransfersKeepBothVisible, iconPlus, m.KeepBothAll, false, false, false)
 			state.declareTransferAction(c, hitTransfersSkipVisible, iconClose, m.Skip, false, false, false)
 			state.declareTransferAction(c, hitTransfersReplaceVisible, iconCopy, m.Replace, false, true, true)
 			state.declareTransferAction(c, hitTransfersResumeVisible, iconPlay, m.Resume, false, false, false)

@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/workbench/connection_timings.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -228,6 +229,8 @@ var (
 	hitForwardDialogResumeHelp      = tree.ID(forwardsHits, "forward-dialog-resume-help")
 	hitForwardDialogViaShell        = tree.ID(forwardsHits, "forward-dialog-via-shell")
 	hitForwardDialogViaShellHelp    = tree.ID(forwardsHits, "forward-dialog-via-shell-help")
+	hitForwardDialogAuth            = tree.ID(forwardsHits, "forward-dialog-auth")
+	hitForwardDialogAllowlist       = tree.ID(forwardsHits, "forward-dialog-allowlist")
 	hitForwardDialogRelay           = tree.ID(forwardsHits, "forward-dialog-relay")
 	hitForwardScrollThumb           = tree.ID(forwardsHits, "forward-scroll-thumb")
 	hitForwardRowList               = tree.Sub(forwardsHits, tree.Name("forward-row"))
@@ -382,6 +385,7 @@ var (
 	hitTerminalMenuClosePane      = tree.ID(terminalMenuHits, "terminal-menu-close-pane")
 	hitTerminalMenuFiles          = tree.ID(terminalMenuHits, "terminal-menu-files")
 	hitTerminalMenuStats          = tree.ID(terminalMenuHits, "terminal-menu-stats")
+	hitReopenLocalTab             = tree.ID(terminalMenuHits, "reopen-local-tab")
 	hitLocalTerminal              = tree.ID(terminalMenuHits, "local-terminal")
 	hitTerminalMenuReconnect      = tree.ID(terminalMenuHits, "terminal-menu-reconnect")
 	hitTerminalMenuRestart        = tree.ID(terminalMenuHits, "terminal-menu-restart")
@@ -759,6 +763,7 @@ type State struct {
 	languageChosen       bool // the user picked it; until then it follows the system
 	messages             i18n.Messages
 	editMenu             ui.EditMenuLabels // the words of every text field's edit menu, which each window's page points at
+	timingSession        uint32
 	modal                modalKind
 	modalSession         uint32
 	dialogError          string
@@ -820,6 +825,7 @@ type State struct {
 	// an open RDP session.
 	desktopResolution  desktopResolutionDialog
 	localStart         localStartPolicy
+	closedLocalTabs    []closedLocalTab
 	lastLocalDirectory string // where a local shell last was; a new local terminal starts there when no local tab is in front
 	localShellMenu     localShellSelect
 	// hiddenShells are the shells the pickers leave out, by their choice path.
@@ -1737,6 +1743,9 @@ func (state *State) EditorFor(hit gfx.ID) *text.Editor {
 			hit == hitForwardDialogDestination || hit == hitForwardDialogDestinationPort {
 			return state.forwardEditor.field(forwardDialogField(hit))
 		}
+		if hit == hitForwardDialogAllowlist && state.forwardEditor.usesClientDestination() {
+			return &state.forwardEditor.allowlist
+		}
 		if hit == hitForwardDialogRelay && state.forwardEditor.viaShell {
 			return state.forwardEditor.field(forwardDialogField(hit))
 		}
@@ -2081,6 +2090,11 @@ func (state *State) click(id gfx.ID, feedback bool) {
 	case modalDeleteRule:
 		state.clickDeleteRuleDialog(id)
 		return
+	case modalConnectionTimings:
+		if id == hitTimingsClose || id == hitTimingsDismiss {
+			state.closeModal()
+		}
+		return
 	case modalXshellCommands:
 		if id == hitXshellClose {
 			state.closeModal()
@@ -2319,6 +2333,8 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		state.importDefaultSSHConfig()
 	case id == hitImportSSHConfig:
 		state.importSSHConfig()
+	case id == hitReopenLocalTab:
+		state.reopenLocalTab()
 	case id == hitLocalTerminal || id == hitWindowLocalTerminal:
 		state.openLocalTerminal()
 	case id == hitGitHub:
@@ -2505,6 +2521,9 @@ func (state *State) closeSession(id uint32) {
 	defer state.save()
 	defer memoryTrim.request()
 	session := &state.sessions[index]
+	if workspace, _, ok := state.deck.PaneForSession(layoutcore.SessionID(id)); ok && len(state.deck.Panes(workspace, nil)) == 1 {
+		state.rememberLocalTab(session)
+	}
 	session.closeSSHBrowser()
 	session.stopRemoteLogs()
 	state.leaveLocalProxy(session)
@@ -2630,6 +2649,12 @@ func (state *State) closeWorkspaceNow(id layoutcore.WorkspaceID) {
 	sessions, err := state.deck.RemoveWorkspace(id, nil)
 	if err != nil {
 		return
+	}
+	// RemoveWorkspace already detached these sessions from the deck.
+	if len(sessions) == 1 {
+		if session, ok := state.sessionByIDPointer(uint32(sessions[0])); ok {
+			state.rememberLocalTab(session)
+		}
 	}
 	state.closeNoteSidebar(id)
 	delete(state.ai.openWorkspaces, id)

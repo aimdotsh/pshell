@@ -30,6 +30,9 @@ func formatJSON(src string, indentWidth int) (string, error) {
 		return "", jsonErrorToFormatError(normalized, err)
 	}
 
+	if indentWidth > maxJSONIndentBytes || !fitsJSONIndent(raw, indentWidth) {
+		return "", &FormatError{Message: "JSON indentation exceeds 8 MiB"}
+	}
 	var buf bytes.Buffer
 	buf.Grow(len(normalized) + len(normalized)/4)
 	indent := strings.Repeat(" ", indentWidth)
@@ -113,4 +116,51 @@ func foldJSON(src string) []FoldRange {
 		}
 	}
 	return ranges
+}
+
+// json.Indent builds the entire result in memory. Budget the indentation
+// of each element and closing delimiter before allocating it. raw is valid JSON.
+const maxJSONIndentBytes = 8 << 20
+
+func fitsJSONIndent(raw []byte, width int) bool {
+	remaining := maxJSONIndentBytes / width
+	depth := 0
+	quoted := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if quoted {
+			switch c {
+			case '\\':
+				i++
+			case '"':
+				quoted = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			quoted = true
+		case '[', '{':
+			// json.Indent keeps empty containers on one line.
+			j := i + 1
+			for raw[j] <= ' ' {
+				j++
+			}
+			if raw[j] == ']' || raw[j] == '}' {
+				i = j
+				continue
+			}
+			depth++
+			remaining -= depth
+		case ']', '}':
+			depth--
+			remaining -= depth
+		case ',':
+			remaining -= depth
+		}
+		if remaining < 0 {
+			return false
+		}
+	}
+	return true
 }

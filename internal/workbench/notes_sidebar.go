@@ -153,6 +153,10 @@ func (s *State) clickNoteSidebar(id gfx.ID) bool {
 	if s.clickNoteCodeCopy(id, n) {
 		return true
 	}
+	if id == hitNoteOutline {
+		n.openNoteOutline()
+		return true
+	}
 	if id == hitNoteSideOpen {
 		s.openNoteWindow(n.selected)
 		return true

@@ -163,6 +163,7 @@ func TestIdleKeepAliveAdvancedSectionIsOnEveryTerminalHost(t *testing.T) {
 	})
 	t.Run("rdp", func(t *testing.T) {
 		state, view := openIdleKeepAliveForm(t, protocolRDP)
+		focusFormHit(t, state, view, hitDialogAdvanced)
 		clickFormHit(t, view, hitDialogAdvanced)
 		if !state.editor.advancedOpen {
 			t.Fatal("the RDP Advanced section did not open")

@@ -161,6 +161,7 @@ func TestCommandsThatCarryASecretAreNotRecorded(t *testing.T) {
 	for _, command := range []string{
 		"mysql -u root --password=hunter2", "mysql --password hunter2", "export DB_PASSWORD=hunter2",
 		"curl -H 'Authorization: Basic abc' https://x", "curl -H 'Authorization: Bearer abc' https://x",
+		"curl -u user:hunter2 example.com", "curl --user='user:hunter2' example.com",
 		"curl https://user:hunter2@example.com/x", "echo -----BEGIN RSA PRIVATE KEY-----", "AWS_SECRET_ACCESS_KEY=abc aws s3 ls",
 		"git push https://ghp_abc@github.com/x?token=abc", "API_KEY=abc ./run", "sshpass -p hunter2 ssh host",
 	} {

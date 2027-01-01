@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/workbench/connection_timings.go (Apache-2.0), modified for pshell.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -590,6 +591,7 @@ const (
 	modalVaultForget
 	modalHighlightRule
 	modalRuleManager
+	modalConnectionTimings
 	modalXshellCommands
 	modalSnippetDelete
 	modalSnippetGroups

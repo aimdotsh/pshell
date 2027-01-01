@@ -18,7 +18,7 @@ import (
 // secret, and the account name and password cross the connection encrypted
 // with it. The session that follows is not encrypted and the server is not
 // authenticated, so this protects the credentials from a passive observer only:
-// carry the connection through an SSH tunnel when the network is not trusted.
+// carry the connection through an SSH tunnel to the desktop host itself.
 //
 // Apple documents neither the exchange nor its types; this follows how its
 // clients and servers behave and the implementations of gtk-vnc and other

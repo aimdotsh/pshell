@@ -218,7 +218,7 @@ func (state *State) autofill(session *Session) autofillResult {
 		session.host.linkPassword != "" && isPasswordQuestion(session.questions) {
 		password := session.host.linkPassword
 		session.host.linkPassword = ""
-		session.conn.SubmitPassword(password)
+		session.conn.SubmitPassword(state.loginPassword(session, password))
 		session.answered = promptKey(session.phase, session.attempt, session.identity, session.endpoint, session.role)
 		return autofillSent
 	}
@@ -234,7 +234,7 @@ func (state *State) autofill(session *Session) autofillResult {
 	}
 	switch session.phase {
 	case sshconn.PhasePasswordPrompt:
-		session.conn.SubmitPassword(value)
+		session.conn.SubmitPassword(state.loginPassword(session, value))
 	case sshconn.PhaseKeyPassphrasePrompt:
 		session.conn.SubmitKeyPassphrase(value)
 	}
@@ -251,6 +251,9 @@ func (state *State) canAutofill(session *Session, status sshconn.Status) bool {
 	vaultFile := state.secrets.vault
 	if vaultFile != nil && vaultFile.Len() > 0 && status.Phase == sshconn.PhasePasswordPrompt &&
 		isOTPQuestion(status.Questions) {
+		if state.appendOTPEnabled(session.host, status.Endpoint, status.EndpointRole) {
+			return false
+		}
 		_, found, err := vaultFile.Get(hostSecretName(owner, hostOTPPart))
 		return err == nil && found
 	}
@@ -649,7 +652,7 @@ func (state *State) problemLineC(c ui.C, problem string) {
 // retype, not something to send again until the account locks.
 func (state *State) autofillOTP(session *Session) autofillResult {
 	vaultFile := state.secrets.vault
-	if session.otpSent || vaultFile == nil || vaultFile.Len() == 0 {
+	if state.appendOTPEnabled(session.host, session.endpoint, session.role) || session.otpSent || vaultFile == nil || vaultFile.Len() == 0 {
 		return autofillNone
 	}
 	name := state.otpSecretName(session)

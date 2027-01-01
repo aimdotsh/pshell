@@ -310,10 +310,7 @@ func (state *State) toggleSFTPFollow(session *Session) {
 		session, _ = state.sessionByIDPointer(state.activeSessionID)
 	}
 	if session != nil && session.term != nil {
-		if cwd, ok := session.term.screen.WorkingDirectory(); ok {
-			state.terminalDirectory(session.ID, cwd)
-			state.followTerminalDirectory(session)
-		} else if session.term.reportedDirectory != (term.Cwd{}) {
+		if session.term.reportedDirectory != (term.Cwd{}) {
 			state.terminalDirectory(session.ID, session.term.reportedDirectory)
 			state.followTerminalDirectory(session)
 		}

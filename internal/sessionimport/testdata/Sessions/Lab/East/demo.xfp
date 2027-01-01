@@ -1,0 +1,10 @@
+[Connection]
+Protocol=1
+Host=demo.example
+Port=2222
+Description=Lab\nEast
+Password=fake-ciphertext
+[Connection:Authentication]
+UserName=ops
+Password=fake-ciphertext
+UserKey=unused

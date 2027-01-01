@@ -25,7 +25,7 @@ func (state *State) setDesktopQuality(session *Session, change func(*Host)) {
 	reconnectUnchanged := host.ColorDepth == previous.ColorDepth && host.PreferredEncoding == previous.PreferredEncoding &&
 		host.desktopEffects() == previous.desktopEffects() &&
 		host.DesktopWidth == previous.DesktopWidth && host.DesktopHeight == previous.DesktopHeight
-	if reconnectUnchanged && host.DisplayLevels == previous.DisplayLevels && host.Clipboard == previous.Clipboard {
+	if reconnectUnchanged && host.DisplayLevels == previous.DisplayLevels && host.Clipboard == previous.Clipboard && host.VNCViewOnly == previous.VNCViewOnly {
 		return
 	}
 	if index := state.hostIndex(session.HostID); index >= 0 {
@@ -66,6 +66,7 @@ func hostWithQuality(saved, chosen Host) Host {
 	saved.ColorDepth, saved.PreferredEncoding, saved.Effects = chosen.ColorDepth, chosen.PreferredEncoding, chosen.Effects
 	saved.DisplayLevels = chosen.DisplayLevels
 	saved.Clipboard = chosen.Clipboard
+	saved.VNCViewOnly = chosen.VNCViewOnly
 	saved.DesktopWidth, saved.DesktopHeight = chosen.DesktopWidth, chosen.DesktopHeight
 	return saved
 }
@@ -85,7 +86,10 @@ func (state *State) declareDesktopQualityMenu(c ui.C, session *Session, view *de
 	ui.PopupLayer(c, dialogLayer)
 	ui.Menu(c, anchor, &view.qualityMenu, func(menu *ui.MenuItems) {
 		menu.WidthRange(284, 284)
-		if menu.Item(m.ShareClipboard).Checked(host.Clipboard).Clicked() {
+		if host.Protocol == protocolVNC && menu.Item(m.ViewOnly).Checked(host.VNCViewOnly).Clicked() {
+			c.After(func() { state.setDesktopQuality(session, func(h *Host) { h.VNCViewOnly = !host.VNCViewOnly }) })
+		}
+		if !view.viewOnly && menu.Item(m.ShareClipboard).Checked(host.Clipboard).Clicked() {
 			enabled := !host.Clipboard
 			c.After(func() { state.setDesktopQuality(session, func(host *Host) { host.Clipboard = enabled }) })
 		}

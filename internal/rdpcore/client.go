@@ -29,6 +29,7 @@ package rdp
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
@@ -1162,7 +1163,7 @@ func (c *Client) mcsConnect() error {
 	// encryptionMethods contains the methods and extEncryptionMethods is 0.
 	secData := &mcs.ClientSecurityData{
 		EncryptionMethods:    0,
-		ExtEncryptionMethods: 0x0000001B, // 40/56/128-bit + FIPS
+		ExtEncryptionMethods: standardEncryptionMethod,
 	}
 	clusterFlags := mcs.RedirectionSupported | (mcs.RedirectionVersion5 << 2)
 	if c.opts.ConsoleSession {
@@ -1746,6 +1747,9 @@ func (c *Client) readDataPDU() (channelID uint16, userData []byte, err error) {
 	return mcs.DecodeSendDataIndication(c.logMcs, mcsPayload)
 }
 
+// Only advertise the 128-bit RC4 method implemented here. FIPS needs a separate packet format.
+const standardEncryptionMethod = sec.Method128Bit
+
 // securityExchange handles the Security Exchange phase.
 // With TLS (ProtocolSSL or ProtocolHybrid), this is a no-op since the
 // TLS layer already provides encryption. With Standard RDP Security
@@ -1771,6 +1775,9 @@ func (c *Client) securityExchange() error {
 		return fmt.Errorf("%w: no server security data", ErrSecurityExchangeFailed)
 	}
 
+	if c.serverSec.EncryptionMethod != standardEncryptionMethod {
+		return fmt.Errorf("%w: unsupported Standard RDP encryption method %#x", ErrSecurityExchangeFailed, c.serverSec.EncryptionMethod)
+	}
 	// Parse server certificate and extract RSA public key
 	blob, err := sec.DecodeServerSecurityBlob(c.serverSec.RawData)
 	if err != nil {
@@ -1966,7 +1973,7 @@ func (c *Client) readLicensingPDU() (lic.Preamble, []byte, error) {
 	}
 
 	if hdr.Flags&sec.Encrypt != 0 && c.crypto != nil {
-		licData, err = c.crypto.Decrypt(licData)
+		licData, err = c.decryptStandard(licData)
 		if err != nil {
 			return lic.Preamble{}, nil, fmt.Errorf("%w: decrypting licensing PDU: %v", ErrLicensingFailed, err)
 		}
@@ -1992,6 +1999,14 @@ func (c *Client) sendLicensingPDU(data []byte) error {
 
 	mcsData := mcs.EncodeSendDataRequest(c.userChannelID, c.ioChannelID, payload)
 	return c.tpktConn.Write(x224.EncodeDataTPDU(mcsData))
+}
+
+func verifyPlatformChallenge(keys *lic.LicenseCrypto, pc *lic.PlatformChallengeData) ([]byte, error) {
+	challenge := keys.Decrypt(pc.EncryptedChallenge.Data)
+	if subtle.ConstantTimeCompare(pc.MACData, keys.MAC(challenge)) != 1 {
+		return nil, fmt.Errorf("%w: platform challenge MAC mismatch", ErrLicensingFailed)
+	}
+	return challenge, nil
 }
 
 // handleLicensing reads and processes the server licensing exchange.
@@ -2101,20 +2116,9 @@ func (c *Client) handleLicensing() error {
 		return fmt.Errorf("%w: parsing platform challenge: %v", ErrLicensingFailed, err)
 	}
 
-	// Decrypt the challenge
-	decryptedChallenge := licCrypto.Decrypt(pc.EncryptedChallenge.Data)
-
-	// Verify MAC (warn on mismatch, don't fail — some servers produce non-conforming MACs)
-	expectedMAC := licCrypto.MAC(decryptedChallenge)
-	macMatch := true
-	for i := 0; i < 16 && i < len(pc.MACData) && i < len(expectedMAC); i++ {
-		if pc.MACData[i] != expectedMAC[i] {
-			macMatch = false
-			break
-		}
-	}
-	if !macMatch {
-		c.logLic.LogAttrs(context.Background(), slog.LevelWarn, "platform challenge MAC mismatch (continuing)")
+	decryptedChallenge, err := verifyPlatformChallenge(licCrypto, pc)
+	if err != nil {
+		return err
 	}
 
 	// Step 8: Build challenge response
@@ -2986,6 +2990,17 @@ func (c *Client) disconnectOnTransport(err error, done <-chan struct{}) {
 	}
 }
 
+// Close even during setup, when handleDisconnect ignores notifications.
+// The stream cipher has advanced and no further packets can be trusted.
+func (c *Client) decryptStandard(data []byte) ([]byte, error) {
+	plain, err := c.crypto.Decrypt(data)
+	if err != nil {
+		c.closeTransport(false)
+		c.handleDisconnect(fmt.Errorf("%w: %v", ErrDisconnected, err))
+	}
+	return plain, err
+}
+
 // decryptSlowPath strips the TS_SECURITY_HEADER and decrypts the payload
 // when Standard RDP Security is active. Must be called for ALL channels
 // so the RC4 stream stays in sync (MS-RDPBCGR 5.3.6).
@@ -2997,7 +3012,7 @@ func (c *Client) decryptSlowPath(data []byte) []byte {
 	rest := data[4:] // skip security header (flags + flagsHi)
 	if flags&(sec.Encrypt|sec.RedirectionPkt) != 0 {
 		var err error
-		rest, err = c.crypto.Decrypt(rest)
+		rest, err = c.decryptStandard(rest)
 		if err != nil {
 			c.logSec.LogAttrs(context.Background(), slog.LevelError, "slow-path decrypt error", slog.Any("err", err))
 			return nil
@@ -3374,7 +3389,7 @@ func (c *Client) handleFastPathPDU(actionByte byte, data []byte) {
 	secFlags := (actionByte >> 6) & 0x03
 	if secFlags != 0 && c.crypto != nil {
 		var err error
-		data, err = c.crypto.DecryptFastPath(data)
+		data, err = c.decryptStandard(data)
 		if err != nil {
 			c.logSec.LogAttrs(context.Background(), slog.LevelError, "fast-path decrypt error", slog.Any("err", err))
 			return

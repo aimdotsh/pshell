@@ -71,13 +71,10 @@ func TestHeadlessTerminalRecordingExportsReplayableShellIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shell.typed() != "printf headless" || len(replayed.events) != 2 {
+	if shell.typed() != "printf headless" || len(replayed.events) != 1 {
 		t.Fatalf("typed=%q events=%d", shell.typed(), len(replayed.events))
 	}
-	if event := replayed.events[0]; event.direction != terminalRecordingInput || string(event.data) != "printf headless" || event.at != 0 {
-		t.Fatalf("input event=%+v data=%q", event, event.data)
-	}
-	if event := replayed.events[1]; event.direction != terminalRecordingOutput || string(event.data) != "headless output\r\n" || event.at != 25*time.Millisecond {
+	if event := replayed.events[0]; event.direction != terminalRecordingOutput || string(event.data) != "headless output\r\n" || event.at != 25*time.Millisecond {
 		t.Fatalf("output event=%+v data=%q", event, event.data)
 	}
 	requirePrivateFile(t, path)

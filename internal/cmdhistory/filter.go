@@ -62,6 +62,7 @@ var secretText = regexp.MustCompile(`(?i)` + strings.Join([]string{
 	`aws_secret`,
 	`-----begin`,
 	`://[^\s/:@]+:[^\s/@]+@`, // scheme://user:pass@host
+	`\bcurl(?:\.exe)?\b.*\s(?:-u|--user(?:=|\s))`, // HTTP credentials, including quoted arguments
 	`\bsshpass\b`,
 }, "|"))
 

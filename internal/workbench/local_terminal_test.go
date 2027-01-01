@@ -58,7 +58,8 @@ func TestInitialLocalRestorePublishesTextInputBeforeTheFirstWindowWake(t *testin
 	if session.term.shell != nil {
 		t.Fatal("the first frame waited for the shell")
 	}
-	session.term.recording.start(state.now())
+	var input strings.Builder
+	session.term.completionInput = func(data []byte) { input.Write(data) }
 	if err := driver.Compose("ni"); err != nil {
 		t.Fatalf("first frame cannot start composition: %v", err)
 	}
@@ -77,12 +78,6 @@ func TestInitialLocalRestorePublishesTextInputBeforeTheFirstWindowWake(t *testin
 	}
 	if err := driver.Type("你"); err != nil {
 		t.Fatal(err)
-	}
-	var input strings.Builder
-	for _, e := range session.term.recording.events {
-		if e.direction == terminalRecordingInput {
-			input.Write(e.data)
-		}
 	}
 	if got := input.String(); got != "你" {
 		t.Fatalf("input accepted by the shell = %q, want one committed character", got)

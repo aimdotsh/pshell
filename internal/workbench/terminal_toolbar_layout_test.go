@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/workbench/terminal_toolbar_layout_test.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -265,11 +266,18 @@ func TestSwitchingAwayFromAPaneInFindModeKeepsSizesAndSelection(t *testing.T) {
 	size := gfx.Size{Width: 1200, Height: 800}
 	state.Resize(size)
 
+	first.term.write([]byte(strings.Repeat("hit\r\n", terminalFindBatch+30)))
 	state.openTerminalFind(first)
+	first.term.selection.selectRange(first.term.screen.PointAt(term.Position{}), first.term.screen.PointAt(term.Position{Column: 2}))
+	first.term.find.setQuery("hit")
+	state.clickTerminalFind(hitTerminalFindSelection)
+	if !first.term.find.inSelection || !first.term.find.scanning {
+		t.Fatal("expected a pending scoped search")
+	}
 	if !state.ActivatePane(second.ID) {
 		t.Fatal("activate the second split")
 	}
-	if first.term.find.open {
+	if first.term.find.open || first.term.find.inSelection || first.term.find.scanning {
 		t.Fatal("switching panes left find open on the inactive pane")
 	}
 	for index := range state.sessions {

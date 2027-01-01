@@ -79,7 +79,7 @@ func (file *recordingFile) duration() time.Duration {
 func encodeAsciicast(recording *terminalRecording, title string) []byte {
 	header := castHeader{
 		Version: 2, Width: recording.cols, Height: recording.rows,
-		Title: title, Env: &castEnv{Term: "xterm-256color"}, PShellTruncated: recording.truncated,
+		Title: exportTitle(title), Env: &castEnv{Term: "xterm-256color"}, PShellTruncated: recording.truncated,
 	}
 	if header.Width <= 0 || header.Height <= 0 {
 		header.Width, header.Height = castDefaultCols, castDefaultRows
@@ -93,51 +93,37 @@ func encodeAsciicast(recording *terminalRecording, title string) []byte {
 	encoder.SetEscapeHTML(false)
 	_ = encoder.Encode(header) // Encode ends the line
 
-	// An event is split at 64 KiB, which can cut a character in two. A split
-	// character is held for the next event of the same direction so each line
-	// holds valid text, as a recorder that reads a stream does.
-	var held [2][]byte
-	var scratch []byte
+	// Playback needs only output. Never serialize keystrokes, even for
+	// recordings that predate output-only capture.
+	stream := make([]byte, 0, recording.bytes)
 	for _, event := range recording.events {
-		slot := 0
 		if event.direction == terminalRecordingOutput {
-			slot = 1
+			stream = append(stream, event.data...)
 		}
-		data := event.data
-		if len(held[slot]) > 0 {
-			scratch = append(append(scratch[:0], held[slot]...), data...)
-			data = scratch
-			held[slot] = held[slot][:0]
-		}
-		if cut := incompleteTail(data); cut > 0 {
-			held[slot] = append(held[slot], data[len(data)-cut:]...)
-			data = data[:len(data)-cut]
-		}
-		if len(data) == 0 {
-			continue
-		}
-		writeCastEvent(&out, encoder, event.at, event.direction, data)
 	}
-	// A character that never completed becomes U+FFFD, as the encoder does for
-	// any invalid byte.
-	for slot, rest := range held {
-		if len(rest) == 0 {
+	redactTerminalText(stream)
+	// A chunk boundary can split a UTF-8 character. Carry its prefix into
+	// the next event, leaving a final incomplete character to the JSON encoder.
+	end := 0
+	for _, event := range recording.events {
+		if event.direction != terminalRecordingOutput {
 			continue
 		}
-		direction := terminalRecordingInput
-		if slot == 1 {
-			direction = terminalRecordingOutput
+		end += len(event.data)
+		cut := end
+		if end < len(stream) {
+			cut -= incompleteTail(stream[:end])
 		}
-		var at time.Duration
-		if count := len(recording.events); count > 0 {
-			at = recording.events[count-1].at
+		if cut > 0 {
+			writeCastEvent(&out, encoder, event.at, stream[:cut])
+			stream = stream[cut:]
+			end -= cut
 		}
-		writeCastEvent(&out, encoder, at, direction, rest)
 	}
 	return out.Bytes()
 }
 
-func writeCastEvent(out *bytes.Buffer, encoder *json.Encoder, at time.Duration, direction terminalRecordingDirection, data []byte) {
+func writeCastEvent(out *bytes.Buffer, encoder *json.Encoder, at time.Duration, data []byte) {
 	micros := int64(max(at, 0) / time.Microsecond)
 	var stamp [24]byte
 	out.WriteByte('[')
@@ -148,11 +134,7 @@ func writeCastEvent(out *bytes.Buffer, encoder *json.Encoder, at time.Duration, 
 		out.WriteByte('0')
 	}
 	out.Write(fraction)
-	if direction == terminalRecordingInput {
-		out.WriteString(`,"i",`)
-	} else {
-		out.WriteString(`,"o",`)
-	}
+	out.WriteString(`,"o",`)
 	_ = encoder.Encode(string(data)) // ends with a newline, which closes the array below
 	out.Truncate(out.Len() - 1)
 	out.WriteString("]\n")

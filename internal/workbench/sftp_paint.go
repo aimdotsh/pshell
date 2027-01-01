@@ -1128,7 +1128,10 @@ func (state *State) declareSFTPDialog(c ui.C, viewport gfx.Rect, view *sftpView)
 		} else {
 			description = fmt.Sprintf(messages.SFTPDownloadConflictDescriptionFmt, view.downloadConflictName)
 		}
-		submitLabel = messages.SFTPDownloadKeepBoth
+		submitLabel = messages.Transfers.KeepBoth
+		if len(view.downloadPending) > 1 {
+			submitLabel = messages.Transfers.KeepBothAll
+		}
 		initialFocus = hitSFTPDialogSubmit
 	}
 	fieldDialog := sftpDialogShowsField(view.dialog)

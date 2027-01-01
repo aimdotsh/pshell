@@ -81,6 +81,11 @@ type desktopRequest struct {
 	VerifyServerKey func(address string, publicKeyDER []byte) error
 }
 
+// A jump host or a shell relay can forward beyond the authenticated SSH peer.
+func (request desktopRequest) targetSSHTunnel() bool {
+	return request.ViaSSH && request.Tunnel != nil && !request.TunnelTarget && request.TunnelRelay == ""
+}
+
 // openDesktopSession is the production opener.
 func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Session, error) {
 	host := request.Host
@@ -142,6 +147,8 @@ func openDesktopSession(ctx context.Context, request desktopRequest) (desktop.Se
 	if !request.ViaSSH {
 		options.Username = host.User
 	}
+	options.TargetSSHTunnel = request.targetSSHTunnel()
+	options.VNCViewOnly = host.VNCViewOnly
 	options.Encoding = host.PreferredEncoding
 	options.AskCredentials = request.AskCredentials
 	if request.VerifyServerKey != nil {

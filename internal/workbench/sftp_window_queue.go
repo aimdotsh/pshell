@@ -140,6 +140,7 @@ func (w *sftpWindow) declareQueueConflictBar(c ui.C, bounds, origin gfx.Rect) {
 		}
 		ui.Text(c, fmt.Sprintf(m.ConflictCountFmt, view.queueConflicts)).FontSize(w.owner.Theme().Metrics.FontSizeS).Color(w.owner.pal.muted).Ellipsis().Grow(1)
 		w.declareQueueAction(c, hitSFTPQueueReplaceAll, m.ReplaceAll, true)
+		w.declareQueueAction(c, hitSFTPQueueKeepBothAll, m.KeepBothAll, false)
 		w.declareQueueAction(c, hitSFTPQueueSkipAll, m.SkipAll, false)
 	})
 }
@@ -172,8 +173,12 @@ func (w *sftpWindow) clickQueueConflict(id gfx.ID) bool {
 			w.owner.dispatchTransferBatch(batch)
 		}
 		return true
-	case hitSFTPQueueSkipAll:
-		if batch := w.owner.captureViewTransferBatch(w.view, sftpclient.ExistingSkip); len(batch.targets) > 0 {
+	case hitSFTPQueueKeepBothAll, hitSFTPQueueSkipAll:
+		policy := sftpclient.ExistingSkip
+		if id == hitSFTPQueueKeepBothAll {
+			policy = sftpclient.ExistingKeepBoth
+		}
+		if batch := w.owner.captureViewTransferBatch(w.view, policy); len(batch.targets) > 0 {
 			w.owner.dispatchTransferBatch(batch)
 		}
 		return true

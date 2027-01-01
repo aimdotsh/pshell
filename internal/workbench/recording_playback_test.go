@@ -56,7 +56,7 @@ func TestAsciicastRoundTripKeepsOrderTimesAndTruncation(t *testing.T) {
 	recording.events = []terminalRecordingEvent{
 		outputEvent(0, "first\r\n"),
 		outputEvent(1500*time.Microsecond, "<b>&\x1b[31mred\x1b[0m\r\n"),
-		{at: 90*time.Minute + 5*time.Second + 123456*time.Microsecond, direction: terminalRecordingInput, data: []byte("q\r")},
+		{at: 90*time.Minute + 5*time.Second + 123456*time.Microsecond, direction: terminalRecordingOutput, data: []byte("q\r")},
 	}
 	data := encodeAsciicast(&recording, "a \"quoted\" title")
 	if !bytes.HasPrefix(data, []byte(`{"version":2,"width":132,"height":43,"timestamp":1700000000,`)) {

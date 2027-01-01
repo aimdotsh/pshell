@@ -1,3 +1,6 @@
+// Derived from Motty 0.5.18 (internal/term/search.go), Copyright 2026 Motty contributors.
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
 package term
 
 import (
@@ -17,6 +20,44 @@ type BufferPosition struct {
 type SearchMatch struct {
 	Start BufferPosition
 	End   BufferPosition
+}
+
+// SearchRange uses inclusive selection endpoints. Its zero value searches
+// the full buffer. Recompute it after the retained buffer moves.
+type SearchRange struct {
+	start, end     BufferPosition
+	block, limited bool
+}
+
+// SelectionRange rejects stale points instead of moving them onto new text.
+func (t *Terminal) SelectionRange(a, b Point, block bool) (SearchRange, bool) {
+	base, ok := t.RetainedFrom()
+	count := uint64(t.RetainedLines())
+	if !ok || a.Line < base || b.Line < base || a.Line-base >= count || b.Line-base >= count {
+		return SearchRange{}, false
+	}
+	if a.Line > b.Line || a.Line == b.Line && a.Column > b.Column {
+		a, b = b, a
+	}
+	if block && a.Column > b.Column {
+		a.Column, b.Column = b.Column, a.Column
+	}
+	pos := func(p Point) BufferPosition {
+		return BufferPosition{int(p.Line - base), clampInt(p.Column, 0, t.cols-1)}
+	}
+	return SearchRange{pos(a), pos(b), block, true}, true
+}
+
+// Contains requires the whole match, including both cells of wide runes.
+func (r SearchRange) Contains(m SearchMatch) bool {
+	if !r.limited {
+		return true
+	}
+	if m.Start.Line < r.start.Line || m.End.Line > r.end.Line || r.block && m.Start.Line != m.End.Line {
+		return false
+	}
+	return (!r.block && m.Start.Line > r.start.Line || m.Start.Column >= r.start.Column) &&
+		(!r.block && m.End.Line < r.end.Line || m.End.Column <= r.end.Column+1)
 }
 
 // Search finds query in retained terminal text, reusing dst. At most limit
@@ -51,6 +92,7 @@ func (t *Terminal) SearchFrom(dst []SearchMatch, query string, limit, line int, 
 // SearchScan counts matches on the terminal owner's thread in bounded slices.
 // Restart it after a buffer change. Partial results are private until Results.
 type SearchScan struct {
+	scope                    SearchRange
 	matcher                  literalMatcher
 	before, after            searchWindow
 	next, line, limit, total int
@@ -66,14 +108,27 @@ func (s *SearchScan) Begin(dst []SearchMatch, query string, limit, line int, bac
 	}
 }
 
+// LimitTo sets the range immediately after Begin, before the first batch.
+func (s *SearchScan) LimitTo(scope SearchRange) {
+	s.scope = scope
+	s.next = scope.start.Line
+}
+
 // Advance processes at most rows more lines, retaining partial matches across
 // soft wraps. It returns true when the whole buffer has been visited.
 func (s *SearchScan) Advance(t *Terminal, rows int) bool {
 	if len(s.matcher.needle) == 0 {
 		return true
 	}
-	end := s.next + min(max(0, rows), t.bufferLineCount()-s.next)
+	last := t.bufferLineCount()
+	if s.scope.limited {
+		last = min(last, s.scope.end.Line+1)
+	}
+	end := s.next + min(max(0, rows), last-s.next)
 	s.matcher.scan(t, s.next, end, func(match SearchMatch) {
+		if !s.scope.Contains(match) {
+			return
+		}
 		s.total++
 		earlier := match.End.Line < s.line
 		if s.backward {
@@ -86,7 +141,7 @@ func (s *SearchScan) Advance(t *Terminal, rows int) bool {
 		}
 	})
 	s.next = end
-	return end == t.bufferLineCount()
+	return end == last
 }
 
 // Results consumes the completed scan, returning the same order as SearchFrom.

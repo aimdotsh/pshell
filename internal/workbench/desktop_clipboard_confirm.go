@@ -197,7 +197,15 @@ func (state *State) applyDesktopClipboardSettings(session *Session) {
 	if view == nil || view.ended {
 		return
 	}
-	enabled := session.host.Clipboard
+	if vnc, ok := view.session.(interface{ SetViewOnly(bool) }); ok {
+		only := session.host.VNCViewOnly
+		if only != view.viewOnly {
+			view.releaseInput()
+			view.viewOnly = only
+		}
+		vnc.SetViewOnly(only)
+	}
+	enabled := session.host.Clipboard && !view.viewOnly
 	view.clipboardHostAllowed = enabled && session.host.ClipboardAllow
 	if view.clipboard == enabled {
 		return

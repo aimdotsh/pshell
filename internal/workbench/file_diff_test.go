@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/vivaui/viva/app"
@@ -788,4 +789,19 @@ func TestDocumentWindowEncodingSelectPicksFromThePage(t *testing.T) {
 	if d.format.Encoding != before {
 		t.Fatalf("an encoding change over unsaved edits was accepted: %q", d.format.Encoding)
 	}
+}
+
+func TestDocumentDiffTimerWithoutInvalidator(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &fileDocument{owner: &State{}}
+		d.comparison.active = true
+		d.scheduleDiff()
+		time.Sleep(fileDiffDebounce)
+		synctest.Wait()
+
+		events := d.owner.fileWindows.events
+		if len(events) != 1 || !events[0].diffTick || events[0].document != d || events[0].diffGeneration != d.comparison.generation {
+			t.Fatal("expected a diff tick for the current document and generation")
+		}
+	})
 }

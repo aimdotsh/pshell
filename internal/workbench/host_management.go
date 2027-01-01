@@ -269,6 +269,7 @@ func (state *State) openCopyHostID(id uint32) {
 	state.editor.agentAccess = state.effectiveAgentHostMode() == agentHostModeAll
 	state.editor.label = text.Editor{}
 	state.editor.label.Insert(fmt.Sprintf(state.messages.HostCopyLabelFmt, host.Label))
+	state.editor.otpAppendToPassword = false
 	state.hostDialogMode = hostDialogCopy
 	state.hostDialogID = host.ID
 	state.dialogError = ""

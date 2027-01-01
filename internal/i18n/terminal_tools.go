@@ -402,8 +402,13 @@ type ToolsMessages struct {
 	ImportFailedFmt              string
 	ImportSummaryFmt             string // hosts, client, duplicates
 	ImportWarningKeysFmt         string
+	ImportXftpFolder             string
+	ImportXftpSummaryFmt         string
 	ImportWarningSkippedFmt      string
 	ImportWarningSkippedHostFmt  string // a skipped repeat: its label and address
+	ImportFileZillaNotice        string
+	UniTermCredentials           string
+	UniTermSkippedFmt            string
 	ImportWarningPasswords       string
 	ImportWarningCleartextFmt    string // sessions whose file held readable passwords or keys
 	ImportWarningLoopback        string // a session aimed at 127.0.0.1 / localhost
@@ -412,6 +417,7 @@ type ToolsMessages struct {
 	// ImportConnectionsBodyFmt is the preview text for a source that carries no
 	// passwords: the host count and what stays out.
 	ImportConnectionsBodyFmt     string
+	ImportMRemoteNGPasswords     string
 	ImportConnectionsOnly        string
 	ImportSavePasswords          string
 	ImportPasswordsSavedFmt      string
@@ -1047,6 +1053,8 @@ type ToolsMessages struct {
 	OTPPlaceholder                    string
 	OTPSavedPlaceholder               string
 	OTPRemovingPlaceholder            string
+	OTPAppend                         string
+	OTPAppendRisk                     string
 	OTPRemove                         string
 	OTPScan                           string
 	OTPPaste                          string

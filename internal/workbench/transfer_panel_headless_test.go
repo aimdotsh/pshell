@@ -110,13 +110,18 @@ func TestTransferConflictQuickDialogUploadsAcrossSurfaces(t *testing.T) {
 				if err := view.Rest(); err != nil {
 					t.Fatal(err)
 				}
-				lastRight := float32(0)
-				for _, id := range []gfx.ID{hitTransferConflictCancel, hitTransferConflictSkipAll, hitTransferConflictReplaceAll, hitTransferConflictReplace} {
-					hit, ok := findSnapshotHit(view.Snapshot(), id)
-					if !ok || hit.Bounds.Width <= 0 || hit.Bounds.X < lastRight || hit.Bounds.X+hit.Bounds.Width > float32(config.Width) {
-						t.Fatalf("dialog action is missing or overlaps: %v, %+v", id, hit.Bounds)
+				for _, row := range [][]gfx.ID{
+					{hitTransferConflictKeepBoth, hitTransferConflictKeepBothAll},
+					{hitTransferConflictCancel, hitTransferConflictSkipAll, hitTransferConflictReplaceAll, hitTransferConflictReplace},
+				} {
+					lastRight := float32(0)
+					for _, id := range row {
+						hit, ok := findSnapshotHit(view.Snapshot(), id)
+						if !ok || hit.Bounds.Width <= 0 || hit.Bounds.X < lastRight || hit.Bounds.X+hit.Bounds.Width > float32(config.Width) {
+							t.Fatalf("dialog action is missing or overlaps: %v, %+v", id, hit.Bounds)
+						}
+						lastRight = hit.Bounds.X + hit.Bounds.Width
 					}
-					lastRight = hit.Bounds.X + hit.Bounds.Width
 				}
 				if state.transfers.open {
 					t.Fatal("a conflict opened the full transfer center")

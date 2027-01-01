@@ -192,12 +192,13 @@ type savedTransport struct {
 	// requires. A host that refused the client's probes is saved this way.
 	InteractiveOnly bool `json:"interactive_only,omitempty"`
 	// NoHistory is set for an SSH host whose commands are not remembered.
-	NoAIHistory bool   `json:"no_ai_history,omitempty"`
-	NoSSHLog    bool   `json:"no_ssh_log,omitempty"`
-	NoHistory   bool   `json:"no_history,omitempty"`
-	AutoSSHLog  bool   `json:"auto_ssh_log,omitempty"`
-	SSHLogDir   string `json:"ssh_log_dir,omitempty"`
-	SSHLogName  string `json:"ssh_log_name,omitempty"`
+	OTPAppendToPassword bool   `json:"otp_append_to_password,omitempty"`
+	NoAIHistory         bool   `json:"no_ai_history,omitempty"`
+	NoSSHLog            bool   `json:"no_ssh_log,omitempty"`
+	NoHistory           bool   `json:"no_history,omitempty"`
+	AutoSSHLog          bool   `json:"auto_ssh_log,omitempty"`
+	SSHLogDir           string `json:"ssh_log_dir,omitempty"`
+	SSHLogName          string `json:"ssh_log_name,omitempty"`
 	// LoginCommand is the command lines an SSH host types into its shell after login.
 	LoginCommand       string `json:"login_command,omitempty"`
 	LoginCommandPolicy string `json:"login_command_policy,omitempty"`
@@ -225,6 +226,7 @@ type savedTransport struct {
 	// the user says so.
 	ViaSSH           bool `json:"via_ssh,omitempty"`
 	Clipboard        bool `json:"clipboard,omitempty"`
+	VNCViewOnly      bool `json:"vnc_view_only,omitempty"`
 	ClipboardAllow   bool `json:"clipboard_allow,omitempty"`
 	Console          bool `json:"console,omitempty"`
 	NoAudio          bool `json:"no_audio,omitempty"`
@@ -246,7 +248,7 @@ type savedTransport struct {
 }
 
 func (host Host) transport() savedTransport {
-	transport := savedTransport{NoAIHistory: host.NoAIHistory, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
+	transport := savedTransport{OTPAppendToPassword: host.OTPAppendToPassword, NoAIHistory: host.NoAIHistory, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
 		ProxyProfile: host.ProxyProfile, ProxyBypass: host.ProxyBypass}
 	// UTF-8 is the empty value, so a host that never chose a charset keeps its
 	// old record byte-for-byte.
@@ -271,6 +273,7 @@ func (host Host) transport() savedTransport {
 		return transport
 	case protocolVNC:
 		transport.Protocol, transport.ViaSSH, transport.Clipboard, transport.Chromeless = "vnc", host.ViaSSH, host.Clipboard, host.Chromeless
+		transport.VNCViewOnly = host.VNCViewOnly
 		transport.ClipboardAllow = host.ClipboardAllow
 		transport.ColorDepth, transport.DesktopEncoding = host.ColorDepth, host.PreferredEncoding
 		transport.DisplayLevels = host.DisplayLevels
@@ -333,6 +336,7 @@ func (host Host) transport() savedTransport {
 // serial line that cannot be used, so a damaged entry is dropped rather than
 // opened with a guess.
 func (host *Host) applyTransport(transport savedTransport) bool {
+	host.OTPAppendToPassword = transport.OTPAppendToPassword
 	host.NoAIHistory, host.NoSSHLog = transport.NoAIHistory, transport.NoSSHLog
 	host.Proxy = restoredHostProxy(transport.Proxy)
 	host.Credential = strings.TrimSpace(transport.Credential)
@@ -406,6 +410,7 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 		host.Backspace = restoredBackspace(transport.Backspace)
 	case "vnc":
 		host.Protocol, host.ViaSSH, host.Clipboard, host.Chromeless = protocolVNC, transport.ViaSSH, transport.Clipboard, transport.Chromeless
+		host.VNCViewOnly = transport.VNCViewOnly
 		host.ClipboardAllow = transport.ClipboardAllow
 		host.ColorDepth, host.PreferredEncoding = vncColorDepth(transport.ColorDepth), vncEncoding(transport.DesktopEncoding)
 		host.DisplayLevels = transport.DisplayLevels
