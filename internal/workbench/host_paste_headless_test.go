@@ -164,3 +164,21 @@ func TestSmartHostPastePreservesPartialUnicodeSelection(t *testing.T) {
 	chord('v')
 	check("中文主机", "中文主机")
 }
+
+func TestSmartHostPasteSSHPort(t *testing.T) {
+	for name, field := range map[string]gfx.ID{"label": hitDialogLabel, "address": hitDialogAddress} {
+		t.Run(name, func(t *testing.T) {
+			state := newTestState(t, testOptions(t))
+			state.openHostDialog()
+			view := hostFormEditMenuView(t, state)
+			hostFilterContextClick(t, view, field, false)
+			pasteClipboard(t, view, "ssh -p 1007 f007@landan.heiyu.space")
+			editor := &state.editor
+			if editor.connectionType() != connectionSSH || editor.user.String() != "f007" ||
+				editor.address.String() != "landan.heiyu.space" || editor.port.String() != "1007" {
+				t.Fatalf("form = %v %q %q %q", editor.connectionType(), editor.user.String(),
+					editor.address.String(), editor.port.String())
+			}
+		})
+	}
+}

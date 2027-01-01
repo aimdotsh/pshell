@@ -16,6 +16,7 @@ type hostPaste struct {
 }
 
 func parseHostPaste(value string) (hostPaste, bool) {
+	var optionPort uint16
 	var result hostPaste
 	endpoint := strings.TrimSpace(value)
 	if prefix, rest, found := strings.Cut(endpoint, "://"); found {
@@ -25,6 +26,13 @@ func parseHostPaste(value string) (hostPaste, bool) {
 		result.scheme, endpoint = strings.ToLower(prefix), rest
 	} else if split := strings.IndexFunc(endpoint, unicode.IsSpace); split >= 0 {
 		result.scheme, endpoint = strings.ToLower(endpoint[:split]), strings.TrimSpace(endpoint[split:])
+		if result.scheme == "ssh" {
+			var ok bool
+			endpoint, optionPort, ok = parseSSHHostArgs(endpoint)
+			if !ok {
+				return hostPaste{}, false
+			}
+		}
 	}
 	switch result.scheme {
 	case "", "ssh", "telnet", "vnc", "rdp", "mosh":
@@ -66,7 +74,49 @@ func parseHostPaste(value string) (hostPaste, bool) {
 	if number, err := strconv.ParseUint(port, 10, 16); err == nil {
 		result.port = uint16(number)
 	}
+	if optionPort != 0 {
+		if result.hasPort && result.port != optionPort {
+			return hostPaste{}, false
+		}
+		result.port, result.hasPort = optionPort, true
+	}
 	return result, true
+}
+
+// Accept only one destination and the SSH options the form can represent.
+func parseSSHHostArgs(command string) (string, uint16, bool) {
+	var endpoint, login string
+	var port uint16
+	args := strings.Fields(command)
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
+		switch {
+		case arg == "-l":
+			if login != "" || len(args) == 0 || strings.HasPrefix(args[0], "-") {
+				return "", 0, false
+			}
+			login, args = args[0], args[1:]
+		case strings.HasPrefix(arg, "-p"):
+			value := arg[2:]
+			if value == "" && len(args) > 0 {
+				value, args = args[0], args[1:]
+			}
+			number, err := strconv.ParseUint(value, 10, 16)
+			if err != nil || number == 0 || port != 0 {
+				return "", 0, false
+			}
+			port = uint16(number)
+		case strings.HasPrefix(arg, "-") || endpoint != "":
+			return "", 0, false
+		default:
+			endpoint = arg
+		}
+	}
+	if login != "" {
+		endpoint = login + "@" + endpoint
+	}
+	return endpoint, port, true
 }
 
 // displayText is the endpoint as a person reads it: user@host:port, with the
