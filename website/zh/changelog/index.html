@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/zh/changelog/">
   <meta property="og:url" content="https://pshell.app/zh/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.38">
+  <meta name="description" content="pshell 更新日志，最新正式版 v0.5.39">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/zh/changelog/#v0.5.38" data-text="releasePill">v0.5.38</a>
+        <a class="version-pill" href="/zh/changelog/#v0.5.39" data-text="releasePill">v0.5.39</a>
       </div>
 
       <nav class="nav" aria-label="网站导航" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>查看 pshell 公开版本和本地体验版的功能、性能与修复记录。</p>
       </div>
       <ul class="changelog-stats" aria-label="版本统计">
-        <li><strong>v0.5.38</strong> 最新正式版</li>
+        <li><strong>v0.5.39</strong> 最新正式版</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="版本时间轴导航">
         <nav class="changelog-rail">
           <p class="rail-heading">版本目录</p>
-          <a class="rail-link active" href="#v0.5.38">
-            <span class="rail-ver"><span>v0.5.38</span><span class="rail-badge">正式版</span></span>
+          <a class="rail-link active" href="#v0.5.39">
+            <span class="rail-ver"><span>v0.5.39</span><span class="rail-badge">正式版</span></span>
+            <span class="rail-date">2027-01-01</span>
+          </a>
+          <a class="rail-link" href="#v0.5.38">
+            <span class="rail-ver"><span>v0.5.38</span></span>
             <span class="rail-date">2026-12-28</span>
           </a>
           <a class="rail-link" href="#v0.5.37">
@@ -220,13 +224,45 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.38">
+        <section class="release-entry is-latest" id="v0.5.39">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.39</h2>
+                <span class="release-tag tag-latest">最新正式版</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2027-01-01">2027-01-01</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.39"># 链接</button>
+              </div>
+            </header>
+            <p class="release-summary">新增五种会话导入，SSH 和 RDP 密码可自动追加 TOTP，断开卡片可直接关闭标签页。</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">新功能</h3>
+              <ul class="change-list"><li class="change-item">可预览导入 MobaXterm 的 RDP/VNC 会话、FileZilla 与 Xftp 的 SFTP 配置、mRemoteNG 连接树和 UniTerm 连接，不带入密码。粘贴带 -p 或 -l 的 ssh 命令会自动填好主机、用户和端口。刚关闭的本地终端标签可以重新打开，终端查找可只搜选区，笔记有 Markdown 标题大纲，SSH 各阶段连接耗时可在标签详情查看。SFTP 冲突时可保留两份，VNC 只读模式按主机保存。</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">问题修复</h3>
+              <ul class="change-list"><li class="change-item">RDP/VNC 断开卡片新增关闭标签页按钮和 Esc。修复 UniTerm 导入后的文件事件刷新竞态和 SFTP 上传测试的时序误报。</li></ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">安全与隐私</h3>
+              <ul class="change-list"><li class="change-item">本地 SOCKS5/CONNECT 代理支持鉴权和目标 allowlist。VNC 匿名访问只限本机或经 SSH，旧 DES 加密会警告，ARD 认证要求先 SSH 到桌面主机。RDP 标准安全强制 128 位并校验 MAC。终端录制和日志导出自动脱敏，导入解析有大小上限，畸形 PPK 公钥会被拒绝。</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/zh/download/#v0.5.39">下载 v0.5.39</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.39">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.38">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.38</h2>
-                <span class="release-tag tag-latest">最新正式版</span>
+                <span class="release-tag">正式版</span>
               </div>
               <div class="release-meta">
                 <time datetime="2026-12-28">2026-12-28</time>
@@ -307,7 +343,6 @@
               <ul class="change-list"><li class="change-item">转发规则绑定已保存的 SSH 主机。旧规则匹配到多台主机时暂停启动，请编辑规则重新选择主机。关闭 RDP 剪贴板共享后撤销旧文件访问。跨主机粘贴每批暂存上限为 4 GiB，最后一个使用方释放后清理。</li></ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/zh/download/#v0.5.36">下载 v0.5.36</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.36">GitHub Release &amp; SHA256SUMS ↗</a>
             </footer>
           </article>
