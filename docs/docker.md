@@ -12,7 +12,7 @@ printf '%s\n' "$PSHELL_PASSWORD"
 docker run -d --name pshell --restart unless-stopped \
   --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8090:8090 -v pshell-data:/data \
-  -e PSHELL_PASSWORD ghcr.io/aimdotsh/pshell:v0.5.38
+  -e PSHELL_PASSWORD ghcr.io/aimdotsh/pshell:v0.5.39
 unset PSHELL_PASSWORD
 ```
 
