@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/sshconn/proxy_test.go (Apache-2.0), modified for pshell.
 package sshconn
 
 import (
@@ -391,6 +392,7 @@ func TestASessionConnectsThroughAProxyToAHostOnlyTheProxyKnows(t *testing.T) {
 			harness.phase(PhasePasswordPrompt)
 			harness.conn.SubmitPassword("pw")
 			harness.phase(PhaseConnected)
+			assertRoute(t, harness.conn, ConnectTransport)
 			want := "ssh.internal.example"
 			if name == "http" {
 				want = "ssh.internal.example:2222"

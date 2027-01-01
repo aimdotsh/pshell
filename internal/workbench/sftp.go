@@ -385,7 +385,7 @@ func (state *State) openSFTP(session *Session) {
 	state.configureSFTPWorker(view)
 	session.files = view
 	if session.term != nil {
-		if cwd, ok := session.term.screen.WorkingDirectory(); ok {
+		if cwd := session.term.reportedDirectory; cwd.Path != "" {
 			state.terminalDirectory(session.ID, cwd)
 		}
 	}
@@ -1807,12 +1807,6 @@ func (state *State) startSFTPDownloads(view *sftpView, requests []sftpDownloadRe
 	return queued
 }
 
-// resolveSFTPDownloadConflict applies the user's choice to the pending
-// download. Keeping both numbers the copies that are taken; replacing hands
-// every destination to the worker's overwrite policy. An organized batch keeps
-// the day it was queued on; if the local date changed while the dialog was
-// open, the paths are rebuilt under the new day and the new destinations are
-// asked about again before anything is queued.
 // resolvedDownloadBatch applies the user's choice to a pending download.
 //
 // An organized batch keeps the day it was queued on. If the local date changed
@@ -1847,19 +1841,17 @@ func (state *State) resolvedDownloadBatch(requests []sftpDownloadRequest, replac
 			if conflicts > 0 {
 				return rebuilt, conflicts, first, nil
 			}
-			batch = rebuilt
-			replace = false
+			for i := range rebuilt {
+				rebuilt[i].policy = sftpclient.ExistingFail
+			}
+			return rebuilt, 0, "", nil
 		}
 	}
-	taken := make(map[string]bool, len(batch))
-	for index := range batch {
-		request := &batch[index]
+	for i := range batch {
+		batch[i].policy = sftpclient.ExistingKeepBoth
 		if replace {
-			request.policy = sftpclient.ExistingReplace
-			continue
+			batch[i].policy = sftpclient.ExistingReplace
 		}
-		request.policy = sftpclient.ExistingFail
-		request.localPath = numberedDownloadPath(request.localPath, request.entry.IsDir(), taken)
 	}
 	return batch, 0, "", nil
 }
@@ -1890,42 +1882,6 @@ func (state *State) resolveSFTPDownloadConflict(view *sftpView, replace bool) {
 	}
 	state.closeSFTPDialog(view)
 	state.startSFTPDownloads(view, batch)
-}
-
-// numberedDownloadPath returns target when it is free, otherwise the first
-// "name (n).ext" beside it that neither the disk nor this batch holds.
-func numberedDownloadPath(target string, directory bool, taken map[string]bool) string {
-	free := func(candidate string) bool {
-		key := strings.ToLower(filepath.Clean(candidate))
-		if taken[key] {
-			return false
-		}
-		_, err := os.Lstat(candidate)
-		return os.IsNotExist(err)
-	}
-	if free(target) {
-		taken[strings.ToLower(filepath.Clean(target))] = true
-		return target
-	}
-	directoryPath, name := filepath.Split(target)
-	extension := ""
-	stem := name
-	if !directory {
-		extension = filepath.Ext(name)
-		stem = strings.TrimSuffix(name, extension)
-		if stem == "" {
-			stem, extension = name, ""
-		}
-	}
-	for attempt := 1; attempt <= 1000; attempt++ {
-		candidate := filepath.Join(directoryPath, fmt.Sprintf("%s (%d)%s", stem, attempt, extension))
-		if free(candidate) {
-			taken[strings.ToLower(filepath.Clean(candidate))] = true
-			return candidate
-		}
-	}
-	taken[strings.ToLower(filepath.Clean(target))] = true
-	return target
 }
 
 func (state *State) uploadSFTP(view *sftpView) {

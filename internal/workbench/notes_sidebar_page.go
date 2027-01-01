@@ -87,6 +87,7 @@ func (s *State) declareNoteSidebar(c ui.C) {
 		})
 	})
 	row.DrawOver(p.afterLayout)
+	s.declareNoteOutline(c, n)
 }
 
 // declareNoteSidebarPreview declares the head of the note the panel shows and
@@ -103,6 +104,7 @@ func (s *State) declareNoteSidebarPreview(c ui.C, n *notesUI, width float32) {
 			if len(noteImageURLs(n.body.String())) > 0 {
 				s.declareNoteToolbarButton(c, hitNoteLoadImages, s.noteText("Load images", "加载图片"), icons.Image, false)
 			}
+			s.declareNoteOutlineButton(c, n)
 			s.declareNoteToolbarButton(c, hitNoteSideOpen, s.noteText("Open in window", "在窗口中打开"), icons.ExternalLink, false)
 		})
 		ui.Divider(c).Height(1).MarginSides(4, 0, 0, 0).Background(s.pal.line)

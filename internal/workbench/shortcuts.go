@@ -54,6 +54,7 @@ const (
 	shortcutBroadcast
 	shortcutBroadcastAll
 	shortcutAppLock
+	shortcutReopenLocalTab
 	shortcutActionCount
 )
 
@@ -102,6 +103,7 @@ func defaultShortcuts() shortcutMap {
 	// well. It stays on the same letter as Windows Terminal's Duplicate Tab.
 	shortcuts.chords.Set(shortcutDuplicateTab, keymap.Chord{Modifiers: primary | gfx.ModifierAlt | gfx.ModifierShift, Char: 'd'})
 	shortcuts.chords.Set(shortcutTerminalFolder, keymap.Chord{Modifiers: gfx.ModifierControl | gfx.ModifierShift, Char: 'r'})
+	shortcuts.chords.Set(shortcutReopenLocalTab, keymap.Chord{Modifiers: primary | gfx.ModifierAlt | gfx.ModifierShift, Char: 't'})
 	shortcuts.chords.Set(shortcutLocalTerminal, keymap.Chord{Modifiers: primary | gfx.ModifierShift, Char: 't'})
 	shortcuts.chords.Set(shortcutDuplicateTerminal, keymap.Chord{Modifiers: gfx.ModifierAlt | gfx.ModifierShift, Char: 't'})
 	shortcuts.chords.Set(shortcutCloseTab, keymap.Chord{Modifiers: primary, Char: 'w'})
@@ -370,6 +372,8 @@ func (action shortcutAction) String() string {
 		return "duplicate_terminal"
 	case shortcutTerminalFolder:
 		return "terminal_folder"
+	case shortcutReopenLocalTab:
+		return "reopen_local_tab"
 	case shortcutLocalTerminal:
 		return "local_terminal"
 	case shortcutCloseTab:
@@ -897,6 +901,10 @@ func (state *State) executeShortcut(action shortcutAction) gfx.EventResult {
 		return state.openTerminalFolder(gfx.ID{})
 	case shortcutDuplicateTerminal:
 		return state.duplicateTerminal(gfx.ID{})
+	case shortcutReopenLocalTab:
+		if state.reopenLocalTab() != nil {
+			result.Focus = state.activeTerminalFocusHit()
+		}
 	case shortcutLocalTerminal:
 		state.openLocalTerminal()
 		result.Focus = state.activeTerminalFocusHit()

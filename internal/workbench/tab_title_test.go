@@ -22,7 +22,7 @@ func TestPathTabsKeepTheEndWhenTheDirectoryDoesNotFit(t *testing.T) {
 		"/workspace/very-long-parent-directory/plugins/payment",
 		"/workspace/" + strings.Repeat("很长的目录", 20) + "尾部",
 	} {
-		state.recordTerminalDirectory(session.ID, term.Cwd{Path: directory}, false)
+		session.term.reportedDirectory = term.Cwd{Path: directory}
 		for _, orientation := range []tabOrientation{tabsHorizontal, tabsVertical} {
 			state.setTabOrientation(orientation)
 			for _, alert := range []outputAlertKind{outputAlertNone, outputAlertQuiet, outputAlertRunning, outputAlertError} {
@@ -76,7 +76,7 @@ func TestPathTabAbbreviatesOnlyReportedHomeAndKeepsAbsoluteHint(t *testing.T) {
 	for _, example := range []struct{ directory, label string }{
 		{"/home/alice", "~"}, {"/home/alice/api", "~/api"}, {"/home/alice-backup", "/home/alice-backup"},
 	} {
-		screen.Write([]byte("\x1b]7;file://server" + example.directory + "\a"))
+		screen.Write([]byte(folderSyncMarker(session, "A") + "\x1b]7;file://server" + example.directory + "\a"))
 		if got := state.tabLabel(activeTab(state)); got != example.label {
 			t.Fatalf("label = %q, want %q", got, example.label)
 		}
@@ -94,7 +94,7 @@ func TestPathTabAbbreviatesOnlyReportedHomeAndKeepsAbsoluteHint(t *testing.T) {
 		}
 	}
 	screen.Write([]byte("\x1b]777;pshell-home;" + session.term.folderToken + ";" + url.PathEscape(`/srv/a\b`) + "\a"))
-	screen.Write([]byte("\x1b]7;file://server/srv/a%5Cb/project\a"))
+	screen.Write([]byte(folderSyncMarker(session, "A") + "\x1b]7;file://server/srv/a%5Cb/project\a"))
 	if got := state.tabLabel(activeTab(state)); got != "~/project" {
 		t.Fatalf("POSIX home containing backslash = %q, want ~/project", got)
 	}
@@ -119,8 +119,8 @@ func TestTabShowsTrustedDirectoryOfActivePane(t *testing.T) {
 	state := threeVisiblePaneState(t)
 	state.tabTitleMode = tabTitleDirectory
 	first, second := state.sessions[0].ID, state.sessions[1].ID
-	state.recordTerminalDirectory(first, term.Cwd{Path: "/srv/api"}, false)
-	state.recordTerminalDirectory(second, term.Cwd{Path: "/srv/web"}, false)
+	state.sessions[0].term.reportedDirectory = term.Cwd{Path: "/srv/api"}
+	state.sessions[1].term.reportedDirectory = term.Cwd{Path: "/srv/web"}
 	for _, example := range []struct {
 		id   uint32
 		want string

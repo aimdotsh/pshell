@@ -197,20 +197,26 @@ func TestUploadPipelined_WriteErrorAlignsContiguousBytes(t *testing.T) {
 	worker := NewWorker(func() (Remote, error) { return nil, nil }, nil)
 	defer worker.Close()
 
-	// 4 个分片，第 2 个分片 (offset = 2 * 32KB = 64KB) 出错
+	// Fail the third chunk at offset 64 KiB.
 	payload := bytes.Repeat([]byte("B"), 4*32*1024)
 	sink := newMemoryWriterAt(len(payload))
 	sink.errAt = 64 * 1024
 	sink.err = errors.New("remote disk I/O error")
 
 	written, err := worker.uploadCopy(sink, bytes.NewReader(payload), 0, 0, 0, 0, 0)
-	if err == nil {
-		t.Fatal("expected error, got nil")
+	if !errors.Is(err, sink.err) {
+		t.Fatalf("err=%v, want %v", err, sink.err)
 	}
-	// Only the bytes before the failed offset are counted, even though later
-	// chunks may have been written.
-	if written != sink.errAt {
-		t.Fatalf("written=%d, want the bytes before the failed offset %d", written, sink.errAt)
+	checkUploadPrefix(t, written, sink.data)
+}
+
+// An error can stop an earlier chunk before it enters WriteAt. Both tests
+// write nonzero bytes into a zeroed buffer and leave the failed chunk untouched,
+// so the first zero marks the exact end of the contiguous successful writes.
+func checkUploadPrefix(t *testing.T, written int64, data []byte) {
+	t.Helper()
+	if want := bytes.IndexByte(data, 0); written != int64(want) {
+		t.Fatalf("written=%d, want contiguous prefix of %d bytes", written, want)
 	}
 }
 
@@ -254,9 +260,10 @@ func TestUploadPipelined_ShortWriteIsAnError(t *testing.T) {
 	payload := bytes.Repeat([]byte("D"), 4*32*1024)
 	sink := &shortWriterAt{memoryWriterAt{data: make([]byte, len(payload)), errAt: -1}}
 	written, err := worker.uploadCopy(sink, bytes.NewReader(payload), 0, 0, 0, 0, 0)
-	if !errors.Is(err, io.ErrShortWrite) || written != 32*1024 {
-		t.Fatalf("written=%d err=%v, want one chunk and ErrShortWrite", written, err)
+	if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("err=%v, want %v", err, io.ErrShortWrite)
 	}
+	checkUploadPrefix(t, written, sink.data)
 }
 
 // slowSource reads slowly and notes any read that happens after the upload

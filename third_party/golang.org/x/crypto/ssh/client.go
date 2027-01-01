@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 third_party/golang.org/x/crypto/ssh/client.go (Apache-2.0), modified for pshell.
 // Copyright 2011 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
@@ -139,6 +140,9 @@ func (c *connection) clientHandshake(dialAddress string, config *ClientConfig) e
 	}
 
 	c.sessionID = c.transport.getSessionID()
+	if config.AuthenticationStarted != nil {
+		config.AuthenticationStarted()
+	}
 	return c.clientAuthenticate(config)
 }
 
@@ -281,6 +285,9 @@ type ClientAuthCallback func(ctx *ClientAuthContext) (AuthMethod, error)
 // A ClientConfig structure is used to configure a Client. It must not be
 // modified after having been passed to an SSH function.
 type ClientConfig struct {
+	// AuthenticationStarted runs once after initial key exchange, before user authentication.
+	AuthenticationStarted func()
+
 	// Config contains configuration that is shared between clients and
 	// servers.
 	Config

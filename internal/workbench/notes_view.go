@@ -19,6 +19,7 @@ const (
 )
 
 type noteViewState struct {
+	outline                                              *noteOutline
 	splitScroll                                          noteSplitScroll
 	codeActions                                          noteCodeActions
 	previewSelect                                        ui.TextSelection
@@ -261,6 +262,8 @@ func (s *State) noteViewClick(id gfx.ID) bool {
 		s.save()
 	case hitNoteTagsExpand:
 		v.tagsExpanded = !v.tagsExpanded
+	case hitNoteOutline:
+		n.openNoteOutline()
 	case hitNoteTagsOpen:
 		v.overlayFrom = id
 		v.tagQuery = ""

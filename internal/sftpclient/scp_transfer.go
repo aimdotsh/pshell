@@ -61,6 +61,9 @@ type scpDownloader struct {
 }
 
 func (worker *Worker) scpDownload(remote *scpRemote, next request, generation uint64) (files int, bytes int64, resumed int64, err error) {
+	if next.policy == ExistingKeepBoth {
+		return 0, 0, 0, fmt.Errorf("scp: Keep Both requires SFTP")
+	}
 	downloader := &scpDownloader{worker: worker, next: next, generation: generation}
 	stats, err := remote.client.Download(next.remote, next.recursive, downloader)
 	return stats.Files, stats.Bytes, 0, err
@@ -207,6 +210,9 @@ func (f *scpLocalFile) Abort() {
 }
 
 func (worker *Worker) scpUpload(remote *scpRemote, next request, generation uint64) (files int, bytes int64, resumed int64, err error) {
+	if next.policy == ExistingKeepBoth {
+		return 0, 0, 0, fmt.Errorf("scp: Keep Both requires SFTP")
+	}
 	if next.local == "" || next.remote == "" {
 		return 0, 0, 0, fmt.Errorf("scp: upload requires local and remote paths")
 	}
@@ -318,7 +324,7 @@ func (worker *Worker) scpUpload(remote *scpRemote, next request, generation uint
 		if !worker.proceed(generation, next.id) {
 			return files, bytes, 0, ErrCanceled
 		}
-		if err := putRemoteLink(remote, link.remote, link.target, next.policy); err != nil {
+		if err := worker.putRemoteLink(next.id, remote, link.remote, link.target, next.policy); err != nil {
 			return files, bytes, 0, err
 		}
 	}

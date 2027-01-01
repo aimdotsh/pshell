@@ -111,6 +111,11 @@ var (
 	urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s?#@]+@`)
 )
 
+// ContainsCredentials checks for the credential patterns used by Apply.
+func ContainsCredentials(text string) bool {
+	return authHeader.MatchString(text) || keyLike.MatchString(text) || urlCredentials.MatchString(text)
+}
+
 // Apply returns text with the hidden values and anything that looks like an
 // address, an account or a credential replaced.
 func (r *Redactor) Apply(text string) string {

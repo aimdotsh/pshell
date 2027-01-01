@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -47,7 +48,7 @@ func open(t *testing.T, opts desktop.Options) (*Session, net.Conn) {
 	}
 	t.Cleanup(func() { clientSide.Close(); serverSide.Close() })
 	go fakeServer(t, serverSide)
-	session, err := Open(context.Background(), func(context.Context, string, string) (net.Conn, error) { return clientSide, nil }, "x:5900", opts)
+	session, err := Open(context.Background(), func(context.Context, string, string) (net.Conn, error) { return clientSide, nil }, listener.Addr().String(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +248,7 @@ func TestSessionAsksTheServerForTheHostsQuality(t *testing.T) {
 		}()
 		session, err := Open(context.Background(), func(ctx context.Context, network, address string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
-		}, "x:5900", test.opts)
+		}, listener.Addr().String(), test.opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -477,5 +478,95 @@ func TestSessionSendPointerDeduplicates(t *testing.T) {
 	x, y, buttons = readPointerEvent()
 	if x != 105 || y != 200 || buttons != 0 {
 		t.Fatalf("pointer event = %d,%d, btn %d; want 105,200, btn 0", x, y, buttons)
+	}
+}
+
+func TestARDRequiresTargetTunnelEvenOnEncryptedTransport(t *testing.T) {
+	for _, target := range []bool{false, true} {
+		client, server := net.Pipe()
+		t.Cleanup(func() { client.Close(); server.Close() })
+		choice := make(chan byte, 1)
+		go func() {
+			defer server.Close()
+			server.Write([]byte("RFB 003.008\n"))
+			io.ReadFull(server, make([]byte, 12))
+			server.Write([]byte{1, 30})
+			var selected [1]byte
+			io.ReadFull(server, selected[:])
+			choice <- selected[0]
+		}()
+		_, err := Open(t.Context(), func(context.Context, string, string) (net.Conn, error) {
+			return client, nil
+		}, "mac:5900", desktop.Options{Encrypted: true, TargetSSHTunnel: target})
+		got := <-choice
+		if target {
+			if got != 30 {
+				t.Fatalf("target SSH selected %d, want ARD", got)
+			}
+		} else if got != 0 || !errors.Is(err, rfb.ErrARDRequiresSSH) {
+			t.Fatalf("non-target tunnel selected %d, err = %v", got, err)
+		}
+	}
+}
+
+func TestViewOnlyBlocksInputAndClipboardUntilDisabled(t *testing.T) {
+	s, server := open(t, desktop.Options{Clipboard: true, VNCViewOnly: true})
+	defer s.Close()
+	server.SetDeadline(time.Now().Add(5 * time.Second))
+	read := func(n int) []byte {
+		t.Helper()
+		b := make([]byte, n)
+		if _, err := io.ReadFull(server, b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// The next framebuffer request is a barrier for both directions.
+	frame := func() {
+		t.Helper()
+		if _, err := server.Write([]byte{3, 0, 0, 0, 0, 0, 0, 1, 'x', 0, 0, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
+		if b := read(10); b[0] != 3 {
+			t.Fatalf("unexpected input before update request: %x", b)
+		}
+	}
+	read(10)
+	input := func() {
+		t.Helper()
+		for _, err := range []error{
+			s.SendKey(desktop.KeyEvent{Key: desktop.KeyF2, Down: true}),
+			s.SendText("a"), s.SendPointer(1, 1, 0), s.SendPointer(1, 1, desktop.ButtonLeft),
+			s.SendWheel(1, 1, desktop.Wheel{X: 1, Y: 1}, 0), s.SetClipboard("x"),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	input()
+	frame()
+	if _, ok := s.RemoteClipboard(); ok {
+		t.Fatal("received remote clipboard in view-only mode")
+	}
+	input()
+	s.SetViewOnly(false)
+	input()
+	for _, kind := range []byte{4, 4, 4, 5, 5, 5, 5, 5, 5, 6} {
+		if b := read(map[byte]int{4: 8, 5: 6, 6: 9}[kind]); b[0] != kind {
+			t.Fatalf("want %d, got %x", kind, b)
+		}
+	}
+	frame()
+	if text, ok := s.RemoteClipboard(); !ok || text != "x" {
+		t.Fatal("clipboard did not resume")
+	}
+	frame()
+	s.SetViewOnly(true)
+	input()
+	frame()
+	s.SetViewOnly(false)
+	if _, ok := s.RemoteClipboard(); ok {
+		t.Fatal("stale remote clipboard")
 	}
 }

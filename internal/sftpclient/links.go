@@ -154,17 +154,24 @@ type remoteLinkStore interface {
 // already there is kept when it points at the same place, and otherwise
 // replaced unless the policy refuses or skips it; anything that is not a link
 // is a conflict, so a file or a folder is never removed to make room.
-func putRemoteLink(client Remote, remotePath, target string, policy ExistingPolicy) error {
-	return putRemoteLinkKnown(client, remotePath, target, policy, nil, false, false)
+func (worker *Worker) putRemoteLink(id uint64, client Remote, remotePath, target string, policy ExistingPolicy) error {
+	return worker.putRemoteLinkKnown(id, client, remotePath, target, policy, nil, false, false)
 }
 
 // putRemoteLinkKnown is putRemoteLink when the caller may already know from its
 // parent folder's listing (or from having just created the parent folder)
 // whether remotePath exists, avoiding a per-link Lstat round trip.
-func putRemoteLinkKnown(client Remote, remotePath, target string, policy ExistingPolicy, info os.FileInfo, exists, known bool) error {
+func (worker *Worker) putRemoteLinkKnown(id uint64, client Remote, remotePath, target string, policy ExistingPolicy, info os.FileInfo, exists, known bool) error {
 	store, ok := client.(remoteLinkStore)
 	if !ok {
 		return fmt.Errorf("sftp: symbolic links are not supported by the remote: %s", remotePath)
+	}
+	if policy == ExistingKeepBoth {
+		actual, err := createCopy(remotePath, true, store.Lstat, func(candidate string) error { return store.Symlink(target, candidate) })
+		if err == nil {
+			worker.copyDestination(id, remotePath, actual)
+		}
+		return err
 	}
 	if !known {
 		var err error
@@ -213,8 +220,15 @@ func safeDownloadLinkTarget(target string) bool {
 }
 
 // putLocalLink is putRemoteLink for this computer.
-func putLocalLink(localPath, target, root string, policy ExistingPolicy) error {
+func (worker *Worker) putLocalLink(id uint64, localPath, target, root string, policy ExistingPolicy) error {
 	if err := verifyLocalParent(localPath, root); err != nil {
+		return err
+	}
+	if policy == ExistingKeepBoth {
+		actual, err := createCopy(localPath, false, os.Lstat, func(candidate string) error { return os.Symlink(target, candidate) })
+		if err == nil {
+			worker.copyDestination(id, localPath, actual)
+		}
 		return err
 	}
 	info, exists, err := localLstat(localPath)

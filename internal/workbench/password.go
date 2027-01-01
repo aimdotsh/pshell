@@ -64,7 +64,7 @@ func (state *State) preparePassword(session *Session) {
 		state.secrets.canSave = false
 	}
 	switch {
-	case session.attempt > 1 && passwordIndex >= 0 && otpQuestionIndex(questions) < 0:
+	case session.attempt > 1 && passwordIndex >= 0 && otpQuestionIndex(questions) < 0 && !state.appendOTPEnabled(session.host, session.endpoint, session.role):
 		// Only a round that asks for the password alone can blame it. A round
 		// that still carries a one-time code may have refused either factor.
 		state.passwordError = state.messages.PasswordRetry
@@ -169,7 +169,7 @@ func (state *State) prefillPasswordAnswers(session *Session, passwordName string
 			state.passwordFields[index].Insert(value)
 		}
 	}
-	if index := otpQuestionIndex(state.passwordQuestions); index >= 0 && !session.otpSent {
+	if index := otpQuestionIndex(state.passwordQuestions); index >= 0 && !session.otpSent && !state.appendOTPEnabled(session.host, session.endpoint, session.role) {
 		value, found, err := vaultFile.Get(state.otpSecretName(session))
 		if err != nil || !found {
 			return
@@ -206,10 +206,13 @@ func (state *State) submitPassword() {
 		// before publishing the answers to the connection goroutine.
 		session.endpoint.User = vncAccountPrefix + answers[0]
 	}
-	session.conn.SubmitAnswers(answers)
 	if index := passwordQuestionIndex(state.passwordQuestions); index >= 0 && index < len(answers) {
 		state.stageSecret(session, state.passwordName(session), answers[index])
+		if isPasswordQuestion(state.passwordQuestions[index : index+1]) {
+			answers[index] = state.loginPassword(session, answers[index])
+		}
 	}
+	session.conn.SubmitAnswers(answers)
 	if otpQuestionIndex(state.passwordQuestions) >= 0 {
 		// A refused code is the user's to retype, not one to refill.
 		session.otpSent = true

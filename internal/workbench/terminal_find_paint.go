@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/workbench/terminal_find_paint.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -15,9 +16,9 @@ const (
 	terminalFindMinWidth   = float32(260)
 	terminalFindCountWidth = float32(64)
 	// terminalFindControlsWidth is what the controls at the field's right end
-	// take, with their gaps and the field's inset: the count, four buttons and
+	// take, with their gaps and the field's inset: the count, five buttons and
 	// the 2 px between each. The field keeps its text clear of it.
-	terminalFindControlsWidth = terminalFindCountWidth + 4*terminalFindButtonSize + 4*2 + 8
+	terminalFindControlsWidth = terminalFindCountWidth + 5*terminalFindButtonSize + 5*2 + 8
 )
 
 // findBarSlots are the places of the find field and its count, which
@@ -39,6 +40,11 @@ func (state *State) declareFindBar(c ui.C, session *Session) (slots findBarSlots
 			slots.field = ui.Slot(c).Fill().Draw(session.term.findDraw)
 			ui.Row(c).Absolute().Top(0).Bottom(0).Right(4).Items(ui.Center).Children(func() {
 				slots.count = ui.Slot(c).Size(terminalFindCountWidth, 22).Shrink(0).MarginSides(0, 2, 0, 0)
+				_, available := terminalSelectionSearchRange(session.term)
+				selection := state.declareFindButton(c, hitTerminalFindSelection, icons.SquareDashed, state.messages.TerminalFindSelection, !available).MarginSides(0, 2, 0, 0)
+				if find.inSelection {
+					selection.Background(state.pal.surfaceHot)
+				}
 				slots.settings = state.declareFindButton(c, hitTerminalFindSettings, icons.Settings, state.messages.FindSettings.Title, false).MarginSides(0, 2, 0, 0)
 				state.declareFindButton(c, hitTerminalFindPrevious, icons.ArrowUp, state.messages.TerminalFindPrevious, disabled).MarginSides(0, 2, 0, 0)
 				state.declareFindButton(c, hitTerminalFindNext, icons.ArrowDown, state.messages.TerminalFindNext, disabled).MarginSides(0, 2, 0, 0)
@@ -87,6 +93,11 @@ func (state *State) paintFindBarSlots(canvas *gfx.Canvas, session *Session, slot
 // pointer is over it, dimmed when there is nothing to go to.
 func (state *State) declareFindButton(c ui.C, id gfx.ID, icon gfx.Icon, label string, disabled bool) ui.Box {
 	foreground := state.pal.muted
+	if id == hitTerminalFindSelection {
+		if session, ok := state.activeTerminalFind(); ok && session.term.find.inSelection {
+			foreground = state.pal.accent
+		}
+	}
 	button := ui.Row(c).Size(terminalFindButtonSize, terminalFindButtonSize).Shrink(0).Center().Radius(radius.item).
 		HitWith(id, label, gfx.HitOptions{Role: gfx.RoleButton, Disabled: disabled, SkipFocus: true})
 	if disabled {

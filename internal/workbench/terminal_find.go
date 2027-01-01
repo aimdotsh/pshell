@@ -1,3 +1,4 @@
+// Derived from Motty 0.5.18 (internal/workbench/terminal_find.go), Copyright 2026 Motty contributors.
 // Modified for pshell in 2026 under the Apache License, Version 2.0.
 
 package workbench
@@ -21,11 +22,12 @@ var terminalFindHits = tree.Feature("terminal-find")
 // Terminal find. The field is shared by the active
 // session; the query and matches themselves stay with each terminal.
 var (
-	hitTerminalFindSettings = tree.ID(terminalFindHits, "terminal-find-settings")
-	hitTerminalFindField    = tree.ID(terminalFindHits, "terminal-find-field")
-	hitTerminalFindPrevious = tree.ID(terminalFindHits, "terminal-find-previous")
-	hitTerminalFindNext     = tree.ID(terminalFindHits, "terminal-find-next")
-	hitTerminalFindClose    = tree.ID(terminalFindHits, "terminal-find-close")
+	hitTerminalFindSelection = tree.ID(terminalFindHits, "terminal-find-selection")
+	hitTerminalFindSettings  = tree.ID(terminalFindHits, "terminal-find-settings")
+	hitTerminalFindField     = tree.ID(terminalFindHits, "terminal-find-field")
+	hitTerminalFindPrevious  = tree.ID(terminalFindHits, "terminal-find-previous")
+	hitTerminalFindNext      = tree.ID(terminalFindHits, "terminal-find-next")
+	hitTerminalFindClose     = tree.ID(terminalFindHits, "terminal-find-close")
 )
 
 const (
@@ -42,6 +44,8 @@ const (
 )
 
 type terminalFind struct {
+	inSelection                             bool
+	scope                                   term.SearchRange
 	editor                                  text.Editor
 	input                                   app.TextInput
 	open                                    bool
@@ -112,6 +116,23 @@ func (find *terminalFind) startLine(terminal *terminal) (int, bool) {
 	}
 }
 
+func terminalSelectionSearchRange(t *terminal) (term.SearchRange, bool) {
+	sel := &t.selection
+	if !sel.selected {
+		return term.SearchRange{}, false
+	}
+	return t.screen.SelectionRange(sel.anchor, sel.focus, sel.block)
+}
+
+func (find *terminalFind) scopeChanged(t *terminal) bool {
+	if !find.inSelection {
+		return false
+	}
+	scope, ok := terminalSelectionSearchRange(t)
+	// Buffer movement is already handled by the throttled version check.
+	return !ok || (find.screenState == t.screen.Version() && scope != find.scope)
+}
+
 func (find *terminalFind) refresh(terminal *terminal, messages i18n.Messages, reveal bool) {
 	screen := terminal.screen
 	find.pending = false
@@ -128,13 +149,18 @@ func (find *terminalFind) refresh(terminal *terminal, messages i18n.Messages, re
 	find.revealAfterScan = reveal
 	find.scanning = true
 	find.scan.Begin(find.matches, query, terminalFindMaxMatches, line, backward)
+	find.scope = term.SearchRange{}
+	if find.inSelection {
+		find.scope, find.inSelection = terminalSelectionSearchRange(terminal)
+		find.scan.LimitTo(find.scope)
+	}
 	find.matches, find.active, find.truncated = nil, -1, false
 	if query != "" && screen.RetainedLines() > terminalFindBatch {
 		// Keep the preview separate from the pending scan's destination.
 		// A folded command may cover thousands of hidden rows.
 		if first, last, ok := terminal.presentedRetainedRange(); ok && last-first < terminalFindBatch {
 			screen.SearchRows(query, first, last+1, func(hit term.SearchMatch) {
-				if len(find.matches) < terminalFindMaxMatches {
+				if len(find.matches) < terminalFindMaxMatches && find.scope.Contains(hit) {
 					find.matches = append(find.matches, hit)
 				}
 			})
@@ -197,6 +223,10 @@ func (find *terminalFind) refreshIfChanged(terminal *terminal, messages i18n.Mes
 	if !find.open {
 		return
 	}
+	if find.scopeChanged(terminal) {
+		find.refresh(terminal, messages, false)
+		return
+	}
 	if find.screenState == screen.Version() {
 		if find.scanning {
 			find.advance(terminal, messages, false)
@@ -236,7 +266,7 @@ func (find *terminalFind) reveal(terminal *terminal) bool {
 
 func (find *terminalFind) move(terminal *terminal, messages i18n.Messages, delta int) bool {
 	// Explicit navigation needs an exact answer even on a busy terminal.
-	if find.screenState != terminal.screen.Version() {
+	if find.scopeChanged(terminal) || find.screenState != terminal.screen.Version() {
 		find.refresh(terminal, messages, false)
 	}
 	if find.scanning {
@@ -254,6 +284,8 @@ func (find *terminalFind) move(terminal *terminal, messages i18n.Messages, delta
 
 func (find *terminalFind) close() {
 	find.open = false
+	find.inSelection = false
+	find.scope = term.SearchRange{}
 	find.scanning, find.pending = false, false
 	find.scan = term.SearchScan{}
 	find.active = -1
@@ -464,6 +496,12 @@ func (state *State) clickTerminalFind(id gfx.ID) bool {
 		return true
 	}
 	switch id {
+	case hitTerminalFindSelection:
+		find := &session.term.find
+		if _, ok := terminalSelectionSearchRange(session.term); ok || find.inSelection {
+			find.inSelection = !find.inSelection
+			find.refresh(session.term, state.messages, true)
+		}
 	case hitTerminalFindSettings:
 		if state.findSettingsUI.open {
 			state.clickFindPreferences(hitFindSettingsDismiss)

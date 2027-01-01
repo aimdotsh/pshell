@@ -1,3 +1,4 @@
+// SSH timings derived from Motty 0.5.18 internal/sshconn/conn_test.go (Apache-2.0), modified for pshell.
 package sshconn
 
 import (
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +105,16 @@ func TestUnknownHostKeyIsTrustedThenPasswordConnectsAndRemembers(t *testing.T) {
 	h.conn.SubmitPassword("s3cret")
 
 	connected := h.phase(PhaseConnected)
+	assertRoute(t, h.conn, ConnectTCP)
+	shared, err := h.conn.Share(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shared.Close()
+	original := h.conn.ConnectionTimings()
+	if !slices.Equal(original, shared.ConnectionTimings()) {
+		t.Fatal("shared tab lost original attempt")
+	}
 	if connected.Method != "password" || connected.ServerVersion != "SSH-2.0-GopTest" {
 		t.Fatalf("connected status = %+v", connected)
 	}
@@ -128,6 +140,10 @@ func TestUnknownHostKeyIsTrustedThenPasswordConnectsAndRemembers(t *testing.T) {
 		}
 		return s.Phase == PhasePasswordPrompt
 	})
+	second := again.conn.ConnectionTimings()
+	if len(second) != 4 || second[3].Stage != ConnectAuthentication || second[3].State != TimingRunning || !slices.Equal(original, shared.ConnectionTimings()) {
+		t.Fatalf("new dial did not isolate authentication: %+v", second)
+	}
 	if status.Attempt != 1 {
 		t.Fatalf("attempt = %d", status.Attempt)
 	}
@@ -819,6 +835,14 @@ func TestClosingDuringAPromptCancelsAndReleasesTheGoroutine(t *testing.T) {
 			default:
 				t.Fatal("Close returned before the connection goroutine finished")
 			}
+			rows := h.conn.ConnectionTimings()
+			want := ConnectKeyExchange
+			if phase == PhasePasswordPrompt {
+				want = ConnectAuthentication
+			}
+			if len(rows) == 0 || rows[len(rows)-1].Stage != want || rows[len(rows)-1].State != TimingCanceled {
+				t.Fatalf("canceled route: %+v", rows)
+			}
 			if status := h.conn.Status(); status.Phase != PhaseFailed || !errors.Is(status.Err, ErrCanceled) {
 				t.Fatalf("status after Close = %+v", status)
 			}
@@ -934,6 +958,7 @@ func TestProxyJumpAuthenticatesEachEndpointAndConnectsOnlyThroughTheJump(t *test
 	h.conn.SubmitPassword("target-secret")
 
 	connected := h.phase(PhaseConnected)
+	assertRoute(t, h.conn, ConnectTCP, ConnectTransport)
 	if connected.EndpointRole != EndpointTarget || connected.Method != "password" || h.conn.Client() == nil {
 		t.Fatalf("connected status = %+v", connected)
 	}
@@ -998,6 +1023,7 @@ func TestProxyJumpsAuthenticateEveryEndpointInRouteOrder(t *testing.T) {
 	}
 
 	connected := h.phase(PhaseConnected)
+	assertRoute(t, h.conn, ConnectTCP, ConnectTransport, ConnectTransport)
 	if connected.EndpointRole != EndpointTarget || connected.Method != "password" || h.conn.Client() == nil {
 		t.Fatalf("connected status = %+v", connected)
 	}

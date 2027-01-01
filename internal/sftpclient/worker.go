@@ -101,6 +101,8 @@ const (
 	// ExistingSkip leaves files that are already there alone and merges
 	// folders: what is missing is copied, what exists is kept.
 	ExistingSkip
+	// ExistingKeepBoth merges directories and exclusively creates each leaf.
+	ExistingKeepBoth
 )
 
 type TransferState uint8
@@ -120,6 +122,8 @@ const (
 )
 
 type TransferSnapshot struct {
+	Policy      ExistingPolicy
+	LastCopy    string // Most recent renamed file within a directory transfer.
 	ID          uint64
 	Operation   Operation
 	Source      string
@@ -185,6 +189,7 @@ const maxLinkLookups = 200
 
 // Result is the immutable completion of one worker request.
 type Result struct {
+	RenamedPaths []string // Actual destinations created under new names, including nested links.
 	// ListID echoes the caller's opaque listing token, including deferred links.
 	// Legacy List/Prefetch calls use zero; transfer task identity is independent.
 	ListID uint64
@@ -312,9 +317,10 @@ type request struct {
 }
 
 type transferRecord struct {
-	request  request
-	snapshot TransferSnapshot
-	settled  bool
+	renamedPaths []string
+	request      request
+	snapshot     TransferSnapshot
+	settled      bool
 	// paused holds the transfer back; active says a goroutine is running it.
 	paused, active bool
 	// executing is true while runTransfer is inside execute; overlapped is set
@@ -729,7 +735,7 @@ func (worker *Worker) enqueueTransfer(next request) (uint64, bool) {
 	worker.transfers = append(worker.transfers, transferRecord{
 		request: next,
 		snapshot: TransferSnapshot{
-			ID: next.id, Operation: next.operation, Source: source,
+			ID: next.id, Operation: next.operation, Source: source, Policy: next.policy,
 			Destination: destination, LocalRoot: next.localRoot, Recursive: next.recursive, State: TransferQueued,
 			QueuedAt: worker.clock(), QueueOrder: transferQueueOrder.Add(1),
 		},
@@ -804,7 +810,7 @@ func (worker *Worker) runTransfer(next request) {
 		result.Err = err
 	}
 	worker.leaveExecute(next.id)
-	worker.finishTransfer(next.id, result)
+	result = worker.finishTransfer(next.id, result)
 	worker.publish(result)
 	worker.schedule()
 }
@@ -1222,6 +1228,11 @@ func (worker *Worker) Retry(id uint64, policy ExistingPolicy) bool {
 		worker.mu.Unlock()
 		return false
 	}
+	if record.request.policy == ExistingKeepBoth && policy == ExistingResume {
+		policy = ExistingKeepBoth
+	}
+	record.snapshot.LastCopy = ""
+	record.snapshot.Policy = policy
 	record.request.policy = policy
 	record.request.trusted = 0
 	record.request.trustedTotal = 0
@@ -1500,10 +1511,15 @@ func (worker *Worker) publish(result Result) {
 	}
 }
 
-func (worker *Worker) finishTransfer(id uint64, result Result) {
+func (worker *Worker) finishTransfer(id uint64, result Result) Result {
 	worker.mu.Lock()
 	record := worker.transferLocked(id)
 	if record != nil {
+		result.RenamedPaths = record.renamedPaths
+		record.renamedPaths = nil
+		if record.snapshot.Policy == ExistingKeepBoth {
+			result.Destination = record.snapshot.Destination
+		}
 		record.snapshot.FilesDone = result.Files
 		record.snapshot.BytesDone = result.Bytes
 		record.snapshot.Resumed = result.Resumed
@@ -1534,6 +1550,7 @@ func (worker *Worker) finishTransfer(id uint64, result Result) {
 	}
 	worker.mu.Unlock()
 	worker.changed()
+	return result
 }
 
 func (worker *Worker) setTotals(id uint64, files int, bytes int64) {
@@ -2673,7 +2690,7 @@ func (worker *Worker) putPlannedLinks(client transferRemote, next request, gener
 			parent := states[path.Clean(path.Dir(link.remote))]
 			info, exists, known = parent.lookup(path.Base(link.remote))
 		}
-		if err := putRemoteLinkKnown(client, link.remote, link.target, next.policy, info, exists, known); err != nil {
+		if err := worker.putRemoteLinkKnown(next.id, client, link.remote, link.target, next.policy, info, exists, known); err != nil {
 			return false, err
 		}
 		done[index] = true
@@ -3036,7 +3053,7 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 			return 0, 0, err
 		}
 	}
-	if finalExists {
+	if finalExists && policy != ExistingKeepBoth {
 		if finalInfo.Mode()&os.ModeSymlink != 0 {
 			return 0, 0, fmt.Errorf("%w: %s", ErrSymbolicLink, remotePath)
 		}
@@ -3054,7 +3071,9 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 	}
 	partial := remotePartialPath(remotePath, sourceIdentity)
 	partialInfo, partialExists := opts.partialInfo, opts.partialExists
-	if !opts.partialKnown {
+	if policy == ExistingKeepBoth {
+		partialExists = false
+	} else if !opts.partialKnown {
 		partialInfo, partialExists, err = remoteLstat(client, partial)
 		if err != nil {
 			return 0, 0, err
@@ -3094,7 +3113,19 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 	if policy != ExistingResume || !partialExists {
 		flags |= os.O_TRUNC
 	}
-	destination, releaseHandle, err := worker.openRemoteTransferFile(client, partial, flags, opts.stop, generation, transferID, opts.onBackoff)
+	var destination TransferFile
+	var releaseHandle func(bool)
+	if policy == ExistingKeepBoth {
+		// SFTP rename semantics vary by server. Claim the final name with
+		// EXCL and restart interrupted copies without touching resume files.
+		partial, err = createCopy(remotePath, true, client.Lstat, func(candidate string) error {
+			var openErr error
+			destination, releaseHandle, openErr = worker.openRemoteTransferFile(client, candidate, os.O_RDWR|os.O_CREATE|os.O_EXCL, opts.stop, generation, transferID, opts.onBackoff)
+			return openErr
+		})
+	} else {
+		destination, releaseHandle, err = worker.openRemoteTransferFile(client, partial, flags, opts.stop, generation, transferID, opts.onBackoff)
+	}
 	if err != nil {
 		return 0, 0, err
 	}
@@ -3113,6 +3144,9 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 		if errors.Is(err, errUploadAbandoned) {
 			err = ErrCanceled
 			return
+		}
+		if policy == ExistingKeepBoth && err != nil && !errors.Is(err, ErrUploadFinalizeTimeout) {
+			discard = true
 		}
 		if closed || errors.Is(err, ErrUploadFinalizeTimeout) {
 			if discard {
@@ -3250,6 +3284,10 @@ func (worker *Worker) uploadStreamWithOptions(client transferRemote, openSource 
 			}
 		}
 	}
+	if policy == ExistingKeepBoth {
+		worker.copyDestination(transferID, remotePath, partial)
+		return written, resumed, nil
+	}
 	if err := worker.finalizeUploadTimer(&finalizeTimer, generation, transferID, "rename", func() error {
 		return commitRemote(client, partial, remotePath, finalExists)
 	}); err != nil {
@@ -3363,7 +3401,7 @@ func (worker *Worker) remoteCopy(destination Remote, next request, generation ui
 				continue
 			}
 			if item.link != "" {
-				if err := putRemoteLink(client, targetPath, item.link, next.policy); err != nil {
+				if err := worker.putRemoteLink(next.id, client, targetPath, item.link, next.policy); err != nil {
 					return files, bytes, resumed, err
 				}
 				continue
@@ -3557,7 +3595,7 @@ func (worker *Worker) download(client Remote, next request, generation uint64) (
 			continue
 		}
 		if item.link != "" {
-			if err := putLocalLink(localPath, item.link, next.localRoot, next.policy); err != nil {
+			if err := worker.putLocalLink(next.id, localPath, item.link, next.localRoot, next.policy); err != nil {
 				return files, bytes, resumed, err
 			}
 			continue
@@ -3728,7 +3766,7 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath,
 	if err != nil {
 		return 0, 0, err
 	}
-	if finalExists {
+	if finalExists && policy != ExistingKeepBoth {
 		if finalInfo.Mode()&os.ModeSymlink != 0 {
 			return 0, 0, fmt.Errorf("%w: %s", ErrSymbolicLink, localPath)
 		}
@@ -3749,7 +3787,11 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath,
 		return 0, 0, err
 	}
 	partial := localPartialPath(localPath)
-	partialInfo, partialExists, err := localLstat(partial)
+	var partialInfo os.FileInfo
+	var partialExists bool
+	if policy != ExistingKeepBoth {
+		partialInfo, partialExists, err = localLstat(partial)
+	}
 	if err != nil {
 		return 0, 0, err
 	}
@@ -3782,7 +3824,16 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath,
 		err = errors.Join(err, closeErr)
 	}()
 	flags := os.O_RDWR | os.O_CREATE
-	destination, err := os.OpenFile(partial, flags, 0o600)
+	var destination *os.File
+	if policy == ExistingKeepBoth {
+		destination, err = os.CreateTemp(filepath.Dir(localPath), ".pshell-*.part")
+		if err == nil {
+			partial = destination.Name()
+			defer os.Remove(partial)
+		}
+	} else {
+		destination, err = os.OpenFile(partial, flags, 0o600)
+	}
 	if err != nil {
 		return 0, 0, err
 	}
@@ -3830,7 +3881,14 @@ func (worker *Worker) downloadFile(client transferRemote, remotePath, localPath,
 	if err := verifyLocalParent(localPath, root); err != nil {
 		return written, resumed, err
 	}
-	if err := replaceLocalFile(partial, localPath); err != nil {
+	if policy == ExistingKeepBoth {
+		actual, err := createCopy(localPath, false, os.Lstat, func(candidate string) error { return os.Link(partial, candidate) })
+		if err != nil {
+			return written, resumed, err
+		}
+		worker.copyDestination(transferID, localPath, actual)
+		localPath = actual
+	} else if err := replaceLocalFile(partial, localPath); err != nil {
 		return written, resumed, err
 	}
 	if worker.preserveTimes() && !modTime.IsZero() {

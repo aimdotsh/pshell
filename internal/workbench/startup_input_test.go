@@ -135,7 +135,8 @@ func TestStartupShellFallbackDropsInputForTheMissingProgram(t *testing.T) {
 	state.localShellMenu.choices = nil
 	state.PrepareInitialLocalSessions()
 	session := &state.sessions[0]
-	session.term.recording.start(state.now())
+	var typed strings.Builder
+	session.term.completionInput = func(data []byte) { typed.Write(data) }
 	state.terminalText(session.ID, app.TextEvent{Kind: app.TextInsert, Text: "旧"})
 	state.terminalText(session.ID, app.TextEvent{Kind: app.TextSetMarked, Text: "ni"})
 	state.Wake()
@@ -147,14 +148,8 @@ func TestStartupShellFallbackDropsInputForTheMissingProgram(t *testing.T) {
 		t.Errorf("fallback kept the selected program or its composition: %q, %+v", session.host.localShell, session.term.preedit)
 	}
 	state.terminalText(session.ID, app.TextEvent{Kind: app.TextInsert, Text: "新"})
-	var typed string
-	for _, e := range session.term.recording.events {
-		if e.direction == terminalRecordingInput {
-			typed += string(e.data)
-		}
-	}
 	// The terminal can also answer protocol queries from a real shell.
-	if strings.Contains(typed, "旧") || strings.Count(typed, "新") != 1 {
-		t.Fatalf("fallback shell input = %q; want the new text once and none of the old text", typed)
+	if strings.Contains(typed.String(), "旧") || strings.Count(typed.String(), "新") != 1 {
+		t.Fatalf("fallback shell input = %q; want the new text once and none of the old text", typed.String())
 	}
 }

@@ -434,7 +434,7 @@ func TestRA2StandardVersionsAndCredentialSubtypes(t *testing.T) {
 
 func TestRA2SecurityOfferOrderAndDuplicatesNeverWeakenKeyRejection(t *testing.T) {
 	for _, offered := range [][]byte{
-		{5}, {5, 1, 2, 13}, {1, 2, 13, 5}, {2, 5, 1}, {13, 5, 5, 2, 1},
+		{5}, {30, 2, 1, 5}, {5, 1, 2, 13}, {1, 2, 13, 5}, {2, 5, 1}, {13, 5, 5, 2, 1},
 	} {
 		for _, havePassword := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%v/password=%t", offered, havePassword), func(t *testing.T) {

@@ -335,7 +335,7 @@ func ParseRDM(path string) (Result, error) {
 		kind, host, user, port := SSH, entry.Terminal.Host, entry.Terminal.User, entry.Terminal.Port
 		key, secret := rdmSSHPasswordKey, entry.Terminal.SafePassword
 		if entry.Type == rdmRDP {
-			kind, host, user = RDP, entry.URL, rdmRDPUser(entry.RDP)
+			kind, host, user = RDP, entry.URL, rdpLoginUser(entry.RDP.User, entry.RDP.Domain)
 			port = entry.RDP.Port
 			key, secret = rdmRDPPasswordKey, entry.RDP.SafePassword
 		}
@@ -388,12 +388,12 @@ func firstJSONByte(data []byte) byte {
 	return 0
 }
 
-// rdmRDPUser is the account an RDP entry signs in as. RDM keeps the Windows
+// rdpLoginUser is the account an RDP entry signs in as. RDM keeps the Windows
 // domain in its own field; pshell's RDP host accepts it before the account name
 // ("CORP\alice"), as Windows writes it. An account that already names a domain
 // or is a user principal name is left as it is.
-func rdmRDPUser(rdp rdmRDPSettings) string {
-	user, domain := strings.TrimSpace(rdp.User), strings.TrimSpace(rdp.Domain)
+func rdpLoginUser(user, domain string) string {
+	user, domain = strings.TrimSpace(user), strings.TrimSpace(domain)
 	if user == "" || domain == "" || strings.ContainsAny(user, `\@`) {
 		return user
 	}

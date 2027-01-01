@@ -13,10 +13,12 @@ import (
 )
 
 var (
-	hitTransferConflictCancel     = tree.ID(transferCenterHits, "conflict-cancel")
-	hitTransferConflictSkipAll    = tree.ID(transferCenterHits, "conflict-skip-all")
-	hitTransferConflictReplaceAll = tree.ID(transferCenterHits, "conflict-replace-all")
-	hitTransferConflictReplace    = tree.ID(transferCenterHits, "conflict-replace")
+	hitTransferConflictCancel      = tree.ID(transferCenterHits, "conflict-cancel")
+	hitTransferConflictKeepBoth    = tree.ID(transferCenterHits, "conflict-keep-both")
+	hitTransferConflictKeepBothAll = tree.ID(transferCenterHits, "conflict-keep-both-all")
+	hitTransferConflictSkipAll     = tree.ID(transferCenterHits, "conflict-skip-all")
+	hitTransferConflictReplaceAll  = tree.ID(transferCenterHits, "conflict-replace-all")
+	hitTransferConflictReplace     = tree.ID(transferCenterHits, "conflict-replace")
 )
 
 // A prompt captures a finite set of conflicts from one connection. New tasks,
@@ -99,6 +101,15 @@ func (state *State) declareTransferConflict(c ui.C, view *sftpView) {
 		Header:  components.AlertDialogHeader(c.Theme().Metrics),
 		CloseID: hitTransferConflictCancel, InitialFocusID: hitTransferConflictCancel, NoClose: true,
 	})
+	dialog.Body(func() {
+		ui.Row(c).FillWidth().Gap(8).Items(ui.Center).Children(func() {
+			ui.Spacer(c)
+			state.dialogActionFooterSmall(c,
+				components.ButtonAction{ID: hitTransferConflictKeepBoth, Label: m.KeepBoth, Variant: components.ButtonOutline},
+				components.ButtonAction{ID: hitTransferConflictKeepBothAll, Label: m.KeepBothAll, Variant: components.ButtonOutline},
+			)
+		})
+	})
 	dialog.Footer(func() {
 		state.dialogActionFooterSmall(c,
 			components.ButtonAction{ID: hitTransferConflictCancel, Label: state.messages.Cancel, Variant: components.ButtonOutline},
@@ -117,16 +128,19 @@ func (state *State) clickTransferConflict(view *sftpView, id gfx.ID) bool {
 	case hitTransferConflictCancel:
 		view.conflictPrompt = transferBatch{}
 		view.invalidateDetached()
-	case hitTransferConflictSkipAll, hitTransferConflictReplaceAll, hitTransferConflictReplace:
+	case hitTransferConflictKeepBoth, hitTransferConflictKeepBothAll, hitTransferConflictSkipAll, hitTransferConflictReplaceAll, hitTransferConflictReplace:
 		batch := view.conflictPrompt
 		view.conflictPrompt = transferBatch{}
 		if id == hitTransferConflictSkipAll {
 			batch.policy = sftpclient.ExistingSkip
 		}
-		if id == hitTransferConflictReplace {
+		if id == hitTransferConflictReplace || id == hitTransferConflictKeepBoth {
 			view.conflictPrompt = batch
 			view.conflictPrompt.targets = slices.Clone(batch.targets[1:])
 			batch.targets = batch.targets[:1]
+		}
+		if id == hitTransferConflictKeepBoth || id == hitTransferConflictKeepBothAll {
+			batch.policy = sftpclient.ExistingKeepBoth
 		}
 		state.dispatchTransferBatch(batch)
 		// Conflicts that arrived after this prompt need their own choice.

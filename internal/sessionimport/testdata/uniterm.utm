@@ -1,0 +1,17 @@
+{
+ "format":"uniterm",
+ "groups":[{"id":"b","name":"Lab","parentId":"a"},{"id":"a","name":"Team","parentId":null}],
+ "connections":[
+  {"name":"Build","type":"SSH","host":"build.example","user":"ops","port":"2222","groupId":"b","remark":"line one\nline two","password":"dummy-secret","authType":"key","keyPath":"../../dummy-secret","keyContent":"dummy-secret","passphrase":"dummy-secret","totpSecret":"dummy-secret","postLoginScript":"dummy-secret","postLoginExpectSteps":["dummy-secret"]},
+  {"type":"rdp","host":"win.example","rdpDomain":"LAB","user":"admin","remark":"desktop"},
+  {"type":"vnc","host":"screen.example"},
+  {"type":"sftp","host":"files.example"},
+  {"type":"scp","host":"copy.example","port":2200},
+  {"type":"telnet","host":"console.example","user":"ignored"},
+  {"type":"serial","serialPort":"/dev/ttyS0","serialParity":"even","serialBaudRate":9600},
+  {"type":"ftp","host":"ftp.example"},
+  {"type":"unknown","host":"unknown.example"},
+  {"type":"ssh","host":"remote.example","proxyId":"p"},
+  {"type":"ssh","host":"private.example","tunnelSSHConnId":"jump"}
+ ]
+}

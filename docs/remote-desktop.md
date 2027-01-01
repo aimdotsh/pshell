@@ -270,9 +270,12 @@ DesktopSize; pointer, key and cut-text messages.
   the remote resolution, multiple screens.
 * macOS Screen Sharing: Apple Remote Desktop authentication (security type 30)
   signs in with the Mac's own account and password, so the server needs no
-  legacy VNC password. That exchange encrypts the credentials only; the desktop
-  stream itself stays in the clear, so route the connection through SSH when the
-  network is not trusted. The server's Diffie-Hellman parameters are bounded
+  legacy VNC password. ARD cannot verify the server's identity and leaves
+  the desktop stream in cleartext. Enable SSH to the Mac itself, verify its
+  SSH host key, and forward to its loopback. Direct connections, jump routes
+  and shell relays are refused when ARD is selected, before any account
+  prompt or credential exchange. RSA-AES still takes precedence when offered.
+  The ARD server's Diffie-Hellman parameters are bounded
   (512-bit to 4096-bit) and validated before the client computes anything.
 * Key releases reach the remote on macOS, Windows and X11; they were exercised
   with synthetic key events on the Windows and Linux machines (xdotool,

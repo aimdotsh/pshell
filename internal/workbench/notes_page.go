@@ -724,7 +724,7 @@ func (s *State) declareNoteEditor(c ui.C, n *notesUI, width float32, window bool
 func (s *State) declareNoteEditorHeader(c ui.C, n *notesUI, width float32, window bool) {
 	p, v := &n.page, &n.view
 	hasImages := len(noteImageURLs(n.body.String())) > 0
-	actionsWidth := float32(198)
+	actionsWidth := float32(232)
 	if hasImages {
 		actionsWidth += 34
 	}
@@ -749,6 +749,7 @@ func (s *State) declareNoteEditorHeader(c ui.C, n *notesUI, width float32, windo
 	}
 	actions := func() {
 		ui.Row(c).Shrink(0).Gap(6).Items(ui.Center).Children(func() {
+			s.declareNoteOutlineButton(c, n)
 			p.captureAnchor(c, n, hitNoteTagsOpen, s.declareNoteToolbarButton(c, hitNoteTagsOpen, s.noteText("Tags", "标签"), icons.Tags, false))
 			p.captureAnchor(c, n, hitNoteHostsOpen, s.declareNoteToolbarButton(c, hitNoteHostsOpen, s.noteText("Linked hosts", "关联主机"), icons.Server, false))
 			pinIcon, pinLabel := icons.Star, s.noteText("Pin note", "置顶笔记")

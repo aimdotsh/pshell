@@ -1,3 +1,6 @@
+// Derived from Motty 0.5.18 (internal/i18n/i18n.go), Copyright 2026 Motty contributors.
+// Modified for pshell in 2026 under the Apache License, Version 2.0.
+
 // Package i18n holds the workbench string catalog. Language selection is
 // plain data: the state carries one Messages value and every paint reads
 // from it, so switching languages is one assignment plus a repaint.
@@ -467,6 +470,8 @@ type Messages struct {
 	MenuClearScreen                          string
 	MenuClearScrollback                      string
 	MenuResourceMonitor                      string
+	ReopenLocalTab                           string
+	ReopenLocalFallback                      string
 	LocalTerminal                            string
 	LocalTerminalTitle                       string
 	SettingsTerminalCommandBlocks            string
@@ -510,6 +515,7 @@ type Messages struct {
 	ShortcutClearScreen                  string
 	RecordingStart                       string
 	RecordingStop                        string
+	ExportSensitiveWarning               string
 	RecordingExport                      string
 	RecordingStarted                     string
 	RecordingStopped                     string
@@ -1123,6 +1129,15 @@ type Messages struct {
 	ForwardAutoStartHelp          string
 	ForwardFieldResume            string
 	ForwardResumeHelp             string
+	ForwardAuth                   string
+	ForwardTargets                string
+	ForwardRotate                 string
+	ForwardGenerate               string
+	ForwardCopyUser               string
+	ForwardCopyPassword           string
+	ErrForwardCopy                string
+	ErrForwardCredentials         string
+	ErrForwardTargetFmt           string
 	ForwardFieldViaShell          string
 	ForwardViaShellHelp           string
 	ForwardFieldRelay             string
@@ -1408,6 +1423,7 @@ type Messages struct {
 	// Terminal find bar.
 	TerminalFindLabel        string
 	TerminalFindPlaceholder  string
+	TerminalFindSelection    string
 	TerminalFindPrevious     string
 	TerminalFindNext         string
 	TerminalFindClose        string

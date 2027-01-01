@@ -259,3 +259,29 @@ func TestExtendedClipboardRefusesWhatItCannotRead(t *testing.T) {
 		}
 	}
 }
+
+func TestViewOnlyDropsDeferredClipboard(t *testing.T) {
+	// No connection: any attempted write would fail the test.
+	c := &Client{}
+	if err := c.SendClipboard("pending"); err != nil {
+		t.Fatal(err)
+	}
+	c.SetViewOnly(true)
+	c.SetViewOnly(false)
+	if err := c.settleClipboard(); err != nil {
+		t.Fatal(err)
+	}
+	c.extClipboard = true
+	c.clip = clipboardWire("advertised")
+	c.SetViewOnly(true)
+	if err := c.SendClipboard("blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.clipboardPeeked(); err != nil {
+		t.Fatal(err)
+	}
+	c.SetViewOnly(false)
+	if err := c.clipboardRequested(clipUTF8); err != nil {
+		t.Fatal(err)
+	}
+}

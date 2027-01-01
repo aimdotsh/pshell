@@ -253,6 +253,7 @@ func sheetRows(data []byte, shared []string) ([]Row, error) {
 	var cells []string
 	var text, kind string
 	rowNumber, nextRow := 0, 1
+	remaining := maxCells
 	column, sequential, total := 0, 0, 0
 	inCell, inValue, inInline, inPhonetic, inText := false, false, false, false, false
 	decoder := xml.NewDecoder(bytes.NewReader(data))
@@ -341,6 +342,12 @@ func sheetRows(data []byte, shared []string) ([]Row, error) {
 				}
 			case "row":
 				if trimmed := trimCells(cells); len(trimmed) > 0 {
+					// Sparse columns also allocate the gaps. Repeated row numbers
+					// must count towards the row limit too.
+					if len(trimmed) > remaining || len(rows) >= maxRows {
+						return nil, ErrTooLarge
+					}
+					remaining -= len(trimmed)
 					// cells is reused for the next row, so the row keeps a copy.
 					rows = append(rows, Row{Number: rowNumber, Cells: append([]string(nil), trimmed...)})
 				}

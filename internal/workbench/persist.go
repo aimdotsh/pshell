@@ -345,6 +345,9 @@ type savedHostGroup struct {
 }
 
 type savedForward struct {
+	RequireAuth     bool   `json:"require_auth,omitempty"`
+	ProxySecretID   string `json:"proxy_secret_id,omitempty"`
+	TargetAllowlist string `json:"target_allowlist,omitempty"`
 	// ID is the number this forward is known by in a window. It is written so a
 	// reload keeps it: a dialog open on a forward must not be re-pointed at
 	// another one because the list around it changed. Zero means a record older
@@ -821,6 +824,7 @@ func (state *State) snapshot() savedState {
 	}
 	for _, forward := range state.forwards {
 		saved.Forwards = append(saved.Forwards, savedForward{
+			RequireAuth: forward.RequireAuth, ProxySecretID: forward.ProxySecretID, TargetAllowlist: forward.TargetAllowlist,
 			ID: forward.ID, Label: forward.Label, Mode: forward.savedMode(), HostCatalogID: forward.HostCatalogID, HostLabel: forward.HostLabel, HostAddress: forward.HostAddress,
 			HostUser: forward.HostUser, HostPort: forward.HostPort, LocalPort: forward.LocalPort,
 			DestinationHost: forward.DestinationHost, DestinationPort: forward.DestinationPort,

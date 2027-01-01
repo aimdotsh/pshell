@@ -249,6 +249,9 @@ func (state *State) prepareTransferDetailBody(canvas *gfx.Canvas, entry *transfe
 		add(m.SourcePath, snapshot.Source, folder)
 		add(m.TargetPath, snapshot.Destination, folder)
 	}
+	if snapshot.LastCopy != "" {
+		add(m.KeepBoth, snapshot.LastCopy, fileIcon)
+	}
 	add(m.Size, entry.amount, fileIcon)
 	if snapshot.StartedAt.IsZero() {
 		add(m.QueuedAt, transferDetailTime(snapshot.QueuedAt), clock)

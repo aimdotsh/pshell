@@ -308,10 +308,8 @@ func (state *State) terminalUploadAt(x, y float32) (terminalDrop, bool) {
 	if !ok || !session.hasServer() || session.conn == nil || session.phase != sshconn.PhaseConnected || session.containerCommand != "" {
 		return terminalDrop{}, false
 	}
-	directory := ""
-	if cwd, ok := session.term.screen.WorkingDirectory(); ok {
-		directory = cwd.Path
-	} else if session.files != nil {
+	directory := session.term.reportedDirectory.Path
+	if directory == "" && session.files != nil {
 		directory = session.files.path
 	}
 	if directory == "" {

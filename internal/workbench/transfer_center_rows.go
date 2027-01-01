@@ -241,7 +241,11 @@ func (state *State) declareTransferRowActions(c ui.C, entry *transferEntry, wide
 	actionID := func(scope gfx.Scope) gfx.ID {
 		return tree.MountID(mount, scope.At(entry.id))
 	}
-	ui.Row(c).Width(104).Height(28).Gap(2).Items(ui.Center).Shrink(0).Children(func() {
+	width := float32(104)
+	if snapshot.Retryable && entry.conflict {
+		width = 130
+	}
+	ui.Row(c).Width(width).Height(28).Gap(2).Items(ui.Center).Shrink(0).Children(func() {
 		ui.Spacer(c)
 		if transferActive(snapshot) {
 			if entry.owner != nil {
@@ -257,6 +261,7 @@ func (state *State) declareTransferRowActions(c ui.C, entry *transferEntry, wide
 		if snapshot.Retryable && entry.owner != nil {
 			if entry.conflict {
 				state.declareIconButton(c, actionID(hitTransfersSkip), iconClose, m.Skip, false, iconButtonQuiet).Size(24, 26)
+				state.declareIconButton(c, actionID(hitTransfersKeepBoth), iconPlus, m.KeepBoth, false, iconButtonQuiet).Size(24, 26)
 				state.declareIconButton(c, actionID(hitTransfersReplace), iconCopy, m.Replace, false, iconButtonDanger).Size(24, 26)
 				state.declareIconButton(c, actionID(hitTransfersResume), iconPlay, m.Resume, false, iconButtonQuiet).Size(24, 26)
 			} else if wide {
@@ -267,6 +272,7 @@ func (state *State) declareTransferRowActions(c ui.C, entry *transferEntry, wide
 		}
 		if queue && snapshot.Retryable && entry.owner != nil && !entry.conflict &&
 			(snapshot.Operation == sftpclient.OperationUpload || snapshot.Operation == sftpclient.OperationDownload) {
+			state.declareIconButton(c, actionID(hitTransfersKeepBoth), iconPlus, m.KeepBoth, false, iconButtonQuiet).Size(24, 26)
 			state.declareIconButton(c, actionID(hitTransfersReplace), iconCopy, m.Replace, false, iconButtonDanger).Size(24, 26)
 		}
 		if transferCanReveal(snapshot) {

@@ -596,6 +596,44 @@ func TestDesktopEndedReconnectWorksInPictureModes(t *testing.T) {
 	}
 }
 
+func TestDesktopEndedCloseTab(t *testing.T) {
+	for _, action := range []string{"escape", "click", "clickWithoutReconnect"} {
+		t.Run(action, func(t *testing.T) {
+			fixture := startVNCFixture(t, "secret")
+			state, session := vncState(t, fixture)
+			connectDesktop(t, state, session, "secret")
+			fixture.mu.Lock()
+			for _, conn := range fixture.conns {
+				conn.Close()
+			}
+			fixture.mu.Unlock()
+			waitUntil(t, state, "the end", func() bool { return session.desk != nil && session.desk.ended })
+			id := session.ID
+			if action == "clickWithoutReconnect" {
+				session.containerCommand = "test"
+			}
+			canvas := paintDesk(state)
+			if _, ok := hitByID(canvas, state.paneIdentity(session, hitDesktopReconnect)); ok != (action != "clickWithoutReconnect") {
+				t.Fatalf("reconnect button present = %v", ok)
+			}
+			if action == "escape" {
+				if !state.Key(gfx.KeyEvent{Key: gfx.KeyEscape, Target: hitTerminalList.At(int(id))}).Handled {
+					t.Fatal("Escape was not handled")
+				}
+			} else {
+				button, ok := hitByID(canvas, state.paneIdentity(session, hitDesktopCloseTab))
+				if !ok {
+					t.Fatal("missing close tab button")
+				}
+				state.Click(button.ID)
+			}
+			if _, ok := state.sessionByIDPointer(id); ok {
+				t.Fatal("ended desktop is still open")
+			}
+		})
+	}
+}
+
 func TestLostConnectionKeepsThePictureAndEnterReconnects(t *testing.T) {
 	fixture := startVNCFixture(t, "secret")
 	state, session := vncState(t, fixture)
@@ -610,7 +648,9 @@ func TestLostConnectionKeepsThePictureAndEnterReconnects(t *testing.T) {
 		t.Fatal("an ended desktop offers no reconnect")
 	}
 	paintDesk(state) // the page with the dimmed picture and the reconnect button
-	state.Key(gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitTerminalList.At(int(session.ID))})
+	if !state.Key(gfx.KeyEvent{Key: gfx.KeyEnter, Target: hitTerminalList.At(int(session.ID))}).Handled {
+		t.Fatal("Enter was not handled")
+	}
 	connectDesktop(t, state, session, "secret")
 	if fixture.accepted != 2 {
 		t.Fatalf("server accepted %d connections, want 2", fixture.accepted)

@@ -60,6 +60,7 @@ var (
 	hitSFTPQueueDetails          = tree.ID(sftpWindowHits, "queue-details")
 	hitSFTPQueueDetailsDismiss   = tree.ID(sftpWindowHits, "queue-details-dismiss")
 	hitSFTPQueueReplaceAll       = tree.ID(sftpWindowHits, "queue-replace-all")
+	hitSFTPQueueKeepBothAll      = tree.ID(sftpWindowHits, "queue-keep-both-all")
 	hitSFTPQueueSkipAll          = tree.ID(sftpWindowHits, "queue-skip-all")
 	hitSFTPQueueReplaceConfirm   = tree.ID(sftpWindowHits, "queue-replace-confirm")
 	hitSFTPQueueReplaceCancel    = tree.ID(sftpWindowHits, "queue-replace-cancel")

@@ -150,7 +150,7 @@ func terminalPoint(panel gfx.Rect) (float32, float32) {
 
 func TestDroppedFilesOnTheTerminalUploadIntoTheShellsFolder(t *testing.T) {
 	state, session, remote, panel, paths := dropFixture(t)
-	session.term.screen.Write([]byte("\x1b]7;file:///home/test/docs\x07"))
+	session.term.screen.Write([]byte(folderSyncMarker(session, "A") + "\x1b]7;file:///home/test/docs\x07"))
 	x, y := terminalPoint(panel)
 	event := gfx.FileDropEvent{X: x, Y: y, Paths: paths[:1]}
 	event.Phase = gfx.FileDropOver
@@ -379,5 +379,24 @@ func TestTerminalPathsValidateEntireSelection(t *testing.T) {
 	paths := []string{"报告 1", "user's file"}
 	if !s.sendLocalPaths(paths) || sh.typed() != quotedPaths(paths, "")+" " {
 		t.Fatal("valid paths should retain shell quoting")
+	}
+}
+
+func TestTerminalUploadIgnoresUntrustedDirectoryReports(t *testing.T) {
+	state, session, _, panel, _ := dropFixture(t)
+	x, y := terminalPoint(panel)
+	screen := session.term.screen
+	forged := "\x1b]7;file://box/etc\a"
+	for _, prefix := range []string{"", "\x1b]133;A\a", "\x1b]133;A;pshell=wrong\a", folderSyncMarker(session, "A") + folderSyncMarker(session, "B")} {
+		screen.Write([]byte(prefix + forged))
+		target, ok := state.terminalUploadAt(x, y)
+		if !ok || target.directory != session.files.path || session.term.followPath != "" || session.term.reportedDirectory.Path != "" {
+			t.Fatalf("untrusted report after %q changed target %+v or follow path %q", prefix, target, session.term.followPath)
+		}
+	}
+	screen.Write([]byte(folderSyncMarker(session, "A") + "\x1b]7;file://box/home/test/docs\a" + forged + folderSyncMarker(session, "B") + forged + "\x1b]9;9;C:\\fake\a"))
+	target, ok := state.terminalUploadAt(x, y)
+	if !ok || target.directory != "/home/test/docs" || session.term.followPath != target.directory {
+		t.Fatalf("target %+v, follow path %q", target, session.term.followPath)
 	}
 }

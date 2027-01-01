@@ -5,9 +5,9 @@ import (
 	"crypto/md5"
 	"crypto/rc4"
 	"crypto/sha1"
+	"crypto/subtle"
 	"encoding/binary"
 	"fmt"
-	"hash"
 	"log/slog"
 	"sync"
 )
@@ -36,10 +36,6 @@ type RDPCrypto struct {
 
 	encryptCipher *rc4.Cipher
 	decryptCipher *rc4.Cipher
-
-	// Reusable hash objects for generateMAC (avoids allocs per call).
-	shaHash hash.Hash
-	md5Hash hash.Hash
 
 	encryptCount uint32
 	decryptCount uint32
@@ -79,10 +75,9 @@ func NewRDPCrypto(clientRandom, serverRandom []byte, method uint32, log *slog.Lo
 		initialDecKey: initialDec,
 		encryptCipher: encCipher,
 		decryptCipher: decCipher,
-		shaHash:       sha1.New(),
-		md5Hash:       md5.New(),
-		log:           log,
-		method:        method,
+
+		log:    log,
+		method: method,
 	}, nil
 }
 
@@ -148,23 +143,20 @@ func (rc *RDPCrypto) Decrypt(data []byte) ([]byte, error) {
 		rc.updateDecryptKey()
 	}
 
-	// mac := data[:8]
+	mac := data[:8]
 	ciphertext := data[8:]
 
 	rc.decryptCipher.XORKeyStream(ciphertext, ciphertext)
 	rc.decryptCount++
 	rc.log.LogAttrs(context.Background(), slog.LevelDebug, "sec decrypt", slog.Int("cipherLen", len(ciphertext)), slog.Int("count", int(rc.decryptCount)))
 
-	// MAC validation is intentionally skipped — many RDP server implementations
-	// produce non-conforming MACs and existing clients also skip verification.
-
+	var expected [8]byte
+	rc.generateMAC(expected[:], ciphertext)
+	if subtle.ConstantTimeCompare(mac, expected[:]) != 1 {
+		clear(ciphertext)
+		return nil, fmt.Errorf("invalid Standard RDP MAC")
+	}
 	return ciphertext, nil
-}
-
-// DecryptFastPath decrypts a fast-path PDU. data = MAC(8) + ciphertext.
-// Returns the decrypted payload.
-func (rc *RDPCrypto) DecryptFastPath(data []byte) ([]byte, error) {
-	return rc.Decrypt(data)
 }
 
 // generateMAC computes the non-FIPS MAC per MS-RDPBCGR 5.3.6.1 and writes
@@ -175,27 +167,27 @@ func (rc *RDPCrypto) DecryptFastPath(data []byte) ([]byte, error) {
 //	SHA = SHA1(MACKey + Pad1 + LE_u32(len) + data)
 //	MAC = MD5(MACKey + Pad2 + SHA)[:8]
 //
-// Uses reusable hash objects and stack-allocated scratch buffers (zero allocs).
+// Keep hash state local: encrypt and decrypt run under independent locks.
 func (rc *RDPCrypto) generateMAC(dst []byte, data []byte) {
 	var lenBuf [4]byte
 	binary.LittleEndian.PutUint32(lenBuf[:], uint32(len(data)))
 
-	// SHA1 pass (reuse hash, reset before use)
-	rc.shaHash.Reset()
-	rc.shaHash.Write(rc.macKey)
-	rc.shaHash.Write(pad1[:])
-	rc.shaHash.Write(lenBuf[:])
-	rc.shaHash.Write(data)
+	// SHA1 pass
+	shaHash := sha1.New()
+	shaHash.Write(rc.macKey)
+	shaHash.Write(pad1[:])
+	shaHash.Write(lenBuf[:])
+	shaHash.Write(data)
 	var shaBuf [20]byte
-	shaResult := rc.shaHash.Sum(shaBuf[:0])
+	shaResult := shaHash.Sum(shaBuf[:0])
 
-	// MD5 pass (reuse hash, reset before use)
-	rc.md5Hash.Reset()
-	rc.md5Hash.Write(rc.macKey)
-	rc.md5Hash.Write(pad2[:])
-	rc.md5Hash.Write(shaResult)
+	// MD5 pass
+	md5Hash := md5.New()
+	md5Hash.Write(rc.macKey)
+	md5Hash.Write(pad2[:])
+	md5Hash.Write(shaResult)
 	var mdBuf [16]byte
-	mdResult := rc.md5Hash.Sum(mdBuf[:0])
+	mdResult := md5Hash.Sum(mdBuf[:0])
 	copy(dst, mdResult[:8])
 }
 

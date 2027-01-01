@@ -49,7 +49,8 @@ func (recording *terminalRecording) start(now time.Duration) {
 func (recording *terminalRecording) stop() { recording.active = false }
 
 func (recording *terminalRecording) append(now time.Duration, direction terminalRecordingDirection, data []byte) {
-	if !recording.active || len(data) == 0 {
+	// A non-echoed reply can be a password even without a recognizable prompt.
+	if direction != terminalRecordingOutput || !recording.active || len(data) == 0 {
 		return
 	}
 	at := max(now-recording.started, 0)
@@ -148,8 +149,8 @@ func (state *State) exportTerminalRecording(session *Session) {
 		return
 	}
 	path, err := state.options.SaveFile(app.SaveFileOptions{
-		Title:            state.messages.RecordingExport,
-		SuggestedName:    recordingName(session.Title, time.Now()),
+		Title:            state.messages.RecordingExport + " — " + state.messages.ExportSensitiveWarning,
+		SuggestedName:    recordingName(exportTitle(session.Title), time.Now()),
 		DefaultExtension: "cast",
 		Filters:          []app.FileFilter{{Name: "Terminal recording", Pattern: "*.cast"}},
 	})
