@@ -24,7 +24,8 @@ import (
 // the box is an interjection instead; see aiInterject.
 func (state *State) aiSend() bool {
 	ai := &state.ai
-	question := strings.TrimSpace(ai.input.String())
+	original := ai.input.String()
+	question := strings.TrimSpace(original)
 	var skillCommand aiSkillCommand
 	if !ai.retry {
 		skillCommand = parseAISkillCommand(question)
@@ -83,7 +84,12 @@ func (state *State) aiSend() bool {
 		return false
 	}
 	ai.target, ai.extras, ai.targetSet = target, extras, true
-	provider, ready := state.aiKeyedProvider(provider, func() { state.aiSend() })
+	provider, ready := state.aiKeyedProvider(provider, func() {
+		// A queued send may have restored the user's draft during unlock.
+		if ai.input.String() == original {
+			state.aiSend()
+		}
+	})
 	if !ready {
 		return true // keep both the question and target while the vault is unlocked
 	}

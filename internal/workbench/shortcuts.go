@@ -55,6 +55,7 @@ const (
 	shortcutBroadcastAll
 	shortcutAppLock
 	shortcutReopenLocalTab
+	shortcutDraftSelection
 	shortcutActionCount
 )
 
@@ -123,6 +124,7 @@ func defaultShortcuts() shortcutMap {
 	shortcuts.chords.Set(shortcutPaneClose, keymap.Chord{Modifiers: primary | gfx.ModifierAlt, Char: 'w'})
 	shortcuts.chords.Set(shortcutFilesPath, keymap.Chord{Modifiers: primary, Char: 'l'})
 	shortcuts.chords.Set(shortcutSFTP, keymap.Chord{Modifiers: primary | gfx.ModifierShift, Char: 's'})
+	shortcuts.chords.Set(shortcutDraftSelection, keymap.Chord{Modifiers: primary | gfx.ModifierShift, Char: 'u'})
 	shortcuts.chords.Set(shortcutAssistant, keymap.Chord{Modifiers: primary | gfx.ModifierShift, Char: 'a'})
 	shortcuts.chords.Set(shortcutHostsPanel, keymap.Chord{Modifiers: primary | gfx.ModifierShift, Char: 'b'})
 	shortcuts.chords.Set(shortcutZoomIn, keymap.Chord{Modifiers: primary, Char: '='})
@@ -400,6 +402,8 @@ func (action shortcutAction) String() string {
 		return "files_path"
 	case shortcutSFTP:
 		return "sftp"
+	case shortcutDraftSelection:
+		return "draft_selection"
 	case shortcutAssistant:
 		return "assistant"
 	case shortcutHostsPanel:
@@ -586,6 +590,12 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
 			return gfx.EventResult{}
 		}
 	}
+	if action == shortcutDraftSelection && state.modal == modalNone {
+		source := state.focusedShortcutTerminal(event.Target)
+		if source == nil || !source.term.selection.selected || state.popupMenuOpen() || state.shortcutTextInput(event.Target) {
+			return gfx.EventResult{}
+		}
+	}
 	if state.notesVisible() && (state.notes.view.menu != "" || state.notes.view.popup != "" || state.notes.view.drawer || state.notes.confirm != "") {
 		if action == shortcutCopy || action == shortcutPaste || action == shortcutNone {
 			return gfx.EventResult{}
@@ -712,6 +722,10 @@ func (state *State) shortcut(event gfx.KeyEvent, chord keymap.Chord) gfx.EventRe
 			return result
 		}
 		return gfx.EventResult{}
+	}
+	if action == shortcutDraftSelection {
+		state.draftTerminalSelection(state.focusedShortcutTerminal(event.Target))
+		return gfx.EventResult{Handled: true, Repaint: true}
 	}
 	if action == shortcutTerminalFolder {
 		return state.openTerminalFolder(event.Target)

@@ -212,8 +212,10 @@ type AIPanelMessages struct {
 	// limit, so a half answer is not read as a finished one.
 	AnswerTruncated string
 
-	MenuAskSelection  string
-	MenuExplainOutput string
-	PromptSelectionFn string // introduces a quoted selection
-	PromptExplain     string
+	MenuDraftSelection  string
+	DraftTargetMismatch string
+	MenuAskSelection    string
+	MenuExplainOutput   string
+	PromptSelectionFn   string // introduces a quoted selection
+	PromptExplain       string
 }

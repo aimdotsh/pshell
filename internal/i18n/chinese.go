@@ -1677,10 +1677,12 @@ var chineseAIPanel = AIPanelMessages{
 	NoticeStoreError:    "无法打开助手的数据库:%s",
 	AnswerTruncated:     "回答达到了模型的输出上限，末尾被截断。",
 
-	MenuAskSelection:  "就所选内容询问助手",
-	MenuExplainOutput: "解释最近的输出",
-	PromptSelectionFn: "关于终端中的这一段:",
-	PromptExplain:     "请解释这个终端最近的输出,并指出其中的问题。",
+	MenuDraftSelection:  "将选区加入 AI 草稿",
+	DraftTargetMismatch: "AI 目标与当前终端不符。请将此终端设为主目标后重试。",
+	MenuAskSelection:    "就所选内容询问助手",
+	MenuExplainOutput:   "解释最近的输出",
+	PromptSelectionFn:   "关于终端中的这一段:",
+	PromptExplain:       "请解释这个终端最近的输出,并指出其中的问题。",
 }
 var chineseAISettings = AISettingsMessages{
 	CLIAuthTitle:         "CLI 认证",

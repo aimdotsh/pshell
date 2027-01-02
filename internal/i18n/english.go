@@ -1677,10 +1677,12 @@ var englishAIPanel = AIPanelMessages{
 	NoticeStoreError:    "The assistant's database could not be opened: %s",
 	AnswerTruncated:     "The answer reached the model's output limit and was cut off.",
 
-	MenuAskSelection:  "Ask the assistant about the selection",
-	MenuExplainOutput: "Explain recent output",
-	PromptSelectionFn: "About this part of the terminal:",
-	PromptExplain:     "Explain the recent output of this terminal and point out anything wrong.",
+	MenuDraftSelection:  "Add selection to AI draft",
+	DraftTargetMismatch: "The AI target differs from this terminal. Select this terminal as the primary target and try again.",
+	MenuAskSelection:    "Ask the assistant about the selection",
+	MenuExplainOutput:   "Explain recent output",
+	PromptSelectionFn:   "About this part of the terminal:",
+	PromptExplain:       "Explain the recent output of this terminal and point out anything wrong.",
 }
 var englishAISettings = AISettingsMessages{
 	CLIAuthTitle:         "CLI authentication",

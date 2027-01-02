@@ -1595,3 +1595,35 @@ func (state *State) aiOpenLink(index int) {
 		return
 	}
 }
+
+// draftTerminalSelection keeps even multiline text in the editor, separate
+// from pending messages and the attachment pipeline.
+func (state *State) draftTerminalSelection(source *Session) {
+	if source == nil || source.term == nil || !source.term.selection.selected {
+		return
+	}
+	selected := source.term.selection.visibleText(source.term)
+	if strings.TrimSpace(selected) == "" {
+		return
+	}
+	target := state.aiTarget()
+	if target.ID != sessionHandle(source.ID) {
+		m := state.messages.AIPanel
+		state.showActionWarning(m.MenuDraftSelection, m.DraftTargetMismatch)
+		return
+	}
+
+	ai := &state.ai
+	// Pin the existing default before focus can move to another pane.
+	if !ai.targetSet {
+		ai.target, ai.targetSet = target, true
+	}
+	state.cancelAIHistoryRead()
+	state.setAIPanelOpen(true)
+	ai.panel.history = false
+	if end := ai.input.RuneCount(); end > 0 {
+		ai.input.MoveTo(end, false)
+		selected = "\n\n" + selected
+	}
+	ai.input.Insert(selected)
+}
