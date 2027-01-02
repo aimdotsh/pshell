@@ -1485,6 +1485,8 @@ var englishAIPanel = AIPanelMessages{
 	NewConversation:       "New conversation",
 	History:               "Conversation history",
 	HistoryTitle:          "History",
+	HistorySearch:         "Search titles and messages",
+	FindConversation:      "Find in conversation",
 	HistoryEmpty:          "No saved conversations yet.",
 	HistoryOpen:           "Open conversation",
 	HistoryDelete:         "Delete conversation",

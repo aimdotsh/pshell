@@ -1,3 +1,5 @@
+// Modified for pshell in 2027 under the Apache License, Version 2.0.
+
 // Package store persists the AI assistant's configuration and conversation
 // history in a single sqlite file, using the pure-Go modernc.org/sqlite driver
 // (no CGO).
@@ -883,6 +885,11 @@ func escapeLike(q string) string {
 // substring. Case folding is ASCII-only (sqlite LIKE). limit <= 0 means
 // DefaultListLimit; it is capped at MaxListLimit.
 func (s *Store) Conversations(query string, limit int) ([]Conversation, error) {
+	return s.ConversationsContext(context.Background(), query, limit)
+}
+
+// ConversationsContext applies the same literal filter before limiting results.
+func (s *Store) ConversationsContext(ctx context.Context, query string, limit int) ([]Conversation, error) {
 	if limit <= 0 {
 		limit = DefaultListLimit
 	}
@@ -892,11 +899,11 @@ func (s *Store) Conversations(query string, limit int) ([]Conversation, error) {
 	var rows *sql.Rows
 	var err error
 	if query == "" {
-		rows, err = s.db.Query(`SELECT id,title,session_label,created,updated FROM conversations
+		rows, err = s.db.QueryContext(ctx, `SELECT id,title,session_label,created,updated FROM conversations
 			ORDER BY updated DESC, id DESC LIMIT ?`, limit)
 	} else {
 		pat := "%" + escapeLike(query) + "%"
-		rows, err = s.db.Query(`SELECT id,title,session_label,created,updated FROM conversations c
+		rows, err = s.db.QueryContext(ctx, `SELECT id,title,session_label,created,updated FROM conversations c
 			WHERE c.title LIKE ?1 ESCAPE '\' OR EXISTS (
 				SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.text LIKE ?1 ESCAPE '\')
 			ORDER BY updated DESC, id DESC LIMIT ?2`, pat, limit)
