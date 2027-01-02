@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -25,6 +26,17 @@ func openTemp(t testing.TB) (*Store, string) {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s, path
+}
+
+func TestConversationsContextCanceled(t *testing.T) {
+	db, _ := openTemp(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, query := range []string{"", "故障"} {
+		if _, err := db.ConversationsContext(ctx, query, 1); !errors.Is(err, context.Canceled) {
+			t.Fatalf("query %q after cancellation returned %v", query, err)
+		}
+	}
 }
 
 func TestSaveTurnKeepsMessageOrderAndRejectsTheWholeInvalidBatch(t *testing.T) {

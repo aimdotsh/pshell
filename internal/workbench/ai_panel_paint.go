@@ -902,6 +902,9 @@ func (state *State) declareAIPanelBody(c ui.C) {
 				skillLabel = fmt.Sprintf(m.SkillActiveFmt, ai.skillName)
 			}
 			state.declareIconButton(c, hitAISkills, iconSparkles, skillLabel, ai.run != nil, historyStyle(ai.skillName != "")).Size(barToolSize, barToolSize)
+			if !panel.history && !panel.search.find && len(ai.items) > 0 {
+				state.declareIconButton(c, hitAIFind, iconSearch, m.FindConversation, false, iconButtonQuiet).Size(barToolSize, barToolSize)
+			}
 			panel.body.newChat = state.declareIconButton(c, hitAINew, iconPlus, m.NewConversation, ai.run != nil, iconButtonQuiet).Size(barToolSize, barToolSize)
 			panel.body.history = state.declareIconButton(c, hitAIHistory, iconHistory, m.History, false, historyStyle(panel.history)).Size(barToolSize, barToolSize)
 			panel.body.close = state.declareIconButton(c, hitAIClose, iconClose, m.Close, false, iconButtonQuiet).Size(barToolSize, barToolSize)
@@ -941,6 +944,14 @@ func (state *State) declareAIPanelBody(c ui.C) {
 		switch {
 		case canvas.Clicked(hitAIClose):
 			c.After(state.closeAIPanel)
+		case canvas.Clicked(hitAIFind):
+			c.After(func() { panel.search.find, panel.search.focus = true, true })
+		case canvas.Clicked(hitAIPrev):
+			c.After(func() { panel.search.step(-1) })
+		case canvas.Clicked(hitAINext):
+			c.After(func() { panel.search.step(1) })
+		case canvas.Clicked(hitAIEndFind):
+			c.After(state.endAISearch)
 		case canvas.Clicked(hitAIHistory):
 			c.After(state.toggleAIHistory)
 		case canvas.Clicked(hitAISkills) && state.ai.run == nil:
@@ -1046,10 +1057,18 @@ func (state *State) declareAIHistory(c ui.C) {
 	ui.Column(c).Height(aiHistoryHeader).Shrink(0).PadSides(8, aiPad, 0, aiPad).Children(func() {
 		ui.Text(c, m.HistoryTitle).FontSize(metrics.FontSizeM).Weight(gfx.WeightSemibold).Color(pal.text).LineHeight(22)
 	})
+	state.declareAISearch(c)
+	if panel.search.cancel != nil {
+		return
+	}
 	if len(ai.conversations) == 0 {
 		panel.maxTop = 0
 		ui.Column(c).Grow(1).PadSides(24, aiPad, 0, aiPad).Children(func() {
-			ui.Text(c, m.HistoryEmpty).FontSize(aiSizes.small).Color(pal.muted).LineHeight(22).TextCenter()
+			label := m.HistoryEmpty
+			if panel.search.query != "" {
+				label = state.messages.TerminalFindNoMatches
+			}
+			ui.Text(c, label).FontSize(aiSizes.small).Color(pal.muted).LineHeight(22).TextCenter()
 		})
 		return
 	}
@@ -1170,6 +1189,14 @@ func (state *State) declareAIMessages(c ui.C) {
 		panel.rows = append(panel.rows, aiRowView{})
 	}
 	panel.rows = panel.rows[:len(ai.items)]
+	if panel.search.find {
+		state.declareAISearch(c)
+		if hit := panel.search.highlight(); panel.search.reveal && hit.surface >= 0 {
+			row, _ := aiTextSurfaceRow(hit.surface)
+			panel.messageList.ScrollTo(row, ui.ListStart)
+			panel.scrollToEnd, panel.restoreMessage, panel.followSuppressed = false, false, true
+		}
+	}
 	panel.paintedRows = panel.paintedRows[:0]
 	panel.copySlots = panel.copySlots[:0]
 	panel.rowSlots = panel.rowSlots[:0]
@@ -1209,32 +1236,9 @@ func (state *State) declareAIMessageRow(row ui.ListRow) {
 		return
 	}
 	ai, panel := &state.ai, &state.ai.panel
-	m := state.messages.AIPanel
 	index := row.Index
 	item, view := &ai.items[index], &panel.rows[index]
-	title := ""
-	switch item.kind {
-	case aiReasoning:
-		title = m.Thinking
-		if state.aiThinking(index) {
-			title = m.ThinkingNow
-		}
-	case aiTool:
-		title = aiToolTitle(m, item.call.Name)
-	}
-	lastAnswer := index == len(ai.items)-1 && item.kind == aiAssistant
-	preview := state.aiScreenshotPreview(item)
-	previewReady := preview != nil && preview.bitmap.Width > 0
-	if !view.current(item, panel.rowWidth, panel.cell, title) || view.actions != lastAnswer ||
-		view.hasScreenshot != (len(item.screenshot) > 0) || previewReady != (view.previewSize.Width > 0) {
-		ends := panel.selectionEnds(index)
-		state.aiBuild(row.C.Canvas(), view, item, panel.rowWidth, panel.cell, panel.cellHeight, title)
-		view.actions = lastAnswer
-		if lastAnswer {
-			view.height += aiAnswerAction
-		}
-		panel.keepSelectionEnds(index, ends)
-	}
+	state.prepareAIRow(row.C.Canvas(), index)
 	topGap := float32(0)
 	if index == 0 {
 		topGap = aiGap
@@ -1321,13 +1325,16 @@ func (state *State) paintAIMessageChrome(d *ui.DrawContext) {
 			}
 		}
 	}
-	if !panel.textSelect.Empty() {
+	if !panel.textSelect.Empty() || panel.search.find {
 		canvas.Clip(d.Rect)
 		for index := range panel.paintedRows {
 			painted := &panel.paintedRows[index]
 			for part := range aiTextPartCount {
 				if !painted.plainSet[part] {
 					continue
+				}
+				if hit := panel.search.highlight(); hit.surface == aiTextSurface(painted.index, part) {
+					painted.view.plain[part].paintSelection(canvas, hit.span, withAlpha(state.pal.accent, 0.45))
 				}
 				if selected := panel.textSelect.In(aiTextSurface(painted.index, part)); selected.Anchor != selected.Focus {
 					painted.view.plain[part].paintSelection(canvas, selected, withAlpha(state.pal.text, 0.25))
@@ -1345,6 +1352,7 @@ func (state *State) paintAIMessageChrome(d *ui.DrawContext) {
 		}
 	}
 	if scroll != nil {
+		panel.positionMatch(canvas, d.Rect)
 		m := state.messages.AIPanel
 		scroller := components.BeginMessageScroller(canvas, state.aiScrollbarTheme(), d.Rect, scroll.Content, scroll.Offset).
 			Scrollbar(hitAIMessageBar, m.ScrollbarLabel, state.aiScrollbarValue(false, scroll.Offset, scroll.Max())).
@@ -1640,9 +1648,14 @@ func (state *State) paintAIAssistant(canvas *gfx.Canvas, bounds, list gfx.Rect, 
 	if index < aiMaxRowHits {
 		canvas.HitWithOptions(hitAIAnswerText.At(index), text, m.AnswerText, gfx.HitOptions{Role: gfx.RoleGroup, SkipTab: true})
 	}
+	selection := panel.selectionFor(index)
+	if hit := panel.search.highlight(); hit.surface == aiTextSurface(index, aiTextPrimary) && selection.Anchor == selection.Focus {
+		selection = hit.span
+		look.Selection = withAlpha(state.pal.accent, 0.45)
+	}
 	view.md.Paint(canvas, components.MarkdownPaint{
 		Look: look, X: bounds.X, Y: bounds.Y, Clip: list, Links: hitAILinks, Base: panel.linkBase,
-		Selection: panel.selectionFor(index),
+		Selection: selection,
 	})
 	panel.linkBase += view.md.LinkCount()
 	for _, copy := range copies {
@@ -1700,4 +1713,35 @@ func (state *State) paintAIAnswerActions(canvas *gfx.Canvas, bounds, list gfx.Re
 type aiCopySlot struct {
 	slot ui.Box
 	code string
+}
+
+func (state *State) prepareAIRow(canvas *gfx.Canvas, index int) bool {
+	ai, panel := &state.ai, &state.ai.panel
+	m := state.messages.AIPanel
+	item, view := &ai.items[index], &panel.rows[index]
+	title := ""
+	switch item.kind {
+	case aiReasoning:
+		title = m.Thinking
+		if state.aiThinking(index) {
+			title = m.ThinkingNow
+		}
+	case aiTool:
+		title = aiToolTitle(m, item.call.Name)
+	}
+	lastAnswer := index == len(ai.items)-1 && item.kind == aiAssistant
+	preview := state.aiScreenshotPreview(item)
+	previewReady := preview != nil && preview.bitmap.Width > 0
+	if !view.current(item, panel.rowWidth, panel.cell, title) || view.actions != lastAnswer ||
+		view.hasScreenshot != (len(item.screenshot) > 0) || previewReady != (view.previewSize.Width > 0) {
+		ends := panel.selectionEnds(index)
+		state.aiBuild(canvas, view, item, panel.rowWidth, panel.cell, panel.cellHeight, title)
+		view.actions = lastAnswer
+		if lastAnswer {
+			view.height += aiAnswerAction
+		}
+		panel.keepSelectionEnds(index, ends)
+		return true
+	}
+	return false
 }

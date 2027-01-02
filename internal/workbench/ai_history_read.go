@@ -55,9 +55,11 @@ func (state *State) aiReadHistory(id int64) {
 	if ai.store == nil || ai.run != nil {
 		return
 	}
+	query := ai.panel.search.query
 	if state.post == nil {
 		state.aiPanelReset()
 		state.aiOpenConversation(id)
+		state.beginAIFind(query)
 		return
 	}
 	state.cancelAIHistoryRead()
@@ -95,6 +97,7 @@ func (state *State) aiReadHistory(id int64) {
 			}
 			s.aiPanelReset()
 			s.aiShowConversation(id, rows)
+			s.beginAIFind(query)
 		}, invalidate)
 	}()
 }

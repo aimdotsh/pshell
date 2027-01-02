@@ -30,14 +30,15 @@ type AIPanelMessages struct {
 	ResumeCheckConnection, ResumeResultRecorded                   string
 	SkillImportConflictFmt, SkillPathQuotes                       string
 
-	NewConversation       string
-	History               string
-	HistoryTitle          string
-	HistoryEmpty          string
-	HistoryOpen           string
-	HistoryDelete         string
-	HistoryRename         string
-	HistoryScrollbarLabel string
+	NewConversation                 string
+	History                         string
+	HistoryTitle                    string
+	HistorySearch, FindConversation string
+	HistoryEmpty                    string
+	HistoryOpen                     string
+	HistoryDelete                   string
+	HistoryRename                   string
+	HistoryScrollbarLabel           string
 
 	// The rename dialog of a saved conversation.
 	RenameTitle       string

@@ -302,6 +302,7 @@ type aiPanel struct {
 	// history shows the saved conversations in place of the messages.
 	history      bool
 	historyDates []string
+	search       aiSearch
 
 	// The conversation and the saved-conversation history are page Lists: Viva
 	// measures and places their rows, keeps which are on screen and owns their
@@ -632,7 +633,7 @@ func (state *State) setAIPanelOpen(open bool) {
 		}
 		ai.panel.targetOpen = false
 		ai.panel.focused = false
-		ai.panel.history = false
+		state.endAISearch()
 		ai.panel.modelMenu = false
 		ai.panel.autoMenu = false
 		ai.panel.scrollbar.dragging = false
@@ -676,7 +677,7 @@ func (state *State) openAIPanelWith(prompt string) {
 	if !state.aiPanelVisible() {
 		state.toggleAIPanel()
 	}
-	ai.panel.history = false
+	state.endAISearch()
 	if existing := ai.input.String(); strings.TrimSpace(existing) != "" {
 		ai.input.Insert("\n\n" + prompt)
 		return
@@ -693,7 +694,7 @@ func (state *State) aiPanelReset() {
 	panel.messageList = ui.ListState{}
 	panel.scrollToEnd = true
 	panel.followSuppressed, panel.restoreMessage = false, false
-	panel.history = false
+	state.endAISearch()
 	panel.copied = ""
 	panel.scrollbar.dragging = false
 	panel.clearAITextSelection()
@@ -859,17 +860,20 @@ func (state *State) newAIConversationFromPanel() {
 // is, so the page drops its scroll state; the panel remembers where the reader
 // was and puts them back when the conversation returns.
 func (state *State) toggleAIHistory() {
-	state.cancelAIHistoryRead()
 	panel := &state.ai.panel
 	if !panel.history && panel.messageScroll != nil {
 		panel.restoreOffset = panel.messageScroll.Offset
 		panel.restoreMessage = !panel.messageScroll.AtEnd()
 	}
-	panel.history = !panel.history
-	panel.clearAITextSelection()
 	if panel.history {
-		state.aiPanelLoadHistory()
+		state.endAISearch()
+		return
 	}
+	state.endAISearch()
+	panel.history = true
+	panel.search.focus = true
+	panel.clearAITextSelection()
+	state.aiPanelLoadHistory()
 }
 
 // aiCopyAnswer copies the last assistant answer as Markdown.
@@ -893,29 +897,6 @@ func (state *State) aiCopyAnswer() {
 // so a send without a model only tells the user how to get one.
 func (state *State) aiPanelSend() {
 	state.aiSend()
-}
-
-// aiPanelLoadHistory reads the saved conversations for the history list.
-func (state *State) aiPanelLoadHistory() {
-	ai := &state.ai
-	panel := &ai.panel
-	panel.historyTop = 0
-	panel.historyList = ui.ListState{}
-	st, err := state.aiStore()
-	if err != nil || st == nil {
-		ai.conversations, panel.historyDates = nil, panel.historyDates[:0]
-		return
-	}
-	list, err := st.Conversations("", aiMaxHistory)
-	if err != nil {
-		ai.notice = err.Error()
-		return
-	}
-	ai.conversations = list
-	panel.historyDates = panel.historyDates[:0]
-	for _, conversation := range list {
-		panel.historyDates = append(panel.historyDates, conversation.Updated.Local().Format("2006-01-02 15:04"))
-	}
 }
 
 func (state *State) aiPanelDeleteConversation(index int) {
@@ -1341,6 +1322,25 @@ func (state *State) aiPanelKeyGesture(event gfx.KeyEvent) (gfx.EventResult, bool
 			return gfx.EventResult{}, false
 		}
 	}
+	if event.Target == hitAISearchField {
+		if _, composing := panel.search.editor.Composition(); composing {
+			return gfx.EventResult{}, false
+		}
+		if event.Key == gfx.KeyEscape {
+			state.endAISearch()
+			handled.Focus = hitAIInput
+			return handled, true
+		}
+		if event.Key == gfx.KeyEnter && !panel.history {
+			delta := 1
+			if event.Modifiers&gfx.ModifierShift != 0 {
+				delta = -1
+			}
+			panel.search.step(delta)
+			return handled, true
+		}
+		return gfx.EventResult{}, false
+	}
 	if state.aiMentionKey(event) {
 		return gfx.EventResult{Handled: true, Repaint: true, Focus: hitAIInput}, true
 	}
@@ -1363,7 +1363,7 @@ func (state *State) aiPanelKeyGesture(event gfx.KeyEvent) (gfx.EventResult, bool
 			return handled, true
 		}
 		if panel.history {
-			panel.history = false
+			state.endAISearch()
 			return handled, true
 		}
 		if _, _, onText := aiTextTarget(event.Target); onText && panel.hasAITextSelection() {
@@ -1465,6 +1465,9 @@ func (state *State) aiCopyTextSelection() {
 // critical action asks to be typed. The message box is a multi-line editor and
 // is served by AIPanelInput.
 func (state *State) aiPanelEditor(hit gfx.ID) *text.Editor {
+	if hit == hitAISearchField {
+		return &state.ai.panel.search.editor
+	}
 	if hit == hitAIConfirm && len(state.ai.approvals) > 0 && state.ai.approvals[0].request.NeedsText {
 		return &state.ai.confirm
 	}

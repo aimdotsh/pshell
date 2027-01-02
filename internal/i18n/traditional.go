@@ -1484,6 +1484,8 @@ var traditionalAIPanel = AIPanelMessages{
 	NewConversation:       "新對話",
 	History:               "對話歷史",
 	HistoryTitle:          "歷史對話",
+	HistorySearch:         "搜尋標題與內文",
+	FindConversation:      "在對話中尋找",
 	HistoryEmpty:          "還沒有儲存的對話。",
 	HistoryOpen:           "開啟對話",
 	HistoryDelete:         "刪除對話",

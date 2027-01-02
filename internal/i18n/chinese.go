@@ -1485,6 +1485,8 @@ var chineseAIPanel = AIPanelMessages{
 	NewConversation:       "新对话",
 	History:               "对话历史",
 	HistoryTitle:          "历史对话",
+	HistorySearch:         "搜索标题和正文",
+	FindConversation:      "在对话中查找",
 	HistoryEmpty:          "还没有保存的对话。",
 	HistoryOpen:           "打开对话",
 	HistoryDelete:         "删除对话",

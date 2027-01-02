@@ -240,7 +240,7 @@ func (state *State) closeAI() {
 		state.closeCodexSessions()
 		ocr.Close()
 	}
-	state.cancelAIHistoryRead()
+	state.endAISearch()
 	state.aiStopCLILogin()
 	for _, check := range state.ai.authChecks {
 		check.cancel()

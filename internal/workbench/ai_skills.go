@@ -98,7 +98,7 @@ func (state *State) aiShowSkills() {
 
 func (state *State) aiSkillInfo(message string) {
 	state.ai.notice = ""
-	state.ai.panel.history = false
+	state.endAISearch()
 	state.ai.items = append(state.ai.items, aiItem{kind: aiLocalInfo, text: message})
 	state.aiMessagesToEnd()
 }
