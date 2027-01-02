@@ -1597,7 +1597,7 @@ var traditionalAIPanel = AIPanelMessages{
 	ToolTerminalExecMany:  "在多台主機上執行指令",
 	ToolSFTPList:          "列出目錄",
 	ToolSFTPRead:          "讀取檔案",
-	ToolSFTPWrite:         "寫入檔案",
+	ToolSFTPWrite:         "寫入 UTF-8 文字檔案",
 	ToolNotesQuery:        "查詢筆記",
 	ToolNotesEdit:         "編輯筆記",
 	ToolSFTPRemove:        "刪除路徑",

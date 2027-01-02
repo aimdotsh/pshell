@@ -1598,7 +1598,7 @@ var englishAIPanel = AIPanelMessages{
 	ToolTerminalExecMany:  "Run command on several hosts",
 	ToolSFTPList:          "List directory",
 	ToolSFTPRead:          "Read file",
-	ToolSFTPWrite:         "Write file",
+	ToolSFTPWrite:         "Write UTF-8 text file",
 	ToolNotesQuery:        "Query notes",
 	ToolNotesEdit:         "Edit notes",
 	ToolSFTPRemove:        "Delete path",

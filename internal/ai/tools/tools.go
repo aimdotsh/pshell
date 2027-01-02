@@ -240,7 +240,7 @@ var specs = []Spec{
 	},
 	{
 		Name:        NameSFTPWrite,
-		Description: "Write a text file on the remote host over SFTP. Fails if the file exists unless overwrite is true. The user must approve it.",
+		Description: "Write UTF-8 text only over SFTP. Base64 strings are saved as literal text. Fails if the file exists unless overwrite is true. The user must approve it.",
 		Schema: json.RawMessage(`{"type":"object","properties":{` +
 			`"session":{"type":"string","maxLength":256,"description":"Session id from list_sessions. Defaults to the active session."},` +
 			`"path":{"type":"string","minLength":1,"maxLength":4096,"description":"Absolute remote file path."},` +
@@ -354,7 +354,7 @@ func Headless(options HeadlessOptions) []Spec {
 		case NameTerminalExecMany:
 			spec.Description = "Run the same shell command on several saved hosts at once and return each host's combined output and exit status, labelled by host. There is no terminal and no state carries over. Use it to check or change the same thing across hosts; use terminal_exec for one host. It must finish within the timeout on every host."
 		case NameSFTPWrite:
-			spec.Description = "Write UTF-8 text to a file on an authorized saved host over SFTP. Full access was enabled, so this does not request approval. Set overwrite only when replacing existing content is intended."
+			spec.Description = "Write UTF-8 text to a file on an authorized saved host over SFTP. Base64 strings are saved as literal text. Full access was enabled, so this does not request approval. Set overwrite only when replacing existing content is intended."
 		case NameSFTPRemove:
 			spec.Description = "Delete one remote file or empty directory on an authorized saved host over SFTP. Full access was enabled, so this does not request approval. Deletion cannot be undone."
 		}
@@ -726,6 +726,10 @@ func DecodeSFTPRead(raw []byte) (SFTPReadArgs, error) {
 }
 
 func DecodeSFTPWrite(raw []byte) (SFTPWriteArgs, error) {
+	// encoding/json would silently replace malformed bytes in paths or content with U+FFFD.
+	if !utf8.Valid(raw) {
+		return SFTPWriteArgs{}, errors.New("sftp_write arguments must be valid UTF-8")
+	}
 	var w struct {
 		Session   *string `json:"session"`
 		Path      *string `json:"path"`

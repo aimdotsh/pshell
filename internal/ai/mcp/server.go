@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -576,6 +577,9 @@ func buildToolsListFor(specs []tools.Spec) (json.RawMessage, error) {
 		Annotations annotations     `json:"annotations"`
 	}
 	yes, no := true, false
+	canUpload := slices.ContainsFunc(specs, func(spec tools.Spec) bool {
+		return spec.Name == tools.NameSFTPUpload
+	})
 	list := make([]entry, 0, len(specs))
 	for _, sp := range specs {
 		a := annotations{ReadOnlyHint: sp.Kind == tools.Read, DestructiveHint: &yes}
@@ -587,6 +591,9 @@ func buildToolsListFor(specs []tools.Spec) (json.RawMessage, error) {
 		schema := sp.Schema
 		if len(schema) == 0 || string(schema) == "null" {
 			schema = json.RawMessage(`{"type":"object"}`)
+		}
+		if canUpload && sp.Name == tools.NameSFTPWrite {
+			sp.Description += " For binary data, use " + tools.NameSFTPUpload + "."
 		}
 		list = append(list, entry{sp.Name, sp.Description, schema, a})
 	}

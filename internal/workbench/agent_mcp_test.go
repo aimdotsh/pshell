@@ -909,6 +909,23 @@ func TestServeAgentMCPFullAccessRunsCommandsAndChangesFilesOnlyOnAuthorizedHosts
 	if commands := world.server.ran(); len(commands) != 1 || commands[0] != "rm -rf /tmp/pshell-test-only" {
 		t.Fatalf("the command did not reach SSH: %v", commands)
 	}
+	for _, tc := range []struct {
+		content, want string
+		invalid       bool
+	}{
+		{"bad\xff", "test content", true},
+		{"", "", false},
+		{"AP8=", "AP8=", false},
+	} {
+		request := strings.Replace(write, `"test content"`, `"`+tc.content+`","overwrite":true`, 1)
+		reply := serveAgent(t, world.options, request)[2]
+		if reply == "" || strings.Contains(reply, `"isError":true`) != tc.invalid || (tc.invalid && !strings.Contains(reply, "UTF-8")) {
+			t.Fatalf("overwrite %q: %s", tc.content, reply)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != tc.want {
+			t.Fatalf("after overwrite %q: got %q, %v, want %q", tc.content, got, err, tc.want)
+		}
+	}
 	replies = serveAgent(t, world.options, remove)
 	if strings.Contains(replies[3], `"isError":true`) {
 		t.Fatalf("remove was refused: %s", replies[3])

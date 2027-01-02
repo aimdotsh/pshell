@@ -1598,7 +1598,7 @@ var chineseAIPanel = AIPanelMessages{
 	ToolTerminalExecMany:  "在多台主机上执行命令",
 	ToolSFTPList:          "列出目录",
 	ToolSFTPRead:          "读取文件",
-	ToolSFTPWrite:         "写入文件",
+	ToolSFTPWrite:         "写入 UTF-8 文本文件",
 	ToolNotesQuery:        "查询笔记",
 	ToolNotesEdit:         "编辑笔记",
 	ToolSFTPRemove:        "删除路径",
