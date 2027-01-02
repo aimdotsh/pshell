@@ -120,11 +120,11 @@ func (state *State) aiTakePending() []string {
 // restored afterwards: a draft never goes out because a run ended.
 func (state *State) aiSendQueued(question string) {
 	ai := &state.ai
-	draft := ai.input
-	ai.input = text.Editor{}
+	draft, attachments := ai.input, ai.attachments
+	ai.input, ai.attachments = text.Editor{}, nil
 	ai.input.Insert(question)
 	state.aiSend()
-	ai.input = draft
+	ai.input, ai.attachments = draft, attachments
 	if ai.run == nil {
 		// Not sent (the model is missing, or a file is still being read): the
 		// question goes back in front of the draft, not over it.

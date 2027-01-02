@@ -25,6 +25,7 @@ var terminalMenuHits = tree.Feature("terminal-menu")
 
 // Two more rows of the menu, outside the range the window's other menus use.
 var (
+	hitTerminalMenuDraft          = tree.ID(terminalMenuHits, "ai-draft")
 	hitTerminalMenuFolder         = tree.ID(terminalMenuHits, "terminal-menu-folder")
 	hitTerminalMenuSave           = tree.ID(terminalMenuHits, "terminal-menu-save")
 	hitTerminalMenuSSHLog         = tree.ID(terminalMenuHits, "terminal-menu-ssh-log")
@@ -323,6 +324,8 @@ func (state *State) declareTerminalMenu(c ui.C) {
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuFiles, Label: messages.SFTPFiles, Icon: icon(iconFolderOpen), Kind: components.ContextMenuCheckbox, Checked: state.filesPanelShown(), Disabled: !session.isLocal() && (session.conn == nil || !session.hasServer())})
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuTransfer, Label: messages.Tools.XYMenu, Icon: icon(iconTransfer), Disabled: !live || session.transferBusy()})
 	rows.separate()
+	rows.add(components.ContextMenuItem{ID: hitTerminalMenuDraft, Label: messages.AIPanel.MenuDraftSelection, Icon: icon(iconBot), Disabled: !hasSelection})
+	rows.chord(chord(shortcutDraftSelection))
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuAsk, Label: messages.AIPanel.MenuAskSelection, Icon: icon(iconBot), Disabled: !hasSelection})
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuExplain, Label: messages.AIPanel.MenuExplainOutput, Icon: icon(iconSparkles)})
 	rows.add(components.ContextMenuItem{ID: hitTerminalMenuHistory, Label: messages.History.Title, Icon: icon(iconHistory), Disabled: !state.historyAvailable(session)})
@@ -429,6 +432,8 @@ func (state *State) chooseTerminalMenu(id gfx.ID) {
 		state.openSessionFolder(session)
 	case hitTerminalMenuFiles:
 		state.Click(hitSFTPOpen)
+	case hitTerminalMenuDraft:
+		state.draftTerminalSelection(session)
 	case hitTerminalMenuAsk:
 		state.aiAskAboutSelection(session)
 	case hitTerminalMenuExplain:
