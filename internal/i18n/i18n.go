@@ -266,6 +266,8 @@ type Messages struct {
 	TrayCheckUpdates  string
 	TrayTooltipFmt    string
 	TrayTooltipEmpty  string
+	AIApprovalWaiting string
+
 	// TrayHintTitle and TrayHintBody are the notification shown the first time
 	// closing a window leaves the application running in the status area, which
 	// is otherwise indistinguishable from quitting.

@@ -414,10 +414,45 @@ func (hub *AIHub) approve(ctx context.Context, request gate.Request) (bool, stri
 	if err != nil {
 		return false, "", err
 	}
-	if window.show != nil {
-		window.state.aiPost(func(*State) { window.show() })
+	return window.state.requestAIApproval(ctx, request, window)
+}
+
+// notifyApproval runs on the window thread before enqueueing. A successful
+// notification covers the whole batch until activation or the last removal.
+func (window *hubWindow) notifyApproval() bool {
+	s := window.state
+	if s.winChrome.inactive || s.WindowMinimized() || !s.WindowVisible() {
+		for _, pending := range s.ai.approvals {
+			if pending.notified {
+				return true
+			}
+		}
+		// Only static strings may reach the lock screen.
+		note := app.Notification{Title: "pshell", Body: s.messages.AIApprovalWaiting}
+		if s.options.Notify != nil && s.options.Notify(note) == nil {
+			return true
+		}
 	}
-	return window.state.aiApprover(ctx, request)
+	if window.show != nil {
+		window.show()
+	}
+	return false
+}
+
+func (state *State) revealPendingApprovals() {
+	reveal := false
+	for _, pending := range state.ai.approvals {
+		if pending.notified {
+			pending.notified = false
+			reveal = true
+		}
+	}
+	if reveal {
+		state.setAIPanelOpen(true)
+		if state.options.Invalidate != nil {
+			state.options.Invalidate()
+		}
+	}
 }
 
 // handle names a session across windows: "w2:5" is session 5 of window 2.

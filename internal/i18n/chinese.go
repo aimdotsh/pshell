@@ -302,6 +302,7 @@ var ChineseMessages = Messages{
 	TrayCheckUpdates:                     "检查更新…",
 	TrayTooltipFmt:                       "pshell %s · %d 个打开的会话",
 	TrayTooltipEmpty:                     "pshell %s",
+	AIApprovalWaiting:                    "有 AI 请求等待你审批。",
 	TrayHintTitle:                        "pshell 仍在运行",
 	TrayHintBody:                         "关闭窗口不会断开会话。托盘图标可以重新打开窗口，也可以在那里退出。",
 

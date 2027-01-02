@@ -909,13 +909,18 @@ func (state *State) aiConfirmTexts() (title, body, action string) {
 // declareAIConfirm declares a destructive confirmation in the window page. The
 // alert recipe has no ui.Dialog counterpart, so the confirm keeps its wording,
 // its cancel emphasis and its destructive action on the dialog's footer. The
-// dialog is as tall as its description and footer need.
+// description has a line limit, so keep the full warning in a scrolling body.
 func (state *State) declareAIConfirm(c ui.C, title, body, action string) {
 	const width float32 = 480
 	dialog := ui.Dialog(c, ui.DialogSpec{
-		Title: title, Description: body, Width: width,
+		Title: title, Width: width,
 		Layer: dialogLayer, Scope: dialogScope, NoClose: true,
 		CloseID: hitAISetConfirmCancel,
+	})
+	dialog.Body(func() {
+		ui.Scroll(c).FillWidth().MaxHeight(dialogViewport(c).Height).Shrink(1).Scrollbars().Children(func() {
+			ui.Wrap(c, body).FontSize(metrics.FontSizeM).LineHeight(metrics.FontSizeM + 7).Color(state.pal.muted)
+		})
 	})
 	dialog.Footer(func() {
 		if ui.Button(c, state.messages.Cancel).Secondary().Shrink(0).AutoFocus().Clicked() {

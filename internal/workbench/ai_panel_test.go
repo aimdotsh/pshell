@@ -1505,3 +1505,86 @@ func TestThePanelDividerKeepsTheResizableHitEdge(t *testing.T) {
 		t.Fatalf("divider hit is %v wide, want %v", divider.Bounds.Width, panel.resize.handle)
 	}
 }
+
+func TestHubApprovalNotification(t *testing.T) {
+	s, _ := panelState(t, nil)
+	cfg := s.WindowConfig(app.Config{})
+	cfg.OnDeactivate()
+	shown, sent := 0, 0
+	w := &hubWindow{id: 1, state: s, show: func() { shown++ }}
+	hub := &AIHub{windows: []*hubWindow{w}}
+	fail := false
+	s.options.Notify = func(n app.Notification) error {
+		sent++
+		if n.Title != "pshell" || n.Body == "" || n.Body != s.messages.AIApprovalWaiting {
+			t.Fatalf("unexpected notification %+v", n)
+		}
+		if fail {
+			return fmt.Errorf("unavailable")
+		}
+		return nil
+	}
+	enqueue := func() func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		done := make(chan error, 1)
+		count := len(s.ai.approvals)
+		go func() {
+			_, _, err := hub.approve(ctx, gate.Request{Session: "w1:5", SessionLabel: "private-host", Summary: "secret command"})
+			done <- err
+		}()
+		for end := time.Now().Add(3 * time.Second); len(s.ai.approvals) == count; {
+			if time.Now().After(end) {
+				t.Fatal("approval missing")
+			}
+			s.Wake()
+			time.Sleep(time.Millisecond)
+		}
+		return func() {
+			cancel()
+			select {
+			case err := <-done:
+				if err != context.Canceled {
+					t.Fatal(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("approval stuck")
+			}
+			s.Wake()
+		}
+	}
+	first := enqueue()
+	second := enqueue()
+	if sent != 1 || shown != 0 || s.aiPanelVisible() {
+		t.Fatal("background batch raised window or repeated notification")
+	}
+	first()
+	if len(s.ai.approvals) != 1 {
+		t.Fatal("wrong queue after cancellation")
+	}
+	second()
+	cfg.OnActivate()
+	if len(s.ai.approvals) != 0 || s.aiPanelVisible() {
+		t.Fatal("stale approval after cancellation")
+	}
+	cfg.OnDeactivate()
+	third := enqueue()
+	cfg.OnActivate()
+	if sent != 2 || shown != 0 || !s.aiPanelVisible() {
+		t.Fatal("pending approval missing on activation")
+	}
+	third()
+	cfg.OnDeactivate()
+	fail = true
+	fourth := enqueue()
+	if sent != 3 || shown != 1 {
+		t.Fatal("failed notification did not raise window")
+	}
+	fourth()
+	cfg.OnActivate()
+	fifth := enqueue()
+	if sent != 3 || shown != 2 {
+		t.Fatal("foreground behavior changed")
+	}
+	fifth()
+}

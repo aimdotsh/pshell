@@ -72,8 +72,9 @@ type aiItem struct {
 
 // aiApproval is a question to the user from a tool call that needs a yes.
 type aiApproval struct {
-	request gate.Request
-	reply   chan aiAnswer
+	notified bool // waiting for this window to regain focus
+	request  gate.Request
+	reply    chan aiAnswer
 	// escalation is Ask mode's request to switch to Agent. It runs nothing and
 	// has no reply channel; the answer starts a new run instead.
 	escalation bool
@@ -616,6 +617,10 @@ func (state *State) aiApplyScope() {
 // aiApprover is called from the agent's goroutine. It shows the question in the
 // panel and waits for the user.
 func (state *State) aiApprover(ctx context.Context, request gate.Request) (bool, string, error) {
+	return state.requestAIApproval(ctx, request, nil)
+}
+
+func (state *State) requestAIApproval(ctx context.Context, request gate.Request, window *hubWindow) (bool, string, error) {
 	approval := &aiApproval{request: request, reply: make(chan aiAnswer, 1)}
 	if !state.aiPost(func(s *State) {
 		if ctx.Err() != nil {
@@ -624,10 +629,15 @@ func (state *State) aiApprover(ctx context.Context, request gate.Request) (bool,
 		if edit := approval.request.NoteEdit; edit != nil {
 			approval.request.Summary, approval.request.SessionLabel = s.noteChangePreview(*edit)
 		}
+		if window != nil {
+			approval.notified = window.notifyApproval()
+		}
 		s.ai.approvals = append(s.ai.approvals, approval)
 		// Opening the panel through its own path also reconciles with an open
 		// monitor: a narrow window shows one panel, not two stacked drawers.
-		s.setAIPanelOpen(true)
+		if !approval.notified {
+			s.setAIPanelOpen(true)
+		}
 		s.markToolWaiting()
 	}) {
 		return false, "", errAIClosed
@@ -654,6 +664,9 @@ func (state *State) dropApproval(approval *aiApproval) {
 	ai := &state.ai
 	for index, candidate := range ai.approvals {
 		if candidate == approval {
+			if index == 0 {
+				ai.confirm = text.Editor{}
+			}
 			ai.approvals = slices.Delete(ai.approvals, index, index+1)
 			return
 		}
