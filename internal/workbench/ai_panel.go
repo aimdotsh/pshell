@@ -66,6 +66,7 @@ var (
 	hitAIExamples       = tree.Sub(aiPanelHits, tree.Name("ai-examples"))       // the example prompts
 	hitAIHistoryOpen    = tree.Sub(aiPanelHits, tree.Name("ai-history-open"))   // saved conversations, to open
 	hitAIHistoryDelete  = tree.Sub(aiPanelHits, tree.Name("ai-history-delete")) // and to delete
+	hitAIHistoryExport  = tree.Sub(aiPanelHits, tree.Name("ai-history-export"))
 	hitAIHistoryRename  = tree.Sub(aiPanelHits, tree.Name("ai-history-rename")) // and to rename
 	hitAIRenameClose    = tree.ID(aiPanelHits, "ai-rename-close")
 	hitAIRenameCancel   = tree.ID(aiPanelHits, "ai-rename-cancel")
@@ -802,6 +803,10 @@ func (state *State) aiPanelClick(id gfx.ID) bool {
 	case id.Scope() == hitAIHistoryOpen:
 		if index, _ := id.In(hitAIHistoryOpen); index < len(ai.conversations) && ai.run == nil {
 			state.aiReadHistory(ai.conversations[index].ID)
+		}
+	case id.Scope() == hitAIHistoryExport:
+		if index, ok := id.In(hitAIHistoryExport); ok && index < len(ai.conversations) {
+			state.openAIHistoryExport(ai.conversations[index].ID)
 		}
 	case id.Scope() == hitAIHistoryRename:
 		if index, ok := id.In(hitAIHistoryRename); ok && index < len(ai.conversations) {

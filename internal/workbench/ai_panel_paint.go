@@ -1069,12 +1069,13 @@ func (state *State) declareAIHistoryRow(row ui.ListRow) {
 	conversation := &ai.conversations[index]
 	openID, deleteID := hitAIHistoryOpen.At(index), hitAIHistoryDelete.At(index)
 	renameID := hitAIHistoryRename.At(index)
+	exportID := hitAIHistoryExport.At(index)
 	var background gfx.Color
 	if canvas := row.C.Canvas(); canvas != nil {
 		switch {
 		case canvas.Pressed() == openID:
 			background = pal.surfaceHot
-		case canvas.Hovered() == openID || canvas.Hovered() == deleteID || canvas.Hovered() == renameID:
+		case canvas.Hovered() == openID || canvas.Hovered() == deleteID || canvas.Hovered() == renameID || canvas.Hovered() == exportID:
 			background = pal.surfaceSoft
 		case conversation.ID == ai.conv:
 			background = pal.accentSoft
@@ -1089,6 +1090,7 @@ func (state *State) declareAIHistoryRow(row ui.ListRow) {
 					ui.Text(row.C, panel.historyDates[index]).FontSize(metrics.FontSizeS).Color(pal.muted).LineHeight(16)
 				}
 			})
+			state.declareIconButton(row.C, exportID, iconDownload, m.HistoryExport, false, iconButtonQuiet).Size(aiButton, aiButton)
 			state.declareIconButton(row.C, renameID, iconPencil, m.HistoryRename, false, iconButtonQuiet).Size(aiButton, aiButton)
 			state.declareIconButton(row.C, deleteID, iconTrash, m.HistoryDelete, false, iconButtonQuiet).Size(aiButton, aiButton)
 		})

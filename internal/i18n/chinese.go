@@ -1488,6 +1488,11 @@ var chineseAIPanel = AIPanelMessages{
 	HistoryEmpty:          "还没有保存的对话。",
 	HistoryOpen:           "打开对话",
 	HistoryDelete:         "删除对话",
+	HistoryExport:         "导出对话",
+	HistoryExportWarning:  "仅导出已保存的问答。明文正文仍可能含有密码等秘密，分享前请检查。",
+	HistoryOverwrite:      "覆盖已有文件？",
+	HistorySaved:          "对话已导出",
+	HistoryExportEmpty:    "没有可导出的已保存问答。",
 	HistoryRename:         "重命名对话",
 	HistoryScrollbarLabel: "对话滚动位置",
 

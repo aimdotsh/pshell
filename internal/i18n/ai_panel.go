@@ -36,6 +36,11 @@ type AIPanelMessages struct {
 	HistoryEmpty          string
 	HistoryOpen           string
 	HistoryDelete         string
+	HistoryExport         string
+	HistoryExportWarning  string
+	HistoryOverwrite      string
+	HistorySaved          string
+	HistoryExportEmpty    string
 	HistoryRename         string
 	HistoryScrollbarLabel string
 
