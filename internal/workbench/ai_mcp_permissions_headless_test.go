@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vivaui/viva/app"
@@ -342,5 +343,47 @@ func TestMCPAgentHostsLargeListUsesVirtualizedScrolling(t *testing.T) {
 		if !painted(label) {
 			t.Fatalf("the narrow host access row clipped the mode choice %q", label)
 		}
+	}
+}
+
+func TestAIWarningScrollToLastLine(t *testing.T) {
+	for _, lang := range []i18n.Language{i18n.Chinese, i18n.TraditionalChinese, i18n.English} {
+		t.Run(fmt.Sprint(lang), func(t *testing.T) {
+			s := newSettingsWorld(t, newLister()).state
+			s.setLanguage(lang)
+			s.selectSettingsCategory(settingsMCP)
+			s.setInterfaceZoom(150)
+			s.ai.cfg.dialog = aiDialogMCPAllowAll
+			s.ai.cfg.notice = strings.Repeat("Warning line\n", 35) + "END-OF-WARNING"
+			view, err := headless.Open(s.WindowConfig(app.Config{Title: "Warning", Width: 560, Height: 480, Tree: Tree(), Paint: s.Paint, OnKey: s.Key, OnPointer: s.Pointer, OnScroll: s.Scroll, OnResize: s.Resize}), nil, headless.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer view.Close()
+			lastLine := func() gfx.Rect {
+				t.Helper()
+				if err := view.Rest(); err != nil {
+					t.Fatal(err)
+				}
+				for _, line := range view.Snapshot().Texts {
+					if line.Value == "END-OF-WARNING" {
+						return line.Bounds
+					}
+				}
+				return gfx.Rect{}
+			}
+			before := lastLine()
+			if err := view.Scroll(gfx.ScrollEvent{X: 280, Y: 240, DeltaY: 100000, Precise: true}); err != nil {
+				t.Fatal(err)
+			}
+			after := lastLine()
+			cancel, ok := snapshotButton(view.Snapshot(), s.messages.Cancel)
+			if !ok || cancel.ID != view.Snapshot().Focused {
+				t.Fatal("cancel lost default focus")
+			}
+			if after.Height <= 0 || after.Y <= 0 || after.Y+after.Height > cancel.Bounds.Y || (before.Height > 0 && before.Y <= after.Y) {
+				t.Fatalf("last line before %v, after %v, cancel %v", before, after, cancel.Bounds)
+			}
+		})
 	}
 }

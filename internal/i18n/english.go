@@ -302,6 +302,7 @@ var EnglishMessages = Messages{
 	TrayCheckUpdates:                     "Check for Updates…",
 	TrayTooltipFmt:                       "pshell %s (%d open)",
 	TrayTooltipEmpty:                     "pshell %s",
+	AIApprovalWaiting:                    "An AI request is waiting for your approval.",
 	TrayHintTitle:                        "pshell is still running",
 	TrayHintBody:                         "Closing the window keeps the sessions connected. The tray icon reopens it, or quits from there.",
 

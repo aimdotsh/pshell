@@ -558,6 +558,8 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 	// event reaches goes on to the page as before.
 	config.OnScroll = state.scrollWindow
 	config.OnActivate = func() {
+		state.winChrome.inactive = false
+		state.revealPendingApprovals()
 		if base.OnActivate != nil {
 			base.OnActivate()
 		}
@@ -567,6 +569,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 	}
 	deactivate := config.OnDeactivate
 	config.OnDeactivate = func() gfx.EventResult {
+		state.winChrome.inactive = true
 		// A file offer may finish after focus moves to another application.
 		// Never replay its paste chord, even if focus has since returned.
 		for i := range state.sessions {

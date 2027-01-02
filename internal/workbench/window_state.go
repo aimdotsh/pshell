@@ -18,6 +18,7 @@ const (
 )
 
 type windowChrome struct {
+	inactive          bool
 	remember          bool
 	frame             gfx.Rect
 	hasFrame          bool

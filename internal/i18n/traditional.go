@@ -302,6 +302,7 @@ var TraditionalMessages = Messages{
 	TrayCheckUpdates:                     "檢查更新…",
 	TrayTooltipFmt:                       "pshell %s · %d 個開啟的工作階段",
 	TrayTooltipEmpty:                     "pshell %s",
+	AIApprovalWaiting:                    "有 AI 請求等待你審批。",
 	TrayHintTitle:                        "pshell 仍在執行",
 	TrayHintBody:                         "關閉視窗不會中斷工作階段。系統匣圖示可以重新開啟視窗，也可以在那裡退出。",
 
