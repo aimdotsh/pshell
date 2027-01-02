@@ -1491,6 +1491,11 @@ var englishAIPanel = AIPanelMessages{
 	HistoryEmpty:          "No saved conversations yet.",
 	HistoryOpen:           "Open conversation",
 	HistoryDelete:         "Delete conversation",
+	HistoryExport:         "Export conversation",
+	HistoryExportWarning:  "Only saved questions and answers are exported as plain text. They may still contain secrets. Review before sharing.",
+	HistoryOverwrite:      "Overwrite existing file?",
+	HistorySaved:          "Conversation exported",
+	HistoryExportEmpty:    "No saved questions or answers to export.",
 	HistoryRename:         "Rename conversation",
 	HistoryScrollbarLabel: "Conversation scroll position",
 

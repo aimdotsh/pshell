@@ -1490,6 +1490,11 @@ var traditionalAIPanel = AIPanelMessages{
 	HistoryEmpty:          "還沒有儲存的對話。",
 	HistoryOpen:           "開啟對話",
 	HistoryDelete:         "刪除對話",
+	HistoryExport:         "匯出對話",
+	HistoryExportWarning:  "僅匯出已儲存的問答。明文內容仍可能含有密碼等機密，分享前請檢查。",
+	HistoryOverwrite:      "覆寫現有檔案？",
+	HistorySaved:          "對話已匯出",
+	HistoryExportEmpty:    "沒有可匯出的已儲存問答。",
 	HistoryRename:         "重新命名對話",
 	HistoryScrollbarLabel: "對話捲動位置",
 
