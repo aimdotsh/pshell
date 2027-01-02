@@ -5,7 +5,7 @@
   <link rel="canonical" href="https://pshell.app/en/changelog/">
   <meta property="og:url" content="https://pshell.app/en/changelog/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="pshell changelog, latest stable v0.5.39">
+  <meta name="description" content="pshell changelog, latest stable v0.5.40">
   <meta name="theme-color" content="#f6f8fa" id="meta-theme-color">
   <link rel="icon" type="image/svg+xml" href="/assets/pshell-icon.svg">
   <link rel="stylesheet" href="/styles.css">
@@ -45,7 +45,7 @@
           <svg class="brand-svg" width="38" height="38" aria-hidden="true"><use href="#pshell-glyph"/></svg>
           <span>pshell<span class="brand-cursor">_</span></span>
         </a>
-        <a class="version-pill" href="/en/changelog/#v0.5.39" data-text="releasePill">v0.5.39</a>
+        <a class="version-pill" href="/en/changelog/#v0.5.40" data-text="releasePill">v0.5.40</a>
       </div>
 
       <nav class="nav" aria-label="Site navigation" data-label="navLabel">
@@ -81,7 +81,7 @@
         <p>Features, performance improvements, and fixes in pshell public releases and local preview builds.</p>
       </div>
       <ul class="changelog-stats" aria-label="Version statistics">
-        <li><strong>v0.5.39</strong> Latest stable</li>
+        <li><strong>v0.5.40</strong> Latest stable</li>
       </ul>
     </div>
 
@@ -104,8 +104,12 @@
       <aside aria-label="Version timeline navigation">
         <nav class="changelog-rail">
           <p class="rail-heading">Versions</p>
-          <a class="rail-link active" href="#v0.5.39">
-            <span class="rail-ver"><span>v0.5.39</span><span class="rail-badge">Stable</span></span>
+          <a class="rail-link active" href="#v0.5.40">
+            <span class="rail-ver"><span>v0.5.40</span><span class="rail-badge">Stable</span></span>
+            <span class="rail-date">2027-01-02</span>
+          </a>
+          <a class="rail-link" href="#v0.5.39">
+            <span class="rail-ver"><span>v0.5.39</span></span>
             <span class="rail-date">2027-01-01</span>
           </a>
           <a class="rail-link" href="#v0.5.38">
@@ -224,13 +228,45 @@
       </aside>
 
       <div class="changelog-stream">
-        <section class="release-entry is-latest" id="v0.5.39">
+        <section class="release-entry is-latest" id="v0.5.40">
+          <span class="release-dot" aria-hidden="true"></span>
+          <article class="release-card">
+            <header class="release-header">
+              <div class="release-title-group">
+                <h2>v0.5.40</h2>
+                <span class="release-tag tag-latest">Latest stable</span>
+              </div>
+              <div class="release-meta">
+                <time datetime="2027-01-02">2027-01-02</time>
+                <button type="button" class="release-anchor-btn" data-anchor="v0.5.40"># Link</button>
+              </div>
+            </header>
+            <p class="release-summary">AI history search, terminal selection to AI draft, redacted conversation export, and safer approvals and SFTP writes.</p>
+            <div class="change-group group-feat" data-kind="feat">
+              <h3 class="change-group-head">Features</h3>
+              <ul class="change-list"><li class="change-item">AI conversation history gains full-text search with in-conversation find and jump-to-match. A terminal selection can be appended to the matching AI draft by shortcut or menu, never sent automatically. One saved conversation can be exported as Markdown or JSON with redaction, containing visible questions and answers only.</li></ul>
+            </div>
+            <div class="change-group group-fix" data-kind="fix">
+              <h3 class="change-group-head">Fixes</h3>
+              <ul class="change-list"><li class="change-item">Approval warnings now scroll so the full warning text is readable.</li></ul>
+            </div>
+            <div class="change-group group-sec" data-kind="sec">
+              <h3 class="change-group-head">Security</h3>
+              <ul class="change-list"><li class="change-item">Background approval notifications do not steal focus and contain no commands or hostnames. SFTP writes validate UTF-8 up front and reject malformed bytes instead of silently corrupting files. Conversation export excludes injected context, attachments and tool data.</li></ul>
+            </div>
+            <footer class="release-footer">
+              <a class="release-link-pill" href="/en/download/#v0.5.40">Download v0.5.40</a>
+              <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.40">GitHub Release &amp; SHA256SUMS ↗</a>
+            </footer>
+          </article>
+        </section>
+        <section class="release-entry" id="v0.5.39">
           <span class="release-dot" aria-hidden="true"></span>
           <article class="release-card">
             <header class="release-header">
               <div class="release-title-group">
                 <h2>v0.5.39</h2>
-                <span class="release-tag tag-latest">Latest stable</span>
+                <span class="release-tag">Stable</span>
               </div>
               <div class="release-meta">
                 <time datetime="2027-01-01">2027-01-01</time>
@@ -311,7 +347,6 @@
               <ul class="change-list"><li class="change-item">The changelog sidebar follows older releases and updates after filtering, jumping to a version or resizing the window.</li></ul>
             </div>
             <footer class="release-footer">
-              <a class="release-link-pill" href="/en/download/#v0.5.37">Download v0.5.37</a>
               <a class="release-link-pill" href="https://github.com/aimdotsh/pshell/releases/tag/v0.5.37">GitHub Release &amp; SHA256SUMS ↗</a>
             </footer>
           </article>

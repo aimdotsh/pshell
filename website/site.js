@@ -123,8 +123,8 @@ const english = {
   storageUpdates: "Update Policy",
   storageUpdatesValue: "Manual install with SHA-256 verification",
   releaseCtaEyebrow: "Latest Stable Release · Apache-2.0 Open Source",
-  changelogTitle: "pshell v0.5.39 stable",
-  changelogSubtitle: "Five new session importers, optional TOTP suffixes for SSH and RDP passwords, and a close button on the disconnect card.",
+  changelogTitle: "pshell v0.5.40 stable",
+  changelogSubtitle: "AI history search, terminal selection to AI draft, redacted conversation export, and safer approvals and SFTP writes.",
 };
 
 const htmlNodes = new Set(["secItem1", "secItem2", "secItem3", "secItem4", "logAI1", "logAI2", "logAI3", "logAI4", "logRDP1", "logRDP2", "logRDP3", "logNet1", "logNet2", "logNet3"]);

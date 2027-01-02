@@ -1,6 +1,6 @@
 pkgbase = pshell-bin
 	pkgdesc = SSH client with terminal, SFTP, port forwarding and an AI assistant
-	pkgver = 0.5.37
+	pkgver = 0.5.40
 	pkgrel = 1
 	arch = x86_64
 	license = custom
@@ -15,7 +15,7 @@ pkgbase = pshell-bin
 	conflicts = pshell
 	options = !strip
 	options = !debug
-	source = pshell-0.5.37-linux-amd64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.37/pshell-0.5.37-linux-amd64.tar.gz
-	sha256sums = dcb65bae2a9e21dc72ec265333ef565f2fd7bb871e4af5b0d4797daa4fa23bea
+	source = pshell-0.5.40-linux-amd64.tar.gz::https://github.com/aimdotsh/pshell/releases/download/v0.5.40/pshell-0.5.40-linux-amd64.tar.gz
+	sha256sums = 3ba003219b4f1c73ccb286ee699f6a4caa3ac41c8b45ab8ef1dab453b5dc4d74
 
 pkgname = pshell-bin
