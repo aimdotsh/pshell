@@ -315,3 +315,18 @@ func TestHeadlessFullAccessAddsFileChangesWithoutInventingATerminal(t *testing.T
 		t.Fatal("write and remove were not both offered")
 	}
 }
+
+func TestDecodeSFTPWriteRawUTF8(t *testing.T) {
+	for _, raw := range []string{
+		`{"path":"/` + "\xff" + `","content":"ok"}`,
+		`{"path":"/f","content":"` + "\xe2\x82" + `"}`,
+	} {
+		if _, err := DecodeSFTPWrite([]byte(raw)); err == nil {
+			t.Fatalf("accepted %q", raw)
+		}
+	}
+	got, err := DecodeSFTPWrite([]byte(`{"path":"/文","content":"�"}`))
+	if err != nil || got != (SFTPWriteArgs{Path: "/文", Content: "�"}) {
+		t.Fatalf("legacy write: %+v, %v", got, err)
+	}
+}

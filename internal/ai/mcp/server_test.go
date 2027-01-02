@@ -868,3 +868,29 @@ func TestToolsListAlwaysSendsAnObjectSchema(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteDescriptionFollowsFinalCatalog(t *testing.T) {
+	for _, upload := range []bool{true, false} {
+		specs := tools.Headless(tools.HeadlessOptions{WriteFiles: true, LocalFiles: upload})
+		raw, err := buildToolsListFor(specs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Tools []struct{ Name, Description string }
+		}
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		var desc string
+		for _, spec := range result.Tools {
+			if spec.Name == tools.NameSFTPWrite {
+				desc = spec.Description
+				break
+			}
+		}
+		if !strings.Contains(desc, "UTF-8") || !strings.Contains(desc, "Base64") || strings.Contains(desc, tools.NameSFTPUpload) != upload {
+			t.Fatalf("upload=%v: %s", upload, desc)
+		}
+	}
+}
